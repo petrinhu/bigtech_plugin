@@ -5,7 +5,7 @@
 ![Status](https://img.shields.io/badge/status-stable-brightgreen)
 ![Language](https://img.shields.io/badge/lang-pt--br%20%2F%20en-lightgrey)
 ![Agents](https://img.shields.io/badge/agents-71-yellow)
-![Skills](https://img.shields.io/badge/skills-16-yellow)
+![Skills](https://img.shields.io/badge/skills-15-yellow)
 ![CI](https://img.shields.io/github/actions/workflow/status/petrinhu/bigtech_plugin/ci.yml?label=CI)
 ![Release](https://img.shields.io/github/v/release/petrinhu/bigtech_plugin?label=release)
 

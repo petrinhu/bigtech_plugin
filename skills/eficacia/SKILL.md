@@ -1,6 +1,6 @@
 ---
 name: eficacia
-description: Applies efficacy, the most useful work for the least spend, to Claude Code sessions, either in a dedicated management session or in a project session that self-manages. Use when the user invokes /bigtech:eficacia, says "open a management session", "manage the sessions", "going to sleep", "the session stopped waiting for an answer", "management spends without producing", "self-manage this project", "queue the questions and keep going", "turn on the agent monitor", "watch the agents", "watch whether the agents stopped", or asks about availability, productivity, management overload or the cost of delay. Modes --gerente (a system timer, no model, watches the sessions, and the manager only decides on a deviation), --projeto (pre-flight, queue and keep going, report by exception), --sessao (in-session agent monitor, 5-minute tick via ScheduleWakeup, no systemd) and --status (the efficacy equation, default); the old form without the dash (gerente, projeto, status) also works. The timer needs systemd --user; --sessao does not. Outputs in pt-br.
+description: Applies efficacy, the most useful work for the least spend, to Claude Code sessions, either in a dedicated management session or in a project session that self-manages. Use when the user invokes /bigtech:eficacia, says open a management session, manage the sessions, going to sleep, the session stopped waiting for an answer, management spends without producing, self-manage this project, queue the questions and keep going, turn on the agent monitor, watch the agents, watch whether the agents stopped, or asks about availability, productivity, management overhead or the cost of delay. Modes --gerente (a system timer, no model, watches the sessions, and the manager only decides on a deviation), --projeto (pre-flight, queue and keep going, report by exception), --sessao (in-session agent monitor, 5-minute tick via ScheduleWakeup, no systemd) and --status (the efficacy equation, default); the old form without the dash (gerente, projeto, status) also works. The timer needs systemd --user; --sessao does not. Outputs in pt-br.
 argument-hint: "[--gerente|--projeto|--sessao|--status]"
 ---
 
@@ -28,6 +28,10 @@ The `vigia.sh` script has no model: `bash ${CLAUDE_SKILL_DIR}/bin/vigia.sh <subc
 5. Run heavy work only through `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado`, if it exists in the user's configuration; without it, follow the single lock in section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md).
 6. When closing each wave, clean up your own builds and unused temporary files, without waiting to be charged.
 7. To pause, run `/memo_persistente` (optional skill, outside the plugin) and mark the ordered stop, so the pause does not become a deviation; when resuming, unmark it. The commands are in the reference.
+
+## `--sessao`: in-session agent monitor
+
+Use when there is no timer (a machine without systemd --user, or the timer not installed) or when you need to act inside the session: with autonomous mode on, find out why the main and the agents stopped and resume them. A 5-minute tick via `ScheduleWakeup`, a 7-day deadline, and it dies with the session. With `bigtech-eficacia.timer` active, it does not arm the cycle and suggests `--gerente`. Subcommands `--sessao`, `--sessao --off`, `--sessao --status` and `--sessao --tick`; the full procedure is in [references/sessao.md](references/sessao.md). Read it before turning it on.
 
 ## `--status`
 
