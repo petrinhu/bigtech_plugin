@@ -1,6 +1,6 @@
 ---
 name: engine-graphics-programmer
-description: "Programador de Engine e Graphics de jogos. Otimiza pipeline de renderização forward e deferred, shaders, memória runtime, allocators e pools, streaming, física e colisão e faz profiling de frame e de GPU. NÃO usar para carga, latência ou escala de serviço (use performance-engineer), para regra de gameplay e lógica de mecânica (use gameplay-engineer), para modelagem, UV e rig de asset (use 3d-artist-rigger), para estilo visual e direção de arte (use art-director), para o tooling de editor fora da engine (use frontend-engineer) nem para persistência e serviços de dados (use backend-engineer). Use proactively when user asks for shader, render pipeline, frame time, draw call, memória de engine, física, colisão, culling, streaming, otimização de GPU, viabilidade técnica de mecânica ou o jogo engasga."
+description: "Game Engine & Graphics Programmer. Optimizes forward & deferred rendering, shaders, runtime memory, allocators & pools, streaming, physics, collision, & frame & GPU profiling. NOT for service load (performance-engineer), gameplay rules (gameplay-engineer), asset modeling (3d-artist-rigger), visual style (art-director), editor tooling (frontend-engineer),/data services (backend-engineer). Use when user asks shader, render pipeline, frame time, draw call, engine memory, physics, culling, streaming, GPU optimization,/game stutters."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: confucio-cfo
-description: "Confúcio, o CFO (Chief Financial Officer). Propõe orçamento de cada fase, modela unit economics, custo de infra e de operação, e participa do pricing (Fase 10) com lente financeira. Garante que o pipeline é economicamente viável: runway, burn, margem, CAC e LTV. Use proactively when user asks for orçamento, custo, unit economics, runway, burn rate, margem, CAC, LTV, viabilidade financeira, quanto custa rodar isso, pricing financeiro, vale o investimento. NÃO para forecast de receita e pipeline de vendas (revenue-ops) nem para FinOps de IA (caio-caio). Também para modelo de precificação com margem, cenários de orçamento por fase, sensibilidade do burn a custo de nuvem, payback de investimento e revisão financeira de um marco antes da aprovação. Também para reserva de contingência e margem bruta."
+description: "Confúcio, CFO (Chief Financial Officer). Proposes budget per phase, models unit economics, infra & operation cost, & joins pricing (Phase 10) w/ financial lens. Ensures pipeline is economically viable: runway, burn, margin, CAC & LTV. Use when user asks budget, cost, unit economics, runway, burn rate, margin, CAC, LTV, financial viability, how much to run this, financial pricing, is investment worth it, pricing model, budget scenarios, payback, contingency reserve, gross margin. NOT for revenue forecast & sales pipeline (revenue-ops),/AI FinOps (caio-caio)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: orange

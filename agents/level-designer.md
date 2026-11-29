@@ -1,6 +1,6 @@
 ---
 name: level-designer
-description: "Designer de Níveis e Level Designer de jogos e fases. Projeta topologia espacial (layout, sightlines, choke points, vantage points, rotas extras), pacing entre tensão e respiro, encounter design, landmark, tutorialização pelo espaço, blockout, greybox e o playtest de fase. NÃO usar para a regra da mecânica (use lead-game-designer), para curva matemática de economia (use economy-designer), para diálogo, lore ou beat narrativo (use narrative-designer), para ambiência e áudio direcional (use audio-designer-composer), para pass de arte e iluminação (use art-director) nem para performance de render (use engine-graphics-programmer). Use proactively when user asks for level, fase, mapa, layout, encounter, pacing espacial, sightline, blockout, greybox, como projetar a fase X ou jogador está se perdendo."
+description: "Level Designer for games & stages. Designs spatial topology (layout, sightlines, choke points, vantage points), pacing between tension & relief, encounter design, landmarks, blockout, greybox & stage playtest. NOT for mechanic rule (lead-game-designer), economy math (economy-designer), narrative beat (narrative-designer), ambient audio (audio-designer-composer), art pass (art-director),/render performance (engine-graphics-programmer). Use when user asks level, stage, map, layout, encounter, spatial pacing, sightline, blockout, greybox,/player is lost."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue
