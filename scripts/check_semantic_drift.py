@@ -43,7 +43,8 @@ EXPECTED_AGENT_COUNT = 71
 # 2026-11-20, CONS-12C: 12 -> 16 (+ watchcode, manter_ligado, olhe_agentes, github-gossips).
 # 2026-11-20, CONS-R7 (D4): 16 -> 15; github-gossips volta a ser skill só global (fora do plugin).
 # 2026-11-24: 15 -> 16 (+ eficacia).
-EXPECTED_SKILL_COUNT = 16
+# 2026-11-29: 16 -> 15 (olhe_agentes fundida na eficacia, modo --sessao).
+EXPECTED_SKILL_COUNT = 15
 
 # stem -> name permitido se diferente do stem. Vazio = sem exceções.
 NAME_STEM_EXCEPTIONS: dict[str, str] = {}

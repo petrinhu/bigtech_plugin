@@ -150,7 +150,7 @@ is hard-coded; each is resolved at run time from your environment:
   At 5% battery, it copies the transcripts of the registered sessions to
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` and keeps only
   the latest copy. Its `--limpar` command deletes these copies.
-- `olhe_agentes` skill: the monitor deadline, the stop order you gave (if any),
+- `eficacia` skill, `--sessao` mode: the monitor deadline, the stop order you gave (if any),
   and the last work it announced as done, in
   `$HOME/.config/olhe_agentes/<project folder>/`.
 - `eficacia` skill: its state lives in
@@ -349,7 +349,7 @@ do seu ambiente:
   Com 5% de bateria, ela copia os transcripts das sessões registradas para
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` e guarda só a
   cópia mais recente. O comando `--limpar` apaga essas cópias.
-- Skill `olhe_agentes`: o prazo do monitor, a parada que você ordenou (se
+- Skill `eficacia`, modo `--sessao`: o prazo do monitor, a parada que você ordenou (se
   houver) e o último trabalho que ele anunciou como concluído, em
   `$HOME/.config/olhe_agentes/<pasta do projeto>/`.
 - Skill `eficacia`: o estado fica em

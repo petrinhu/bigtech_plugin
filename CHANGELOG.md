@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Changed
+
+- **`olhe_agentes` fundida na `eficacia`.** O monitor de agentes dentro da sessão vira o modo `/bigtech:eficacia --sessao` (`--off`, `--status`, `--tick`), com o procedimento em `skills/eficacia/references/sessao.md`. O estado segue em `~/.config/olhe_agentes/<projeto>/`. As skills passam de 16 para 15.
+
+### Removed
+
+- **Skill `olhe_agentes`.** Use `/bigtech:eficacia --sessao`. Sessões com tick antigo armado (`/bigtech:olhe_agentes --tick`) param no próximo tick; ligue de novo pelo comando novo.
+
 ## [2.1.2] - 2026-11-29
 
 Descriptions dos agents mais curtas e CI seletivo. Sem mudança de comportamento, de corpo nem de ferramentas dos agents.

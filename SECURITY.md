@@ -187,7 +187,7 @@ As skills não são hooks: gravam só quando rodam.
   `.git` do repositório, um
   journal de intake e uma trava de escrita (fora de repositório git, a trava
   fica ao lado do `TODO.md`).
-- **`olhe_agentes`:** o prazo do monitor, a parada que você ordenou (se
+- **`eficacia`, modo `--sessao`:** o prazo do monitor, a parada que você ordenou (se
   houver) e o último trabalho anunciado como concluído, em
   `$HOME/.config/olhe_agentes/<pasta do projeto>/`.
 - **`watchcode`, `manter_ligado` e `eficacia`:** na seção seguinte.

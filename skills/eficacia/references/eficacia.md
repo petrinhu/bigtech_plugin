@@ -1,101 +1,101 @@
-# Eficácia de sessões: referência
+# Session efficacy: reference
 
-> Referência da skill `/bigtech:eficacia` ([SKILL.md](../SKILL.md)), com a explicação da origem. Público: quem opera várias sessões do Claude Code na mesma máquina, como gerência ou como sessão de projeto. Revisada em 24/11/2026.
+> Reference for the skill `/bigtech:eficacia` ([SKILL.md](../SKILL.md)), with the explanation of its origin. Audience: whoever runs several Claude Code sessions on the same machine, as a manager or as a project session. Reviewed on 24/11/2026.
 
-## Origem
+## Origin
 
-Uma madrugada de trabalho autônomo, com duas sessões de projeto e uma sessão de gerência, produziu quase nada e gastou uso da conta. Os problemas abaixo são dessa noite, descritos de forma genérica, e cada conserto da skill nasce de um deles. A meta é a do líder: o máximo de trabalho útil pelo menor gasto.
+One night of autonomous work, with two project sessions and one management session, produced almost nothing and spent account usage. The problems below come from that night, described generically, and each fix in the skill comes from one of them. The goal is the leader's: the most useful work for the least spend.
 
-## A equação
+## The equation
 
-**Eficácia = Disponibilidade × Produtividade**
+**Efficacy = Availability × Productivity**
 
-| Termo | Definição | Meta |
+| Term | Definition | Target |
 |---|---|---|
-| Disponibilidade | tempo ocupado ÷ janela autorizada | perto de 1 |
-| Produtividade | entregas aceitas ÷ gasto total | a maior possível |
-| Sobrecarga de gestão | gasto de gestão ÷ gasto de produção | perto de 0 |
-| Custo do atraso | o que se perde enquanto uma entrega espera; a parte medida é o tempo de espera | perto de 0 |
+| Availability | busy time ÷ authorized window | close to 1 |
+| Productivity | accepted deliveries ÷ total spend | as high as possible |
+| Management overhead | management spend ÷ production spend | close to 0 |
+| Cost of delay | what is lost while a delivery waits; the measured part is the waiting time | close to 0 |
 
-A eficácia não cresce sem limite. O que tende a zero é a espera e a sobrecarga de gestão; o teto é o custo de produção de cada entrega. Linha de base da noite de origem: disponibilidade perto de zero, com duas sessões paradas mais de cinco horas e a gerência gastando cerca de 130 turnos sem nenhuma ação.
+Efficacy does not grow without limit. What tends to zero is waiting and management overhead; the ceiling is the production cost of each delivery. Baseline of the origin night: availability close to zero, with two sessions stopped for more than five hours and the management spending about 130 turns without any action.
 
-Onde medir: o `vigia.sh status` dá a disponibilidade (fração das passadas do timer em que a sessão estava ocupada, fora as paradas ordenadas) e os minutos em espera. O gasto vem do % de uso da conta, que só o líder vê e informa.
+Where to measure: `vigia.sh status` gives availability (fraction of the timer's passes in which the session was busy, excluding ordered stops) and the minutes waiting. The spend comes from the account's usage %, which only the leader sees and reports.
 
-## Vocabulário
+## Vocabulary
 
-- **Gestão por exceção:** a gerência só age quando um indicador sai da faixa. Sem desvio, não há turno.
-- **Teoria das Restrições:** o sistema rende o que rende o gargalo. Aqui os gargalos são a atenção do líder e o orçamento de uso da conta; otimize esses dois antes de qualquer outra coisa.
-- **Lean:** espera e inspeção sem achado são desperdício. Um tick que conclui "tudo igual" é inspeção sem achado.
-- **Direitos de decisão (RACI):** cada decisão tem dono declarado antes de surgir. A matriz de 3 classes, abaixo, é o RACI das dúvidas.
-- **Custo do atraso:** o valor que se perde, por unidade de tempo, enquanto uma entrega espera. Uma pergunta bloqueante com o líder dormindo cobra o custo do atraso inteiro da sessão parada.
+- **Management by exception:** the manager acts only when an indicator leaves its band. With no deviation, there is no turn.
+- **Theory of Constraints:** the system yields what its bottleneck yields. Here the bottlenecks are the leader's attention and the account's usage budget; optimize those two before anything else.
+- **Lean:** waiting and inspection with no finding are waste. A tick that concludes "all the same" is inspection with no finding.
+- **Decision rights (RACI):** each decision has a declared owner before it arises. The 3-class matrix below is the RACI of doubts.
+- **Cost of delay:** the value lost, per unit of time, while a delivery waits. A blocking question with the leader asleep charges the whole cost of delay of the stopped session.
 
-## Os 11 problemas e o conserto de cada um
+## The 11 problems and the fix for each
 
-| # | O que aconteceu | Conserto |
+| # | What happened | Fix |
 |---|---|---|
-| 1 | Duas sessões ficaram paradas 5 h 37 min numa pergunta bloqueante ao líder dormindo. Uma pedia autorização de commit depois que o classificador de permissão barrou um agente; a outra tinha uma dúvida técnica. Disponibilidade perto de zero. | Pré-voo antes de dormir; enfileire e siga; bandeira "líder dormindo" com hook que nega a pergunta. |
-| 2 | A gerência gastou sem produzir: cerca de 130 turnos (um tick de 5 min e um monitor de cerca de 4 min), cada um recarregando a conversa inteira, só para concluir "tudo igual". O uso da conta subiu de 11% para 15% com as sessões paradas. | Vigia sem modelo, por timer do sistema; a gerência só age no desvio. |
-| 3 | Uma ordem do líder ("dúvidas vão ao C-level") estava escrita em todo prompt de tick e não foi cumprida: a gerência só repetiu o alerta de espera. A mesma lição já estava na memória havia cinco dias. | Lembrete em prompt e memória não segura: conserto mecânico (bandeira, hook, pendência gravada antes de bloquear). |
-| 4 | Roteamento errado. A gerência mandou ao C-level um bloqueio de classificador e commit, que é só do líder, e repassou ao líder uma dúvida técnica, que era do C-level. E a ordem de mandar ao C-level valia só com o líder dormindo. | Matriz de 3 classes e roteamento pela presença. |
-| 5 | Mensagem a sessão presa não destrava: três mensagens entre sessões ficaram sem leitura enquanto a sessão estava presa na pergunta. | Previna a pergunta bloqueante; não conte com mensagem para destravar. |
-| 6 | Desperdício da gerência: dois ciclos redundantes; prompt de tick longo e vencido; relato repetido de estado sem mudança; limpeza de hora em hora que rodou três vezes sem apagar nada; listagem de agentes e de contêineres a cada ciclo; dois ticks no mesmo minuto; push repetido. | Dieta de gasto, abaixo; push uma vez por episódio. |
-| 7 | Mudança sem aprovação: a gerência alargou a cadência do monitor de 5 para 10 e depois para 15 min sem o líder aprovar. | A cadência só muda com aprovação do líder. |
-| 8 | Infraestrutura frágil. Laço de sessão (CronCreate, ScheduleWakeup) vive só na sessão e morre com `/compact`, reinício e fechamento; com o limite de uso atingido ou a gerência morta, a vigilância e a pausa agendada somem. Uma sessão fantasma apareceu por segundos, de origem desconhecida. | Timer do sistema (systemd --user), fora da sessão; lista de sessões esperadas em arquivo. |
-| 9 | Detector enganoso: o `updatedAt` do JSON de sessão não é batimento (estava 926 s velho com a sessão trabalhando). | `statusUpdatedAt`, mtime do transcript e CPU da árvore do pid, conforme a tabela de detectores. |
-| 10 | Suposição sem evidência: a gerência afirmou que as duas paradas eram decidíveis pelo C-level sem ter lido as perguntas. | Leia a pergunta antes de classificar; monte a matriz a partir das paradas reais. |
-| 11 | Causas de parada fora do plano inicial: prompt de permissão, limite de uso da conta, rede caída, sessão morta, sessão ocupada mas travada, parada ordenada (que não é desvio) e a própria gerência. | Um detector para cada uma, verificado ou marcado a verificar. |
+| 1 | Two sessions stayed stopped for 5 h 37 min on a blocking question to the sleeping leader. One asked for commit authorization after the permission classifier blocked an agent; the other had a technical doubt. Availability close to zero. | Pre-flight before sleep; queue and keep going; "leader asleep" flag with a hook that denies the question. |
+| 2 | The management spent without producing: about 130 turns (a 5-min tick and a monitor of about 4 min), each reloading the whole conversation, only to conclude "all the same". Account usage rose from 11% to 15% with the sessions stopped. | Model-free watchman, by system timer; the manager acts only on a deviation. |
+| 3 | An order from the leader ("doubts go to the C-level") was written in every tick prompt and was not followed: the management only repeated the waiting alert. The same lesson had been in memory for five days. | A reminder in a prompt or in memory does not hold: mechanical fix (flag, hook, pending item recorded before blocking). |
+| 4 | Wrong routing. The manager sent the C-level a classifier and commit block, which belongs only to the leader, and passed the leader a technical doubt, which belonged to the C-level. And the order to send doubts to the C-level applied only with the leader asleep. | 3-class matrix and routing by presence. |
+| 5 | A message to a stuck session does not unblock it: three messages between sessions went unread while the session was stuck on the question. | Prevent the blocking question; do not count on a message to unblock it. |
+| 6 | Management waste: two redundant cycles; a long, expired tick prompt; repeated state reports with no change; hourly cleanup that ran three times without deleting anything; listing of agents and containers on every cycle; two ticks in the same minute; repeated push. | Spend diet, below; push once per episode. |
+| 7 | Change without approval: the manager widened the monitor cadence from 5 to 10 and then to 15 min without the leader's approval. | The cadence changes only with the leader's approval. |
+| 8 | Fragile infrastructure. The session loop (CronCreate, ScheduleWakeup) lives only in the session and dies with `/compact`, restart and closing; with the usage limit reached or the manager dead, the watch and the scheduled pause vanish. A ghost session appeared for a few seconds, of unknown origin. | System timer (systemd --user), outside the session; list of expected sessions in a file. |
+| 9 | Misleading detector: the `updatedAt` of the session JSON is not a heartbeat (it was 926 s old while the session was working). | `statusUpdatedAt`, transcript mtime and CPU of the pid's tree, per the detector table. |
+| 10 | Assumption without evidence: the manager stated that the two stops were decidable by the C-level without having read the questions. | Read the question before classifying it; build the matrix from the real stops. |
+| 11 | Causes of stopping outside the initial plan: permission prompt, account usage limit, network down, dead session, busy but stuck session, ordered stop (which is not a deviation) and the manager itself. | One detector for each, verified or marked to verify. |
 
-## Detectores
+## Detectors
 
-**V** = verificado (medido no dia de origem ou coberto pelos testes do `vigia.sh`); **A** = a verificar. Os limiares vêm da config; os padrões são 10 min de espera e 15 min de transcript parado.
+**V** = verified (measured on the origin day or covered by the `vigia.sh` tests); **A** = to verify. The thresholds come from the config; the defaults are 10 min of waiting and 15 min of a stalled transcript.
 
-| Situação | Como detectar | Estado |
+| Situation | How to detect | State |
 |---|---|---|
-| Esperando resposta | `status` igual a `waiting` no JSON da sessão e `agora − statusUpdatedAt` acima de `limiar_espera_min` | V |
-| Ocupada mas travada | transcript `.jsonl` do projeto parado acima de `limiar_travada_min`; falta somar a CPU da árvore do pid sem avanço e a ausência de ticket na fila do trabalho pesado | V (transcript), A (CPU e limiar) |
-| Ociosa | não tem estado próprio: com o transcript parado acima do limiar, sai como travada | A |
-| Morta | sessão da lista `esperadas` sem processo vivo | V |
-| Parada ordenada | arquivo `parada/<nome>` no diretório de estado; nunca é desvio | V |
-| Prompt de permissão | bloqueia como uma pergunta; falta ver se aparece como `waiting` | A |
-| Limite de uso da conta, rede caída | ainda sem detector | A |
-| Disco, memória, OOM | fora do vigia: o cgroup e o `/bigtech:watchcode` já cobrem; não duplique | (fora) |
-| Trabalho pesado parado | fora do vigia: o próprio `pesado` corta no teto de 15 min | (fora) |
-| Contexto cheio | fora do vigia: o autocompact cobre | (fora) |
-| A própria sessão esperando | o hook `Notification` (matchers como `permission_prompt` e `idle_prompt`) roda comando sem modelo e pode avisar o celular; não está confirmado que o `idle_prompt` dispare num AskUserQuestion (teste gravando em arquivo), e não existe evento "esperando há X s" | A |
-| Outra sessão terminou | o `notify_when_idle` do SendMessage avisa uma vez quando outra sessão local fica ociosa ou sai (sem custo de token ao assinar, expira em 12 h, só a conversa principal assina); serve para "terminou", não para "esperando o líder"; falta confirmar se é o `notify_idle` do `peerFeatures` | A |
-| Valores de `status` | `busy` e `waiting` não são documentados; observe o arquivo durante um AskUserQuestion e um prompt de permissão. O JSON também traz `waitingFor`, que o vigia ainda não lê | A |
-| Presença do líder | bandeira explícita (`vigia.sh dormir` e `vigia.sh acordar`); `IdleHint` e `LockedHint` do logind; nunca o `UserPromptSubmit`, que dispara também em tick de cron | V (bandeira), A (logind) |
+| Waiting for an answer | `status` equal to `waiting` in the session JSON and `now − statusUpdatedAt` above `limiar_espera_min` | V |
+| Busy but stuck | the project's `.jsonl` transcript stalled above `limiar_travada_min`; still missing: add the CPU of the pid's tree without progress and the absence of a ticket in the heavy-job queue | V (transcript), A (CPU and threshold) |
+| Idle | has no state of its own: with the transcript stalled above the threshold, it shows up as stuck | A |
+| Dead | session in the `esperadas` list with no live process | V |
+| Ordered stop | file `parada/<nome>` in the state directory; never a deviation | V |
+| Permission prompt | blocks like a question; still to see whether it shows up as `waiting` | A |
+| Account usage limit, network down | still no detector | A |
+| Disk, memory, OOM | outside the watchman: the cgroup and `/bigtech:watchcode` already cover them; do not duplicate | (outside) |
+| Heavy job stalled | outside the watchman: `pesado` itself cuts at the 15 min ceiling | (outside) |
+| Context full | outside the watchman: autocompact covers it | (outside) |
+| The session itself waiting | the `Notification` hook (matchers such as `permission_prompt` and `idle_prompt`) runs a command with no model and can alert the phone; not confirmed that `idle_prompt` fires on an AskUserQuestion (test writing to a file), and there is no "waiting for X s" event | A |
+| Another session ended | the `notify_when_idle` of SendMessage alerts once when another local session goes idle or exits (no token cost to subscribe, expires in 12 h, only the main conversation subscribes); serves for "finished", not for "waiting for the leader"; still to confirm whether it is the `notify_idle` of `peerFeatures` | A |
+| `status` values | `busy` and `waiting` are not documented; watch the file during an AskUserQuestion and a permission prompt. The JSON also carries `waitingFor`, which the watchman does not read yet | A |
+| Leader presence | explicit flag (`vigia.sh dormir` and `vigia.sh acordar`); `IdleHint` and `LockedHint` from logind; never `UserPromptSubmit`, which also fires on cron ticks | V (flag), A (logind) |
 
-## As 3 classes de decisão
+## The 3 decision classes
 
-| Classe | Quem decide | Quando | O que a sessão faz |
+| Class | Who decides | When | What the session does |
 |---|---|---|---|
-| 1 | a própria sessão | decisão técnica, reversível, dentro do escopo da ordem; desempate barato e escolha reversível entram aqui | decide, registra e segue |
-| 2 | o C-level do domínio (por exemplo, `bigtech:caetano-cto` em engenharia) | dúvida técnica ou de produto, reversível, fora do escopo da sessão | com o líder dormindo, pergunta ao C-level, que decide e registra para ratificação do líder; com o líder acordado, pergunta ao líder |
-| 3 | só o líder | commit depois que o classificador de permissão barrou um agente; permissão; regra ou lei; gasto; ação irreversível; uso da GPU; merge no ramo principal; tag; deploy | grava a pergunta nas pendências, com a recomendação, ANTES de bloquear, e troca de trabalho |
+| 1 | the session itself | technical decision, reversible, within the scope of the order; cheap tie-break and reversible choice go here | decides, records and moves on |
+| 2 | the C-level of the domain (for example `bigtech:caetano-cto` in engineering) | technical or product doubt, reversible, outside the session's scope | with the leader asleep, asks the C-level, which decides and records it for the leader's ratification; with the leader awake, asks the leader |
+| 3 | the leader only | commit after the permission classifier blocked an agent; permission; rule or law; spend; irreversible action; GPU use; merge to the main branch; tag; deploy | records the question in the pending items, with the recommendation, BEFORE blocking, and switches work |
 
-O C-level é caro (opus): entra só na dúvida técnica de verdade, não em toda pergunta. A presença vem da bandeira "líder dormindo", nunca de suposição. Leia a pergunta antes de classificá-la e ajuste a matriz a partir das paradas reais.
+The C-level is expensive (opus): it enters only on a real technical doubt, not on every question. Presence comes from the "leader asleep" flag, never from assumption. Read the question before classifying it, and adjust the matrix from the real stops.
 
-## Pré-voo, enfileire e siga, resumo ao acordar
+## Pre-flight, queue and keep going, summary on waking
 
-- **Pré-voo:** antes de o líder dormir, cada sessão lista as decisões que prevê precisar, e o líder responde tudo de uma vez.
-- **Fatia que depende da resposta:** três saídas, nesta ordem. (1) Pegue um item sem dependência da pergunta, pela coluna Pré-requisito do `TODO.md`: outra onda ou grupo, teste ou doc da parte feita, ou a limpeza da onda. (2) Se a escolha for reversível, siga a opção recomendada deixada na fila, num ramo próprio, sem merge, sem push no main e sem tag, para o líder aprovar ou descartar de manhã; nunca com o irreversível (deploy, permissão, apagar dado, rotação de chave, schema, segredo). (3) Se nada sobrar, pare de verdade: parado sem trabalho não gasta.
-- **Enfileire e siga:** diante de uma decisão classe 3, a sessão grava a pergunta nas pendências do projeto (a INBOX do `TODO.md`, se houver), com a recomendação, e passa ao próximo item que não depende dela.
-- **Resumo único ao acordar:** todas as decisões pendentes, em lote, cada uma com a sua recomendação.
+- **Pre-flight:** before the leader sleeps, each session lists the decisions it foresees needing, and the leader answers all of them at once.
+- **Slice that depends on the answer:** three exits, in this order. (1) Take an item with no dependency on the question, via the Pré-requisito column of `TODO.md`: another wave or group, test or doc of the part done, or the wave's cleanup. (2) If the choice is reversible, follow the recommended option left in the queue, on its own branch, with no merge, no push to main and no tag, for the leader to approve or discard in the morning; never with the irreversible (deploy, permission, deleting data, key rotation, schema, secret). (3) If nothing is left, stop for real: stopped without work spends nothing.
+- **Queue and keep going:** faced with a class 3 decision, the session records the question in the project's pending items (the INBOX of `TODO.md`, if there is one), with the recommendation, and moves on to the next item that does not depend on it.
+- **Single summary on waking:** all pending decisions, in a batch, each with its recommendation.
 
-## Vigia sem modelo (`bin/vigia.sh`)
+## Model-free watchman (`bin/vigia.sh`)
 
-Laço de sessão morre com `/compact`, reinício e fechamento; o timer do sistema sobrevive a sessão morta, a limite de uso e a `/clear`, e a parte mecânica roda offline, sem modelo. O vigia não lê journal nem coredump: a detecção de crash é só do daemon do `/bigtech:watchcode`.
+Session loops die with `/compact`, restart and closing; the system timer survives a dead session, a usage limit and `/clear`, and the mechanical part runs offline, with no model. The watchman does not read the journal or coredumps: crash detection belongs only to the `/bigtech:watchcode` daemon.
 
-| Subcomando | O que faz |
+| Subcommand | What it does |
 |---|---|
-| `check [--dry-run]` | uma passada: lê os JSON de sessão e o mtime dos transcripts, aplica os detectores, grava o estado no `log.tsv` e avisa o celular só do desvio novo (KDE Connect; sem ele, `notify-send`). Com `--dry-run`, só imprime o estado e os desvios (`NOVO` ou `ja avisado`), sem gravar nem avisar. |
-| `status` | por sessão e no total, a disponibilidade e os minutos em espera das últimas 24 h, lidos do `log.tsv` |
-| `instalar [--intervalo MIN]` | instala e liga o timer `bigtech-eficacia.timer` do systemd --user, com prioridade mínima (padrão 5 min); sem `systemctl`, falha com mensagem clara |
-| `remover` | desliga e apaga o timer e o serviço |
-| `dormir` e `acordar` | criam e apagam a bandeira `lider_dormindo` |
+| `check [--dry-run]` | one pass: reads the session JSONs and the transcripts' mtime, applies the detectors, writes the state to `log.tsv` and alerts the phone only of a new deviation (KDE Connect; without it, `notify-send`). With `--dry-run`, it only prints the state and the deviations (`NOVO` or `ja avisado`), without writing or alerting. |
+| `status` | per session and in total, the availability and the minutes waiting over the last 24 h, read from `log.tsv` |
+| `instalar [--intervalo MIN]` | installs and enables the systemd --user timer `bigtech-eficacia.timer`, with minimum priority (default 5 min); without `systemctl`, it fails with a clear message |
+| `remover` | turns off and deletes the timer and the service |
+| `dormir` and `acordar` | create and delete the `lider_dormindo` flag |
 
-**Config opcional** em `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json`. A chave `esperadas` lista os nomes de sessão (o campo `name` do JSON da sessão, como o `check --dry-run` os mostra). Sem o arquivo, valem os padrões e nenhuma sessão conta como esperada, e o detector de sessão morta fica desligado.
+**Optional config** at `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json`. The `esperadas` key lists the session names (the `name` field of the session JSON, as `check --dry-run` shows them). Without the file, the defaults apply and no session counts as expected, and the dead-session detector stays off.
 
 ```json
 {
@@ -105,39 +105,39 @@ Laço de sessão morre com `/compact`, reinício e fechamento; o timer do sistem
 }
 ```
 
-**Estado** em `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, a bandeira `lider_dormindo` e as paradas em `parada/<nome>`. Para marcar uma parada ordenada e desmarcá-la ao retomar:
+**State** in `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, the `lider_dormindo` flag and the stops in `parada/<nome>`. To mark an ordered stop and unmark it on resuming:
 
 ```bash
 d="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/parada"
-mkdir -p "$d" && touch "$d/projeto-a"   # pausa: a sessão não vira desvio
-rm -f "$d/projeto-a"                    # retomada
+mkdir -p "$d" && touch "$d/projeto-a"   # pause: the session does not become a deviation
+rm -f "$d/projeto-a"                    # resume
 ```
 
-**Limite atual (A):** o timer avisa o celular, mas não acorda a sessão de gerência. A gerência age quando é chamada e lê o estado com `vigia.sh check --dry-run`.
+**Current limit (A):** the timer alerts the phone, but does not wake the management session. The management acts when it is called and reads the state with `vigia.sh check --dry-run`.
 
-## Trava "líder dormindo": estado da verificação
+## "Leader asleep" lock: verification status
 
-- **Estado: verificado ao vivo em 24/11/2026: com a bandeira ligada, a pergunta foi negada.** O script `bin/hook_lider_dormindo.sh` está no `hooks/hooks.json` do plugin, no PreToolUse com matcher `AskUserQuestion`. Com a bandeira, ele nega a pergunta e manda gravá-la nas pendências e trocar de trabalho; sem ela, sai em silêncio. A documentação oficial diz que o PreToolUse cobre toda chamada de ferramenta, e o script tem teste próprio (`tests/test_hook_lider_dormindo.sh`).
-- **Fila e decisões:** a pergunta barrada vai a `<estado>/fila.md`, com hora, sessão e opções (escrita com flock). Decisão de C-level: `vigia.sh registrar "<texto>"` grava em `decisoes_clevel.md`. `vigia.sh acordar` imprime as duas e move para `arquivo/<data-hora>/`. O hook Stop (`bin/hook_fim_turno.sh`) bloqueia uma vez o fim de turno com a bandeira, conforme a doc oficial (`stop_hook_active`, `decision: block`); com `stop_hook_active` verdadeiro, libera, sem laço.
-- **Como conferir:** na raiz do plugin, `grep -n lider_dormindo hooks/hooks.json` mostra o registro. Para a prova ao vivo, num perfil de teste (`CLAUDE_CONFIG_DIR` isolado) com o plugin instalado, rode `vigia.sh dormir`, provoque uma pergunta e confira que ela volta negada com o motivo; depois, `vigia.sh acordar`.
-- **Se a prova falhar,** a bandeira só vale se a sessão a ler antes de perguntar (modo `projeto`, passo 2). Isso é lembrete, e lembrete não segura (último tópico desta página).
+- **Status: verified live on 24/11/2026: with the flag on, the question was denied.** The script `bin/hook_lider_dormindo.sh` is in the plugin's `hooks/hooks.json`, on PreToolUse with matcher `AskUserQuestion`. With the flag, it denies the question and makes it be recorded in the pending items and switch work; without it, it exits silently. The official documentation says PreToolUse covers every tool call, and the script has its own test (`tests/test_hook_lider_dormindo.sh`).
+- **Queue and decisions:** the blocked question goes to `<estado>/fila.md`, with time, session and options (written under flock). C-level decision: `vigia.sh registrar "<texto>"` writes to `decisoes_clevel.md`. `vigia.sh acordar` prints both and moves them to `arquivo/<data-hora>/`. The Stop hook (`bin/hook_fim_turno.sh`) blocks the end of the turn once with the flag on, per the official documentation (`stop_hook_active`, `decision: block`); with `stop_hook_active` true, it releases, with no loop.
+- **How to check:** at the plugin root, `grep -n lider_dormindo hooks/hooks.json` shows the registration. For the live proof, in a test profile (isolated `CLAUDE_CONFIG_DIR`) with the plugin installed, run `vigia.sh dormir`, provoke a question and confirm it comes back denied with the reason; then run `vigia.sh acordar`.
+- **If the proof fails,** the flag only works if the session reads it before asking (`projeto` mode, step 2). That is a reminder, and a reminder does not hold (last topic on this page).
 
-## Dieta de gasto da gerência
+## Management spend diet
 
-- Prompt de tick curto, que aponta para a memória em vez de repetir regras.
-- Relato por exceção: gerência e sessões só falam quando algo muda e exige ação.
-- Um ciclo, não dois: não rode o `/bigtech:olhe_agentes` junto com outro tick.
-- Sem ListAgents nem `docker ps` por rotina.
-- Push uma vez por episódio.
-- Cadência só muda com aprovação do líder.
-- Recomeço enxuto da sessão de gerência: `/memo_persistente` e `/clear` são do líder.
-- Não discuta plano na sessão mais cara: grave o plano e implemente numa sessão nova.
-- Meça a sobrecarga de gestão e o custo do atraso e mostre-os ao líder. O % de uso vem dele.
+- A short tick prompt that points to memory instead of repeating the rules.
+- Report by exception: the management and the sessions speak only when something changes and requires action.
+- One cycle, not two: do not run `--sessao` alongside the timer or another tick.
+- No ListAgents or `docker ps` in routine.
+- Push once per episode.
+- The cadence changes only with the leader's approval.
+- Lean restart of the management session: `/memo_persistente` and `/clear` belong to the leader.
+- Do not discuss a plan in the most expensive session: write the plan down and implement it in a new session.
+- Measure management overhead and the cost of delay, and show them to the leader. The usage % comes from him.
 
-## Limpeza
+## Cleanup
 
-Cada sessão limpa os próprios builds e temporários sem uso ao fechar cada onda, sem ser cobrada. A gerência não cobra limpeza de hora em hora, porque a cobrança horária rodou três vezes sem apagar nada. Esta skill não muda nenhuma regra do usuário: a regra de limpeza dele continua como está.
+Each session cleans its own unused builds and temporary files when it closes each wave, without being charged. The management does not charge hourly cleanup, because the hourly charge ran three times without deleting anything. This skill changes no user rule: his cleanup rule stays as it is.
 
-## O limite: lembrete não segura
+## The limit: a reminder does not hold
 
-Lembrete em prompt e memória não segura; o conserto é mecânico e preventivo. Na noite de origem, a ordem estava em todo prompt de tick e a mesma lição estava na memória havia dias, e nada disso mudou o comportamento. Por isso cada conserto desta skill é um mecanismo (timer, bandeira, hook, pendência gravada antes de bloquear) ou um passo que acontece antes do problema (o pré-voo), nunca mais um aviso.
+A reminder in a prompt or in memory does not hold; the fix is mechanical and preventive. On the origin night, the order was in every tick prompt and the same lesson had been in memory for days, and none of that changed the behavior. That is why each fix in this skill is a mechanism (timer, flag, hook, pending item recorded before blocking) or a step taken before the problem (the pre-flight), never another warning.
