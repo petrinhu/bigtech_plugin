@@ -1,4 +1,6 @@
-## [Unreleased]
+## [2.2.0] - 2026-11-29
+
+Monitor de agentes dentro da `eficacia`, com o texto da skill em inglês. A constelação segue com **71 agents**, e as skills passam a **15**.
 
 ### Changed
 
