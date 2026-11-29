@@ -20,7 +20,7 @@ and then: "crie uma skill chamada olhe_agentes que ligue sempre esse monitor" (m
 The directory keeps the old name (olhe_agentes) so that the deadline and the leader's stop already recorded are not lost.
 
 - `prazo`: epoch of the end (start + 7 days).
-- `parada_do_lider`: exists while there is an ORDERED STOP by the user. The main writes the file when the user orders the stop and deletes it when he says to continue. Line 1 is the date; the rest is what stopped and why.
+- `parada_do_lider`: exists while there is an ORDERED STOP by the user. The main writes the file when the user orders the stop and deletes it when they say to continue. Line 1 is the date; the rest is what stopped and why.
 - `concluido_avisado`: identifier of the last work already announced as done, to avoid repeating the notice.
 
 ## Optional dependencies
@@ -34,7 +34,7 @@ The monitor works without either one. Each is optional and only counts if it exi
 2. If `prazo` does not exist or has already expired, write `$(( $(date +%s) + 7*86400 ))`.
 3. If the timer `bigtech-eficacia.timer` is active (`systemctl --user is-active --quiet bigtech-eficacia.timer`), do NOT arm the cycle: the timer's watchman already covers the sessions. Tell the user and suggest `/bigtech:eficacia --gerente`. Without the timer, arm the cycle: `ScheduleWakeup` with `delaySeconds: 300` and `prompt: "/bigtech:eficacia --sessao --tick"`.
 4. Answer the user in one line: monitor on, the time of the next tick, the deadline, and whether a user stop is active.
-**Limit that must be declared:** the monitor lives INSIDE the session. If the window closes or Claude crashes, the ticks stop with it. Nothing from outside safely resumes the session. To survive a restart, offer the user the local twin: the system's local scheduler or `/schedule`; the choice is his.
+**Limit that must be declared:** the monitor lives INSIDE the session. If the window closes or Claude crashes, the ticks stop with it. Nothing from outside safely resumes the session. To survive a restart, offer the user the local twin: the system's local scheduler or `/schedule`; the choice is theirs.
 
 ## `--sessao --off`
 `ScheduleWakeup` with `stop: true`, then one line confirming it. The state files stay.
@@ -59,7 +59,7 @@ Shows the remaining deadline, the user's stop (yes or no, and its text), autonom
    An agent stopped in flight first gets the simplest test (one word, asking for its state); only if it stays stopped does it get `SendMessage` with the resumption: "siga, relate em 3 linhas o que já tem".
 6. **Autonomous mode OFF:**
    - the work in progress is over (everything committed and reported, no agent in flight and, if there is a snapshot, nothing pending in it): write "trabalho concluído: <o quê>", once per job (`concluido_avisado`);
-   - not over and stopped WITHOUT a user order: find the reason, present the cause and the options, and resume the work only after his choice.
+   - not over and stopped WITHOUT a user order: find the reason, present the cause and the options, and resume the work only after their choice.
 7. Nothing to do: one short line ("tick hh:mm, tudo em ordem" or "tick hh:mm, parada do líder ativa").
 8. Reschedule within the session while it lives: `ScheduleWakeup` 300 s with `prompt: "/bigtech:eficacia --sessao --tick"`; death by restart is declared in the limit of `--sessao`.
 

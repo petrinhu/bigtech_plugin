@@ -132,11 +132,11 @@ rm -f "$d/projeto-a"                    # resume
 - The cadence changes only with the leader's approval.
 - Lean restart of the management session: `/memo_persistente` and `/clear` belong to the leader.
 - Do not discuss a plan in the most expensive session: write the plan down and implement it in a new session.
-- Measure management overhead and the cost of delay, and show them to the leader. The usage % comes from him.
+- Measure management overhead and the cost of delay, and show them to the leader. The usage % comes from them.
 
 ## Cleanup
 
-Each session cleans its own unused builds and temporary files when it closes each wave, without being charged. The management does not charge hourly cleanup, because the hourly charge ran three times without deleting anything. This skill changes no user rule: his cleanup rule stays as it is.
+Each session cleans its own unused builds and temporary files when it closes each wave, without being charged. The management does not charge hourly cleanup, because the hourly charge ran three times without deleting anything. This skill changes no user rule: their cleanup rule stays as it is.
 
 ## The limit: a reminder does not hold
 
