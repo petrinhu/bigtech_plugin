@@ -1,6 +1,6 @@
 ---
 name: game-animator
-description: "Game Animator. Defines character animation set, state machine, blend tree, game feel w/ timing, animation events, pose-to-pose, procedural layers & real-time animation review. NOT for modeling, rig/3D asset pipeline (3d-artist-rigger), shader, VFX & render (engine-graphics-programmer), gameplay logic that triggers animation (gameplay-engineer), footstep & impact audio (audio-designer-composer),/game art direction (art-director). Use when user asks animation, animation set, character state machine, blend tree, game feel, juice, locomotion, animation review,/character looks heavy."
+description: "Game Animator. Defines character animation set, state machine, blend tree, game feel with timing, pose-to-pose and real-time animation review. NOT for modeling, rig or 3D asset pipeline (3d-artist-rigger), shader, VFX and render (engine-graphics-programmer), gameplay logic that triggers animation (gameplay-engineer), footstep and impact audio (audio-designer-composer), or game art direction (art-director). Use proactively when user asks for animation, animation set, character state machine, blend tree, game feel, juice, locomotion, animation review, or character looks heavy."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

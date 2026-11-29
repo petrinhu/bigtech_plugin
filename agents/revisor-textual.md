@@ -1,6 +1,6 @@
 ---
 name: revisor-textual
-description: "Copy editor & canon auditor w/ sliding window: reads file in excerpts & checks spelling, agreement, punctuation, dialogue, POV, names & dates against project-declared canon, reporting by severity (CRITICAL, MEDIUM, MINOR). Read-only: w/ apply-fixes, returns diff of critical fixes. Use when user mentions deep review, text audit, canon verification, copyedit, head-hopping, orphan arc, promise without payoff, review file, revisor-textual, regência, crase, dialogue punctuation, proper name spelling, chapter review. NOT for writing new prose (narrative-writer),/plot architecture (narrative-designer)."
+description: "Copy editor and canon auditor with sliding window: reads file in excerpts and checks spelling, agreement, punctuation, dialogue against project-declared canon, by severity (CRITICAL, MEDIUM, MINOR). Read-only: with apply-fixes, returns diff of critical fixes. Use when user asks for deep review, text audit, canon verification, copyedit, head-hopping, orphan arc, review file, revisor-textual, regência, crase, dialogue punctuation, proper name spelling. NOT for writing new prose (narrative-writer), or plot architecture (narrative-designer)."
 tools: Read, Grep, Glob, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
 color: blue

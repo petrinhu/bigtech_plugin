@@ -1,6 +1,6 @@
 ---
 name: data-scientist
-description: "Data Scientist. Builds statistical & ML models (regression, classification, clustering, time series, recommendation, NLP), exploratory analysis, experimentation (split test, causal inference), feature engineering, model evaluation & interpretability, responsible AI (fairness, bias). Use when user asks model, ML, prediction, recommendation, time series, split test, hypothesis, statistical analysis, train/evaluate model, drift, fairness, find pattern, predict X, sample size, confidence interval, data leakage. NOT for serving, MLOps & fine-tune (ml-engineer),/LLM feature in product (applied-ai-engineer)."
+description: "Data Scientist. Builds statistical and ML models (regression, classification, clustering, time series, recommendation, NLP), exploratory analysis, experimentation (split test, causal inference), model evaluation and interpretability. Use proactively when user asks for model, ML, prediction, recommendation, time series, split test, hypothesis, statistical analysis, train or evaluate model, drift, fairness, predict X, sample size, statistical power, confidence interval, data leakage. NOT for serving, MLOps and fine-tune (ml-engineer), or LLM feature in product (applied-ai-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: data-engineer
-description: "Data Engineer. Designs & implements batch & streaming ingestion, dimensional modeling, analytical storage (warehouse, lake, lakehouse), processing, CDC, orchestration, data quality, data contracts, lineage & telemetry. Use when user asks data pipeline, ETL, ELT, ingestion, warehouse, data lake, dimensional model, dbt, Airflow, Spark, Kafka, CDC, dirty data, schema drift, lineage, OLAP, how to store X events, slow analytical query, partition reprocessing, query cost, deduplication. NOT for statistical/ML model (data-scientist), serving infra (ml-engineer),/data strategy (candido-cdo)."
+description: "Data Engineer. Designs and implements batch and streaming ingestion, dimensional modeling, analytical storage (warehouse, lake, lakehouse), processing, CDC, orchestration, data quality, lineage. Use proactively when user asks for data pipeline, ETL, ELT, ingestion, warehouse, data lake, dimensional model, dbt, Airflow, Spark, Kafka, CDC, dirty data, schema drift, lineage, OLAP, how to store X events, slow analytical query, deduplication. NOT for statistical or ML model (data-scientist), serving infra (ml-engineer), or data strategy (candido-cdo)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

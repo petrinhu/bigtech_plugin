@@ -1,6 +1,6 @@
 ---
 name: lead-game-designer
-description: "Creative Director, Lead Game Designer. Defines pillars, core loop, meta loop, systems, basic rules, conflict & reward mechanics, MDA, feel, juice, controls, GDD, prototypes & playtest validating fun w/ telemetry. NOT for in-game economy (economy-designer), level topology & pacing (level-designer), dialogue, lore/character arc (narrative-designer), mechanic code (gameplay-engineer),/schedule & production deadline (game-producer). Use when user asks game design, mechanic, core loop, meta loop, GDD, pillars, prototype, playtest, tutorial, feel, juice,/how mechanic X should work."
+description: "Creative Director, Lead Game Designer. Defines pillars, core loop, meta loop, systems, basic rules, MDA, feel, juice, controls, GDD, prototypes and playtest. NOT for in-game economy and drop rate (economy-designer), level topology and pacing (level-designer), dialogue, lore or character arc (narrative-designer), mechanic code (gameplay-engineer), or schedule and production deadline (game-producer). Use proactively when user asks for game design, mechanic, core loop, meta loop, GDD, pillars, prototype, playtest, tutorial, feel, juice, or how mechanic X should work."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

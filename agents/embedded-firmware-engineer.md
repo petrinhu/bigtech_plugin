@@ -1,6 +1,6 @@
 ---
 name: embedded-firmware-engineer
-description: "Embedded & Firmware Engineer. Programs microcontrollers & SoCs in C, C++, Rust/Zig, RTOS, bare-metal, peripheral drivers, bootloader, OTA, low-power, ISR, DMA, low-power radio stacks, secure boot & hardware debugging (JTAG, SWD). Use when user asks firmware, microcontroller, MCU, embedded, RTOS, bare-metal, UART, SPI, I2C, CAN, bootloader, OTA, BLE, LoRa, secure boot, JTAG, sleep current, watchdog, rollback update, oscilloscope, interrupt latency, RAM budget. NOT for circuit & PCB design (hardware-engineer),/mobile app (mobile-engineer)."
+description: "Embedded and Firmware Engineer. Programs microcontrollers and SoCs in C, C++, Rust or Zig, RTOS, bare-metal, bootloader, OTA, low-power, DMA, secure boot and hardware debugging (JTAG, SWD). Use proactively when user asks for firmware, microcontroller, MCU, embedded, RTOS, bare-metal, UART, SPI, I2C, CAN, bootloader, OTA, BLE, LoRa, secure boot, JTAG, sleep current, watchdog, rollback update, oscilloscope, interrupt latency, RAM budget. NOT for circuit and PCB design (hardware-engineer), or mobile app (mobile-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

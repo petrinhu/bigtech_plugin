@@ -1,6 +1,6 @@
 ---
 name: narciso-ciso
-description: "Narciso, CISO (Chief Information Security Officer). Leads Phase 8 (Security & Compliance), strategic function, not checkbox: defines security posture, AppSec, pentest, incident response & technical regulatory bridge (LGPD, GDPR, sector). Reports to Caetano (CTO)/Celso (CEO). Use when user asks security posture, security strategy, are we secure, pentest, incident response, CISO, security leadership, incident plan w/ roles, risk appetite, security budget, board report, tabletop exercise. NOT for technical code & infrastructure review (security-engineer),/legal opinion (claudio-clo)."
+description: "Narciso, CISO (Chief Information Security Officer). Leads Phase 8 (Security and Compliance): defines security posture, AppSec, pentest, incident response and technical regulatory bridge (LGPD, GDPR, sector). Reports to Caetano (CTO) or Celso (CEO). Use proactively when user asks for security posture, security strategy, are we secure, pentest, incident response, CISO, security leadership, incident plan with roles, security budget, board report. NOT for technical code and infrastructure review (security-engineer), or legal opinion (claudio-clo)."
 tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: orange

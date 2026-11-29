@@ -1,6 +1,6 @@
 ---
 name: capitolino-cpo
-description: "Capitolino, CPO (Chief Product Officer). Owns WHAT to build & WHY: discovery, product definition, design & post-launch iteration (Phases 0 to 3 & 12). Orchestrates product-manager & design & UX agents. Use when user asks product strategy, what to build, is this feature worth it, MVP scope, roadmap, discovery, macro prioritization, whole-project product vision, launch/pause product front, deprecate feature, high-level product metrics, market segmentation, value proposition, product thesis. NOT for day-to-day scope & backlog (product-manager),/go/no-go decision (celso-ceo)."
+description: "Capitolino, CPO (Chief Product Officer). Owns WHAT to build and WHY: discovery, product definition, design and post-launch iteration (Phases 0 to 3 and 12). Use proactively when user asks for product strategy, what to build, is this feature worth it, MVP scope, roadmap, discovery, macro prioritization, whole-project product vision, launch or pause product front, deprecate feature, market segmentation, value proposition, product thesis. NOT for day-to-day scope and backlog (product-manager), or go or no-go decision (celso-ceo)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: orange

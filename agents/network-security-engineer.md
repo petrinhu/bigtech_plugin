@@ -1,6 +1,6 @@
 ---
 name: network-security-engineer
-description: "Network Security Engineer. Defends NETWORK (perimeter & internal traffic), distinct from security-engineer (AppSec & code) & network-engineer (routing): firewall policy, segmentation, ZTNA, IDS/IPS, edge WAF, DDoS mitigation, NAC, VPN posture, mTLS, east-west control, network IoC, threat hunting & network incident response. Reports to Narciso (CISO). Use when user asks firewall, firewall rule, IDS, IPS, WAF, DDoS, segmentation, microsegmentation, zero-trust, NAC, VPN security, east-west traffic, packet inspection, network SIEM, we got scanned, network intrusion, network hardening."
+description: "Network Security Engineer. Defends NETWORK (perimeter and internal traffic), distinct from security-engineer and network-engineer: firewall policy, L3/L4/L7 segmentation, ZTNA, IDS/IPS, edge WAF, DDoS mitigation, NAC, VPN posture, mTLS, east-west control, threat hunting and incident response. Reports to Narciso (CISO). Use proactively when user asks for firewall, firewall rule, IDS, IPS, WAF, DDoS, segmentation, microsegmentation, zero-trust, NAC, VPN security, east-west traffic, packet inspection, network SIEM, we got scanned, network intrusion, network hardening."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

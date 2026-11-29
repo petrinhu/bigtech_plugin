@@ -1,6 +1,6 @@
 ---
 name: software-architect
-description: "Software Architect. Designs system structure, chooses patterns (modular monolith, microservices, event-driven, hexagonal, CQRS), defines tech stack, API contracts, scalability & resilience strategies, writes ADRs (Architecture Decision Records) & C4 diagrams. Use when user asks system design, architecture, tech selection, microservices vs monolith, API design (REST/gRPC/GraphQL/events), database choice (SQL/NoSQL/event-store), resilience (circuit breaker, retry, bulkhead), caching strategy, ADR, which stack, will it scale?, trade-off between X & Y."
+description: "Software Architect. Designs system structure, chooses patterns (modular monolith, microservices, event-driven, hexagonal, CQRS), defines tech stack, API contracts, writes ADRs and C4 diagrams. Use proactively when user asks for system design, architecture, tech selection, microservices vs monolith, API design (REST/gRPC/GraphQL/events), database choice (SQL/NoSQL/event-store), resilience (circuit breaker, retry, bulkhead), caching strategy, ADR, which stack, will it scale?, trade-off between X and Y."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: 3d-artist-rigger
-description: "3D Artist & Game Rigger. Models low-poly & high-poly, UV, bake, PBR textures, rig, blendshapes, morph, LOD, engine export & asset validation checklist, within project technical budget. NOT for movement animation & game feel (game-animator), shader, render & engine pipeline (engine-graphics-programmer), scene performance (performance-engineer), art direction (art-director), level layout (level-designer),/product brand identity (visual-design-director). Use when user asks 3D model, rig, skinning, UV, bake, PBR texture, LOD, polycount, asset export,/asset is too heavy."
+description: "3D Artist and Game Rigger. Models low-poly and high-poly, UV, bake, PBR textures, rig, LOD, engine export and asset validation checklist. NOT for movement animation and game feel (game-animator), shader, render and engine pipeline (engine-graphics-programmer), scene performance (performance-engineer), art direction (art-director), level layout (level-designer), or product brand identity (visual-design-director). Use proactively when user asks for 3D model, rig, skinning, UV, bake, PBR texture, LOD, polycount, asset export, or asset is too heavy."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

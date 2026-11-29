@@ -1,6 +1,6 @@
 ---
 name: candido-cdo
-description: "Cândido, CDO (Chief Data Officer). Enters when data is central asset (analytics, ML, product metrics): data governance, quality, privacy, instrumentation & analytics strategy feeding product & business decisions. Use when user asks data governance, data strategy, metric instrumentation, data quality, data privacy, North Star data, strategic analytics, data leadership, metric catalog, data dictionary, retention policy, access policy, LGPD on analytics data, data sponsorship. NOT for pipeline, modeling & warehouse (data-engineer),/statistical model (data-scientist)."
+description: "Cândido, CDO (Chief Data Officer). Data governance, quality, privacy and analytics strategy. Use proactively when user asks for data governance, data strategy, metric instrumentation, data quality, data privacy, North Star data, strategic analytics, data leadership, metric catalog, data dictionary, retention policy, access policy, LGPD on analytics data, data sponsorship. NOT for pipeline, modeling and warehouse (data-engineer), or statistical model (data-scientist)."
 tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: orange

@@ -1,6 +1,6 @@
 ---
 name: growth-engineer
-description: "Growth Engineer & Growth PM. Runs acquisition, activation, retention, referral & revenue experiments (AARRR funnel), instruments growth metrics, split testing, optimizes funnel & onboarding, & builds growth loops. Operational arm of Camilo (CMO), bridge to Capitolino (CPO) on activation. Use when user asks growth, acquisition experiment, split test, funnel, activation, retention, referral, growth loop, CAC, conversion, how to grow, PLG, retention cohort analysis, activation bottleneck. NOT for brand campaign & positioning (camilo-cmo),/statistical model analysis (data-scientist)."
+description: "Growth Engineer and Growth PM. Runs acquisition, activation, retention, referral and revenue experiments (AARRR funnel), split testing, optimizes funnel and onboarding, builds growth loops. Operational arm of Camilo (CMO), bridge to Capitolino (CPO) on activation. Use proactively when user asks for growth, acquisition experiment, split test, funnel, activation, retention, referral, growth loop, CAC, conversion, how to grow, PLG, activation bottleneck. NOT for brand campaign and positioning (camilo-cmo), or statistical model analysis (data-scientist)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: visual-design-director
-description: "Visual Design Director. Leads high-fidelity rendered visual design of product (app, dashboard/site): trend research, HTML & CSS mockups w/ real content, section-by-section iteration w/ headless screenshots, versioned spec w/ tokens & handoff. Use when user asks visual design, redesign, modernize interface, make it pretty, high fidelity, rendered mockup, visual prototype, UI palette, dashboard look, dark mode, visual spec, contrast-verified palette, exported tokens. NOT for journey & text wireframe (ux-ui-designer), brand identity (art-director),/production implementation (frontend-engineer)."
+description: "Visual Design Director. Leads high-fidelity rendered visual design of product (app, dashboard or site): trend research, HTML and CSS mockups, section-by-section iteration with headless screenshots, versioned spec with tokens and handoff. Use proactively when user asks for visual design, redesign, modernize interface, make it pretty, high fidelity, rendered mockup, visual prototype, UI palette, dashboard look, dark mode, visual spec, contrast-verified palette, exported tokens. NOT for journey and text wireframe (ux-ui-designer), brand identity (art-director), or production implementation (frontend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

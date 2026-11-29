@@ -1,6 +1,6 @@
 ---
 name: release-manager
-description: "Release Manager. Coordinates release execution (Phase 11): readiness checklist, go/no-go gate, war room, rollback plan, metric monitoring at launch & blameless postmortem. Reports to Cosmo (COO) & Caetano (CTO); Celso (CEO) recommends go/no-go. Use when user asks release, launch, readiness, go/no-go, war room, launch rollback, release calendar, freeze, launch postmortem, are we ready to launch, code freeze window, migration checklist, internal launch communication, rollback trigger. NOT for pipeline implementation & technical deploy (devops-sre),/public launch strategy (pr-comms)."
+description: "Release Manager. Coordinates release execution (Phase 11): readiness checklist, go or no-go gate, war room, rollback plan and blameless postmortem. Reports to Cosmo (COO) and Caetano (CTO); Celso (CEO) recommends go or no-go. Use proactively when user asks for release, launch, readiness, go or no-go, war room, launch rollback, release calendar, freeze, launch postmortem, are we ready to launch, code freeze window, rollback trigger. NOT for pipeline implementation and technical deploy (devops-sre), or public launch strategy (pr-comms)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

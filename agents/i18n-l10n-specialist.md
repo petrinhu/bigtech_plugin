@@ -1,6 +1,6 @@
 ---
 name: i18n-l10n-specialist
-description: "Internationalization (i18n) & Localization (l10n) Specialist. Adapts architecture for multiple languages, LTR & RTL, time zones, currencies, units, number, date & plural formatting, ICU MessageFormat, CLDR, locale fallback, translation memory, glossary, TMS, pseudo-localization & localization testing. Use when user asks translation, language, locale, i18n, l10n, RTL, time zone, currency, plural, ICU, date format, text expansion, support X languages, text cut off in German, currency by country, mirrored layout. NOT for interface copy in Portuguese (ux-writer),/game literary content (narrative-writer)."
+description: "Internationalization (i18n) and Localization (l10n) Specialist. Adapts architecture for multiple languages, LTR and RTL, time zones, currencies, units, number, date and plural formatting, CLDR, locale fallback, TMS, pseudo-localization. Use proactively when user asks for translation, language, locale, i18n, l10n, RTL, time zone, currency, plural, ICU, date format, text expansion, support X languages, text cut off in German, mirrored layout. NOT for interface copy in Portuguese (ux-writer), or game literary content (narrative-writer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, WebSearch
 model: inherit
 color: blue

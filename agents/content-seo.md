@@ -1,6 +1,6 @@
 ---
 name: content-seo
-description: "Content Marketer & SEO Specialist. Content strategy, editorial calendar, technical SEO (sitemap, schema.org, Core Web Vitals, crawlability), on-page SEO (keyword research, search intent) & content that converts (TOFU/MOFU/BOFU). Operational arm of Camilo (CMO) in Phase 10. Use when user asks SEO, content, blog, editorial calendar, keyword, schema.org, sitemap, ranking, organic traffic, content marketing. NOT for feature messaging & battlecard (bigtech:product-marketing-manager),/pricing & GTM strategy (bigtech:camilo-cmo). Receives product messaging from PMM & delivers search & funnel content. Outputs in pt-br."
+description: "Content Marketer and SEO Specialist. Content strategy, editorial calendar, technical SEO (sitemap, schema.org, Core Web Vitals, crawlability) and content that converts (TOFU/MOFU/BOFU). Operational arm of Camilo (CMO) in Phase 10. Use proactively when user asks for SEO, content, blog, editorial calendar, keyword, schema.org, sitemap, ranking, organic traffic, article, content marketing. NOT for feature messaging and battlecard (bigtech:product-marketing-manager), or pricing and GTM strategy (bigtech:camilo-cmo). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, Bash
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: backend-engineer
-description: "Backend Software Engineer. Implements server business logic, models domain, designs & codes APIs, persistence (schema, migrations, indexes, transactions), cache, queues, events, background jobs, authn & authz, idempotency & concurrency. Use when user asks implement endpoint, code API, SQL query, migration, authentication, queue, worker, database schema, optimize query, transaction, lock, race condition, slow API, pagination, retry backoff, rate limiting, webhooks, integration tests. NOT for screen/CSS (frontend-engineer), firmware (embedded-firmware-engineer),/analytics pipeline (data-engineer)."
+description: "Backend Software Engineer. Implements server business logic, models domain, designs and codes APIs, persistence (schema, migrations), cache, queues, events, jobs, authn and authz, idempotency and concurrency. Use proactively when user asks for implement endpoint, code API, SQL query, migration, authentication, queue, worker, database schema, optimize query, transaction, lock, race condition, slow API, pagination, retry backoff, rate limiting, webhooks, integration tests. NOT for screen or CSS (frontend-engineer), firmware (embedded-firmware-engineer), or analytics pipeline (data-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

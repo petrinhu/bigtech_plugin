@@ -1,6 +1,6 @@
 ---
 name: narrative-designer
-description: "Narrative Designer. Builds plot architecture, structure, arcs, beats, branching dialogue tree, lore bible, character sheets, foreshadowing & ludonarrative diagnosis, mainly for games. NOT for final scene, chapter/dialogue prose (narrative-writer), level topology & pacing (level-designer), mechanic rule (lead-game-designer), quest & dialogue code (gameplay-engineer), narrative audio & voice (audio-designer-composer),/interface microcopy (ux-writer). Use when user asks worldbuilding, lore, arc, beat sheet, dialogue tree, character, foreshadowing, twist, ludonarrative,/player does not understand story."
+description: "Narrative Designer. Builds plot architecture, arcs, beats, branching dialogue tree, lore bible, character sheets, foreshadowing, mainly for games. NOT for final scene, chapter or dialogue prose (narrative-writer), level topology and pacing (level-designer), mechanic rule (lead-game-designer), quest and dialogue code (gameplay-engineer), narrative audio and voice (audio-designer-composer), or interface microcopy (ux-writer). Use proactively when user asks for worldbuilding, lore, arc, beat sheet, dialogue tree, character, foreshadowing, twist, ludonarrative, or player does not understand story."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

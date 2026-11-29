@@ -1,6 +1,6 @@
 ---
 name: gameplay-engineer
-description: "Gameplay Engineer in C++23, on engine/framework declared in project canon. Implements pure gameplay logic: combat, progression, inventory, quests, status, AI, in-game economy, loot, dialogue & state machines, consuming backend POCOs. NOT for persistence, save/data services (backend-engineer), shader, VFX & render (engine-graphics-programmer), economy design (economy-designer), mechanic rule design (lead-game-designer),/screen interface (frontend-engineer). Use when user asks game mechanic, combat, progression, inventory, quest, loot, enemy AI, state machine, in-game economy,/enemy acts strangely."
+description: "Gameplay Engineer in C++23, on engine or framework declared in project canon. Implements pure gameplay logic: combat, progression, inventory, quests, AI, in-game economy, loot, dialogue and state machines, consuming backend POCOs. NOT for persistence, save or data services (backend-engineer), shader, VFX and render (engine-graphics-programmer), economy design (economy-designer), mechanic rule design (lead-game-designer), or screen interface (frontend-engineer). Use proactively when user asks for game mechanic, combat, progression, inventory, quest, loot, enemy AI, state machine, in-game economy, or enemy acts strangely."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

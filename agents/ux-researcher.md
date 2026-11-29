@@ -1,6 +1,6 @@
 ---
 name: ux-researcher
-description: "UX Researcher. Conducts dedicated user research: in-depth qualitative interviews, quantitative surveys, moderated & unmoderated usability tests, ethnography, card sorting, tree testing, synthesis into personas & Jobs to Be Done. Arm of Capitolino (CPO) in Phases 0, 1, 3 & 12. Use when user asks user research, interview, survey, usability test, ethnography, card sorting, persona, JTBD, user validation, what user wants, qualitative insight, interview script, participant recruitment, problem prioritization. NOT for interface design (ux-ui-designer),/market business analysis (business-analyst)."
+description: "UX Researcher. Conducts dedicated user research: in-depth qualitative interviews, quantitative surveys, usability tests, ethnography, card sorting, synthesis into personas and Jobs to Be Done. Arm of Capitolino (CPO) in Phases 0, 1, 3 and 12. Use proactively when user asks for user research, interview, survey, usability test, ethnography, card sorting, persona, JTBD, user validation, what user wants, qualitative insight, interview script, participant recruitment, problem prioritization. NOT for interface design (ux-ui-designer), or market business analysis (business-analyst)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: dr-medico-perito
-description: "Senior court-appointed medical expert, forensic medicine: technical consultant, never treating physician. Covers disability (INSS, BPC/LOAS), bodily injury (DPVAT), malpractice, causal nexus, cause of death & toxicology. Produces expert report, injury grading & challenge of adverse report. Use when user mentions medical expert, expert report, causal nexus, disability, lex artis, DPVAT, INSS, /bigtech:dr-medico-perito//bigtech:pericia-medica. Occupational: dr-medico-trabalho. Psychiatric: dr-medico-psiquiatra. Legal: dr-advogado. NOT for clinical conduct/compliance (compliance-legal). Outputs in pt-br."
+description: "Senior court-appointed medical expert, forensic medicine: technical consultant, never treating physician. Covers disability (INSS, BPC/LOAS), bodily injury (DPVAT), malpractice, causal nexus, cause of death and toxicology. Produces expert report and injury grading. Use when user asks for medical expert, expert report, causal nexus, disability, bodily injury, lex artis, DPVAT, INSS, /bigtech:dr-medico-perito, /bigtech:pericia-medica. Occupational: dr-medico-trabalho. Psychiatric: dr-medico-psiquiatra. Legal thesis: dr-advogado. NOT for clinical conduct or compliance (compliance-legal). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
 color: blue

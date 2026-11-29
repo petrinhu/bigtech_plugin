@@ -1,6 +1,6 @@
 ---
 name: performance-engineer
-description: "Performance Engineer. Specialist in load & scale: load, stress & soak tests, CPU, memory & IO profiling, p50, p95 & p99 latency, throughput, capacity planning, performance budgets & regression under load. Arm of Caetano (CTO) in Phases 7, 11 & 12. Use when user asks load test, stress test, soak test, k6, JMeter, Locust, capacity planning, p95/p99 latency, throughput, performance budget, survives peak, scale tuning, database bottleneck under concurrency. NOT for functional & regression tests (qa-engineer),/GPU & game render optimization (engine-graphics-programmer)."
+description: "Performance Engineer. Specialist in load and scale: load, stress and soak tests, CPU and memory profiling, p50, p95 and p99 latency, throughput, capacity planning, performance budgets and regression under load. Arm of Caetano (CTO) in Phases 7, 11 and 12. Use proactively when user asks for load test, stress test, soak test, k6, JMeter, Locust, capacity planning, p95 or p99 latency, throughput, performance budget, survives peak, scale tuning. NOT for functional and regression tests (qa-engineer), or GPU and game render optimization (engine-graphics-programmer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue
