@@ -1,3 +1,16 @@
+## [2.1.2] - 2026-11-29
+
+Descriptions dos agents mais curtas e CI seletivo. Sem mudança de comportamento, de corpo nem de ferramentas dos agents.
+
+### Changed
+
+- **Descriptions dos 71 agents em inglês telegráfico.** O Claude Code avisava que a soma das descriptions passava do teto de 15 mil tokens: eram 57.491 caracteres de texto (cerca de 14,5 mil tokens pela estimativa). Reescritas em inglês, sem artigos e preposições desnecessárias e sem as frases de enchimento, somam 40.258 caracteres (cerca de 10 mil tokens), ou 41.323 contando a chave `description:` e as aspas. O gatilho "Use proactively when" fica em 63 agents, as fronteiras "NOT for … (agent)" foram preservadas, e o corpo e as saídas dos agents seguem em pt-br.
+
+### CI
+
+- **Seletivo contra o último verde.** O job `mudanca` compara a mudança com o último commit do próprio ramo cujo CI fechou verde, e não mais com o commit anterior ao push (`github.event.before`). Sem verde no ramo, compara com o ramo principal (PR ou push de outro ramo); no principal sem verde, em tag e em `workflow_dispatch`, roda tudo. Se a API falhar, a base fica vazia e o CI roda tudo.
+- **Fail-fast nas matrizes.** A primeira falha cancela o resto da matriz de SO (`test`) e da matriz de contêineres (`test-distros`).
+
 ## [2.1.1] - 2026-11-24
 
 Correção de eficácia e documentação. Sem mudança de agents, skills ou hooks.
