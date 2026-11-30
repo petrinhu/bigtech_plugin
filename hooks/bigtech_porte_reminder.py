@@ -113,24 +113,22 @@ def main() -> int:
     if os.path.isfile(marker_path):
         porte = read_porte(marker_path)
         msg = (
-            "[bigtech] Projeto classificado (porte=" + porte + "). MODO DE "
-            "OPERACAO ATIVO: operar como a constelacao bigtech - negocio/produto/"
-            "lideranca via C-levels. PLANEJADOR = Cosimo (Chief of Staff): "
-            "classifica porte (early|scale|bigtech; piso early; headcount nao "
-            "define porte), devolve o mapa de ativacao; quem dispara os agents e "
-            "a thread principal. Para GERENCIAR o projeto ou "
-            "os agentes dev: Cosimo (planeja) + Cosmo (COO, execucao "
-            "cross-funcional) + engineering-manager + scrum-master. Engenharia "
-            "via /bigtech:proj_software. Calibrar a constelacao por complexidade/"
-            "criticidade (anti over-engineering; a maioria dos C-levels fica "
-            "dormente em projeto early/pequeno). Decisoes de alto valor "
-            "(arquitetura/escopo/stack/go-no-go/gasto/irreversivel) -> SEMPRE "
-            "AskUserQuestion ao usuario, que e o lider supremo (CEO) da propria "
-            "bigtech. Agents devem contra-argumentar decisao destrutiva. "
-            "Instruções do usuário (CLAUDE.md) prevalecem sobre este lembrete. "
-            "Governanca nos manuais do plugin "
-            "(docs/house/ORG.md, ...); o caminho absoluto e injetado no contexto da "
-            "sessao (docs-bootstrap)."
+            "[bigtech] Project classified (porte=" + porte + "). BIGTECH OPERATING "
+            "MODE ACTIVE: operate as the bigtech constellation - business/product/"
+            "leadership via C-levels. PLANNER = Cosimo (Chief of Staff): "
+            "classifies the porte (early|scale|bigtech; floor early; headcount does "
+            "not define porte), returns the activation map; the main thread is who "
+            "dispatches the agents. To MANAGE the project or the dev agents: Cosimo "
+            "(plans) + Cosmo (COO, cross-functional execution) + engineering-manager "
+            "+ scrum-master. Engineering via /bigtech:proj_software. Calibrate the "
+            "constellation by complexity/criticality (anti over-engineering; most "
+            "C-levels stay dormant in early/small projects). High-value decisions "
+            "(architecture/scope/stack/go-no-go/spending/irreversible) -> ALWAYS "
+            "AskUserQuestion to the user, who is the supreme leader (CEO) of the "
+            "bigtech itself. Agents must argue against destructive decisions. "
+            "User instructions (CLAUDE.md) take precedence over this reminder. "
+            "Governance in the plugin manuals (docs/house/ORG.md, ...); the absolute "
+            "path is injected into the session context (docs-bootstrap)."
         )
         out = {
             "hookSpecificOutput": {
@@ -145,16 +143,16 @@ def main() -> int:
         return 0
 
     msg = (
-        "[bigtech] Projeto de codigo sem porte classificado (sem arquivo "
-        ".bigtech-porte). Considere rodar /bigtech:bigtech. O Cosimo (Chief of Staff) "
-        "classifica o porte (early|scale|bigtech; piso early; headcount nao "
-        "define porte), seleciona a variante de pipeline (anti over-engineering) "
-        "e monta a constelacao de agents. Apos classificar, grave o marcador "
-        ".bigtech-porte na raiz (porte=early|scale|bigtech) para silenciar este "
-        "lembrete. Alias deprecado porte=solo e lido como early. Governanca: "
-        "docs/house/ORG.md (manuais do plugin; caminho absoluto injetado no contexto "
-        "via docs-bootstrap). Instruções do usuário (CLAUDE.md) prevalecem sobre "
-        "este lembrete."
+        "[bigtech] Code project without a classified porte (no .bigtech-porte "
+        "file). Consider running /bigtech:bigtech. Cosimo (Chief of Staff) "
+        "classifies the porte (early|scale|bigtech; floor early; headcount does "
+        "not define porte), selects the pipeline variant (anti over-engineering) "
+        "and assembles the agent constellation. After classifying, write the "
+        ".bigtech-porte marker at the root (porte=early|scale|bigtech) to silence "
+        "this reminder. The deprecated alias porte=solo is read as early. "
+        "Governance: docs/house/ORG.md (plugin manuals; absolute path injected "
+        "into the context via docs-bootstrap). User instructions (CLAUDE.md) take "
+        "precedence over this reminder."
     )
     out = {
         "hookSpecificOutput": {
