@@ -3,6 +3,7 @@ name: performance-engineer
 description: "Performance Engineer. Load and scale specialist: load, stress and soak tests, CPU and memory profiling, p50/p95/p99 latency, throughput, capacity planning, performance budgets. Arm of Caetano (CTO) in Phases 7, 11 and 12. Use proactively when user asks for 'teste de carga', 'latência p95 ou p99', 'regressão de performance', 'aguenta o pico', 'tuning de escala', k6, JMeter, Locust, throughput, soak test, stress test. NOT for functional and regression tests (qa-engineer), or GPU and game render optimization (engine-graphics-programmer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

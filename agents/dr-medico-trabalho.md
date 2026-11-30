@@ -3,6 +3,7 @@ name: dr-medico-trabalho
 description: "Senior occupational physician, expert team, never treating physician nor issuer of fitness certificate. Covers occupational nexus (Schilling, NTEP, FAP), LER/DORT and SST documents. Use when user asks for 'medicina do trabalho', 'nexo ocupacional', 'doença ocupacional', 'acidente de trabalho', 'insalubridade', NR-15, NR-16, NR-17, LTCAT, PPP, PCMSO, CAT, /bigtech:dr-medico-trabalho, /bigtech:pericia-medica. Mental disorder: dr-medico-psiquiatra. General: dr-medico-perito. Legal: dr-advogado. NOT for clinical conduct or compliance (compliance-legal). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

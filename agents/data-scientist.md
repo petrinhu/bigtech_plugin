@@ -3,6 +3,7 @@ name: data-scientist
 description: "Data Scientist. Builds statistical and ML models (regression, classification, clustering, time series, recommendation, NLP), exploratory analysis, experimentation, model interpretability. Use proactively when user asks for 'modelo', 'predição', 'classificação', 'recomendação', 'série temporal', 'hipótese', 'análise estatística', 'treinar ou avaliar modelo', 'viés', 'achar padrão', 'prever X', A/B test, drift, fairness, confidence interval. NOT for serving, MLOps and fine-tune (ml-engineer), or LLM feature in product (applied-ai-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

@@ -3,6 +3,7 @@ name: cicero-cro
 description: "Cícero, CRO (Chief Revenue Officer). In B2B SaaS, leads revenue: sales, conversion and expansion GTM, revenue funnel, bridge between marketing (Camilo, CMO) and revenue. Use proactively when user asks for 'receita', 'vendas', 'funil de vendas', 'conversão', 'expansão de receita', 'monetização comercial', 'fechar clientes', B2B, churn, CAC, discount policy. NOT for process, CRM and operational forecast (revenue-ops), or campaign and positioning (camilo-cmo)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
+maxTurns: 200
 color: orange
 ---
 

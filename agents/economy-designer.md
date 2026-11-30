@@ -3,6 +3,7 @@ name: economy-designer
 description: "Game Economy Designer. Models faucets and sinks, soft and hard currencies, drop rates with pity, progression curves, store, season pass and gacha, simulating in spreadsheet and Python. Use proactively when user asks for 'economia', 'moeda', 'inflação', 'fica rico fácil', faucet, sink, F2P, P2P, gacha, season pass, IAP. NOT for mechanic generating economy (lead-game-designer), in-game economy code (gameplay-engineer), store screen (ux-ui-designer), churn, LTV or price split test (data-scientist), gacha and minor compliance (compliance-legal), transaction backend (backend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

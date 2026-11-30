@@ -3,6 +3,7 @@ name: cosimo-chief-of-staff
 description: "Cósimo, Chief of Staff (CoS) and pipeline router. Classifies project size (early, scale, bigtech), selects pipeline variant (anti over-engineering), recommends C-level and operational agents, reassesses at each milestone. Use proactively when user asks for 'qual pipeline usar', 'isso é over-engineering', 'que agents ativar', 'o projeto cresceu', 'montar o time', 'dimensionar o processo', 'começar projeto novo', 'quando vai disparar uma constelação de agents C-level', pipeline, early, scale, bigtech. NOT for executing product phases (constellation agents)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
+maxTurns: 200
 color: orange
 ---
 

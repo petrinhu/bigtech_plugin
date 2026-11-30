@@ -3,6 +3,7 @@ name: network-security-engineer
 description: "Network Security Engineer. Defends the NETWORK (perimeter and internal traffic), distinct from security-engineer (AppSec) and network-engineer (routing): firewall policy, ZTNA, IDS/IPS, edge WAF, DDoS, NAC, threat hunting. Reports to Narciso (CISO). Use proactively when user asks for 'regra de firewall', 'segmentação de rede', 'microssegmentação', 'mTLS de rede', 'tráfego east-west', 'SIEM de rede', 'intrusão de rede', 'hardening de rede', 'fui escaneado', firewall, IDS, IPS, WAF, DDoS, NAC, zero-trust, mTLS, packet inspection."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

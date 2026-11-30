@@ -3,6 +3,7 @@ name: engineering-coach
 description: "Engineering Coach. Develops technical and behavioral skills of engineers without hierarchical authority: IDP with done criteria, non-directive coaching (GROW), pair and mob programming, post-incident learning. Use proactively when user asks for 'mentoria', 'como crescer como dev', coaching, IDP, kata, deliberate practice, brown bag. NOT for promotion, salary or formal performance (engineering-manager), or team technical decision and architecture (tech-lead). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 200
 color: blue
 ---
 

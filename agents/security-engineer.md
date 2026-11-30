@@ -3,6 +3,7 @@ name: security-engineer
 description: "Defensive Security and AppSec Specialist. Threat modeling (STRIDE, PASTA), code review (OWASP, CWE), SAST, DAST, SCA, secret scanning, IAM audit, cryptography, supply chain (SLSA, SBOM), incident response (DFIR). Use proactively when user asks for 'revisar segurança', 'vulnerabilidade', 'segredo vazado', 'pentest autorizado', 'vazou', 'comprometido', CVE, OWASP, JWT, TLS, mTLS, MFA, OAuth, SSO, RBAC, hardening, pentest. NOT for LGPD or GDPR opinion (compliance-legal), or strategic security posture (narciso-ciso)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

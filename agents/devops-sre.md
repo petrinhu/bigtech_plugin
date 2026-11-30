@@ -3,6 +3,7 @@ name: devops-sre
 description: "DevOps and SRE Engineer. Automates CI/CD, IaC, containers and orchestration, cloud, SLO, observability, backup and disaster recovery, secrets, runbooks, blameless postmortems, on-call. Use proactively when user asks for 'deploy técnico', 'observabilidade', 'alerta', 'incidente', 'rollback técnico', 'está fora do ar', 'deploy quebrou', 'produção lenta', Dockerfile, Kubernetes, Terraform, Ansible, runner, SLO. NOT for go or no-go, war room and release coordination (release-manager), or network and connectivity (network-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

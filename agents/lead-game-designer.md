@@ -3,6 +3,7 @@ name: lead-game-designer
 description: "Creative Director and Lead Game Designer. Defines pillars, core loop, meta loop, systems, MDA, feel, juice, controls, GDD, prototypes and playtest with telemetry. Use proactively when user asks for 'mecânica', 'protótipo', 'como deve funcionar a mecânica X no jogo', game design, core loop, meta loop, GDD, pillars, playtest, tutorial. NOT for in-game economy and drop rate (economy-designer), level topology and pacing (level-designer), dialogue, lore or character arc (narrative-designer), mechanic code (gameplay-engineer), schedule and production deadline (game-producer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 200
 color: blue
 ---
 
