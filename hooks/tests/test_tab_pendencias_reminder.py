@@ -52,9 +52,9 @@ def test_userprompt_avisa_apos_limiar_uma_vez(tmp_path):
     t.carimbar_sessao("abc", 0.0, state_dir=sd)
     # 3h depois (> default 2h): avisa
     msg = t.avaliar_userprompt(data, 3 * 3600.0, state_dir=sd)
-    assert msg and "higiene" in msg
-    assert "decisao do usuario" in msg
-    assert "so se a prioridade" not in msg
+    assert msg and "hygiene" in msg
+    assert "user's decision" in msg
+    assert "only if the priority" not in msg
     assert "/bigtech:tab_pendencias --reorder" in msg
     # segunda chamada na mesma sessao: silencioso (avisado=True)
     assert t.avaliar_userprompt(data, 4 * 3600.0, state_dir=sd) is None

@@ -278,12 +278,12 @@ def avaliar_userprompt(data, agora, state_dir=None):
         return None
     _marcar_avisado(session_id, state_dir)
     return (
-        "[tab_pendencias] Lembrete de higiene da tabela (uma vez por sessao, "
-        "com TODO.md presente): marque no Status, no commit que fecha o item e citando o "
-        "ID, o que ja foi entregue (status de verificacao pendente, nunca "
-        "concluido direto). Reordenar e decisao do usuario: use "
-        "/bigtech:tab_pendencias --reorder quando a prioridade mudar (nova "
-        "dependencia, INBOX nao-vazia, urgencia). Aviso unico por sessao."
+        "[tab_pendencias] Table hygiene reminder (once per session, with TODO.md "
+        "present): in the Status column, in the commit that closes the item and "
+        "citing its ID, mark what has already been delivered as the pending "
+        "verification value, never the done value directly. Reordering is the "
+        "user's decision: use /bigtech:tab_pendencias --reorder when the priority "
+        "changes (new dependency, non-empty INBOX, urgency). Single notice per session."
     )
 
 
