@@ -1,3 +1,13 @@
+## [2.3.0] - 2026-11-30
+
+Agents get a turn cap, read-only agents skip the project CLAUDE.md, and five shortcut skills become command-only. Behavior change: an agent that reaches its turn cap returns partial output, and the five shortcut skills no longer appear in the model's skill listing.
+
+### Changed
+
+- **Turn cap on all 71 agents (`maxTurns`).** A runaway loop now stops at a fixed number of turns, with a higher cap for agents that have `Bash`. An agent that hits the cap returns partial output. (I18N-214)
+- **Read-only agents skip CLAUDE.md.** `internal-auditor` and `revisor-textual` set `omitClaudeMd`, so they no longer load the project CLAUDE.md. (I18N-214)
+- **Five shortcut skills are command-only.** `dr-advogado`, `dr-medico-perito`, `dr-medico-psiquiatra`, `dr-medico-trabalho` and `learning-designer` set `disable-model-invocation`, so they run only when typed as `/name`. (I18N-215)
+
 ## [2.2.3] - 2026-11-30
 
 Textos que os hooks mandam ao modelo passam para inglês. Sem mudança de gatilhos, de ferramentas nem de comandos.

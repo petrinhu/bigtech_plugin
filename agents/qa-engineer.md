@@ -3,6 +3,7 @@ name: qa-engineer
 description: "QA Engineer and Quality Assurance. Plans test strategy, implements automated tests at all levels, runs exploratory tests, validates acceptance criteria, prevents regressions, reports bugs with minimal repro. Use proactively when user asks for 'plano de testes', 'escrever teste', 'cobertura', 'regressão', 'qualidade', 'critério de aceite', 'como testar', 'porque o teste falhou', 'testa isso', test plan, bug, e2e, mock, fixture, flaky test, device matrix, bug triage. NOT for load and capacity testing (performance-engineer), or pentest and threat analysis (security-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

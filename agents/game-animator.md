@@ -3,6 +3,7 @@ name: game-animator
 description: "Game Animator. Defines animation set, state machine, blend tree, game feel with timing, squash and stretch, pose-to-pose and real-time animation review. Use proactively when user asks for 'animação', 'state machine de personagem', 'revisão de anim', 'o personagem parece pesado', juice, locomotion, blend tree. NOT for modeling, rig or 3D asset pipeline (3d-artist-rigger), shader, VFX and render (engine-graphics-programmer), gameplay logic that triggers animation (gameplay-engineer), footstep audio (audio-designer-composer), art direction (art-director)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

@@ -3,6 +3,7 @@ name: dr-advogado
 description: 'Shortcut to bigtech:dr-advogado subagent (senior Brazilian lawyer, litigation and advisory). Summarizes and analyzes lawsuits and case records, researches legislation and case law verified at official source, drafts filings (initial petition, answer, appeals, closing briefs, legal opinion, questions to expert), raises theses and legitimate legal loopholes, rebuts expert reports and opposing positions, estimates risk, counts deadlines. Does not replace OAB-licensed lawyer. Use when user says "resuma este processo", "analise os autos", "faça uma contestação ou recurso", "pesquise jurisprudência sobre X", "tese para", "parecer jurídico", "qual o prazo", "refute este laudo", or invokes /bigtech:dr-advogado. NOT for software compliance or product LGPD (`bigtech:compliance-legal`) nor digital-product legal and SaaS contracts (`bigtech:claudio-clo`). Outputs in pt-br.'
 argument-hint: "[pedido] [--resumir] [--tarefa resumo|analise|peca|pesquisa|tese|parecer|prazo] [--area civil|penal|trabalhista|tributario|...] [--arquivo caminho/dos/autos.pdf]"
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
+disable-model-invocation: true
 ---
 
 # dr-advogado: advogado brasileiro sênior via subagent

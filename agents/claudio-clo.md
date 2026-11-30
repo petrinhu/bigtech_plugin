@@ -3,6 +3,7 @@ name: claudio-clo
 description: "Cláudio, CLO (Chief Legal Officer) and General Counsel. Owns product legal matters: Terms of Use, Privacy Policy, contracts, LGPD and GDPR at legal level, legal bridge in Phase 8. Not binding legal advice. Use proactively when user asks for 'termos de uso', 'política de privacidade', 'contrato', 'licença open-source', 'jurídico', 'compliance contratual', DPA, EULA, AGPL or GPL, copyleft, cookie policy. NOT for technical regulatory risk (compliance-legal), or security breach (security-engineer)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
+maxTurns: 300
 color: orange
 ---
 

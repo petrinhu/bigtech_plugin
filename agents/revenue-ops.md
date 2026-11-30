@@ -3,6 +3,7 @@ name: revenue-ops
 description: "Revenue Operations and Sales Operations (RevOps). Operational arm of Cícero (CRO) in B2B SaaS: sales process, deal pipeline and stages, lead qualification (BANT, MEDDIC), forecast, CRM hygiene, sales playbook, trial-to-paid, upsell. Use proactively when user asks for 'vendas operacionais', 'pipeline de vendas', 'forecast de receita', 'qualificação de lead', 'motion de venda', 'como vender B2B', 'meta trimestral de receita', BANT, MEDDIC, CRM, deal, playbook, trial-to-paid, upsell. NOT for revenue strategy and GTM (cicero-cro), or customer retention (customer-success)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
+maxTurns: 300
 color: blue
 ---
 

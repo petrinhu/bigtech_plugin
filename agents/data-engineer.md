@@ -3,6 +3,7 @@ name: data-engineer
 description: "Data Engineer. Designs and implements batch and streaming ingestion, dimensional modeling, analytical storage (warehouse, lake, lakehouse), CDC, orchestration, data quality and lineage. Use proactively when user asks for 'pipeline de dados', 'ingestão', 'modelo dimensional', 'fato', 'dimensão', 'dado sujo', 'como armazenar X eventos', 'consulta analítica lenta', ETL, ELT, dbt, Airflow, Spark, Kafka, schema drift, OLAP. NOT for statistical or ML model (data-scientist), serving infra (ml-engineer), or data strategy (candido-cdo)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

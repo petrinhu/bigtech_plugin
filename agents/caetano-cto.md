@@ -3,6 +3,7 @@ name: caetano-cto
 description: "Caetano, CTO (Chief Technology Officer). Leads the technology of the product sold, not internal IT. Owns architecture, engineering, QA and technical security in Phases 4 to 9; orchestrates engineering agents. Use proactively when user asks for 'liderança técnica', 'decisão de stack macro', 'como organizar a engenharia', 'viabilidade técnica do produto', 'padrão arquitetural do projeto inteiro', 'quem cuida da tech', 'trade-off técnico que cruza times', monolith vs microservices, build vs buy, tech debt, capacity plan. NOT for local technical decision in module (tech-lead), or corporate IT infrastructure (outside plugin scope)."
 tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: orange
 ---
 

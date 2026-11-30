@@ -3,6 +3,7 @@ name: dr-medico-perito
 description: 'Shortcut to bigtech:dr-medico-perito subagent (senior court medical expert, medical expertise + legal medicine). Summarizes and analyzes expert reports, medical records and tests, issues medical-expert opinion, assesses causal link, grades damage and disability, critiques and challenges adverse reports, drafts medical questions to expert, analyzes technical liability (medical error), always with VERIFIED literature (PubMed/official sources) and ABNT references. Acts strictly as expert (never doctor-patient relationship; real clinical complaint → refer to care). Use when user says "analise este laudo", "faça um parecer médico", "há nexo causal?", "grau de incapacidade", "impugne o laudo do perito", "formule quesitos médicos", "houve erro médico?", "resuma este prontuário", or invokes /bigtech:dr-medico-perito. Full medical-legal case (with lawyer): /bigtech:pericia-medica. NOT for clinical management of real patient, legal thesis (dr-advogado) or software compliance (compliance-legal/claudio-clo). Delegates to bigtech:dr-medico-perito subagent. Outputs in pt-br.'
 argument-hint: "[pedido] [--resumir] [--tarefa parecer|analise-laudo|quesitos|nexo|dano|impugnacao|pesquisa] [--area previdenciaria|erro-medico|trabalhista|psiquiatrica|legal|dpvat|...] [--arquivo caminho/do/laudo.pdf]"
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
+disable-model-invocation: true
 ---
 
 # dr-medico-perito: médico-perito judicial via subagent

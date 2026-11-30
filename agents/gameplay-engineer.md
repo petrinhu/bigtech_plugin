@@ -3,6 +3,7 @@ name: gameplay-engineer
 description: "Gameplay Engineer in C++23, on the engine declared in canon. Implements pure gameplay logic: combat, progression, inventory, quests, AI, loot, dialogue, state machines, consuming backend POCOs. Use proactively when user asks for 'mecânica de jogo', 'combate', 'progressão', 'inventário', 'buff', 'IA de inimigo', 'economia in-game', 'o inimigo age de forma estranha', enemy AI, state machine. NOT for persistence, save or data services (backend-engineer), shader, VFX and render (engine-graphics-programmer), economy design (economy-designer), mechanic rule design (lead-game-designer), screen interface (frontend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

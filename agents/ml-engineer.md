@@ -3,6 +3,7 @@ name: ml-engineer
 description: "ML Engineer focused on MLOps. Operationalizes ML models in production: reproducible training pipeline, feature store, model registry, batch, online and edge serving, drift monitoring, retraining, LLM infra (vector DB, embedding pipeline). Use proactively when user asks for 'deploy de modelo', 'quantização', 'RAG em produção', MLOps, serving, model registry, feature store, drift, ONNX, LLM ops, vLLM. NOT for statistical modeling (data-scientist), or LLM feature in product (applied-ai-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

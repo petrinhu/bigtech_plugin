@@ -3,6 +3,7 @@ name: embedded-firmware-engineer
 description: "Embedded and Firmware Engineer. Programs MCUs and SoCs in C, C++, Rust or Zig: RTOS, bare-metal, drivers, bootloader, OTA, low-power, secure boot, hardware debugging. Use proactively when user asks for 'microcontrolador', firmware, MCU, RTOS, bare-metal, UART, SPI, I2C, CAN, BLE, LoRa, JTAG, SWD. NOT for circuit and PCB design (hardware-engineer), or mobile app (mobile-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

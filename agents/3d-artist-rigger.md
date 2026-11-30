@@ -3,6 +3,7 @@ name: 3d-artist-rigger
 description: "3D Artist and Game Rigger. Models, UVs, bakes, PBR textures, rigs, LODs, exports assets. Use proactively when user asks for 'modelo 3D', 'textura PBR', 'export de asset', 'o asset está pesado demais', skinning, polycount. NOT for movement animation and game feel (game-animator), shader and engine pipeline (engine-graphics-programmer), scene performance (performance-engineer), art direction (art-director), level layout (level-designer), brand identity (visual-design-director)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 

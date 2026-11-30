@@ -3,6 +3,7 @@ name: audio-designer-composer
 description: "Game Audio Designer and Composer. Defines score, sound design, mix, VO, Wwise, FMOD or MetaSounds integration, using silence for tension. Use proactively when user asks for 'trilha', 'música', 'leitmotiv', 'áudio de tensão', 'loop de música', 'o ambiente soa repetitivo', 'o mix está embolado', SFX, ambient. NOT for the mechanic that triggers sound (lead-game-designer), code that plays audio (gameplay-engineer), audio captions (accessibility-specialist), visual art direction (art-director), brand identity (visual-design-director)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
+maxTurns: 500
 color: blue
 ---
 
