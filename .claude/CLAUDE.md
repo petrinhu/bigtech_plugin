@@ -8,13 +8,13 @@
 | | |
 |---|---|
 | Produto | Plugin **bigtech** para Claude Code |
-| Versão package | **2.2.2** (`plugin.json`, `marketplace.json` e `bigtech-completo`). Cada tag nova sai com o CI verde e o OK do líder no momento |
+| Versão package | **2.2.3** (`plugin.json`, `marketplace.json` e `bigtech-completo`). Cada tag nova sai com o CI verde e o OK do líder no momento |
 | Campanha 2026-08-16 | **FECHADA** - tag `campanha/2026-08-16-fechada` |
 | Pacote | 71 agents (12 C-level + 59 operacionais), 15 skills, hooks TDD + governança |
 | Licença | Apache-2.0 |
 | Autor | petrinhu |
 
-**Release atual:** tag `v2.2.2`; antes dela, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
+**Release atual:** tag `v2.2.3`; antes dela, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
 Antes de citar uma contagem desta página (agents, skills, versão), confira-a no repositório.
 
 Release GitHub: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  

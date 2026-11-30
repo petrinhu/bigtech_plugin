@@ -1,3 +1,11 @@
+## [2.2.3] - 2026-11-30
+
+Textos que os hooks mandam ao modelo passam para inglês. Sem mudança de gatilhos, de ferramentas nem de comandos.
+
+### Changed
+
+- **Quatro hooks emitem em inglês o texto que vai ao modelo.** `bigtech_session_init` (docs-bootstrap, precedência das instruções do usuário, compatibilidade com o caveman e aviso de dependências recomendadas), `bigtech_porte_reminder` (modo de operação e lembrete de porte), `bigtech_reinforce` (reforço por turno e roteamento para `/bigtech:bigtech`, com o teto de 240 caracteres e duas linhas mantido) e `tab_pendencias_reminder` (lembrete de higiene da tabela). Os padrões que o usuário digita (regex e listas de frases) seguem em pt-br, e os comandos `/bigtech:*`, o marcador `.bigtech-porte`, a chave `porte=` e o formato da TODO.md não mudam.
+
 ## [2.2.2] - 2026-11-30
 
 Gatilhos em pt-br de volta nas descriptions dos agents. Sem mudança de comportamento, de corpo nem de ferramentas dos agents.
