@@ -14,9 +14,8 @@
 | Licença | Apache-2.0 |
 | Autor | petrinhu |
 
-**HEAD de fechamento da campanha:** `6a7b212757b92b01328f0aa1e19ad652ae41eaa7` (tag `campanha/2026-08-16-fechada`; AUD-BT-1 APROVADO 96/100).  
-**Baseline de release package:** tag `v2.1.2` (`5f4cdee`); antes dela, `v2.1.1` (`cd72fd3`), `v2.1.0` (`ed0f21a`) e `v2.0.0` (`7f0f4eb`).  
-Se `git rev-parse HEAD` divergir do que você alega, **re-medir** inventários e atualizar memórias/snapshot.
+**Release atual:** tag `v2.2.0`; antes dela, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
+Antes de citar uma contagem desta página (agents, skills, versão), confira-a no repositório.
 
 Release GitHub: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  
 Índice de relatórios: [docs/campanha/README.md](../docs/campanha/README.md)
