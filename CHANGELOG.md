@@ -1,3 +1,11 @@
+## [2.2.2] - 2026-11-30
+
+Gatilhos em pt-br de volta nas descriptions dos agents. Sem mudança de comportamento, de corpo nem de ferramentas dos agents.
+
+### Changed
+
+- **Gatilhos em pt-br de volta nas descriptions dos 71 agents.** As frases que o usuário digita voltam em pt-br, entre aspas simples e iguais às da 2.1.1: as que estavam entre aspas e as da lista "Use proactively when" ou "Use quando". O resto segue em inglês enxuto, com as fronteiras "NOT for … (agent)", os comandos `/bigtech:*` e "Outputs in pt-br." preservados. Os termos técnicos iguais em inglês (API, CI, LGPD, OWASP) ficam sem aspas. A soma das descriptions, pela régua da L-23, vai de 41.323 para 39.383 caracteres (teto de 42.000).
+
 ## [2.2.1] - 2026-11-30
 
 Descriptions das skills em inglês, com as saídas em pt-br. Sem mudança de comportamento, de corpo nem de ferramentas das skills.
