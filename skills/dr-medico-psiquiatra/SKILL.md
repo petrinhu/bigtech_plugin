@@ -3,6 +3,7 @@ name: dr-medico-psiquiatra
 description: 'Shortcut to bigtech:dr-medico-psiquiatra subagent (senior forensic psychiatrist, psychiatric expertise). Assesses criminal responsibility (art. 26 CP), civil capacity, guardianship (interdiction), disability from mental disorder, psychic damage and psychic causal link, Burnout included (ICD-11). Performs Mental State Examination, writes psychiatric expert report and questions to expert, challenges reports, with verified literature and norms and ABNT references. Acts only as expert, never in doctor-patient relationship; suicide or violence risk → emergency referral (CVV 188, SAMU 192). Watches Burnout incompatibilities. Use when user says "imputabilidade", "é capaz civilmente?", "interdição", "dano psíquico", "isso é Burnout?", "exame do estado mental", "laudo psiquiátrico", "simulação", or invokes /bigtech:dr-medico-psiquiatra. General medical expertise: /bigtech:dr-medico-perito. Occupational: /bigtech:dr-medico-trabalho. Full case with lawyer: /bigtech:pericia-medica. Outputs in pt-br.'
 argument-hint: "[pedido] [--resumir] [--tarefa imputabilidade|capacidade-civil|incapacidade-psiquica|dano-psiquico|burnout|eem|laudo|quesitos|impugnacao] [--arquivo caminho/dos/autos.pdf]"
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
+disable-model-invocation: true
 ---
 
 # dr-medico-psiquiatra: psiquiatra forense via subagent

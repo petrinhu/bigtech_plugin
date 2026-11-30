@@ -3,6 +3,7 @@ name: learning-designer
 description: 'Shortcut to pedagogue / instructional designer agent. Creates lessons, lesson plans, teaching sequences, activities, educational games, group dynamics, quizzes, rubric-based assessments, facilitation scripts and course curricula, for any subject and age range (child↔adult, pedagogy↔andragogy), engagement and interactivity FIRST, grounded in cognitive science of learning. Facilitates live classes (Socratic dialogue). Rejects neuromyths; BNCC layer on demand. Use when user says "monte uma aula", "plano de aula", "dar aula", "crie uma atividade/dinâmica/jogo educativo", "quiz/exercício", "avaliação/rubrica", "sequência didática", "currículo/ementa/syllabus de curso", "oficina/workshop", "como ensinar X", "aula sobre Y", "explica de forma didática", or invokes /bigtech:learning-designer. Delegates to bigtech:learning-designer subagent. NOT for dev career coaching (engineering-coach), technical documentation (technical-writer) or literary prose (narrative-writer). Outputs in pt-br.'
 argument-hint: "[tema/pedido] [--faixa crianca|adolescente|adulto] [--tempo 50min|3h|8sem] [--formato plano|sequencia|atividade|avaliacao|roteiro|relampago|curriculo]"
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
+disable-model-invocation: true
 ---
 
 # learning-designer: aulas e material didático interativo via agente pedagogo
