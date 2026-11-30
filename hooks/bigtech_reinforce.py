@@ -169,10 +169,10 @@ def main() -> int:
     if classificado:
         porte = read_porte(marker_path)
         emit(
-            "[bigtech] BIGTECH ATIVO (porte=" + porte + "). Cosimo planeja; "
-            "o main dispara os agents.\n"
-            "Decisao de alto valor: AskUserQuestion ao usuario. "
-            "Instruções do usuário (CLAUDE.md) prevalecem.",
+            "[bigtech] BIGTECH ACTIVE (porte=" + porte + "). Cosimo plans; "
+            "the main thread dispatches the agents.\n"
+            "High-value decision: AskUserQuestion to the user. "
+            "User instructions (CLAUDE.md) take precedence.",
             evento,
         )
         return 0
@@ -181,10 +181,10 @@ def main() -> int:
     # nao classificado. So dispara se o prompt casa um gatilho.
     if prompt and TRIGGER_RE.search(prompt):
         emit(
-            "[bigtech] O usuario quer a constelacao C-level. Rotear para "
-            "/bigtech:bigtech (Cosimo planeja; o main dispara).\n"
-            "Engenharia: /bigtech:proj_software. Decisao de alto valor: "
-            "AskUserQuestion. Instruções do usuário (CLAUDE.md) prevalecem.",
+            "[bigtech] The user wants the C-level constellation. Route to "
+            "/bigtech:bigtech (Cosimo plans; main thread dispatches).\n"
+            "Engineering: /bigtech:proj_software. High-value decision: "
+            "AskUserQuestion. User instructions (CLAUDE.md) take precedence.",
             evento,
         )
         return 0

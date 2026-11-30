@@ -156,7 +156,7 @@ def test_main_reforco_quando_classificado(tmp_path, monkeypatch):
     hso = obj["hookSpecificOutput"]
     assert hso["hookEventName"] == "UserPromptSubmit"
     assert "porte=scale" in hso["additionalContext"]
-    assert "BIGTECH ATIVO" in hso["additionalContext"]
+    assert "BIGTECH ACTIVE" in hso["additionalContext"]
 
 
 def test_main_reforco_normaliza_marcador_solo_legado(tmp_path, monkeypatch):
@@ -206,7 +206,7 @@ def test_main_modos_sao_mutuamente_exclusivos(tmp_path, monkeypatch):
     assert rc == 0
     linhas = [ln for ln in out.splitlines() if ln.strip()]
     assert len(linhas) == 1
-    assert "BIGTECH ATIVO" in linhas[0]   # modo 1 venceu, não o roteamento
+    assert "BIGTECH ACTIVE" in linhas[0]   # modo 1 venceu, não o roteamento
 
 
 # ---------------------------------------------------------------------------
@@ -299,5 +299,5 @@ def test_lembrete_classificado_mantem_essencial(tmp_path, monkeypatch):
     (tmp_path / MARKER).write_text("porte=early\n")
     rc, out = _run_main(monkeypatch, {"cwd": str(tmp_path), "prompt": "ajusta o lint"})
     ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-    for termo in ("BIGTECH ATIVO (porte=early)", "Cosimo", "AskUserQuestion", "CLAUDE.md"):
+    for termo in ("BIGTECH ACTIVE (porte=early)", "Cosimo", "AskUserQuestion", "CLAUDE.md"):
         assert termo in ctx, termo
