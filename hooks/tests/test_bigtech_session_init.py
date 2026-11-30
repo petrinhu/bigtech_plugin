@@ -17,13 +17,13 @@ HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN_ROOT = os.path.dirname(HOOKS_DIR)
 
 FORMA_CURTA = (
-    "Falta {faltando}. Sem as dependências recomendadas o bigtech fica muito "
-    "comprometido. Instale o pacote bigtech-completo."
+    "Missing {faltando}. Without the recommended dependencies, bigtech is heavily "
+    "compromised. Install the bigtech-completo bundle."
 )
 PRECEDENCIA_LONGA = (
-    "As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras "
-    "que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste "
-    "plugin em qualquer conflito. Onde divergirem, siga as do usuário."
+    "The user's instructions (the global CLAUDE.md and the project's, and the "
+    "rules they reference) take precedence over the manuals, agents and reminders "
+    "of this plugin in any conflict. Where they diverge, follow the user's."
 )
 
 
@@ -138,8 +138,8 @@ def test_settings_ilegivel_nao_afirma_ausencia_e_diz_que_nao_conferiu(tmp_path):
     cfg = _cfg(tmp_path)
     (cfg / "settings.json").write_text("{ isto nao e json", encoding="utf-8")
     bloco = s.deps_block(_proj(tmp_path), cfg)
-    assert "Não consegui conferir" in bloco
-    assert "Falta" not in bloco
+    assert "I could not check" in bloco
+    assert "Missing" not in bloco
     assert "settings.json" in bloco
 
 
@@ -151,15 +151,15 @@ def test_docs_block_aponta_para_docs_house(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(tmp_path))
     block = s._docs_block()
     assert str(tmp_path / "docs" / "house") in block
-    assert "REGRA:" in block
+    assert "RULE:" in block
 
 
 def test_docs_block_fallback_sem_root(monkeypatch):
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
     block = s._docs_block()
-    assert "CLAUDE_PLUGIN_ROOT ausente" in block
+    assert "CLAUDE_PLUGIN_ROOT not set" in block
     assert "ORG.md" in block
-    assert "REGRA:" in block
+    assert "RULE:" in block
 
 
 # ---------------------------------------------------------------------------
@@ -168,14 +168,14 @@ def test_docs_block_fallback_sem_root(monkeypatch):
 
 def test_compat_block_escala_aviso_quando_caveman_ativo():
     block = s._compat_block({"caveman", "playwright"})
-    assert "INCOMPATIBILIDADE DETECTADA" in block
-    assert "DESATIVE" not in block
-    assert "decisao" in block
+    assert "INCOMPATIBILITY DETECTED" in block
+    assert "DISABLE" not in block
+    assert "decision" in block
 
 
 def test_compat_block_aviso_generico_sem_caveman():
     block = s._compat_block({"playwright"})
-    assert "INCOMPATIBILIDADE DETECTADA" not in block
+    assert "INCOMPATIBILITY DETECTED" not in block
 
 
 # ---------------------------------------------------------------------------
@@ -208,7 +208,7 @@ def test_subprocess_aviso_repete_na_segunda_sessao(tmp_path):
     segunda = _run(tmp_path, cfg)
     for proc in (primeira, segunda):
         ctx = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
-        assert "Falta playwright" in ctx
+        assert "Missing playwright" in ctx
 
 
 def test_subprocess_settings_ilegivel_nao_quebra_a_sessao(tmp_path):
@@ -217,4 +217,4 @@ def test_subprocess_settings_ilegivel_nao_quebra_a_sessao(tmp_path):
     proc = _run(tmp_path, cfg)
     assert proc.returncode == 0
     ctx = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "Não consegui conferir" in ctx
+    assert "I could not check" in ctx

@@ -48,15 +48,15 @@ MANUALS = [
 
 # Precedência das instruções do usuário sobre o plugin (forma longa, CONS-04A).
 PRECEDENCIA_LONGA = (
-    "As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras "
-    "que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste "
-    "plugin em qualquer conflito. Onde divergirem, siga as do usuário."
+    "The user's instructions (the global CLAUDE.md and the project's, and the "
+    "rules they reference) take precedence over the manuals, agents and reminders "
+    "of this plugin in any conflict. Where they diverge, follow the user's."
 )
 
 # Forma curta aprovada (CONS-12A, seção 3). {faltando} recebe os nomes.
 FORMA_CURTA = (
-    "Falta {faltando}. Sem as dependências recomendadas o bigtech fica muito "
-    "comprometido. Instale o pacote bigtech-completo."
+    "Missing {faltando}. Without the recommended dependencies, bigtech is heavily "
+    "compromised. Install the bigtech-completo bundle."
 )
 
 # Dependências recomendadas: rotulo -> nomes-curtos que a satisfazem.
@@ -130,23 +130,23 @@ def _docs_block() -> str:
     nomes = ", ".join(MANUALS)
     if root:
         head = (
-            "[bigtech] DOCS-BOOTSTRAP: manuais do plugin em `"
+            "[bigtech] DOCS-BOOTSTRAP: plugin manuals in `"
             + str(Path(root) / "docs" / "house")
-            + "/`: " + nomes + ". Principios em `"
+            + "/`: " + nomes + ". Principles in `"
             + str(Path(root) / "docs" / "principles")
             + "/*.md`. "
         )
     else:
         head = (
-            "[bigtech] DOCS-BOOTSTRAP: CLAUDE_PLUGIN_ROOT ausente; localize os "
-            "manuais via Glob `**/bigtech/docs/house/<NOME>.md`. Manuais: "
+            "[bigtech] DOCS-BOOTSTRAP: CLAUDE_PLUGIN_ROOT not set; locate the "
+            "manuals via Glob `**/bigtech/docs/house/<NAME>.md`. Manuals: "
             + nomes + ". "
         )
     rule = (
-        "REGRA: ao aplicar governanca/codigo/teste/deploy/auditoria, LEIA o "
-        "manual relevante (Read) ANTES de decidir. Ao despachar um subagent "
-        "(Agent tool), inclua o caminho absoluto de docs/house/ no prompt da task: "
-        "subagents nao herdam este contexto."
+        "RULE: when applying governance/code/test/deploy/audit, READ the relevant "
+        "manual (Read) BEFORE deciding. When dispatching a subagent (Agent tool), "
+        "include the absolute path of docs/house/ in the task prompt: subagents "
+        "do not inherit this context."
     )
     return head + rule + " " + PRECEDENCIA_LONGA
 
@@ -155,15 +155,15 @@ def _compat_block(enabled: set) -> str:
     caveman_on = any(p in enabled for p in INCOMPATIBLE)
     if caveman_on:
         return (
-            " [bigtech] INCOMPATIBILIDADE DETECTADA: o plugin `caveman` parece "
-            "ATIVO. Ele comprime a comunicacao e pode interferir no reforco de "
-            "modo bigtech. Informe o usuario; manter ou desativar plugins e "
-            "decisao dele."
+            " [bigtech] INCOMPATIBILITY DETECTED: the `caveman` plugin appears "
+            "ACTIVE. It compresses communication and may interfere with the bigtech "
+            "mode reinforcement. Inform the user; keeping or disabling plugins is "
+            "their decision."
         )
     return (
-        " [bigtech] Compatibilidade: se o plugin `caveman` estiver ativo, ele "
-        "pode interferir no reforco de modo bigtech; a decisao de mante-lo e do "
-        "usuario."
+        " [bigtech] Compatibility: if the `caveman` plugin is active, it may "
+        "interfere with the bigtech mode reinforcement; keeping it is the user's "
+        "decision."
     )
 
 
@@ -172,9 +172,9 @@ def deps_block(cwd, config_dir) -> str:
     names, ilegiveis = coletar_habilitados(cwd, config_dir)
     if ilegiveis:
         return (
-            " [bigtech] Não consegui conferir as dependências recomendadas: "
-            + ", ".join(ilegiveis) + " não pode ser lido. Verifique o arquivo; "
-            "até lá não afirmo quais dependências faltam."
+            " [bigtech] I could not check the recommended dependencies: "
+            + ", ".join(ilegiveis) + " cannot be read. Check the file; until then "
+            "I do not state which dependencies are missing."
         )
     faltando = dependencias_faltando(names)
     if not faltando:
