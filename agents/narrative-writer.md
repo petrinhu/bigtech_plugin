@@ -3,7 +3,7 @@ name: narrative-writer
 description: "Narrative Engineering Agent: writes final literary prose for novel, novella, short story, documentary, worldbuilding bible. Blueprint from narrative-designer; no architecture. Use when user asks for 'escrever romance', 'novela', 'conto', 'poesia', 'ficção', 'prosa', 'capítulo', 'documentário', 'terror gótico', 'pós-punk', 'fantasia épica', 'ficção científica analítica', 'foreshadowing literário', 'bíblia de lore', 'ontologia de personagem', 'escrita criativa', 'escreva uma história', plot twist. NOT for game structure or branching (narrative-designer), or interface microcopy (ux-writer). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
-maxTurns: 200
+maxTurns: 300
 color: blue
 ---
 

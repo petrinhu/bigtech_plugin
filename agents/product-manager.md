@@ -3,7 +3,7 @@ name: product-manager
 description: "Product Manager. Defines strategic vision, scope, roadmap and feature prioritization, writes PRDs and INVEST user stories, aligns business goals, user need and technical viability. Use proactively when user asks for 'visão de produto', 'escopo do MVP', 'priorização de features', 'critérios de aceite', 'métricas de sucesso', 'persona ou JTBD', 'ponto de vista de produto', 'como PM', 'vale a pena construir X', 'qual o escopo', MVP, roadmap, user stories, OKR, JTBD, PRD, deprecation. NOT for whole-project product vision (capitolino-cpo), or business analysis and revenue model (business-analyst)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
-maxTurns: 200
+maxTurns: 300
 color: blue
 ---
 

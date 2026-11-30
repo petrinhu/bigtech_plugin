@@ -3,7 +3,7 @@ name: community-manager
 description: "Community Manager. Builds and engages the product community: Discord, Slack, Reddit, forum, beta community, advocacy and ambassadors, events, user feedback. Operational arm of Camilo (CMO). Use proactively when user asks for 'comunidade', 'engajamento', 'embaixadores', 'moderação', 'evento de comunidade', 'feedback da base', 'fórum', Discord, advocacy, beta community. NOT for press and public communication (pr-comms), or individual user support (support-engineer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
-maxTurns: 200
+maxTurns: 300
 color: blue
 ---
 
