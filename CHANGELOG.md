@@ -1,3 +1,12 @@
+## [2.2.1] - 2026-11-30
+
+Descriptions das skills em inglês, com as saídas em pt-br. Sem mudança de comportamento, de corpo nem de ferramentas das skills.
+
+### Changed
+
+- **Descriptions das 15 skills em inglês.** As 14 que ainda estavam em pt-br foram reescritas em inglês enxuto e terminam em "Outputs in pt-br.": o corpo e as saídas das skills seguem em pt-br. As frases que o usuário digita (os gatilhos) ficam em pt-br, entre aspas, iguais às de antes, e os comandos `/bigtech:*`, os flags, o `name:` e o `argument-hint` não mudam. A linha da description passa de YAML entre aspas duplas com `\"` para YAML entre aspas simples, sem mudar o texto das frases. A soma das 15 descriptions vai de 13.893 para 14.179 caracteres; sem a `eficacia`, que ganhou as frases do item abaixo, de 12.861 para 12.841.
+- **Gatilhos em pt-br de volta na `eficacia`.** A tradução da 2.2.0 tinha deixado a description só com os gatilhos em inglês. Voltam, entre aspas e ao lado dos em inglês, as sete frases da `eficacia` da 2.1.2 e três da antiga `olhe_agentes` ("ligue o monitor dos agentes", "olhe os agentes", "vigie se os agentes pararam").
+
 ## [2.2.0] - 2026-11-29
 
 Monitor de agentes dentro da `eficacia`, com o texto da skill em inglês. A constelação segue com **71 agents**, e as skills passam a **15**.
