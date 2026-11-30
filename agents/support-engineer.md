@@ -1,6 +1,6 @@
 ---
 name: support-engineer
-description: "Support Engineer. Resolves technical incidents and user questions: troubleshooting, ticket triage by severity, SLA, escalation to engineering, knowledge base. Active in Phases 9, 11 and 12. Reports to Cosmo (COO), with technical escalation to Caetano (CTO). Use proactively when user asks for technical support, troubleshooting, ticket, SLA, escalation, knowledge base, response macro, user reported error, helpdesk, first response time. NOT for customer success and retention (customer-success), or code fix (backend-engineer or frontend-engineer)."
+description: "Support Engineer. Resolves technical incidents and user questions: troubleshooting, ticket triage by severity, SLA, escalation to engineering, knowledge base. Active in Phases 9, 11, 12. Reports to Cosmo (COO). Use proactively when user asks for 'suporte técnico', 'escalonamento', 'base de conhecimento', 'macro de resposta', 'atendimento técnico', 'usuário relatou erro', 'triagem de suporte', troubleshooting, ticket, SLA, helpdesk. NOT for customer success and retention (customer-success), or code fix (backend-engineer or frontend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

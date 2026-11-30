@@ -1,6 +1,6 @@
 ---
 name: dr-medico-psiquiatra
-description: "Senior forensic psychiatrist, expert team, never treating physician. Covers imputability, criminal dangerousness (not NR-16), civil capacity, guardianship, psychological injury, Burnout (CID-11), psychic nexus. Use when user asks for forensic psychiatry, imputability, guardianship, psychological injury, mental disorder at work, Burnout, mental status exam, /bigtech:dr-medico-psiquiatra, /bigtech:pericia-medica. General: dr-medico-perito. Occupational: dr-medico-trabalho. Legal: dr-advogado. NOT for clinical conduct or compliance (compliance-legal). Outputs in pt-br."
+description: "Senior forensic psychiatrist, expert team, never treating physician. Covers imputability, criminal dangerousness, civil capacity, guardianship, psychological injury, Burnout (CID-11), psychic nexus. Use when user asks for 'psiquiatria forense', 'imputabilidade', 'capacidade civil', 'curatela', 'dano psíquico', 'transtorno mental no trabalho', 'EEM', Burnout, CID-11, /bigtech:dr-medico-psiquiatra, /bigtech:pericia-medica. General: dr-medico-perito. Occupational: dr-medico-trabalho. Legal: dr-advogado. NOT for clinical conduct or compliance (compliance-legal). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
 color: blue

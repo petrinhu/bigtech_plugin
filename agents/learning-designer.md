@@ -1,6 +1,6 @@
 ---
 name: learning-designer
-description: "Evidence-based pedagogue and instructional designer: creates lessons, lesson plans, teaching sequences, educational games, quizzes, rubric assessments, for any age. Uses cognitive science and BNCC on demand, with formative assessment. Use when user asks for lesson, lesson plan, teaching material, educational game, gamification, quiz, assessment, rubric, curriculum, course, workshop, training, didactics or how to teach X. NOT for developer coaching (engineering-coach), technical documentation (technical-writer), literary prose (narrative-writer) or interface microcopy (ux-writer). Outputs in pt-br."
+description: "Evidence-based instructional designer: lessons, sequences, educational games, quizzes, rubrics, curricula, any subject and age. BNCC on demand. Use when user asks for 'aula', 'plano de aula', 'ensinar', 'material didático', 'atividade', 'dinâmica', 'jogo educativo', 'gamificação', 'avaliação', 'rubrica', 'sequência didática', 'currículo', 'curso', 'oficina', 'treinamento', 'aprendizagem', 'didática', 'pedagógico', 'como ensinar X', BNCC. NOT for developer coaching (engineering-coach), technical documentation (technical-writer), literary prose (narrative-writer) or interface microcopy (ux-writer). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
 color: blue

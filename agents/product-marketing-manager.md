@@ -1,6 +1,6 @@
 ---
 name: product-marketing-manager
-description: "Product Marketing Manager (PMM), operational arm of Camilo (CMO). Turns product into market narrative: positioning statement, message house, value proposition per persona, launch tiers (T1, T2, T3), battlecards, sales enablement and naming of features and releases. Discovery and roadmap stay with product-manager. Use proactively when user asks for feature messaging, per-persona message, competitor battlecard, launch materials per tier, enablement, naming, or how to communicate feature X. NOT for market strategy and GTM (camilo-cmo), blog and SEO (content-seo), or press and crisis (pr-comms). Outputs in pt-br."
+description: "Product Marketing Manager (PMM), operational arm of Camilo (CMO). Turns product into market narrative: positioning, message house, value proposition per persona, launch tiers (T1, T2, T3), battlecards, sales enablement, naming. Use proactively when user asks for 'messaging de feature', 'mensagem por persona', 'battlecard de concorrente', 'materiais de lançamento por tier', 'como comunicar a feature X', value proposition, battlecard, enablement, naming, T1, T2, T3. Discovery and roadmap: product-manager. NOT for market strategy and GTM (camilo-cmo), blog and SEO (content-seo), or press and crisis (pr-comms). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

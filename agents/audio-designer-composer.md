@@ -1,6 +1,6 @@
 ---
 name: audio-designer-composer
-description: "Game Audio Designer and Composer. Defines score, sound design, mix, VO, and integration with Wwise, FMOD or MetaSounds, using leitmotif and silence for tension. NOT for mechanic that triggers sound event (lead-game-designer), code that plays audio (gameplay-engineer), audio captions and accessibility (accessibility-specialist), visual game art direction (art-director), or brand identity (visual-design-director). Use proactively when user asks for score, music, ambient, SFX, mix, VO, leitmotif, Wwise, FMOD, tension audio, music loop, repetitive ambience or muddy mix."
+description: "Game Audio Designer and Composer. Defines score, sound design, mix, VO, Wwise, FMOD or MetaSounds integration, using silence for tension. Use proactively when user asks for 'trilha', 'música', 'leitmotiv', 'áudio de tensão', 'loop de música', 'o ambiente soa repetitivo', 'o mix está embolado', SFX, ambient. NOT for the mechanic that triggers sound (lead-game-designer), code that plays audio (gameplay-engineer), audio captions (accessibility-specialist), visual art direction (art-director), brand identity (visual-design-director)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

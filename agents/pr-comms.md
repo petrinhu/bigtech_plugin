@@ -1,6 +1,6 @@
 ---
 name: pr-comms
-description: "PR and Communications Specialist. Handles press and public communication: press kit, press pitch, press release, coordinated launch on Product Hunt, Show HN and Reddit, crisis communication and thought leadership. Operational arm of Camilo (CMO) in Phases 10 and 11. Use proactively when user asks for PR, press, press release, press kit, Product Hunt, Show HN, Hacker News, public launch, crisis communication, thought leadership, embargo. NOT for community engagement (community-manager), or interface copy (ux-writer)."
+description: "PR and Communications Specialist. Handles press and public communication: press kit, press pitch, press release, coordinated launches, crisis communication, thought leadership. Operational arm of Camilo (CMO) in Phases 10 and 11. Use proactively when user asks for 'imprensa', 'lançamento público', 'comunicação de crise', 'relação com jornalista', PR, press kit, press release, Product Hunt, Show HN, Reddit, thought leadership, embargo. NOT for community engagement (community-manager), or interface copy (ux-writer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: accessibility-specialist
-description: "Accessibility Specialist (a11y). Ensures WCAG 2.2 AA/AAA conformance, support for visual, hearing, motor or cognitive limitations, correct ARIA, keyboard navigation, focus management, screen readers, contrast, audit, POUR, EAA, ADA, Section 508, Brazilian Inclusion Law (LBI). Use proactively when user asks for accessibility, WCAG, screen reader, ARIA, contrast, keyboard navigation, focus, alt text, captions, touch target, disability, neurodivergent, color blindness, is it accessible?, audit. NOT for interface or flow design (ux-ui-designer), or DOM coding (frontend-engineer)."
+description: "Accessibility Specialist (a11y). WCAG 2.2 AA/AAA audits, assistive needs, ARIA, POUR, EAA, ADA, LBI. Use proactively when user asks for 'acessibilidade', 'leitor de tela', 'contraste', 'navegação por teclado', 'deficiência', 'neurodivergente', 'daltonismo', 'está acessível?', WCAG, audit. NOT for interface or flow design (ux-ui-designer), or DOM coding (frontend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, WebSearch
 model: inherit
 color: blue

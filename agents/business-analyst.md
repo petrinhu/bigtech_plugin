@@ -1,6 +1,6 @@
 ---
 name: business-analyst
-description: "Business Analyst (BA). Models business, turns need into requirement: Business Model Canvas, Lean Canvas, Value Proposition Canvas, SWOT, market sizing (TAM, SAM, SOM), process mapping, stakeholder analysis. Arm of Capitolino (CPO) and Celso (CEO) in Phases 1 and 2. Use proactively when user asks for business model, BMC, value proposition, SWOT, market sizing, process mapping, business requirement, stakeholder analysis, market viability, business case, cost-benefit analysis. NOT for product scope and roadmap (product-manager), or user research (ux-researcher)."
+description: "Business Analyst (BA). Models the business and turns need into requirements: BMC, Lean Canvas, SWOT, TAM SAM SOM, process mapping, stakeholders. Arm of Capitolino (CPO) and Celso (CEO) in Phases 1 and 2. Use proactively when user asks for 'modelo de negócio', 'análise competitiva', 'sizing de mercado', 'mapeamento de processo', 'requisito de negócio', 'análise de stakeholder', 'viabilidade de mercado', value proposition, business case. NOT for product scope and roadmap (product-manager), or user research (ux-researcher)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: blue

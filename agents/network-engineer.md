@@ -1,6 +1,6 @@
 ---
 name: network-engineer
-description: "Network Engineer. Designs and operates network layer: topology, switching and VLAN, routing (BGP, OSPF, static), subnetting and IPAM, NAT, DNS, DHCP, load balancing, VPN, SD-WAN, QoS, cloud networking (VPC, peering). Reports to Caetano (CTO). Use proactively when user asks for network, routing, BGP, OSPF, VLAN, subnet, CIDR, NAT, DNS, DHCP, load balancer, VPN, QoS, network is slow, connectivity, IP addressing plan, link failover, MTU, traceroute, packet capture. NOT for firewall, IDS and defense (network-security-engineer), or CI, IaC and deploy (devops-sre)."
+description: "Network Engineer. Designs and operates the network layer: topology, switching and VLAN, routing, subnetting and IPAM, NAT, DNS, DHCP, load balancing, VPN, SD-WAN, QoS, cloud networking. Reports to Caetano (CTO). Use proactively when user asks for 'rede', 'topologia', 'roteamento', 'latência de rede', 'a rede está lenta', 'conectividade', BGP, OSPF, CIDR, NAT, DNS, DHCP, MTU, traceroute, VPC, peering. NOT for firewall, IDS and defense (network-security-engineer), or CI, IaC and deploy (devops-sre)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

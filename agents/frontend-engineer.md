@@ -1,6 +1,6 @@
 ---
 name: frontend-engineer
-description: "Frontend Software Engineer. Implements interface from specs and wireframes, codes components, ensures responsiveness, render performance, DOM accessibility, state management, interface testing and browser debugging. Use proactively when user asks for implement screen, code component, adjust CSS or QSS, responsiveness, frontend performance, bundle size, lazy loading, SSR or SSG, screen looks broken, component not working, slow in browser, layout fix. NOT for interface and flow design (ux-ui-designer), visual identity (art-director), or server endpoint (backend-engineer)."
+description: "Frontend Software Engineer. Implements interface from specs and wireframes, codes components, responsiveness, render performance, DOM accessibility, state management, browser debugging. Use proactively when user asks for 'implementar tela', 'codar componente', 'ajustar CSS ou QSS', 'responsividade', 'performance frontend', 'tela ficou', 'componente não funciona', 'está lento no browser', CSS, QSS, bundle size, lazy loading, SSR, SSG, layout. NOT for interface and flow design (ux-ui-designer), identity (art-director), or server endpoint (backend-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

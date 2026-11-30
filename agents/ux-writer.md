@@ -1,6 +1,6 @@
 ---
 name: ux-writer
-description: "UX Writer and Content Designer. Develops textual strategy and interface microcopy: buttons, labels, actionable error messages, empty states, onboarding, notifications, transactional emails, voice and tone, copy testing. Use proactively when user asks for microcopy, copy, interface text, error message, empty state, onboarding text, notification, transactional email, voice and tone, how to write, text is confusing, glossary, jargon, destructive action confirmation, permission text, term consistency. NOT for interface design (ux-ui-designer), or API documentation (technical-writer)."
+description: "UX Writer and Content Designer. Develops textual strategy and interface microcopy: buttons, labels, actionable error messages, empty states, onboarding, notifications, transactional emails, voice and tone, copy testing. Use proactively when user asks for 'texto da interface', 'mensagem de erro', 'notificação', 'e-mail transacional', 'como escrever', 'está confuso o texto', 'glossário', 'jargão', microcopy, copy, voice and tone, empty state, onboarding, glossary. NOT for interface design (ux-ui-designer), or API documentation (technical-writer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

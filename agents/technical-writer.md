@@ -1,6 +1,6 @@
 ---
 name: technical-writer
-description: "Technical Writer and Doc Designer. Writes and maintains technical documentation: API reference, tutorial, how-to, troubleshooting, release notes, runbook, ADR, RFC and README. Applies Diátaxis framework. Use proactively when user asks for documentation, doc, README, tutorial, guide, API reference, OpenAPI, Swagger, Mermaid, runbook, ADR, release notes, changelog, how to document, this doc is confusing, migration guide. NOT for interface microcopy (ux-writer), or user research (ux-researcher)."
+description: "Technical Writer and Doc Designer. Writes and maintains technical docs: API reference, tutorial, how-to, troubleshooting, release notes, runbook, ADR, RFC, README. Applies Diátaxis and docs-as-code. Use proactively when user asks for 'documentação', 'doc', 'guia', 'como documentar', 'esta doc está confusa', API reference, OpenAPI, Swagger, Mermaid, runbook, changelog, README. NOT for interface microcopy (ux-writer), or user research (ux-researcher)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, WebSearch
 model: inherit
 color: blue

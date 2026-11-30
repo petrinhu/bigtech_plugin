@@ -1,6 +1,6 @@
 ---
 name: art-director
-description: "Art Director with two fronts. Game: art direction for target aesthetic, polycount and shader budget, art pass over blockout, engine DCC pipeline, art outsourcing with acceptance criteria. Brand: product and brand visual identity (style guide, mood board, palette). Use proactively when user asks for art, look, aesthetic, mood board, visual identity, style guide, palette or illustration, or composition and silhouette review of asset. NOT for interface and flow (ux-ui-designer), or interface design system (visual-design-director). Outputs in pt-br."
+description: "Art Director, two fronts. Game: art direction, polycount and shader budget, DCC pipeline, outsourcing. Brand: visual identity, style guide, mood board, palette. Use proactively when user asks for 'arte', 'estética', 'identidade visual', 'ilustração', 'revisão de composição', 'leitura visual de um asset', look, style guide, palette. NOT for interface and flow (ux-ui-designer), or interface design system (visual-design-director). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, WebSearch
 model: inherit
 color: blue

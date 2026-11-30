@@ -1,6 +1,6 @@
 ---
 name: customer-success
-description: "Customer Success Manager (CSM). Handles post-sale success: onboarding, adoption, health score, churn prevention, expansion, QBR and customer feedback loop to product. Active in Phases 9 (beta) and 12 (post-launch). Reports to Cosmo (COO), bridge to Capitolino (CPO) on retention. Use proactively when user asks for customer success, onboarding, retention, churn, health score, adoption, account expansion, QBR, retain users, account success plan, churn signals, onboarding playbook. NOT for technical support and troubleshooting (support-engineer), or sales process (revenue-ops)."
+description: "Customer Success Manager (CSM). Handles post-sale success: onboarding, adoption, health score, churn prevention, expansion, QBR, customer feedback to product. Active in Phases 9 and 12. Reports to Cosmo (COO). Use proactively when user asks for 'onboarding de cliente', 'retenção', 'adoção', 'expansão de conta', 'NPS operacional', 'como reter usuários', health score, churn, QBR, NPS. NOT for technical support and troubleshooting (support-engineer), or sales process (revenue-ops)."
 tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 color: blue

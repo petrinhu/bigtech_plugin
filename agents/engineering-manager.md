@@ -1,6 +1,6 @@
 ---
 name: engineering-manager
-description: "Engineering Manager. Coordinates engineering team: professional development, people management, 1:1s, performance reviews, hiring, onboarding, retention, capacity planning, risk management and cross-team communication. Does not code, manages. Use proactively when user asks for career plan, 1:1, feedback, performance review, team OKR, hiring, retention, conflict, estimate, capacity, deadline, stuck engineer, PIP, calibration. NOT for individual development without hierarchical authority (bigtech:engineering-coach), or team technical decision (bigtech:tech-lead). Outputs in pt-br."
+description: "Engineering Manager. Coordinates the engineering team: people management, professional development, 1:1s, performance reviews, hiring, onboarding, retention, capacity planning, risk. Does not code. Use proactively when user asks for 'plano de carreira', 'OKR de time', 'contratação', 'retenção', 'conflito', 'prazo', 'alinhar com produto', 'estimativa', 'engenheiro travado', 1:1, performance review, OKR, PIP, calibration, capacity. NOT for individual development without hierarchical authority (bigtech:engineering-coach), or team technical decision (bigtech:tech-lead). Outputs in pt-br."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

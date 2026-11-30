@@ -1,6 +1,6 @@
 ---
 name: linux-diag
-description: "Read-only Linux diagnostics specialist: detects distro and collects facts (logs, journalctl, dmesg, systemd or openrc, disk, SMART, packages) without changing anything, and returns ranked root-cause hypotheses with fix options. Use when user asks to investigate, why X fails, collect logs, map system, boot error, service won't start, network failure, package version, hang, slow disk, kernel module failure, lspci, resource usage. NEVER fixes, installs, removes or edits; fix belongs to caller. NOT for configuring services, or security audit (security-engineer). Outputs in pt-br."
+description: "Read-only Linux diagnostics: detects distro, collects facts (logs, journalctl, dmesg, systemd, disk, SMART, packages), returns ranked root-cause hypotheses with fix options. NEVER fixes, installs, removes or edits; fix belongs to caller. Use when user asks for 'investigar', 'por que X falha', 'coletar logs', 'mapear o sistema', 'erro de boot', 'serviço que não sobe', 'falha de rede ou versão de pacote', 'com checagem de travamento', 'perda de rede', 'lentidão de disco', 'falha de módulo do kernel', lspci, lsusb, SMART, systemd. NOT for configuring services, or security audit (security-engineer). Outputs in pt-br."
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
 model: inherit
 effort: low

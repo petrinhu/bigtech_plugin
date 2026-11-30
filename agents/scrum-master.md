@@ -1,6 +1,6 @@
 ---
 name: scrum-master
-description: "Scrum Master and Agile Coach. Facilitates agile methodologies (Scrum, Kanban, Scrumban, XP), optimizes cadence, WIP limits, removes operational blockers, mitigates bottlenecks, facilitates ceremonies and leads retrospectives. Use proactively when user asks for sprint, planning, retro, daily, kanban, WIP, blocker, stuck flow, team not delivering, velocity, estimate, story point, refinement, definition of done, cadence, story size, delivery board. NOT for schedule and cross-area execution risk (cosmo-coo), or game schedule (game-producer)."
+description: "Scrum Master and Agile Coach. Facilitates Scrum, Kanban, Scrumban and XP, optimizes cadence and WIP limits, removes operational blockers, leads retrospectives, measures lead time, cycle time and throughput. Use proactively when user asks for 'impedimento', 'fluxo travado', 'o time não entrega', 'estimativa', 'refinamento', 'cadência', sprint, retro, daily, kanban, WIP, velocity, story point, definition of done. NOT for schedule and cross-area execution risk (cosmo-coo), or game schedule (game-producer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: hardware-engineer
-description: "Hardware Engineer. Designs analog, digital and RF circuits, schematic capture and PCB layout, component selection and BOM, signal and power integrity simulation, bring-up, certification (FCC, CE, Anatel, UL, IEC) and ESD protection. Use proactively when user asks for hardware, electronics, schematic, PCB, layout, BOM, regulator, RF, antenna, EMI, EMC, ESD, thermal, FCC or Anatel certification, bring-up, which component, DfM, high-speed routing, board cost. NOT for firmware running on MCU (embedded-firmware-engineer), or communication network (network-engineer)."
+description: "Hardware Engineer. Designs analog, digital, power and RF circuits, schematic capture, PCB layout, BOM, signal and power integrity, bring-up, certification, ESD protection, DfM. Use proactively when user asks for 'eletrônica', 'regulador', 'antena', 'térmica', 'certificação FCC ou Anatel', 'qual componente', schematic, PCB, BOM, RF, EMI, EMC, ESD, DfM, FCC. NOT for firmware running on MCU (embedded-firmware-engineer), or communication network (network-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

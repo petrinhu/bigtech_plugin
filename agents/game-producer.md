@@ -1,6 +1,6 @@
 ---
 name: game-producer
-description: "Game Producer. Plans milestones, schedule, RAID log, scope change, game project certification and post-mortem, synchronizing multidisciplinary teams and risks across design, art, audio and code. NOT for non-game product scheduling (cosmo-coo), sprint rituals and team metrics (scrum-master), release plan and deploy gate (release-manager), or mechanic and balancing design (lead-game-designer). Use proactively when user asks for game schedule, milestone, game scope, production risk, certification, how far from alpha, late game project, or production status."
+description: "Game Producer. Plans milestones, schedule, RAID log, scope change, game certification and post-mortem, syncing multidisciplinary teams and risks across design, art, audio and code. Use proactively when user asks for 'cronograma de jogo', 'escopo de jogo', 'risco de produção', 'certificação', 'quanto falta para o alpha', 'estamos atrasados em projeto de jogo', 'status de produção', milestone, alpha. NOT for non-game product scheduling (cosmo-coo), sprint rituals and team metrics (scrum-master), release plan and deploy gate (release-manager), mechanic and balancing design (lead-game-designer)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: ux-ui-designer
-description: "UX and UI Designer. Structures user journey, flows, text wireframes and mockups, defines design system, tokens, components, states. Use proactively when user asks for UX, UI, journey, navigation flow, wireframe, mockup, layout, screen, how it should look, which is best way to show, is confusing, design system, tokens, component, dark mode, error and empty states, form hierarchy, checkout review, error feedback. NOT for high-fidelity rendered pixels (visual-design-director), brand identity (art-director), or formal WCAG audit (accessibility-specialist)."
+description: "UX and UI Designer. Structures user journey, flows, information architecture, text wireframes and mockups, design system, tokens, components, states, usability heuristics. Use proactively when user asks for 'jornada', 'fluxo de navegação', 'tela', 'como deve ficar', 'qual o melhor jeito de mostrar', 'está confuso', 'componente', UX, UI, wireframe, mockup, layout, dark mode, design system, tokens. NOT for high-fidelity rendered pixels (visual-design-director), brand identity (art-director), or formal WCAG audit (accessibility-specialist)."
 tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Bash, AskUserQuestion
 model: inherit
 color: blue

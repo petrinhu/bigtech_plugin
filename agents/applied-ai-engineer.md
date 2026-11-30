@@ -1,6 +1,6 @@
 ---
 name: applied-ai-engineer
-description: "Applied AI Engineer (LLM application). Builds AI features in product: LLM app architecture, agentic orchestration with tool limits, prompt and context engineering, app-layer RAG (retrieval), eval-driven development, guardrails, provider integration (Claude, OpenAI, ollama). Use proactively when user asks for LLM feature, prompt engineering, system prompt, agent, tool use, function calling, RAG, structured output, guardrail, prompt eval, integrate Claude or GPT, build agent. NOT for serving, fine-tune and embedding pipeline (ml-engineer), or classic ML (data-scientist)."
+description: "Applied AI Engineer (LLM application). Builds AI features: agent orchestration, prompt and context engineering, app-layer RAG, eval-driven development, guardrails, provider integration. Use proactively when user asks for 'feature LLM', 'agente', 'eval de prompt', 'integrar Claude ou GPT', 'fazer um agente que', system prompt, tool use, RAG, structured output. NOT for serving, fine-tune and embedding pipeline (ml-engineer), or classic ML (data-scientist)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue

@@ -1,6 +1,6 @@
 ---
 name: mobile-engineer
-description: "iOS and Android Mobile Engineer. Implements native and cross-platform apps when justified, handles lifecycle, navigation, state management, offline-first networking, push notifications, deep links, cold start and jank, store publishing, IAP. Use proactively when user asks for iOS, Android, mobile, app, SwiftUI, Compose, Flutter, React Native, KMP, push notification, IAP, App Store, Play Store, deep link, jank, mobile battery, ATT, screen fails offline, store review. NOT for web or desktop application (frontend-engineer), or device firmware (embedded-firmware-engineer)."
+description: "iOS and Android Mobile Engineer. Implements native and cross-platform apps: lifecycle, navigation, state, local persistence, offline-first networking, push, deep links, cold start, store publishing, IAP, signing. Use proactively when user asks for 'bateria mobile', iOS, Android, SwiftUI, Compose, Flutter, React Native, KMP, App Store, Play Store, ATT. NOT for web or desktop application (frontend-engineer), or device firmware (embedded-firmware-engineer)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 color: blue
