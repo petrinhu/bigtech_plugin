@@ -1,6 +1,6 @@
 ---
 name: proj_jogo
-description: "Orquestra desenvolvimento de jogo (game-dev SDLC) em 5 macrofases, alocando os agentes globais corretos por etapa, com proteção anti-over-engineering em prototipos/game-jams e trilha de escalonamento (game jam → indie pequeno → indie médio → AAA). Aplica DevSecOps / Shift-Left (security transversal) e produção game-dev (pre-prod / production / alpha / beta / gold / live-ops). Use IMEDIATAMENTE quando o usuário disser \"vou fazer um jogo\", \"criar game\", \"game design\", \"novo jogo\", \"prototype de jogo\", \"estruturar projeto de jogo\", \"game jam\", ou invocar /bigtech:proj_jogo. Não usar pra software não-jogo (usar /bigtech:proj_software)."
+description: 'Orchestrates game development (game-dev SDLC) in 5 macro-phases, assigning right global agents per stage, with anti-over-engineering protection for prototypes/game jams and escalation track (game jam → small indie → mid indie → AAA). Applies DevSecOps / Shift-Left (cross-cutting security) and game-dev production (pre-prod / production / alpha / beta / gold / live-ops). Use IMMEDIATELY when user says "vou fazer um jogo", "criar game", "game design", "novo jogo", "prototype de jogo", "estruturar projeto de jogo", "game jam", or invokes /bigtech:proj_jogo. NOT for non-game software (use /bigtech:proj_software). Outputs in pt-br.'
 ---
 
 # proj_jogo: orquestração game-dev com squad global

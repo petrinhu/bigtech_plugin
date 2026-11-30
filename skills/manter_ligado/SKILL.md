@@ -1,6 +1,6 @@
 ---
 name: manter_ligado
-description: Mantém a conexão de dados viva com a tampa fechada (laptop na mochila, tethering) e salva o estado de todas as sessões quando a bateria chega a ≤5%, sem desligar a máquina. Use quando o usuário disser "manter ligado", "vou pôr o laptop na mochila", "não deixa suspender com a tampa fechada", "salva a sessão se a bateria acabar", ou invocar /bigtech:manter_ligado --on, --off, --status ou --limpar (a forma antiga on, off, status e limpar tambem vale). Só serve para Linux com systemd --user (systemd-run e systemd-inhibit); em outro SO falha com mensagem clara.
+description: 'Keeps data connection alive with lid closed (laptop in backpack, tethering) and saves state of every session when battery reaches ≤5%, without shutting machine down. Use when user says "manter ligado", "vou pôr o laptop na mochila", "não deixa suspender com a tampa fechada", "salva a sessão se a bateria acabar", or invokes /bigtech:manter_ligado --on, --off, --status or --limpar (old form on, off, status and limpar also works). Linux with systemd --user only (systemd-run and systemd-inhibit); other OS fails with clear message. Outputs in pt-br.'
 argument-hint: "[--on|--off|--status|--limpar]"
 ---
 

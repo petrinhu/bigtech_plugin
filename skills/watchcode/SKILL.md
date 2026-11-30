@@ -1,6 +1,6 @@
 ---
 name: watchcode
-description: Vigia o journal/coredumps enquanto agentes ou main estao codando e captura crashes reais (OOM, SIGSEGV, SIGABRT, coredump de produto fora do baseline). Crash desta sessao delega o Caetano/CTO pra diagnosticar e propor; crash de outra sessao Claude ou do sistema/apps do usuario vira relatorio. Use quando o usuario disser "vigia o codigo", "arma o watchcode", "monitora crashes enquanto coda", "avisa se algo quebrar", ou invocar /bigtech:watchcode {--on|--off|--status}. Comandos --on, --off ou --status (a forma antiga on, off e status tambem vale).
+description: 'Watches journal/coredumps while agents or main are coding and catches real crashes (OOM, SIGSEGV, SIGABRT, product coredump outside baseline). Crash from this session goes to Caetano/CTO to diagnose and propose; crash from another Claude session or from user system/apps becomes a report. Use when user says "vigia o codigo", "arma o watchcode", "monitora crashes enquanto coda", "avisa se algo quebrar", or invokes /bigtech:watchcode {--on|--off|--status}. Commands --on, --off or --status (old form on, off and status also works). Outputs in pt-br.'
 argument-hint: "[--on|--off|--status]"
 ---
 
