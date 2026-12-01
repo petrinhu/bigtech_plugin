@@ -690,6 +690,33 @@ def _strip_inbox_id(text: str, item_id: str) -> str:
     return "\n".join(out)
 
 
+def _strip_inbox_id_classifiable(text: str, item_id: str) -> str:
+    """Como _strip_inbox_id, mas so remove linhas classificaveis (sem bloco
+    [triage ...] valido). Usado pelo --drain apos o intake: o residual com
+    triagem valida gravado pelo proprio intake tem o mesmo id da origem e
+    nao pode ser apagado junto com ela.
+    """
+    iid = (item_id or "").strip()
+    if not iid or iid in ("-", PLACEHOLDER):
+        return text
+    lines = text.split("\n")
+    heading, end = _find_inbox_region(lines)
+    if heading is None:
+        return text
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if heading < i < end:
+            s = line.lstrip(L.BOM).strip().rstrip("\r")
+            if s.startswith("- "):
+                raw = s[2:].strip()
+                head, sep, rest = raw.partition(":")
+                triagem_valida = L.parse_triage_metadata(rest.strip())["valid"]
+                if sep and head.strip() == iid and not triagem_valida:
+                    continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def _strip_inbox_raw(text: str, raw: str) -> str:
     """Remove da INBOX a linha cujo corpo apos '- ' casa com raw exato."""
     target = (raw or "").strip()
@@ -2027,15 +2054,19 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
         # metadado residual parseavel
         entries = L.inbox_entries(escrito)
         iid = (candidate.item_id or "").strip()
-        found = None
-        for e in entries:
-            if iid and e.get("id") == iid:
-                found = e
-                break
-            if candidate.candidate_id in (e.get("description") or ""):
-                found = e
-                break
-        if found is None or not found["triage"]["valid"]:
+        # Em --drain a linha de origem com o mesmo id ainda esta na INBOX
+        # (so e removida apos o intake OK) e aparece antes do residual novo.
+        # Procurar a PRIMEIRA casagem pegaria a linha antiga sem [triage]
+        # valido. O residual gravado vai ao fim da secao: escolhe-se a
+        # ultima entrada casada com metadado [triage] valido.
+        casadas = [
+            e for e in entries
+            if (iid and e.get("id") == iid)
+            or candidate.candidate_id in (e.get("description") or "")
+        ]
+        validas = [e for e in casadas if e["triage"]["valid"]]
+        found = validas[-1] if validas else None
+        if found is None:
             raise IntakeError(
                 "residual INBOX gravado sem metadado [triage] valido"
             )
@@ -2352,7 +2383,7 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         stripped = _strip_inbox_raw(cur, e.get("raw") or "")
         src_key = _judgment_key_for_entry(e)
         if src_key and src_key not in ("-", PLACEHOLDER):
-            stripped = _strip_inbox_id(stripped, src_key)
+            stripped = _strip_inbox_id_classifiable(stripped, src_key)
         if stripped != cur:
             ok, motivo = _escrever_atomico(todo_path, stripped)
             if not ok:
