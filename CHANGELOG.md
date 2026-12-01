@@ -1,3 +1,16 @@
+## [2.3.3] - 2026-12-01
+
+Patch: the bodies of the skills and the principles move to English, and the `eficacia` hook messages go to the model in English. Frontmatter, triggers, the keys of `TODO.md` and the text the leader reads stay in pt-br. No change to agents, hooks behavior, commands or triggers.
+
+Patch: o corpo das skills e os princípios passam para inglês, e as mensagens dos hooks do `eficacia` ao modelo também. Frontmatter, gatilhos, chaves do `TODO.md` e o texto que o líder lê ficam em pt-br. Sem mudança de agents, comportamento dos hooks, comandos ou gatilhos.
+
+### Changed
+
+- **Princípios em inglês.** `agile-methodology`, `arquitetura-principios`, `anti-patterns`, `hardware-resource-limits` e `missing-tool-policy` em `docs/principles/` (I18N-97, I18N-98).
+- **`LLM.md` com a seção em inglês.** Só o texto muda; as linhas de versão seguem iguais (I18N-99).
+- **Corpo das skills em inglês.** `bigtech`, `dr-advogado`, `dr-medico-perito`, `dr-medico-psiquiatra`, `dr-medico-trabalho`, `learning-designer`, `manter_ligado`, `pericia-medica`, `proj_jogo`, `proj_software`, `suporte-linux`, `tab_pendencias` (com `references` e `templates`), `visual-design-director` e `watchcode` (I18N-100 a 109). Os gatilhos entre aspas continuam em pt-br.
+- **Mensagens do `eficacia` ao modelo em inglês.** Os hooks `hook_lider_dormindo`, `hook_fim_turno` e `hook_permissao`, e os testes que leem essas mensagens (I18N-110).
+
 ## [2.3.2] - 2026-12-01
 
 Patch: the `docs/house` manuals are now in English, generated from the vault, and the sync and drift parsers accept both languages. Also, the messages of `tab_pendencias` go to the model in English, and `caio-caio` enters the `/bigtech` dispatch table. No change to agents, hooks, commands or triggers.
