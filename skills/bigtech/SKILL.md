@@ -86,6 +86,7 @@ Para cada **C-level ativo**, dispare o agent correspondente (tool Agent) para li
 | 8 Segurança | `bigtech:narciso-ciso` |
 | 8 Jurídico | `bigtech:claudio-clo` |
 | 2 e 6-12 Dados (se ativo) | `bigtech:candido-cdo` |
+| 2, 4, 6-8 e 12 IA como capability (se ativo) | `bigtech:caio-caio` |
 | 10 GTM | `bigtech:camilo-cmo` |
 | 10 Pricing/orçamento (se ativo) | `bigtech:confucio-cfo` |
 | 10-11 Receita (se ativo) | `bigtech:cicero-cro` |
