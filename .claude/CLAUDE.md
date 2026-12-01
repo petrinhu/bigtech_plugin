@@ -14,7 +14,7 @@
 | Licença | Apache-2.0 |
 | Autor | petrinhu |
 
-**Release atual:** 2.3.1 (tag `v2.3.1` a criar no merge, com o OK do líder); antes dela, a tag `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
+**Release atual:** 2.3.1 (tag `v2.3.1`); antes dela, a tag `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
 Antes de citar uma contagem desta página (agents, skills, versão), confira-a no repositório.
 
 Release GitHub: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  
