@@ -68,4 +68,4 @@ Never do, in any branch:
 - `SendMessage` "siga" to an agent that is working;
 - resume a stop ordered by the user.
 
-The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

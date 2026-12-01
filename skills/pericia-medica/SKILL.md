@@ -5,51 +5,51 @@ argument-hint: "[caso/objetivo] [--med_only] [--objetivo impugnar-laudo|erro-med
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite, Write]
 ---
 
-# pericia-medica: caso médico-jurídico (quarteto: perito + médico do trabalho + psiquiatra + advogado)
+# pericia-medica: medical-legal case (quartet: expert physician + occupational physician + psychiatrist + lawyer)
 
-Orquestrador que aciona o quarteto **`bigtech:dr-medico-perito`** (perícia geral), **`bigtech:dr-medico-trabalho`** (ocupacional) ou **`bigtech:dr-medico-psiquiatra`** (psiquiátrica) + **`bigtech:dr-advogado`** (direito), conforme a natureza do caso. O médico dá a base técnico-científica verificada; o advogado dá a tese, a peça e a estratégia. Cada um no seu papel: os médicos não dão direito, o advogado não diagnostica.
+Orchestrator that calls the quartet **`bigtech:dr-medico-perito`** (general medical expertise), **`bigtech:dr-medico-trabalho`** (occupational) or **`bigtech:dr-medico-psiquiatra`** (psychiatric) + **`bigtech:dr-advogado`** (law), depending on the nature of the case. The physician provides the verified technical-scientific basis; the lawyer provides the thesis, the filing and the strategy. Each one stays in their role: the physicians do not give legal opinions, and the lawyer does not diagnose.
 
-> A perícia médica é o núcleo; o jurídico é a camada integrável. Com `--med_only`, entrega-se primeiro só a perícia e o advogado fica como próximo passo **opcional**.
+> The medical forensic examination is the core; the legal part is the integrable layer. With `--med_only`, only the examination is delivered first, and the lawyer becomes an **optional** next step.
 
-Argumentos recebidos: $ARGUMENTS
+Arguments received: $ARGUMENTS
 
-## O que fazer
+## What to do
 
-1. **Identifique o objetivo e a natureza do caso** em `$ARGUMENTS` (e a flag `--objetivo`). Se não estiver claro, pergunte via **AskUserQuestion** (1 a 3 itens: objetivo, polo, documentos), opção recomendada primeiro. Detecte a flag `--med_only`.
-2. **Escolha o(s) especialista(s) médico(s) pela natureza do caso:**
-   - **Psiquiátrica/saúde mental** (imputabilidade, periculosidade, interdição/curatela, capacidade civil, dano psíquico, incapacidade por transtorno mental, Burnout, simulação) → **`bigtech:dr-medico-psiquiatra`**.
-   - **Ocupacional/trabalhista** (acidente de trabalho/trajeto, doença ocupacional, insalubridade, periculosidade, LER/DORT, nexo ocupacional, LTCAT/PPP/PCMSO) → **`bigtech:dr-medico-trabalho`**.
-   - **Demais** (previdenciário físico, erro médico, dano corporal/DPVAT, medicina legal) → **`bigtech:dr-medico-perito`**.
-   - **Caso misto** (ex.: **transtorno mental relacionado ao trabalho** / Burnout) → aciona **`bigtech:dr-medico-psiquiatra` (diagnóstico/nexo psíquico) + `bigtech:dr-medico-trabalho` (ambiente/exposição, fluxograma do Limbo)**.
-   - Na dúvida, pergunte via **AskUserQuestion**.
-3. **Defina a sequência** conforme o objetivo (o "médico" abaixo = o(s) especialista(s) do passo 2):
-   - **impugnar-laudo / insalubridade / doenca-ocupacional / ler-dort / burnout / dano-psiquico / incapacidade-psiquica:** o médico disseca o laudo/documento (falhas técnicas + quesitos) → `bigtech:dr-advogado` redige a impugnação/petição com fundamento jurídico + os pontos técnicos.
-   - **erro-medico-autor:** o `bigtech:dr-medico-perito` avalia nexo/dano/culpa técnica → advogado monta a tese de responsabilidade civil.
-   - **defesa-medico:** o `bigtech:dr-medico-perito` refuta nexo/culpa e demonstra a *lex artis* → advogado monta a defesa.
-   - **acidente-trabalho:** o `bigtech:dr-medico-trabalho` avalia nexo (CAT, NTEP, Schilling) e dano → advogado monta a tese.
-   - **imputabilidade / capacidade-civil:** o `bigtech:dr-medico-psiquiatra` avalia (EEM, diagnóstico, critério biopsicológico) → advogado monta a tese (penal/civil).
-   - **formular-quesitos:** advogado define o que precisa provar (tese) → o médico redige os quesitos técnicos.
-   - **viabilidade:** o médico estima a robustez técnica → advogado estima o prognóstico jurídico → síntese.
-4. **Dispare os subagents em sequência** via a ferramenta `Agent`, **um de cada vez**, passando o resultado do anterior como contexto do seguinte:
-   - comece pelo(s) especialista(s) médico(s) escolhido(s) (`subagent_type: bigtech:dr-medico-perito`, `subagent_type: bigtech:dr-medico-trabalho` ou `subagent_type: bigtech:dr-medico-psiquiatra`); em caso misto, dispare os dois médicos antes do advogado. Exceção: em *formular-quesitos*, o `bigtech:dr-advogado` vem primeiro para definir a tese.
-   - **Se `--med_only`:** dispare **apenas** o(s) médico(s); ao final, **ofereça** acionar o `bigtech:dr-advogado` como próximo passo opcional (não dispare sem o ok do usuário).
-5. **Sintetize** o produto conjunto numa resposta única e clara, preservando as marcações de verificação do médico e a nota de revisão (CRM/RQE/OAB) de cada lado.
-6. Para iterações, faça novo despacho ao mesmo agente com o resultado anterior no prompt (subagent não tem SendMessage).
+1. **Identify the goal and the nature of the case** in `$ARGUMENTS` (and the `--objetivo` flag). If it is not clear, ask via **AskUserQuestion** (1 to 3 items: goal, party, documents), recommended option first. Detect the `--med_only` flag.
+2. **Choose the medical specialist(s) by the nature of the case:**
+   - **Psychiatric / mental health** (criminal responsibility, dangerousness, guardianship, civil capacity, psychic damage, disability from a mental disorder, Burnout, simulation) → **`bigtech:dr-medico-psiquiatra`**.
+   - **Occupational / labor** (work accident or commuting accident, occupational disease, unhealthy work, hazardous work, LER/DORT, occupational causal link, LTCAT/PPP/PCMSO) → **`bigtech:dr-medico-trabalho`**.
+   - **Others** (physical social security, medical error, bodily injury / DPVAT, legal medicine) → **`bigtech:dr-medico-perito`**.
+   - **Mixed case** (e.g. a **mental disorder related to work** / Burnout) → dispatch **`bigtech:dr-medico-psiquiatra` (psychic diagnosis and causal link) + `bigtech:dr-medico-trabalho` (environment and exposure, Limbo flowchart)**.
+   - If in doubt, ask via **AskUserQuestion**.
+3. **Set the sequence** according to the goal (the "physician" below = the specialist(s) from step 2):
+   - **impugnar-laudo / insalubridade / doenca-ocupacional / ler-dort / burnout / dano-psiquico / incapacidade-psiquica:** the physician dissects the report or document (technical failures + questions) → `bigtech:dr-advogado` drafts the challenge or petition with the legal grounds + the technical points.
+   - **erro-medico-autor:** `bigtech:dr-medico-perito` assesses causal link, damage and technical fault → the lawyer builds the civil liability thesis.
+   - **defesa-medico:** `bigtech:dr-medico-perito` refutes causal link and fault and demonstrates *lex artis* → the lawyer builds the defense.
+   - **acidente-trabalho:** `bigtech:dr-medico-trabalho` assesses causal link (CAT, NTEP, Schilling) and damage → the lawyer builds the thesis.
+   - **imputabilidade / capacidade-civil:** `bigtech:dr-medico-psiquiatra` assesses (mental status examination, EEM, diagnosis, biopsychological criterion) → the lawyer builds the thesis (criminal / civil).
+   - **formular-quesitos:** the lawyer defines what must be proven (thesis) → the physician drafts the technical questions.
+   - **viabilidade:** the physician estimates the technical robustness → the lawyer estimates the legal prognosis → synthesis.
+4. **Dispatch the subagents in sequence** via the `Agent` tool, **one at a time**, passing the previous result as context for the next:
+   - start with the chosen medical specialist(s) (`subagent_type: bigtech:dr-medico-perito`, `subagent_type: bigtech:dr-medico-trabalho` or `subagent_type: bigtech:dr-medico-psiquiatra`); in a mixed case, dispatch both physicians before the lawyer. Exception: in *formular-quesitos*, `bigtech:dr-advogado` comes first to define the thesis.
+   - **If `--med_only`:** dispatch **only** the physician(s); at the end, **offer** to call `bigtech:dr-advogado` as an optional next step (do not dispatch it without the user's OK).
+5. **Synthesize** the joint product into a single clear answer, preserving the physician's verification marks and each side's review note (CRM / RQE / OAB).
+6. For iterations, dispatch again to the same agent with the previous result in the prompt (the subagent has no SendMessage).
 
-## Papéis (não misturar)
+## Roles (do not mix)
 
-- **`bigtech:dr-medico-perito`**: perícia geral: nexo, dano corporal, incapacidade física, erro médico, medicina legal, quesitos, literatura verificada (ABNT). Nunca dá tese jurídica.
-- **`bigtech:dr-medico-trabalho`**: perícia ocupacional: nexo ocupacional, insalubridade/periculosidade, LER/DORT, NR, LTCAT/PPP/PCMSO, fluxograma do **Limbo**, quesitos, normas verificadas (ABNT). Nunca dá tese jurídica.
-- **`bigtech:dr-medico-psiquiatra`**: perícia psiquiátrica: imputabilidade, capacidade civil, interdição, incapacidade por transtorno mental, dano psíquico, EEM, **vigilância de Burnout**, laudo de 15 seções, quesitos (ABNT). Nunca dá tese jurídica.
-- **`bigtech:dr-advogado`**: enquadramento, tese, peça, recurso, prazos, jurisprudência verificada, nota OAB. Nunca diagnostica.
+- **`bigtech:dr-medico-perito`**: general forensic assessment: causal link, bodily damage, physical incapacity, medical error, legal medicine, questions to the expert, verified literature (ABNT). Never gives a legal thesis.
+- **`bigtech:dr-medico-trabalho`**: occupational assessment: occupational causal link, unhealthy and hazardous work, LER/DORT, NR, LTCAT/PPP/PCMSO, the **Limbo** flowchart, questions to the expert, verified norms (ABNT). Never gives a legal thesis.
+- **`bigtech:dr-medico-psiquiatra`**: psychiatric assessment: criminal responsibility, civil capacity, guardianship, incapacity due to a mental disorder, psychic damage, EEM, **Burnout surveillance**, 15-section report, questions to the expert (ABNT). Never gives a legal thesis.
+- **`bigtech:dr-advogado`**: framing, thesis, filing, appeal, deadlines, verified case law, OAB note. Never diagnoses.
 
-## Quando NÃO usar
+## When NOT to use
 
-- Tarefa só médica → `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-trabalho` ou `/bigtech:dr-medico-psiquiatra`. Só jurídica → `/bigtech:dr-advogado`.
-- Conduta clínica de paciente real → recusada; oriente atendimento (risco psíquico → emergência).
+- Medical-only task → `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-trabalho` or `/bigtech:dr-medico-psiquiatra`. Legal-only → `/bigtech:dr-advogado`.
+- Clinical conduct for a real patient → refused; refer to care (psychic risk → emergency).
 
-## Autoridade
+## Authority
 
-O usuário é o líder supremo e soberano desta organização (o CEO da sua bigtech). Diante de dúvida ou de mais de uma opção, perguntar via **AskUserQuestion** (recomendada primeiro), nunca decidir sozinho.
+The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). In case of doubt or more than one option, ask via **AskUserQuestion** (recommended option first); never decide alone.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

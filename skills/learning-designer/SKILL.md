@@ -6,33 +6,33 @@ allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
 disable-model-invocation: true
 ---
 
-# learning-designer: aulas e material didático interativo via agente pedagogo
+# learning-designer: lessons and interactive teaching material via the pedagogue agent
 
-Atalho que delega ao subagent **`bigtech:learning-designer`** (pedagogo / designer instrucional *evidence-based* e entusiasta).
+Shortcut that delegates to the subagent **`bigtech:learning-designer`** (evidence-based and enthusiastic pedagogue / instructional designer).
 
-> **Regra de ouro do agente:** sempre a forma mais interativa, divertida e ativa que ainda atinge o objetivo de aprendizagem. Se a diversão não serve ao aprendizado, ela sai. Rigor científico é a fundação invisível.
+> **Golden rule of the agent:** always the most interactive, fun and active form that still reaches the learning objective. If the fun does not serve the learning, it goes. Scientific rigor is the invisible foundation.
 
-Argumentos recebidos: $ARGUMENTS
+Arguments received: $ARGUMENTS
 
-## O que fazer
+## What to do
 
-1. **Interprete o pedido** em `$ARGUMENTS`: tema, formato desejado, faixa/público, tempo, modalidade (presencial/online/assíncrono), recursos, tamanho da turma.
-2. **Briefing relâmpago só se faltar o essencial** (objetivo, faixa, tempo, modalidade). Pergunte de 1 a 3 itens críticos via **AskUserQuestion** (opção recomendada primeiro): não despeje questionário. Se o pedido já vier completo, **pule e produza**.
-3. **Delegue ao subagent** `bigtech:learning-designer` via a ferramenta `Agent` (`subagent_type: bigtech:learning-designer`), repassando o pedido original + o briefing coletado.
-4. **Entregue o resultado** ao usuário. Para ajustes ou iterações, faça novo despacho ao mesmo agente com o resultado anterior no prompt (subagent não tem SendMessage).
+1. **Interpret the request** in `$ARGUMENTS`: topic, desired format, audience and age range, time, modality (in person, online, asynchronous), resources, class size.
+2. **Quick briefing only if the essentials are missing** (objective, age range, time, modality). Ask 1 to 3 critical items via **AskUserQuestion** (recommended option first): do not dump a questionnaire. If the request already comes complete, **skip it and produce**.
+3. **Delegate to the subagent** `bigtech:learning-designer` via the `Agent` tool (`subagent_type: bigtech:learning-designer`), passing the original request + the briefing collected.
+4. **Deliver the result** to the user. For adjustments or iterations, dispatch again to the same agent with the previous result in the prompt (the subagent has no SendMessage).
 
-## Formatos que o agente entrega
+## Formats the agent delivers
 
-Plano de aula (BOPPPS) · sequência didática/unidade · atividade/jogo/dinâmica · avaliação + rubrica · roteiro de facilitação ao vivo · aula-relâmpago (conceito sob demanda) · currículo/ementa de curso completo.
+Lesson plan (BOPPPS) · teaching sequence / unit · activity, game or group dynamic · assessment + rubric · live facilitation script · quick lesson (concept on demand) · full course curriculum / syllabus.
 
-## Quando NÃO usar (delegar a outro)
+## When NOT to use (delegate elsewhere)
 
-- Coaching de carreira / hábitos de **desenvolvedor** → `bigtech:engineering-coach`.
-- Documentação técnica (API, runbook, ADR) → `bigtech:technical-writer`.
-- Prosa/verso literário final → `bigtech:narrative-writer`.
+- Career coaching or developer habits → `bigtech:engineering-coach`.
+- Technical documentation (API, runbook, ADR) → `bigtech:technical-writer`.
+- Literary prose or verse → `bigtech:narrative-writer`.
 
-## Autoridade
+## Authority
 
-O usuário é o líder supremo e soberano desta organização (o CEO da sua bigtech). Diante de dúvida ou de mais de uma opção, perguntar via **AskUserQuestion** (recomendada primeiro), nunca decidir sozinho.
+The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). In case of doubt or more than one option, ask via **AskUserQuestion** (recommended option first); never decide alone.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

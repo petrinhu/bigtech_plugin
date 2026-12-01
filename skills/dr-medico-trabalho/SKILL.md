@@ -6,35 +6,35 @@ allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
 disable-model-invocation: true
 ---
 
-# dr-medico-trabalho: médico do trabalho via subagent
+# dr-medico-trabalho: occupational physician via subagent
 
-Atalho que delega ao subagent **`bigtech:dr-medico-trabalho`** (médico do trabalho sênior, perícia ocupacional, fundamentado em literatura e normas vigentes verificadas). É o especialista ocupacional do time de perícia.
+Shortcut that delegates to the subagent **`bigtech:dr-medico-trabalho`** (senior occupational physician, occupational forensic examination, grounded in literature and verified current norms). It is the occupational specialist of the forensic team.
 
-> **Regra de ouro do agente:** jamais cita estudo/diretriz/NR sem verificar a redação **vigente** (PubMed/fonte oficial); laudos terminam com referências ABNT. Atua **estritamente como perito**: nunca emite ASO nem é o médico assistente. Queixa clínica real → orienta atendimento (urgência → SAMU 192).
+> **Golden rule of the agent:** never cites a study, guideline or NR without checking the **current** wording (PubMed / official source); reports end with ABNT references. It acts **strictly as an expert**: it never issues an ASO nor acts as the treating doctor. Real clinical complaint → refer to care (emergency → SAMU 192).
 
-Argumentos recebidos: $ARGUMENTS
+Arguments received: $ARGUMENTS
 
-## O que fazer
+## What to do
 
-1. **Interprete o pedido** em `$ARGUMENTS`: tarefa (nexo, insalubridade, periculosidade, LER/DORT, documento, quesitos, impugnação, conformidade), documentos a ler (LTCAT, PPP, PCMSO, PGR, ASO, CAT, AET, laudo), polo e objetivo.
-2. **Detecte o modo resumo puro:** se houver `--resumir` (ou pedido tipo "só um resumo", "explica em linguagem leiga", "o que diz esse LTCAT"), instrua o subagent a operar em **MODO `--resumir` (RESUMO PURO)**: apenas descrever o documento em linguagem acessível, sem parecer, nexo, enquadramento ou crítica.
-3. **Briefing-relâmpago só se faltar o essencial** (ex.: qual agente/risco, qual NR, há documentos anexos, qual o polo). Pergunte de 1 a 3 itens críticos via **AskUserQuestion** (opção recomendada primeiro). Se o pedido já vier completo, **pule e delegue**.
-4. **Delegue ao subagent** `bigtech:dr-medico-trabalho` via a ferramenta `Agent` (`subagent_type: bigtech:dr-medico-trabalho`), repassando o pedido + briefing + caminhos de arquivos + (se aplicável) a instrução de modo resumo puro.
-5. **Entregue o resultado**. Para iterações, faça novo despacho ao mesmo agente com o resultado anterior no prompt (subagent não tem SendMessage).
+1. **Interpret the request** in `$ARGUMENTS`: task (nexo, insalubridade, periculosidade, ler-dort, documento, quesitos, impugnacao, conformidade), documents to read (LTCAT, PPP, PCMSO, PGR, ASO, CAT, AET, expert report), party and goal.
+2. **Detect pure summary mode:** if there is `--resumir` (or a request such as "just a summary", "explain in plain language", "what does this LTCAT say"), instruct the subagent to operate in **`--resumir` MODE (RESUMO PURO, pure summary)**: only describe the document in accessible language, with no opinion, causal link, classification or critique.
+3. **Short briefing only if the essentials are missing** (e.g. which agent or risk, which NR, whether there are attached documents, which party). Ask 1 to 3 critical items via **AskUserQuestion** (recommended option first). If the request already comes complete, **skip it and delegate**.
+4. **Delegate to the subagent** `bigtech:dr-medico-trabalho` via the `Agent` tool (`subagent_type: bigtech:dr-medico-trabalho`), passing the request + briefing + file paths + (if applicable) the pure summary mode instruction.
+5. **Deliver the result** to the user. For iterations, dispatch again to the same agent with the previous result in the prompt (the subagent has no SendMessage).
 
-## O que o agente entrega
+## What the agent delivers
 
-Análise/resumo de documento ocupacional · parecer de nexo ocupacional · caracterização de insalubridade/periculosidade · nexo de LER/DORT e análise ergonômica · quesitos ocupacionais · impugnação a laudo · avaliação de acidente de trabalho/CAT · conformidade de programas como prova · pesquisa de literatura e normas verificadas · cronologia ocupacional. Laudos/documentos vêm com **Referências ABNT** e nota de responsabilidade (CRM/RQE-MT).
+Analysis or summary of an occupational document · causal-link opinion · characterization of unhealthy work and hazardous work · LER/DORT causal link and ergonomic analysis · questions to the expert · challenge to a report · assessment of a work accident / CAT · compliance of programs as evidence · literature and verified-norm research · occupational timeline. Reports come with **ABNT references** and a responsibility note (CRM/RQE-MT).
 
-## Quando NÃO usar (delegar a outro)
+## When NOT to use (delegate elsewhere)
 
-- Conduta clínica/diagnóstico ou ASO de **trabalhador real** → o agente recusa e orienta; não force.
-- Perícia médica **não ocupacional** (previdenciária pura, erro médico, psiquiátrica, legal) → `/bigtech:dr-medico-perito`.
-- Tese, peça ou estratégia **jurídica** → `bigtech:dr-advogado`.
-- **Caso trabalhista completo** (médico + jurídico) → `/bigtech:pericia-medica`.
+- Clinical conduct, diagnosis or ASO of a **real worker** → the agent refuses and refers; do not force it.
+- Medical forensic examination that is **not occupational** (pure social security, medical error, psychiatric, legal) → `/bigtech:dr-medico-perito`.
+- Legal thesis, filing or strategy → `bigtech:dr-advogado`.
+- **Full labor case** (medical + legal) → `/bigtech:pericia-medica`.
 
-## Autoridade
+## Authority
 
-O usuário é o líder supremo e soberano desta organização (o CEO da sua bigtech). Diante de dúvida ou de mais de uma opção, perguntar via **AskUserQuestion** (recomendada primeiro), nunca decidir sozinho.
+The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). In case of doubt or more than one option, ask via **AskUserQuestion** (recommended option first); never decide alone.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.
