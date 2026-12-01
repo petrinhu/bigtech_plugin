@@ -1,122 +1,117 @@
-# Cutover e rollback (TAB-CUT-001..005)
+# Cutover and rollback (TAB-CUT-001..005)
 
-> Reference do produto. Agnostica a projeto. Descreve a janela de
-> compatibilidade da INBOX legada, o criterio de dogfood, canaries
-> sinteticos, metricas before/after e o modo de rollback sem perda.
+> Product reference. Agnostic to the project. Describes the compatibility window of the legacy
+> INBOX, the dogfood criterion, synthetic canaries, before/after metrics and the
+> lossless rollback mode.
 
-## Janela de compat (TAB-CUT-001)
+## Compatibility window (TAB-CUT-001)
 
-Durante a migracao, o motor **aceita** linhas da secao INBOX no formato
-antigo (sem bloco ``[triage ...]``):
+During the migration, the engine **accepts** lines of the INBOX section in the old format
+(without a ``[triage ...]`` block):
 
-- **Sem metadado** (`present=False`): `classifiable=True` por definicao
-  (ADR-0002 secao f). O dry-run de ``--drain`` emite o aviso
+- **No metadata** (`present=False`): `classifiable=True` by definition
+  (ADR-0002 section f). The ``--drain`` dry-run emits the warning
   ``legacy_inbox_line: <id> (sem [triage ...] -- janela cutover TAB-CUT-001)``.
-- **Metadado malformado** (`present=True`, `valid=False`): tambem
-  classifiable; drena no proximo ``--drain`` com judgment.
-- **Residual valido** (`valid=True`): permanece na exception queue; so
-  incrementa ``cycles`` no drain; ``needs-leader-decision`` nao auto-integra.
+- **Malformed metadata** (`present=True`, `valid=False`): also classifiable; it drains in the next ``--drain`` with judgment.
+- **Valid residual** (`valid=True`): stays in the exception queue; it only increments
+  ``cycles`` on drain; ``needs-leader-decision`` is not auto-integrated.
 
-Nao e necessario editar manualmente todos os ``TODO.md`` existentes.
+It is not necessary to edit all existing ``TODO.md`` files by hand.
 
-**Compat de LAYOUT (LAYOUT-1, 2026-08-19).** A ordem canonica mudou: a secao
-``## INBOX`` vem ANTES da tabela, e nada vem depois dela. Um ``TODO.md`` no
-layout LEGADO (INBOX depois) segue **valido para leitura** por tempo
-indeterminado -- nenhum parser o recusa e os itens/entradas lidos sao os
-mesmos --, so recebe aviso (``todo_lib.legacy_layout_warning``). Escrita e
-criacao usam sempre a ordem nova. A conversao e mecanica e nao exige edicao a
-mao: ``python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --apply`` (idempotente, preserva
-tabela e INBOX byte a byte).
-``--drain`` com ``--judgments-json`` migra as linhas classifiable; apos
-apply ok, ``classifiable_inbox_count == 0``.
+**LAYOUT compatibility (LAYOUT-1, 2026-08-19).** The canonical order changed: the
+``## INBOX`` section comes BEFORE the table, and nothing comes after it. A ``TODO.md`` in the LEGACY layout (INBOX after) remains
+**valid for reading** indefinitely -- no parser rejects it and the items/entries read are the
+same --, it only receives a warning (``todo_lib.legacy_layout_warning``). Writing and creation always use
+the new order. The conversion is mechanical and needs no manual editing:
+``python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --apply`` (idempotent, preserves
+the table and the INBOX byte by byte).
+``--drain`` with ``--judgments-json`` migrates the classifiable lines; after a successful
+apply, ``classifiable_inbox_count == 0``.
 
-## Criterio dogfood (TAB-CUT-002)
+## Dogfood criterion (TAB-CUT-002)
 
-Primeiro no **proprio** repositorio do produto:
+First in the **product's own** repository:
 
-1. Rodar ``python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py`` na raiz do repo.
-2. Criterio verde: **``classifiable == 0``** na INBOX residual.
-3. Neste repo, o residual legado ``FIX-RISCO`` ja foi drenado
-   (``FIX-RISCO-A/B/C`` na tabela; secao INBOX vazia ou so residual com
-   triage valido).
-4. Novo achado durante o dogfood entra pelo pipeline novo
-   (``DISCOVERED_WORK`` / ``--add`` / residual com triage), nunca como
-   bullet solto sem metadado.
+1. Run ``python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py`` at the root of the repo.
+2. Green criterion: **``classifiable == 0``** in the residual INBOX.
+3. In this repo, the legacy residual ``FIX-RISCO`` has already been drained
+   (``FIX-RISCO-A/B/C`` in the table; INBOX section empty or only residual with
+   valid triage).
+4. A new finding during dogfood enters through the new pipeline
+   (``DISCOVERED_WORK`` / ``--add`` / residual with triage), never as a loose bullet without metadata.
 
-``classifiable > 0`` e **metrica**, nao hard fail de CI generico: serve de
-canary de cutover.
+``classifiable > 0`` is a **metric**, not a generic CI hard fail: it serves as a
+cutover canary.
 
 ## Canary (TAB-CUT-003)
 
-Nao migrar todos os projetos de uma vez. Escolher perfis diferentes com
-nomes **sinteticos** (sem nome de projeto real no produto):
+Do not migrate all projects at once. Choose different profiles with
+**synthetic** names (no real project name in the product):
 
-| Canary | Perfil |
+| Canary | Profile |
 |---|---|
-| `project-small` | TODO curto, poucas ondas, sem bus |
-| `project-large` | TODO grande (dezenas/centenas de linhas), multiplas ondas |
-| (opcional) `project-bus` | consumidor de bus com mensagens `source=bus` |
-| (opcional) `project-multi-session` | `inbox/` concorrente / multiplas worktrees |
+| `project-small` | short TODO, few waves, no bus |
+| `project-large` | large TODO (dozens/hundreds of lines), multiple waves |
+| (optional) `project-bus` | bus consumer with `source=bus` messages |
+| (optional) `project-multi-session` | concurrent `inbox/` / multiple worktrees |
 
-Por canary:
+Per canary:
 
-1. Baseline com ``todo_health.py`` (gravar a saida fora do repo se quiser
-   comparar depois).
-2. Rodar ``--drain`` dry-run; se houver ``legacy_inbox_line``, planejar
-   judgments e apply com arvore limpa.
-3. Repetir metricas; ``classifiable`` deve ir a 0; ``itens perdidos`` = 0.
+1. Baseline with ``todo_health.py`` (save the output outside the repo if you want to compare later).
+2. Run ``--drain`` dry-run; if there are ``legacy_inbox_line`` entries, plan judgments and apply with a
+   clean tree.
+3. Repeat the metrics; ``classifiable`` must go to 0; ``items lost`` = 0.
 
-## Metricas before/after (TAB-CUT-004)
+## Before/after metrics (TAB-CUT-004)
 
-Medir por projeto (``todo_health.py`` cobre o nucleo mecanico; o resto e
-checklist operacional):
+Measure per project (``todo_health.py`` covers the mechanical core; the rest is an
+operational checklist):
 
-| Metrica | Fonte |
+| Metric | Source |
 |---|---|
 | `inbox_total` | `todo_health` / `todo_lib.inbox_entries` |
 | `classifiable` (`inbox_classificable`) | idem |
-| `oldest_age_days` (`oldest_inbox_age`) | residual com `since` mais antigo |
-| `n_items` / `n_verif` / `n_pending` | tabela canônica |
-| sinais `TAB_*` | `session_signals.collect_signals` |
-| `discoveries_integrated_same_cycle_pct` | journal / contagem operacional |
-| `full_reorders_per_10_discoveries` | journal / logs de intake FULL |
+| `oldest_age_days` (`oldest_inbox_age`) | residual with the oldest `since` |
+| `n_items` / `n_verif` / `n_pending` | canonical table |
+| `TAB_*` signals | `session_signals.collect_signals` |
+| `discoveries_integrated_same_cycle_pct` | journal / operational count |
+| `full_reorders_per_10_discoveries` | journal / FULL intake logs |
 | `scoped_reorders_per_10_discoveries` | idem SCOPED |
-| conflitos de merge em TODO | historico git do canary |
-| tempo medio descoberta -> item priorizado | operacional |
-| duplicatas criadas | journal DUPLICATE + tabela |
-| **itens perdidos** | **deve ser 0** (n_antes = integrados + remanescentes + dups) |
+| merge conflicts in TODO | git history of the canary |
+| average time discovery -> prioritized item | operational |
+| duplicates created | DUPLICATE journal + table |
+| **items lost** | **must be 0** (n_before = integrated + remaining + dups) |
 
-Falha de cutover (ADR-0002 F7): `duplicatas criadas > 0` sustentado, ou
-conflitos de merge materialmente piores que o baseline pre-migracao.
+Cutover failure (ADR-0002 F7): `duplicates created > 0` sustained, or
+merge conflicts materially worse than the pre-migration baseline.
 
 ## Rollback (TAB-CUT-005)
 
-Se o novo intake corromper ordem ou perder trabalho:
+If the new intake corrupts the order or loses work:
 
-1. **Parar escrita automatica** -- nao rodar ``--add`` / ``--drain`` /
-   ``--reorder`` com ``--apply``; desligar hooks de escrita se houver.
-2. **Preservar** ``.tab_pendencias/journal/`` (ou caminho do journal) e
-   arquivos em ``inbox/`` -- nunca limpar para "consertar".
-3. **Captura conservadora**: so append de descoberta residual / arquivo
-   em ``inbox/``, sem integracao automatica na tabela.
-4. **Nunca apagar candidatos** ja coletados (linha INBOX, journal entry,
-   arquivo em ``inbox/``).
-5. Corrigir a causa no produto, repetir canary em ``project-small`` antes
-   de voltar a escrita automatica.
+1. **Stop automatic writing** -- do not run ``--add`` / ``--drain`` /
+   ``--reorder`` with ``--apply``; turn off write hooks if there are any.
+2. **Preserve** ``.tab_pendencias/journal/`` (or the journal path) and the
+   files in ``inbox/`` -- never clear them to "fix" things.
+3. **Conservative capture**: only append residual discovery / file in
+   ``inbox/``, with no automatic integration into the table.
+4. **Never delete candidates** already collected (INBOX line, journal entry,
+   file in ``inbox/``).
+5. Fix the cause in the product, and repeat the canary on ``project-small`` before
+   returning to automatic writing.
 
-Rollback e **modo de contencao**, nao restauracao permanente da
-dependencia de memoria humana para priorizar a fila.
+Rollback is a **containment mode**, not a permanent restoration of the dependence on human memory to prioritize the queue.
 
 ## Gate CUT-11 (checklist)
 
-- [ ] dogfood verde (``classifiable==0`` no produto)
-- [ ] canaries verdes (``project-small``, ``project-large``, ...)
+- [ ] green dogfood (``classifiable==0`` in the product)
+- [ ] green canaries (``project-small``, ``project-large``, ...)
 - [ ] 0 work lost
-- [ ] merge conflicts nao pioraram de forma material
-- [ ] same-cycle integration aumentou vs baseline
-- [ ] full reorder nao virou rotina para pedido trivial
+- [ ] merge conflicts did not materially worsen
+- [ ] same-cycle integration increased vs baseline
+- [ ] full reorder did not become routine for a trivial request
 
-## Comandos uteis
+## Useful commands
 
 ```text
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo path/to/TODO.md

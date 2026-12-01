@@ -34,7 +34,7 @@ out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "hook com bandeira: exit 0"
 assert_has "$out" '"permissionDecision":"deny"' "hook com bandeira: nega"
 assert_has "$out" "vigia.sh registrar" "motivo cita registrar"
-assert_has "$out" "ja esta na fila" "motivo diz que decisao do lider ja esta na fila"
+assert_has "$out" "already in the queue" "motivo diz que decisao do lider ja esta na fila"
 if [ -f "$FILA" ]; then pass "fila.md criada"; else fail "fila.md nao criada"; fi
 fila="$(cat "$FILA" 2>/dev/null)"
 assert_has "$fila" "Trocar o banco agora?" "fila tem a pergunta"
@@ -82,7 +82,7 @@ bash "$VIGIA" dormir >/dev/null
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"; rc=$?
 assert_eq "$rc" "0" "Stop com bandeira: exit 0"
 assert_has "$out" '"decision":"block"' "Stop com bandeira e active false: bloqueia"
-assert_has "$out" "nao pare esperando o lider" "Stop: motivo presente"
+assert_has "$out" "do not stop waiting for the leader" "Stop: motivo presente"
 if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="block" and d["reason"]' 2>/dev/null; then
   pass "Stop: saida e JSON valido com decision e reason"
 else

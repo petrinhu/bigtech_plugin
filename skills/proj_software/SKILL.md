@@ -3,295 +3,295 @@ name: proj_software
 description: 'Orchestrates software life cycle (extended SDLC) in 5 macro-phases, assigning right agents per stage, with anti-over-engineering protection for small projects and escalation track (S0 prototype → S1/S2 early → S3 scale → S4 enterprise). Applies DevSecOps / Shift-Left (cross-cutting security). Game project: /bigtech:proj_jogo; Linux: /bigtech:suporte-linux; pending-work table: /bigtech:tab_pendencias; people: bigtech:engineering-coach. Use IMMEDIATELY when user says "vou criar um software", "começar projeto", "criar app", "novo sistema", "construir [feature/produto]", "estruturar projeto", "como fazer X em produção", "qual fluxo seguir", or invokes /bigtech:proj_software, and when conversation starts new software project without naming a skill. Outputs in pt-br.'
 ---
 
-# proj_software: orquestração SDLC com squad de engenharia
+# proj_software: SDLC orchestration with an engineering squad
 
-Aplica o **macrofluxo de engenharia em 5 fases** delegando aos agentes corretos. Inclui **gatekeeper anti-over-engineering**, **shift-left de segurança**, e **trilha de escalonamento** quando o projeto cresce.
+Applies the **5-phase engineering macroflow**, delegating to the right agents. Includes an **anti-over-engineering gatekeeper**, **security shift-left**, and an **escalation track** for when the project grows.
 
-> **Regra de ouro:** projeto pequeno usa poucos agentes em fases simples. Não invocar o squad inteiro pra um CLI de 200 linhas. Calibrar SEMPRE pela matriz de tamanho.
+> **Golden rule:** a small project uses few agents in simple phases. Do not invoke the whole squad for a 200-line CLI. ALWAYS calibrate by the size matrix.
 
-> **Piso de testes.** Teste só para lógica de produto. Com CI na nuvem, o CI seletivo é o portão e o pré-CI é opcional; sem CI na nuvem, o pré-CI seletivo é o portão. Nada de teste de mutação, sabotagem, auditoria, reauditoria, varredura de gêmeos, checklist de perguntas do revisor, script de verificação extra nem portão local novo. Exceção: segurança, privacidade e deploy irreversível. Os gates de fase abaixo seguem este piso. A verificação é seletiva, e a publicação vai uma parte por vez (seção 8).
+> **Test floor.** Tests only for product logic. With cloud CI, the selective CI is the gate and pre-CI is optional; without cloud CI, the selective pre-CI is the gate. No mutation testing, sabotage, audits, re-audits, twin sweeps, reviewer question checklists, extra verification scripts or new local gates. Exception: security, privacy and irreversible deploy. The phase gates below follow this floor. Verification is selective, and release goes out one part at a time (section 8).
 
-## Leitura obrigatória antes de alocar o squad
+## Mandatory reading before allocating the squad
 
-**Antes de definir o nível (S0-S4) e disparar qualquer agente, leia os manuais que acompanham o plugin.** O caminho absoluto de `docs/` é injetado no contexto da sessão pelo docs-bootstrap (hook `SessionStart`) e, como esta skill é carregada de diretório conhecido, o Read relativo também funciona. Se o caminho não estiver no contexto, localize os arquivos via Glob `**/bigtech:bigtech/docs/**/<NOME>.md`. Leia o manual relevante ao tipo de decisão **antes** de fechá-la:
+**Before setting the level (S0-S4) and dispatching any agent, read the manuals that come with the plugin.** The absolute path of `docs/` is injected into the session context by docs-bootstrap (the `SessionStart` hook) and, since this skill is loaded from a known directory, the relative Read also works. If the path is not in the context, locate the files via Glob `**/bigtech:bigtech/docs/**/<NOME>.md`. Read the manual relevant to the type of decision **before** closing it:
 
-- **Padrão de código** (estrutura, SOLID, convenções de commit): `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`).
-- **Qualidade e testes** (piso de testes, TDD): `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`).
-- **Cadência ágil** (sprint, INVEST, métricas de fluxo): `AGILE` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AGILE.md`).
-- **Deploy e rollback** (gates da Fase 5): `DEPLOY_CHECKLIST` (`${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md`).
-- **Auditoria** (só segurança, privacidade e deploy irreversível): `AUDITORIAS` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AUDITORIAS.md`).
-- **Princípios de arquitetura** (4 camadas, anti-over-engineering): [`arquitetura-principios`](../../docs/principles/arquitetura-principios.md).
-- **Métodos ágeis** (Scrum + Kanban + escalonamento): [`agile-methodology`](../../docs/principles/agile-methodology.md).
-- **Anti-padrões proibidos** (commit publicado, force-push, etc.): [`anti-patterns`](../../docs/principles/anti-patterns.md).
-- **Ferramentas FOSS por agent**: `TOOLING` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TOOLING.md`).
+- **Code standard** (structure, SOLID, commit conventions): `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`).
+- **Quality and tests** (test floor, TDD): `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`).
+- **Agile cadence** (sprint, INVEST, flow metrics): `AGILE` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AGILE.md`).
+- **Deploy and rollback** (Phase 5 gates): `DEPLOY_CHECKLIST` (`${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md`).
+- **Audit** (only security, privacy and irreversible deploy): `AUDITORIAS` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AUDITORIAS.md`).
+- **Architecture principles** (4 layers, anti-over-engineering): [`arquitetura-principios`](../../docs/principles/arquitetura-principios.md).
+- **Agile methods** (Scrum + Kanban + escalation): [`agile-methodology`](../../docs/principles/agile-methodology.md).
+- **Prohibited anti-patterns** (published commit, force-push, etc.): [`anti-patterns`](../../docs/principles/anti-patterns.md).
+- **FOSS tools per agent**: `TOOLING` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TOOLING.md`).
 
-> **Ao despachar um agent via Agent tool, inclua o caminho absoluto de `docs/` no prompt da task.** Subagents não herdam o contexto da sessão (o docs-bootstrap só alcança a thread principal e as skills); sem o caminho no prompt, o agent não consegue abrir o manual citado.
+> **When dispatching an agent via the Agent tool, include the absolute path of `docs/` in the task prompt.** Subagents do not inherit the session context (docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, the agent cannot open the manual cited.
 
 ---
 
-## 0. Calibragem inicial (obrigatório)
+## 0. Initial calibration (mandatory)
 
-Antes de invocar qualquer agente, identifique:
+Before invoking any agent, identify:
 
-| Dimensão | Pergunta |
+| Dimension | Question |
 |---|---|
-| Capacity / tamanho eng (nota, não porte bigtech) | Protótipo 1 pessoa / Pequeno (1-3) / Médio (4-10) / Grande (10-50) / Enterprise (50+): mapeia a S0-S4; porte arquitetural (`early|scale|bigtech`) vem de `/bigtech:bigtech` |
-| Stake | Pessoal / Interno / Cliente externo / Crítico (financeiro, saúde, segurança de vida) |
-| Time-to-live | Dias / semanas / meses / anos |
-| Compliance | Nenhuma / leve (LGPD básico) / regulada (PCI, HIPAA, SOX) |
-| Performance / escala | Baixa / média / alta / extrema |
-| Distribuição | Self-host pessoal / SaaS B2C / B2B / on-prem cliente / multi-tenant / multi-region |
-| Tipo | CLI / script / web app / mobile / desktop / serviço / lib / firmware integrado |
-| Compartilhamento | Privado / open source / produto comercial |
+| Capacity / engineering team size (a note, not a bigtech size tier) | Prototype 1 person / Small (1-3) / Medium (4-10) / Large (10-50) / Enterprise (50+): maps to S0-S4; the architectural size tier (`early|scale|bigtech`) comes from `/bigtech:bigtech` |
+| Stake | Personal / Internal / External client / Critical (financial, health, life safety) |
+| Time-to-live | Days / weeks / months / years |
+| Compliance | None / light (basic LGPD) / regulated (PCI, HIPAA, SOX) |
+| Performance / scale | Low / medium / high / extreme |
+| Distribution | Personal self-host / B2C SaaS / B2B / on-prem client / multi-tenant / multi-region |
+| Type | CLI / script / web app / mobile / desktop / service / lib / embedded firmware |
+| Sharing | Private / open source / commercial product |
 
-Se o usuário não disse: **pergunte 1-3 itens críticos**, não mais. Maioria das decisões deriva dessas respostas.
-
----
-
-## 1. Matriz tamanho → agentes a invocar
-
-Use o **mínimo viável**. Cada agente adiciona overhead de comunicação e processo.
-
-### Nível S0: Script / Prototype (1 pessoa, sem deploy)
-**Agentes:** um único agente especialista (o mais próximo do stack, ex. `bigtech:backend-engineer`) implementa. A thread principal só confere: lê, mede, verifica, despacha e reporta; nunca produz. Esta regra vale sem exceção de tamanho, inclusive em S0. Time enxuto continua sendo o objetivo (1 agente, não uma constelação); só não é a thread principal quem digita.
-- Sem PRD, sem ADR, sem RFC, sem CI elaborada.
-- Sem `bigtech:software-architect`: overkill.
-- Apenas: leia o problema, escreva o teste que falha, escreva o código, use.
-- **Guardrails:** `superpowers:brainstorming` se requirements ambíguos; `superpowers:test-driven-development` em todo código de comportamento (exceção declarada: protótipo descartável, script avulso).
-- Doc: README mínimo é suficiente.
-
-### Nível S1: App pessoal / MVP interno (1-2 pessoas, deploy simples)
-**Agentes ativos:** 1 agente implementador (o mais próximo do stack) + 2-3 especialistas sob demanda. A thread principal só confere: lê, mede, verifica, despacha e reporta; nunca produz (sem exceção de tamanho).
-- `bigtech:product-manager` opcional (só se requirements ambíguos)
-- `bigtech:software-architect` **apenas** quando trade-off real existe (escolha de banco, sync × async)
-- `bigtech:qa-engineer` sob demanda (test plan curto, não pirâmide completa)
-- `bigtech:security-engineer` sob demanda para checklist OWASP top 10
-- Sem `bigtech:engineering-manager` / `bigtech:scrum-master` / `bigtech:tech-lead` formal
-- Sem `bigtech:data-engineer` separado se não há analytics
-- Sem `bigtech:devops-sre` separado: o agente implementador do nível cuida do deploy sob despacho (a thread principal não executa deploy)
-- Doc: README + 1-2 ADRs em decisões one-way door
-
-### Nível S2: Produto pequeno / startup early-stage (3-8 devs)
-**Agentes ativos comuns:**
-- `bigtech:product-manager` (visão/escopo)
-- `bigtech:software-architect` (decisões one-way door)
-- `bigtech:ux-ui-designer` se há interface
-- `bigtech:frontend-engineer` + `bigtech:backend-engineer` (implementação)
-- `bigtech:qa-engineer` (teste da lógica de produto)
-- `bigtech:devops-sre` (CI/CD básico, monitoring básico)
-- `bigtech:security-engineer` (threat model leve + SAST/SCA em CI + checklist OWASP)
-- `bigtech:technical-writer` opcional (README + docs API)
-- Doc: PRD curto, ADRs em decisões importantes, README + getting-started
-
-### Nível S3: Produto médio / scale-up (8-30 devs, múltiplos times)
-**Adicionar a S2:**
-- `bigtech:tech-lead` por squad
-- `bigtech:engineering-manager` por área
-- `bigtech:scrum-master` ou ágil distribuído nos times
-- `bigtech:ux-writer` separado
-- `bigtech:accessibility-specialist` se cliente-facing
-- `bigtech:i18n-l10n-specialist` se multi-locale
-- `bigtech:data-engineer` + `bigtech:data-scientist` se há analytics / ML
-- `bigtech:mobile-engineer` se há app
-- `bigtech:compliance-legal` se regulado
-- `bigtech:engineering-manager` cuida do growth e da mentoria do time
-
-### Nível S4: Enterprise / regulado / multi-time (30+ devs)
-**Squad completa.** Incluir:
-- `bigtech:ml-engineer` se ML em produção
-- `bigtech:engineering-manager` formal por área, com trilha de mentoria/coaching do time
-- `bigtech:embedded-firmware-engineer` se HW envolvido
-- `bigtech:hardware-engineer` se HW envolvido
-- Process completo, docs robustas, compliance ativa, observability matura
+If the user did not say: **ask 1-3 critical items, no more**. Most decisions follow from these answers.
 
 ---
 
-## 2. As 5 Macrofases
+## 1. Size → agents matrix
 
-### Fase 1: Concepção, Design de Sistemas, Especificação
+Use the **minimum viable**. Each agent adds communication and process overhead.
 
-**S0:** pular ou brainstorming pessoal curto.
-**S1:** PRD-em-1-página + 1-2 ADRs.
-**S2+:** pleno.
+### Level S0: Script / Prototype (1 person, no deploy)
+**Agents:** a single specialist agent (the closest to the stack, e.g. `bigtech:backend-engineer`) implements. The main thread only checks: it reads, measures, verifies, dispatches and reports; it never produces. This rule holds without exception for size, including S0. A lean team remains the goal (1 agent, not a constellation); the main thread is simply not the one typing.
+- No PRD, no ADR, no RFC, no elaborate CI.
+- No `bigtech:software-architect`: overkill.
+- Only: read the problem, write the failing test, write the code, use it.
+- **Guardrails:** `superpowers:brainstorming` if requirements are ambiguous; `superpowers:test-driven-development` on all behavior code (declared exception: disposable prototype, one-off script).
+- Doc: a minimal README is enough.
 
-**Agentes** (escalonado por nível):
-- `bigtech:product-manager`: visão, escopo, roadmap, MVP
-- `bigtech:ux-ui-designer`: jornada e interface (se há UI)
-- `bigtech:ux-writer`: microcópia e voice/tone (S2+)
-- `bigtech:accessibility-specialist`: validação WCAG (S2+ cliente-facing)
-- `bigtech:software-architect`: estrutura, stack, padrões integração
-- `bigtech:security-engineer` (**Shift-Left**): threat model + crypto primitives + classificação de dado
+### Level S1: Personal app / internal MVP (1-2 people, simple deploy)
+**Active agents:** 1 implementing agent (the closest to the stack) + 2-3 specialists on demand. The main thread only checks: it reads, measures, verifies, dispatches and reports; it never produces (without exception for size).
+- `bigtech:product-manager` optional (only if requirements are ambiguous)
+- `bigtech:software-architect` **only** when a real trade-off exists (choice of database, sync × async)
+- `bigtech:qa-engineer` on demand (short test plan, not a full pyramid)
+- `bigtech:security-engineer` on demand for an OWASP Top 10 checklist
+- No `bigtech:engineering-manager` / `bigtech:scrum-master` / `bigtech:tech-lead` formal
+- No separate `bigtech:data-engineer` if there is no analytics
+- No separate `bigtech:devops-sre`: the level's implementing agent handles the deploy when dispatched (the main thread does not execute deploys)
+- Doc: README + 1-2 ADRs for one-way-door decisions
 
-**Gates de fase:**
-- Problema validado (não inventado)
-- Pillars / outcome definidos
-- Não-funcionais declarados (latência, throughput, disponibilidade) **se houver SLO real**
-- Decisões one-way door registradas em ADR
-- Threat model proporcional ao stake
+### Level S2: Small product / early-stage startup (3-8 devs)
+**Common active agents:**
+- `bigtech:product-manager` (vision/scope)
+- `bigtech:software-architect` (one-way-door decisions)
+- `bigtech:ux-ui-designer` if there is an interface
+- `bigtech:frontend-engineer` + `bigtech:backend-engineer` (implementation)
+- `bigtech:qa-engineer` (testing of product logic)
+- `bigtech:devops-sre` (basic CI/CD, basic monitoring)
+- `bigtech:security-engineer` (light threat model + SAST/SCA in CI + OWASP checklist)
+- `bigtech:technical-writer` optional (README + API docs)
+- Doc: short PRD, ADRs for important decisions, README + getting-started
 
-### Fase 2: Implementação
+### Level S3: Mid-size product / scale-up (8-30 devs, multiple teams)
+**Add to S2:**
+- `bigtech:tech-lead` per squad
+- `bigtech:engineering-manager` per area
+- `bigtech:scrum-master` or distributed agile across the teams
+- `bigtech:ux-writer` separate
+- `bigtech:accessibility-specialist` if client-facing
+- `bigtech:i18n-l10n-specialist` if multi-locale
+- `bigtech:data-engineer` + `bigtech:data-scientist` if there is analytics / ML
+- `bigtech:mobile-engineer` if there is an app
+- `bigtech:compliance-legal` if regulated
+- `bigtech:engineering-manager` handles the team's growth and mentoring
 
-**Agentes:**
-- `bigtech:engineering-manager` (S3+): gestão de pessoas, mentoria e growth do time
-- `bigtech:engineering-coach` (S3+): IDP e prática deliberada do engenheiro, sem autoridade hierárquica; promoção e performance formal seguem com `bigtech:engineering-manager`
-- `bigtech:scrum-master` (S2+): facilitação ágil
-- `bigtech:tech-lead` (S3+): liderança técnica por squad
+### Level S4: Enterprise / regulated / multi-team (30+ devs)
+**Full squad.** Include:
+- `bigtech:ml-engineer` if ML in production
+- `bigtech:engineering-manager` formal per area, with a team mentoring/coaching track
+- `bigtech:embedded-firmware-engineer` if hardware is involved
+- `bigtech:hardware-engineer` if hardware is involved
+- Full process, robust docs, active compliance, mature observability
+
+---
+
+## 2. The 5 Macro-phases
+
+### Phase 1: Conception, System Design, Specification
+
+**S0:** skip, or a short personal brainstorming.
+**S1:** one-page PRD + 1-2 ADRs.
+**S2+:** full.
+
+**Agents** (escalated by level):
+- `bigtech:product-manager`: vision, scope, roadmap, MVP
+- `bigtech:ux-ui-designer`: journey and interface (if there is a UI)
+- `bigtech:ux-writer`: microcopy and voice/tone (S2+)
+- `bigtech:accessibility-specialist`: WCAG validation (S2+ client-facing)
+- `bigtech:software-architect`: structure, stack, integration patterns
+- `bigtech:security-engineer` (**Shift-Left**): threat model + cryptographic primitives + data classification
+
+**Phase gates:**
+- Problem validated (not invented)
+- Pillars / outcome defined
+- Non-functionals declared (latency, throughput, availability) **if there is a real SLO**
+- One-way-door decisions recorded in ADR
+- Threat model proportional to the stake
+
+### Phase 2: Implementation
+
+**Agents:**
+- `bigtech:engineering-manager` (S3+): people management, mentoring and team growth
+- `bigtech:engineering-coach` (S3+): IDP and deliberate practice of the engineer, without hierarchical authority; promotion and formal performance remain with `bigtech:engineering-manager`
+- `bigtech:scrum-master` (S2+): agile facilitation
+- `bigtech:tech-lead` (S3+): technical leadership per squad
 - `bigtech:backend-engineer`: server-side
 - `bigtech:frontend-engineer`: UI (desktop/web)
-- `bigtech:mobile-engineer`: clients iOS/Android (se aplicável)
-- `bigtech:embedded-firmware-engineer`: firmware/IoT (se aplicável)
-- `bigtech:security-engineer` (**transversal**): SAST/SCA em CI, code review crítico em autenticação/sessão/crypto
+- `bigtech:mobile-engineer`: iOS/Android clients (if applicable)
+- `bigtech:embedded-firmware-engineer`: firmware/IoT (if applicable)
+- `bigtech:security-engineer` (**cross-cutting**): SAST/SCA in CI, critical code review in authentication/session/crypto
 
 **Gates:**
-- Branch protection com o CI como portão de merge; review aponta só o que quebra o critério de pronto
-- SAST/SCA limpos
-- Teste da lógica de produto passando no CI (TDD), conforme `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`)
+- Branch protection with the CI as the merge gate; review points out only what breaks the definition of done
+- SAST/SCA clean
+- Product-logic test passing in CI (TDD), per `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`)
 
-### Fase 3: Dados, IA, MLOps
+### Phase 3: Data, AI, MLOps
 
-**S0/S1:** geralmente vazia.
-**S2+:** ativa se há analytics/ML.
+**S0/S1:** usually empty.
+**S2+:** active if there is analytics/ML.
 
-**Agentes:**
+**Agents:**
 - `bigtech:data-engineer`: pipelines, warehouse, lineage
-- `bigtech:data-scientist`: modelos, stats, responsible AI
-- `bigtech:ml-engineer`: MLOps em produção
-- `bigtech:applied-ai-engineer`: integração de LLM/IA aplicada ao produto
-- `bigtech:security-engineer` (**transversal**): governança PII no pipeline, model supply chain, prompt injection se LLM
+- `bigtech:data-scientist`: models, stats, responsible AI
+- `bigtech:ml-engineer`: MLOps in production
+- `bigtech:applied-ai-engineer`: LLM/AI integration applied to the product
+- `bigtech:security-engineer` (**cross-cutting**): PII governance in the pipeline, model supply chain, prompt injection if LLM
 
-### Fase 4: Qualidade, Segurança, Compliance, Docs
+### Phase 4: Quality, Security, Compliance, Docs
 
-**Agentes:**
-- `bigtech:qa-engineer`: teste da lógica de produto (piso de testes)
-- `bigtech:security-engineer` (**gatekeeper formal**): DAST + pentest controlado + relatório
-- `bigtech:compliance-legal`: LGPD/GDPR/app store/OSS license (proporcional)
-- `bigtech:technical-writer`: docs API + how-to + reference
-
-**Gates:**
-- CI do ramo verde com o teste da lógica de produto
-- Pentest report zerado de critical/high
-- Compliance: política privacidade publicada, OSS licenses limpas
-- Docs mínimas: README + getting-started + reference
-
-### Fase 5: Integração Contínua, Operação, Sustentação
-
-**Agentes:**
-- `bigtech:devops-sre`: CI/CD, infra, SLO, IR
-- `bigtech:i18n-l10n-specialist`: locale/RTL/ICU/CLDR (se multi-locale)
-- `bigtech:security-engineer` (**transversal**): SecOps, WAF, IDS/IPS, secrets, IR playbook
-- `bigtech:product-manager`: métricas pós-launch, próximo ciclo
+**Agents:**
+- `bigtech:qa-engineer`: testing of product logic (test floor)
+- `bigtech:security-engineer` (**formal gatekeeper**): DAST + controlled pentest + report
+- `bigtech:compliance-legal`: LGPD/GDPR/app store/OSS license (proportional)
+- `bigtech:technical-writer`: API docs + how-to + reference
 
 **Gates:**
-- Pipeline CI/CD operante (no provedor de CI do projeto)
-- Observability (logs estruturados + métricas + traces)
-- Backup + restore drill testado
-- Runbook por alerta crítico
-- Postmortem template pronto
-- Antes do go, rode os checks de `DEPLOY_CHECKLIST` (`${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md`); as 7 fases valem para deploy irreversível: login, permissão, token, segredo, apagar dado, schema e rotação de chave
+- Branch CI green with the product-logic test
+- Pentest report with zero critical/high
+- Compliance: privacy policy published, OSS licenses clean
+- Minimum docs: README + getting-started + reference
+
+### Phase 5: Continuous Integration, Operation, Sustainment
+
+**Agents:**
+- `bigtech:devops-sre`: CI/CD, infra, SLO, incident response
+- `bigtech:i18n-l10n-specialist`: locale/RTL/ICU/CLDR (if multi-locale)
+- `bigtech:security-engineer` (**cross-cutting**): SecOps, WAF, IDS/IPS, secrets, IR playbook
+- `bigtech:product-manager`: post-launch metrics, next cycle
+
+**Gates:**
+- CI/CD pipeline operating (on the project's CI provider)
+- Observability (structured logs + metrics + traces)
+- Backup + restore drill tested
+- Runbook per critical alert
+- Postmortem template ready
+- Before go, run the checks in `DEPLOY_CHECKLIST` (`${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md`); the 7 phases apply to irreversible deploy: login, permission, token, secret, data deletion, schema and key rotation
 
 ---
 
-## 3. Shift-Left de segurança (security-engineer transversal)
+## 3. Security shift-left (cross-cutting security-engineer)
 
-`bigtech:security-engineer` opera em **todas as 5 fases**, não só na 4:
+`bigtech:security-engineer` operates in **all 5 phases**, not only in phase 4:
 
-| Fase | Atuação |
+| Phase | Activity |
 |---|---|
-| 1. Concepção | Threat modeling (STRIDE/PASTA) + escolha de primitives criptográficas + classificação de dado |
-| 2. Implementação | SAST/SCA em CI bloqueando PR; code review crítico em auth/sessão/IO externo |
-| 3. Dados/IA | Governança PII, anonimização, model supply chain, prompt injection |
-| 4. QA | DAST + fuzzing + pentest controlado + report formal |
-| 5. Operação | WAF, IDS/IPS, secrets vault, IR playbook compartilhado com `bigtech:devops-sre` |
+| 1. Conception | Threat modeling (STRIDE/PASTA) + choice of cryptographic primitives + data classification |
+| 2. Implementation | SAST/SCA in CI blocking PRs; critical code review in auth/session/external IO |
+| 3. Data/AI | PII governance, anonymization, model supply chain, prompt injection |
+| 4. QA | DAST + fuzzing + controlled pentest + formal report |
+| 5. Operation | WAF, IDS/IPS, secrets vault, IR playbook shared with `bigtech:devops-sre` |
 
-**Calibre por nível:** S0 = não precisa; S1 = checklist OWASP top 10; S2 = threat model leve + SAST; S3+ = pleno DevSecOps.
+**Calibrate per level:** S0 = not needed; S1 = OWASP Top 10 checklist; S2 = light threat model + SAST; S3+ = full DevSecOps.
 
 ---
 
-## 4. Anti-over-engineering (gatekeeper obrigatório)
+## 4. Anti-over-engineering (mandatory gatekeeper)
 
-**Antes de invocar um agente, pergunte:**
+**Before invoking an agent, ask:**
 
-1. **Existe trade-off real ou é decisão óbvia?** Decisão óbvia não precisa agente. Trade-off real chama o specialist.
-2. **O custo de errar excede o custo de chamar o agente?** Threat model num CLI offline pessoal = overkill. Threat model em API pública = obrigatório.
-3. **O artefato gerado vai ser usado?** PRD de 30 páginas pra MVP early/pequeno nunca lido. README curto sempre lido. Otimizar pra leitor.
-4. **Há evidência empírica do problema?** "Vai escalar" sem dado = não-requisito.
+1. **Is there a real trade-off or is the decision obvious?** An obvious decision needs no agent. A real trade-off calls the specialist.
+2. **Does the cost of getting it wrong exceed the cost of calling the agent?** A threat model for a personal offline CLI = overkill. A threat model for a public API = mandatory.
+3. **Will the generated artifact be used?** A 30-page PRD for an MVP early/small is never read. A short README is always read. Optimize for the reader.
+4. **Is there empirical evidence of the problem?** "It will scale" without data = not a requirement.
 
-### Smell de over-engineering
+### Over-engineering smells
 
-| Smell | Correção |
+| Smell | Correction |
 |---|---|
-| Microsserviços antes de monolito modular | Voltar a monolito modular bem-fatorado |
-| Event-driven sem necessidade de desacoplamento real | Síncrono + função |
-| Cache antes de medir latência | Remover; medir; só adicionar quando dor real |
-| Abstração genérica pra UMA implementação | Manter o código concreto; extrair só na 3ª ocorrência do mesmo padrão |
-| Feature flag pra mudança one-shot reversível por re-deploy | Sem flag |
-| Kubernetes pra app de 100 usuários | systemd + Caddy + Postgres num VPS |
-| 3 camadas de DI / factories sem polimorfismo real | Construtor direto |
-| Custom DSL antes de YAML/TOML resolver | Config padrão |
-| ORM completo pra 4 tabelas simples | SQL direto + 1 query builder leve |
-| 8 categorias de log estruturado num CLI | `print` ou logger simples |
+| Microservices before a modular monolith | Go back to a well-factored modular monolith |
+| Event-driven without a real decoupling need | Synchronous + function |
+| Cache before measuring latency | Remove; measure; add only when there is real pain |
+| Generic abstraction for ONE implementation | Keep the concrete code; extract only at the 3rd occurrence of the same pattern |
+| Feature flag for a one-shot change reversible by re-deploy | No flag |
+| Kubernetes for a 100-user app | systemd + Caddy + Postgres on a VPS |
+| 3 layers of DI / factories without real polymorphism | Direct constructor |
+| Custom DSL before YAML/TOML solves it | Standard config |
+| Full ORM for 4 simple tables | Direct SQL + 1 light query builder |
+| 8 categories of structured logging in a CLI | `print` or a simple logger |
 
-### Princípios anti-over-engineering
+### Anti-over-engineering principles
 
-- **Tudo o que não foi pedido é over-engineering.** Validar com o usuário antes de adicionar.
-- **3 linhas similares > abstração prematura.** Esperar 3ª ocorrência.
-- **Sem otimização sem profile.** Hot path real raramente é onde se imagina.
-- **Sem `for the future`.** Construir pra hoje; refatorar quando o futuro chegar.
-- **Sem feature flag pra mudança simples.** Flag tem custo de manutenção.
-- **README + 1-2 ADRs > wiki de 50 páginas.**
+- **Everything not asked for is over-engineering.** Validate with the user before adding it.
+- **3 similar lines > premature abstraction.** Wait for the 3rd occurrence.
+- **No optimization without profiling.** The real hot path is rarely where one imagines.
+- **No `for the future`.** Build for today; refactor when the future arrives.
+- **No feature flag for a simple change.** A flag has a maintenance cost.
+- **README + 1-2 ADRs > a 50-page wiki.**
 
 ---
 
-## 5. Trilha de escalonamento (pequeno → grande)
+## 5. Escalation track (small → large)
 
-Projetos crescem. Reconheça **sinais** e migre **incrementalmente**, não big-bang.
+Projects grow. Recognize the **signals** and migrate **incrementally**, not big-bang.
 
-### Sinais que indicam migração de nível
+### Signals that indicate a level migration
 
 **S0 → S1:**
-- Vai usar em produção / outras pessoas vão usar
-- Precisa de update / deploy regular
-- Custo de bug ficou não-trivial
+- It will be used in production / other people will use it
+- It needs regular updates / deploys
+- The cost of a bug has become non-trivial
 
-**Ações:** introduzir CI básica, testes do crítico, README adequado, monitoramento mínimo.
+**Actions:** introduce basic CI, tests for the critical parts, a proper README, minimal monitoring.
 
 **S1 → S2:**
-- 3+ pessoas codificando
-- Múltiplos componentes (front + back)
-- Compliance entra (LGPD básico)
-- SLA com cliente
+- 3+ people coding
+- Multiple components (front + back)
+- Compliance comes in (basic LGPD)
+- SLA with a client
 
-**Ações:** introduzir PRD-curto, ADRs, threat model leve, SAST/SCA em CI, observability básica (logs + healthcheck).
+**Actions:** introduce short PRD, ADRs, light threat model, SAST/SCA in CI, basic observability (logs + healthcheck).
 
 **S2 → S3:**
-- 8+ devs em squads
-- Releases coordenadas entre times
-- Múltiplas regiões / multi-locale
-- Analytics / ML em produção
+- 8+ devs in squads
+- Coordinated releases across teams
+- Multiple regions / multi-locale
+- Analytics / ML in production
 
-**Ações:** introduzir tech leads, `bigtech:engineering-manager` por área (gestão e mentoria), scrum master, data engineering, design system formal, runbooks, SLO formal, capacity planning.
+**Actions:** introduce tech leads, `bigtech:engineering-manager` per area (management and mentoring), scrum master, data engineering, formal design system, runbooks, formal SLO, capacity planning.
 
 **S3 → S4:**
 - 30+ devs
-- Compliance regulada (PCI, HIPAA, SOX)
-- Crítico (financeiro, saúde, vida)
-- Multi-tenant grande
+- Regulated compliance (PCI, HIPAA, SOX)
+- Critical (financial, health, life)
+- Large multi-tenant
 
-**Ações:** introduzir compliance dedicado, security DevSecOps maduro, trilha de mentoria/coaching formal sob o `bigtech:engineering-manager`, processo de change management, capacity engineering, DR multi-region testado.
+**Actions:** introduce dedicated compliance, mature DevSecOps security, a formal mentoring/coaching track under the `bigtech:engineering-manager`, change management process, capacity engineering, multi-region DR tested.
 
-### Refactor pra suportar crescimento (não rewrite)
+### Refactor to support growth (not rewrite)
 
-- **Monolito modular** bem fatorado escala muito mais do que se imagina. Extrair serviço só quando dor real aparece (escala independente, time independente, stack incompatível).
-- **Postgres + extensões** (Citus, TimescaleDB) sustenta startup inteiro até centenas de GB.
-- **Self-host VPS → managed cloud → k8s** é progressão natural; pular k8s pra app de 100 usuários é over.
-- **Teste** cresce com a lógica de produto. Começa com unit de todo comportamento novo (TDD); adiciona integration; e2e por último, no caminho crítico.
-- **Observability**: logs estruturados desde D1; métricas RED quando deploy frequente; traces quando distribuído.
+- **A well-factored modular monolith** scales much further than one imagines. Extract a service only when real pain appears (independent scaling, independent team, incompatible stack).
+- **Postgres + extensions** (Citus, TimescaleDB) sustain a whole startup up to hundreds of GB.
+- **Self-host VPS → managed cloud → k8s** is the natural progression; skipping k8s for a 100-user app is overkill.
+- **Tests** grow with the product logic. Start with unit tests for every new behavior (TDD); add integration; e2e last, on the critical path.
+- **Observability**: structured logs from day 1; RED metrics when deploys are frequent; traces when distributed.
 
 ---
 
-## 6. Templates rápidos por nível
+## 6. Quick templates per level
 
-### S0/S1: PRD-1-página
+### S0/S1: one-page PRD
 ```markdown
 # [Produto]
 ## Problema (1 frase)
@@ -302,10 +302,10 @@ Projetos crescem. Reconheça **sinais** e migre **incrementalmente**, não big-b
 ## Riscos top-3
 ```
 
-### S2+: PRD estruturado
-[Invocar `bigtech:product-manager`: template completo embutido lá]
+### S2+: full PRD
+[Invoke `bigtech:product-manager`: full template embedded there]
 
-### S1+: ADR mínimo
+### S1+: minimal ADR
 ```markdown
 # ADR-NNN: Título
 Status: Accepted | Date: YYYY-MM-DD
@@ -316,7 +316,7 @@ Status: Accepted | Date: YYYY-MM-DD
 ## Reversibilidade: one-way | two-way
 ```
 
-### S2+: threat model leve
+### S2+: light threat model
 ```markdown
 # Threat Model: [Sistema]
 ## Assets
@@ -327,93 +327,93 @@ Status: Accepted | Date: YYYY-MM-DD
 
 ---
 
-## 7. Como usar esta skill
+## 7. How to use this skill
 
-1. **Identifique o nível** (S0-S4) com 1-3 perguntas se necessário
-2. **Mapeie quais agentes** invocar conforme matriz
-3. **Execute as fases** com agentes apenas onde adicionam valor
-4. **Aplique shift-left de segurança** proporcional
-5. **Cheque smells de over-engineering** antes de cada novo agente / camada / abstração
-6. **Reconheça sinais de escalonamento** e migre incrementalmente quando aparecerem
-7. **Documente decisões one-way door** em ADR
-8. **Sempre prefira o agente correto** ao codificar genericamente: esse é o ponto desta skill
-9. **Siga a seção 8** ao despachar agentes, verificar e publicar
+1. **Identify the level** (S0-S4) with 1-3 questions if needed
+2. **Map which agents** to invoke per the matrix
+3. **Run the phases** with agents only where they add value
+4. **Apply security shift-left** proportionally
+5. **Check over-engineering smells** before each new agent / layer / abstraction
+6. **Recognize escalation signals** and migrate incrementally when they appear
+7. **Document one-way-door decisions** in an ADR
+8. **Always prefer the right agent** over coding generically: that is the point of this skill
+9. **Follow section 8** when dispatching agents, verifying and releasing
 
-## 8. Orquestração, verificação e publicação
+## 8. Orchestration, verification and release
 
-### Orquestração dos agentes
+### Agent orchestration
 
-- **Consulta e leitura ficam na sessão**, sem abrir agent; toda alteração de código continua com agente especialista.
-- **C-level decide e escreve a ordem de serviço, sem editar nada.** A ordem é fechada: os arquivos que o agente pode tocar e os que não pode, o comportamento, o teste que prova, o critério de pronto, as proibições e "relatório em até N linhas", com N de 3 a 6.
-- **Operacional entrega o SHA no ramo e para.** O merge no principal é feito por um agente operacional, e o main revisa. Pausado, o agente para num ponto limpo: commit do que está verde, patch do resto e o caminho do patch no relatório.
-- **Retome o mesmo agente** por SendMessage para continuar, corrigir ou destravar o trabalho dele, em vez de despachar outro do zero.
-- **Pendências do usuário** (decisões e confirmações que esperam por ele) **vão juntas num AskUserQuestion só**, com até 4 perguntas e multiSelect, nunca como lista em texto solto.
-- **"Resolva com clevel"** delega a decisão ao C-level do domínio, e ela entra marcada "a ratificar" até o usuário confirmar.
-- **Um arquivo único de decisões, só de acréscimo:** entrada nova no fim, nunca reescrita; correção vira entrada nova que aponta a anterior.
-- **Vigie pela notificação** de fim do agente ou da ferramenta, sem polling curto.
-- **Worktree barata:** `git worktree add --no-checkout` e, dentro dela, só os arquivos da parte (sparse-checkout); dependências já instaladas entram por symlink, sem reinstalar.
-- **Antes de escrever a causa de uma falha no briefing**, leia a asserção que falhou.
-- **No fim da onda, olhe o `/usage` por tipo de agent**, para ver onde foi o custo.
+- **Consultation and reading stay in the session**, without opening an agent; every code change stays with a specialist agent.
+- **The C-level decides and writes the work order, without editing anything.** The order is closed: the files the agent may and may not touch, the behavior, the test that proves it, the definition of done, the prohibitions and "report in at most N lines", with N from 3 to 6.
+- **The operational agent delivers the SHA on the branch and stops.** The merge into main is done by an operational agent, and main reviews. When paused, the agent stops at a clean point: a commit of what is green, a patch of the rest and the patch path in the report.
+- **Resume the same agent** via SendMessage to continue, correct or unblock its work, instead of dispatching a new one from scratch.
+- **User pending items** (decisions and confirmations waiting on the user) **go together in a single AskUserQuestion**, with up to 4 questions and multiSelect, never as loose text lists.
+- **"Resolva com clevel"** delegates the decision to the C-level of the domain, and it is marked "a ratificar" (pending ratification) until the user confirms.
+- **A single decisions file, append-only:** a new entry at the end, never rewritten; a correction becomes a new entry that points to the previous one.
+- **Watch via the end notification** of the agent or the tool, without short polling.
+- **Cheap worktree:** `git worktree add --no-checkout` and, inside it, only the files of the part (sparse-checkout); dependencies already installed come in via symlink, without reinstalling.
+- **Before writing the cause of a failure in the briefing, read the assertion that failed.**
+- **At the end of the wave, look at `/usage` per agent type**, to see where the cost went.
 
-### Verificação seletiva (pré-CI e CI)
+### Selective verification (pre-CI and CI)
 
-Régua: uma verificação não pode custar mais que a mudança que ela confere.
+Rule: a verification must not cost more than the change it checks.
 
-- **Roda o que a mudança toca** desde a última versão publicada: os testes ligados aos arquivos mudados pelo grafo de imports **e** pelos caminhos de arquivo que os testes, e os auxiliares deles, citam em texto. Teste que abre um arquivo e lê o texto não aparece no grafo de imports; o que lê arquivo sem citar o caminho roda sempre que mudar código ou teste.
-- **Segurança e privacidade rodam sempre**, qualquer que seja a mudança.
-- **Tudo roda** quando muda ferramenta de build, de teste ou de publicação, configuração ou dependência, ou quando não há versão anterior para comparar.
-- **Para no primeiro erro e mostra o tempo de cada passo**, para achar o passo que pesa e cortar só o desperdício.
-- **Com CI na nuvem, o CI fica seletivo e o pré-CI é opcional.** Sem CI na nuvem, o pré-CI faz esse papel, com as mesmas regras.
+- **Run what the change touches** since the last published version: the tests tied to the files changed through the import graph **and** through the file paths that the tests, and their helpers, cite in text. A test that opens a file and reads its text does not appear in the import graph; one that reads a file without citing the path runs whenever code or test changes.
+- **Security and privacy always run**, whatever the change.
+- **Everything runs** when the build, test or release tool changes, configuration or dependencies change, or when there is no previous version to compare against.
+- **Stop at the first error and show the time of each step**, to find the step that weighs the most and cut only the waste.
+- **With cloud CI, the CI is selective and pre-CI is optional.** Without cloud CI, pre-CI plays that role, under the same rules.
 
-### CI na nuvem
+### Cloud CI
 
-- **Concurrency com cancel-in-progress no mesmo ramo:** um push novo cancela a execução velha do mesmo ramo. Nunca em deploy nem release: o workflow de deploy e a execução de tag de release não se cancelam.
-- **Cache de dependências com chave pelo lock** (`actions/setup-python` com `cache: pip` e `cache-dependency-path` apontando o arquivo de dependências, ou `actions/cache` com a chave pelo hash do lock).
-- **Push só de docs pula os testes, mas a varredura de segredos e o portão de privacidade rodam sempre.** O job de testes pula quando a mudança toca só docs que nenhum teste lê como texto; os jobs de segredos e de privacidade ficam sem esse filtro. `paths-ignore` no workflow inteiro pularia também a segurança.
+- **Concurrency with cancel-in-progress on the same branch:** a new push cancels the old run of the same branch. Never on deploy or release: the deploy workflow and the release tag run do not cancel each other.
+- **Dependency cache keyed by the lock file** (`actions/setup-python` with `cache: pip` and `cache-dependency-path` pointing to the dependency file, or `actions/cache` keyed by the lock hash).
+- **Docs-only push skips the tests, but the secret scan and the privacy gate always run.** The test job is skipped when the change touches only docs that no test reads as text; the secret and privacy jobs have no such filter. `paths-ignore` on the whole workflow would also skip security.
 
-### Publicação: uma parte por vez
+### Release: one part at a time
 
-- **A versão só nasce depois do verde.** A verificação roda primeiro; o commit de versão, a marca (tag) e o pacote só se criam com ela verde. Se reprovar, nada é commitado nem marcado. Não há ensaio que repete a verificação inteira antes da publicação de verdade; canary e staging do `DEPLOY_CHECKLIST` continuam valendo.
-- **Uma parte por vez, numa fila.** Cada parte é preparada numa worktree própria, com ramo próprio, e o principal só recebe a parte na hora de publicá-la. Parte recusada volta sozinha para conserto, e a fila segue.
-- **Histórico e changelog gravados antes.** A publicação só é lançada depois de conferir que o commit com a entrada da versão existe.
-- **Ninguém toca no principal antes de ler a confirmação da publicação anterior**, a linha do registro que diz que ela foi ao ar.
-- **O merge é curto e separado.** A conferência da publicação anterior roda num comando; a junção da próxima parte, em outro, depois de ler o resultado.
-- **Pacote** (AppImage, Flatpak, instalador) **só na tag**, nunca a cada push.
+- **The version is born only after green.** Verification runs first; the version commit, the tag and the package are created only with it green. If it fails, nothing is committed or tagged. There is no rehearsal that repeats the full verification before the real release; canary and staging from `DEPLOY_CHECKLIST` still apply.
+- **One part at a time, in a queue.** Each part is prepared in its own worktree, with its own branch, and main receives the part only at the moment of releasing it. A rejected part goes back alone for fixing, and the queue moves on.
+- **History and changelog recorded beforehand.** The release is launched only after confirming that the commit with the version entry exists.
+- **No one touches main before reading the confirmation of the previous release**, the line in the log that says it went live.
+- **The merge is short and separate.** The check on the previous release runs in one command; the join of the next part, in another, after reading the result.
+- **Package** (AppImage, Flatpak, installer) **only at the tag**, never on every push.
 
-### Deploy seguro
+### Safe deploy
 
-- **Smoke curto depois do deploy.** Teste rápido de saúde em produção logo após cada publicação. Falha duas vezes seguidas: rollback automático, sem esperar decisão. A primeira falha só reconfere.
-- **Erro em produção vira aviso ao usuário.** Erro novo em produção é reportado na hora, com o sintoma e o estado do rollback.
-- **Dependabot para atualização de segurança.** Ele abre a atualização; o CI testa e o usuário aprova antes do merge.
-- **Chave de recurso para subir parte pela metade desligada.** Parte nova nasce desligada e só liga com aval do usuário. Exceção à regra de não usar flag para mudança simples: aqui a chave serve para subir parte pela metade.
-- **Ramo de parte com no máximo um dia.** Parte que passa de um dia se divide.
+- **Short smoke test after deploy.** A quick health check in production right after each release. Failure twice in a row: automatic rollback, without waiting for a decision. The first failure only rechecks.
+- **A production error becomes a notice to the user.** A new production error is reported at once, with the symptom and the rollback state.
+- **Dependabot for security updates.** It opens the update; CI tests it and the user approves before the merge.
+- **Feature flag to bring a part up in a limited way, off by default.** A new part is born off and turns on only with the user's approval. Exception to the rule of not using a flag for a simple change: here the flag serves to bring a part up in a limited way.
+- **Part branch lasts at most one day.** A part that exceeds one day is split.
 
-### Build nativo (C/C++, CMake, Qt)
+### Native build (C/C++, CMake, Qt)
 
-Vale onde o projeto compila código nativo; os valores são exemplos configuráveis.
+Applies where the project compiles native code; the values are configurable examples.
 
-- **Cache de compilação comum:** `ccache` numa pasta única, compartilhada por todas as worktrees (`CCACHE_DIR=/var/tmp/ccache`), e build fora da árvore do código (`cmake -B <pasta de build>`).
-- **ctest seletivo:** só os alvos que dependem dos arquivos mudados, pelo grafo do CMake. Tudo roda quando muda `CMakeLists.txt`, toolchain ou preset.
-- **Teste de widget Qt com `QT_QPA_PLATFORM=offscreen` roda no host**; só o que precisa de janela de verdade fica isolado.
-- **Teto de memória ajustável por projeto:** o link de um C++ grande pode precisar de mais que o teto padrão.
-- **Linker rápido** (`mold`) onde o projeto aceitar.
-- **Cabeçalho pré-compilado** (`target_precompile_headers`) só nos cabeçalhos estáveis, que quase não mudam.
-- **`-ftime-trace`** (Clang) uma vez antes de otimizar o tempo de build, para medir onde ele vai.
+- **Common compilation cache:** `ccache` in a single folder, shared by all worktrees (`CCACHE_DIR=/var/tmp/ccache`), and build outside the code tree (`cmake -B <pasta de build>`).
+- **Selective ctest:** only the targets that depend on the changed files, through the CMake graph. Everything runs when `CMakeLists.txt`, toolchain or preset changes.
+- **Qt widget test with `QT_QPA_PLATFORM=offscreen` runs on the host**; only what needs a real window is isolated.
+- **Memory ceiling adjustable per project:** linking a large C++ program may need more than the default ceiling.
+- **Fast linker** (`mold`) where the project accepts it.
+- **Precompiled header** (`target_precompile_headers`) only for stable headers, which almost never change.
+- **`-ftime-trace`** (Clang) once before optimizing build time, to measure where it goes.
 
-### Trabalho pesado na máquina
+### Heavy work on the machine
 
-Build, suíte, teste de navegador e container seguem a seção 11 de [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md): um pesado por vez na trava única da máquina, núcleos reservados ao sistema, teto de memória e de processos por trabalho, prioridade mínima para agente, a publicação primeiro, espera sem laço, teste sem janela no host com esses limites e o que abre janela isolado. Repasse isso na ordem de serviço de quem roda trabalho pesado.
+Build, test suite, browser test and container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md): one heavy job at a time under the machine's single lock, cores reserved for the system, memory and process ceilings per job, minimum priority for the agent, release first, waiting without a loop, windowless testing on the host with those limits, and whatever opens a window isolated. Pass this on in the work order of whoever runs heavy work.
 
-## Integração com ecossistema
+## Ecosystem integration
 
-- Os agentes são acionados conforme a matriz (a constelação C-level completa é montada pela skill `/bigtech:bigtech`). **Ao despachar um agent, inclua no prompt o caminho absoluto de `docs/`**: subagents não herdam o contexto de sessão.
-- Skill **`/bigtech:bigtech`**: camada de NEGÓCIO/liderança (C-levels, pipeline de produto de 12 fases, GTM, release). Quando um projeto precisa de produto/marketing/vendas/release além da engenharia, comece por `/bigtech:bigtech`; ela delega a execução de engenharia (fases 4-9) de volta a esta skill. Os níveis S0-S4 daqui mapeiam aos portes arquiteturais `early|scale|bigtech` de lá (S0/S1 ≈ early minimalista; S2 ≈ early Lean; S3 ≈ scale; S4 ≈ bigtech).
-- Skill **`/bigtech:tab_pendencias`**: tabela canônica de pendências.
-- Projeto de jogo: esta skill não conduz o ciclo de jogo; use **`/bigtech:proj_jogo`**, que aloca os agents de jogo (`bigtech:gameplay-engineer`, `bigtech:engine-graphics-programmer` etc.) por etapa.
-- Diagnóstico Linux de máquina ou serviço: **`/bigtech:suporte-linux`** (coleta com `bigtech:linux-diag`, somente leitura).
-- Ensino e capacitação: **`/bigtech:learning-designer`**; coaching de engenheiro: `bigtech:engineering-coach`.
-- O pipeline de CI é configurado pelo `bigtech:devops-sre` no provedor de CI do projeto.
-- Princípios transversais: 4 camadas, SOLID, TDD e convenções de commit estão em [`arquitetura-principios`](../../docs/principles/arquitetura-principios.md) e `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`).
-- Linguagem default: **pt-br**.
+- The agents are invoked per the matrix (the full C-level constellation is assembled by the skill `/bigtech:bigtech`). **When dispatching an agent, include in the prompt the absolute path of `docs/`**: subagents do not inherit the session context.
+- Skill **`/bigtech:bigtech`**: the BUSINESS/leadership layer (C-levels, 12-phase product pipeline, GTM, release). When a project needs product/marketing/sales/release beyond engineering, start with `/bigtech:bigtech`; it delegates the engineering execution (phases 4-9) back to this skill. The S0-S4 levels here map to the architectural size tiers `early|scale|bigtech` there (S0/S1 ≈ minimal early; S2 ≈ lean early; S3 ≈ scale; S4 ≈ bigtech).
+- Skill **`/bigtech:tab_pendencias`**: the canonical pending-items table.
+- Game project: this skill does not drive the game cycle; use **`/bigtech:proj_jogo`**, which allocates the game agents (`bigtech:gameplay-engineer`, `bigtech:engine-graphics-programmer`, etc.) per stage.
+- Linux machine or service diagnosis: **`/bigtech:suporte-linux`** (collection with `bigtech:linux-diag`, read-only).
+- Teaching and training: **`/bigtech:learning-designer`**; engineer coaching: `bigtech:engineering-coach`.
+- The CI pipeline is configured by `bigtech:devops-sre` on the project's CI provider.
+- Cross-cutting principles: 4 layers, SOLID, TDD and commit conventions are in [`arquitetura-principios`](../../docs/principles/arquitetura-principios.md) and `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`).
+- Default language: **pt-br**.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

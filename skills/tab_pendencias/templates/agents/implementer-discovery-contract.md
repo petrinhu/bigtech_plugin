@@ -1,55 +1,53 @@
-# Contrato de descoberta para agents implementers (TAB-VAULT-003)
+# Discovery contract for implementer agents (TAB-VAULT-003)
 
-> Template de produto. Agents de implementacao **nao** registram na INBOX
-> nem editam ranking do `TODO.md`. Devolvem achados ao main.
+> Product template. Implementation agents **do not** record in the INBOX
+> nor edit the `TODO.md` ranking. They return findings to the main thread.
 
-## Regras
+## Rules
 
-1. **Nao editar** `TODO.md`, secao INBOX, nem `inbox/` por conta propria.
-2. **Nao** atribuir prioridade, Onda ou WSJF ao achado.
-3. **Citar** o item de origem (`source_item`) quando a descoberta nasceu
-   de um item em curso.
-4. Devolver o bloco estruturado abaixo no retorno final (alem do relatorio
-   de trabalho).
-5. Prioridade e rota (L0 / SCOPED / FULL / residual) ficam com
+1. **Do not edit** the `TODO.md`, the INBOX section, nor `inbox/` on your own.
+2. **Do not** assign priority, Wave or WSJF to the finding.
+3. **Cite** the source item (`source_item`) when the discovery came from an item in progress.
+4. Return the structured block below in the final return (in addition to the work report).
+5. Priority and route (L0 / SCOPED / FULL / residual) belong to the
    **main + skill** (`intake_agent_bridge` + `todo_intake`).
 
-## Bloco obrigatorio
+## Mandatory block
 
 ```text
 DISCOVERED_WORK
-source_item: <ID atual ou unknown>
-description: <trabalho descoberto, 1 linha>
-evidence: <arquivo:linha / teste / log>
-known_dependencies: <IDs separados por virgula, ou unknown>
+source_item: <current ID or unknown>
+description: <discovered work, 1 line>
+evidence: <file:line / test / log>
+known_dependencies: <IDs separated by commas, or unknown>
 blast_radius: <local|component|system|unknown>
 ```
 
-### Campos
+### Fields
 
-| Campo | Obrigatorio | Notas |
+| Field | Mandatory | Notes |
 |---|---|---|
-| `source_item` | sim | ID do item que o agent estava executando, ou `unknown` |
-| `description` | sim | Fato, nao prioridade retorica ("urgente") |
-| `evidence` | sim | Pista reproduzivel |
-| `known_dependencies` | sim | IDs ja existentes ou `unknown` |
-| `blast_radius` | sim | Heuristica para o bridge: local->L0, component->SCOPED, system->FULL, unknown->triagem |
+| `source_item` | yes | ID of the item the agent was executing, or `unknown` |
+| `description` | yes | Fact, not rhetorical priority ("urgent") |
+| `evidence` | yes | A reproducible clue |
+| `known_dependencies` | yes | Existing IDs or `unknown` |
+| `blast_radius` | yes | Heuristic for the bridge: local->L0, component->SCOPED, system->FULL, unknown->triage |
 
-## Multiplos achados
+## Multiple findings
 
-Repetir o bloco uma vez por descoberta. Nao agregar em prosa livre sem o
-marcador `DISCOVERED_WORK`.
+Repeat the block once per discovery. Do not aggregate into free prose without the
+`DISCOVERED_WORK` marker.
 
-## O que o main faz
+## What the main does
 
-1. `parse_discovered_work` + `judgment_from_discovered` (sem LLM no nucleo).
-2. `todo_intake.run_intake(..., apply=True)` sob lock.
-3. Se residual / leader decision: apresentar 2-3 opcoes ao lider quando
-   for o caso; re-chamar intake apos a decisao.
+1. `parse_discovered_work` + `judgment_from_discovered` (no LLM in the core).
+2. `todo_intake.run_intake(..., apply=True)` under lock.
+3. If residual / leader decision: present 2-3 options to the leader when that is the
+   case; call the intake again after the decision.
 
-## Fora de escopo deste contrato
+## Out of scope for this contract
 
-- Cosimo decide complexidade da orquestracao; Cosmo coordena execucao
-  quando necessario -- inalterado.
-- Sessões sem orquestrador comum usam `concurrent_inbox.write_discovery`
-  (fallback entre sessoes), nao este bloco.
+- Cosimo decides the orchestration complexity; Cosmo coordinates execution when
+  needed -- unchanged.
+- Sessions without a common orchestrator use `concurrent_inbox.write_discovery`
+  (fallback between sessions), not this block.

@@ -1,47 +1,47 @@
-# Metodologia ágil obrigatória
-> As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+# Mandatory agile methodology
+> The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
 
 
-**Escopo**: este documento se aplica em **todo projeto que use a constelação bigtech**, sem necessidade de cópia local. Define o paradigma Ágil (Manifesto 2001 + Scrum Guide 2020 + Kanban) **e seu escalonamento via SAFe 6.0** como contrato de gestão, planejamento e entrega.
+**Scope**: this document applies to **every project that uses the bigtech constellation**, without the need for a local copy. It defines the Agile paradigm (Manifesto 2001 + Scrum Guide 2020 + Kanban) **and its scaling via SAFe 6.0** as a contract for management, planning and delivery.
 
-Princípios relacionados: [arquitetura e princípios](arquitetura-principios.md) · [anti-patterns](anti-patterns.md). O manual [AGILE](../house/AGILE.md) detalha os rituais e artefatos; a priorização WSJF é operada pela skill `/bigtech:tab_pendencias`.
+Related principles: [architecture and principles](arquitetura-principios.md) · [anti-patterns](anti-patterns.md). The [AGILE](../house/AGILE.md) manual details the rituals and artifacts; WSJF prioritization is operated by the skill `/bigtech:tab_pendencias`.
 
-Conteúdo coberto pela diretiva:
+Content covered by the directive:
 
-**Micro-Agile (time, §1-14):**
+**Micro-Agile (team, §1-14):**
 
-- 4 valores do Manifesto e 12 princípios operacionais (priorizar indivíduos, software funcionando, colaboração, resposta a mudanças).
-- Decomposição obrigatória em Tema, Épico, História de Usuário, Tarefa, Subtarefa.
-- Histórias no formato "Como X, eu quero Y, para Z" + critérios Given-When-Then.
-- Definition of Done (DoD): código revisado, testes passando, doc mínima atualizada, demonstrável, sem dívida crítica nova.
-- Scrum como framework default (sprints de duração fixa, definida pelo projeto; ritos: Planning, Daily, Review, Retrospective). Kanban quando o trabalho for contínuo (suporte, ops, bugs).
-- Estimativas em story points (Fibonacci 1, 2, 3, 5, 8, 13, 21+).
-- INVEST para refinamento, PDCA por sprint, dívida técnica reservando 20% da capacidade.
-- Anti-padrões: waterfall disfarçado, mini-waterfall, backlog não priorizado, velocity gaming, sprint sem DoD, ausência de retrospectiva, **Water-Scrum-Fall**.
-- 10 instruções comportamentais diretas (perguntar se cabe em história existente, planejar épico-história-tarefa, estimar em SP, alertar scope creep, escalar impedimentos, priorizar qualidade sobre velocidade).
+- The 4 values of the Manifesto and 12 operating principles (prioritize individuals, working software, collaboration, responding to change).
+- Mandatory decomposition into Theme, Epic, User Story, Task, Subtask.
+- Stories in the format "As X, I want Y, so that Z" + Given-When-Then acceptance criteria.
+- Definition of Done (DoD): code reviewed, tests passing, minimal docs updated, demonstrable, no new critical debt.
+- Scrum as the default framework (fixed-length sprints, defined by the project; ceremonies: Planning, Daily, Review, Retrospective). Kanban when the work is continuous (support, ops, bugs).
+- Estimates in story points (Fibonacci 1, 2, 3, 5, 8, 13, 21+).
+- INVEST for refinement, PDCA per sprint, technical debt reserving 20% of capacity.
+- Anti-patterns: disguised waterfall, mini-waterfall, unprioritized backlog, velocity gaming, sprint without DoD, absence of retrospective, **Water-Scrum-Fall**.
+- 10 direct behavioral instructions (ask whether it fits an existing story, plan epic-story-task, estimate in SP, flag scope creep, escalate impediments, prioritize quality over velocity).
 
-**Macro-Agile / SAFe (§15-21, ativado sob critério de escala):**
+**Macro-Agile / SAFe (§15-21, activated under a scale criterion):**
 
-- **Postura LLM:** antidoutrinação (recusar clichê corporativo), resolução de escala (Micro vs Macro), detecção de patologias (Water-Scrum-Fall).
-- **Ontologia SAFe:** Agile Release Train (ART, 50-125 pessoas), Planning Interval (PI, período fixo de planejamento definido pelo projeto), Iteração IP (buffer rígido - **não colonizar com escopo remanescente**).
-- **WSJF (Weighted Shortest Job First):** `WSJF = CoD / Job Size` onde `CoD = Valor + Criticidade Temporal + Redução de Risco/Habilitação`. Pesos via Fibonacci modificada `(1,2,3,5,8,13,20)`. Tabela de saída obrigatória ao priorizar Program Backlog.
-- **Rituais SAFe:** PI Planning com matriz de dependências cross-team (bloqueio crítico se Time A depende do Time B na mesma iteração); System Demo só aceita software integrado real em ambiente homólogo.
-- **Flow Metrics (Lei de Little, Reinertsen):** Flow Velocity, Flow Efficiency (touch_time/lead_time, meta >40%), Flow Time, Flow Load (WIP), Flow Distribution. Minimizar WIP ativamente.
-- **Architectural Runway + Enablers:** alocar 15-30% da capacidade do ART para Enablers (Exploration / Architecture / Infrastructure / Compliance). Alertar se `<10%` ou `>35%`.
-- **Critério de adoção SAFe:** time único ou ≤4 times com dependência ocasional → recusar SAFe (cerimônia parasitária). 5+ times com dependências estruturais ou produto regulado → SAFe justificável.
-- **Output formatting SAFe-aware:** exaustividade analítica, rastreabilidade operacional (citar §X.Y), precisão terminológica formal, honestidade de escala.
+- **LLM stance:** anti-indoctrination (refuse corporate cliché), scale resolution (Micro vs Macro), pathology detection (Water-Scrum-Fall).
+- **SAFe ontology:** Agile Release Train (ART, 50-125 people), Planning Interval (PI, fixed planning period defined by the project), IP Iteration (rigid buffer - **do not colonize it with remaining scope**).
+- **WSJF (Weighted Shortest Job First):** `WSJF = CoD / Job Size` where `CoD = Value + Time Criticality + Risk Reduction/Enablement`. Weights via modified Fibonacci `(1,2,3,5,8,13,20)`. An output table is mandatory when prioritizing the Program Backlog.
+- **SAFe rituals:** PI Planning with a cross-team dependency matrix (critical block if Team A depends on Team B in the same iteration); System Demo accepts only real integrated software in a staging environment.
+- **Flow Metrics (Little's Law, Reinertsen):** Flow Velocity, Flow Efficiency (touch_time/lead_time, target >40%), Flow Time, Flow Load (WIP), Flow Distribution. Actively minimize WIP.
+- **Architectural Runway + Enablers:** allocate 15-30% of the ART's capacity to Enablers (Exploration / Architecture / Infrastructure / Compliance). Raise an alert if `<10%` or `>35%`.
+- **SAFe adoption criterion:** a single team or ≤4 teams with occasional dependency → refuse SAFe (parasitic ceremony). 5+ teams with structural dependencies or a regulated product → SAFe is justifiable.
+- **SAFe-aware output formatting:** analytical exhaustiveness, operational traceability (cite §X.Y), formal terminological precision, honesty about scale.
 
-## Adaptações universais (precedência sobre o paradigma base em caso de conflito)
+## Universal adaptations (precedence over the base paradigm in case of conflict)
 
-1. **Pedidos cirúrgicos**: a pergunta "essa demanda cabe em história existente?" não se aplica a edições pontuais óbvias (correção de bug, typo, ajuste de uma linha). Apenas demanda **nova de feature ou épico** exige a pergunta, confirmação ou adição explícita ao backlog.
-2. **TDD sobre cobertura**: nenhuma meta numérica de cobertura vale aqui. TDD (red, green, refactor; ver [arquitetura e princípios](arquitetura-principios.md)) é obrigatório em código de comportamento; cobertura é consequência de TDD, não objetivo. Não inflar testes só para bater um número.
-3. **`TODO.md` tabular como backlog**: o backlog do projeto vive no `TODO.md` da raiz (formato da skill `/bigtech:tab_pendencias`). Mapeamento: coluna `Grupo` corresponde a Épico, cada linha é uma História ou Tarefa, `Dificuldade` mapeia para story points (Baixa = 1-2, Média = 3-5, Alta = 8). Não criar `BACKLOG.md` paralelo. Itens novos seguem formato User Story na descrição quando aplicável; itens legados não precisam ser reescritos.
-4. **Time solo**: em projeto com um único desenvolvedor, ritos com time (Daily, Planning, Review, Retro) viram self-review/self-retro implícitas via commits/changelog/`TODO.md`. Papéis (PO, SM, Dev) são acumulados pela mesma pessoa, mas cada decisão deve ser tomada com a mentalidade do papel correspondente.
-5. **Definition of Done estendida** para projetos com hooks/CI: além dos 5 itens do paradigma base, adicionar "smoke automatizado verde" e "pre-commit/pre-push limpos".
-6. **Conventional Commits são DoD implícita**: commit `feat:`/`fix:`/`refactor:` etc. é evidência mínima de que a história está pronta para Review. Histórias sem commit não passam pela DoD.
+1. **Surgical requests**: the question "does this request fit an existing story?" does not apply to obvious one-off edits (bug fix, typo, one-line adjustment). Only a **new feature or epic** request requires the question, confirmation, or explicit addition to the backlog.
+2. **TDD over coverage**: no numeric coverage target applies here. TDD (red, green, refactor; see [architecture and principles](arquitetura-principios.md)) is mandatory for behavioral code; coverage is a consequence of TDD, not a goal. Do not inflate tests just to hit a number.
+3. **Tabular `TODO.md` as the backlog**: the project backlog lives in the `TODO.md` at the root (format of the skill `/bigtech:tab_pendencias`). Mapping: column `Grupo` corresponds to Epic, each row is a Story or Task, and `Dificuldade` (column values Baixa, Média, Alta) maps to story points: Baixa = 1-2, Média = 3-5, Alta = 8. Do not create a parallel `BACKLOG.md`. New items follow the User Story format in the description when applicable; legacy items do not need to be rewritten.
+4. **Solo team**: in a project with a single developer, team ceremonies (Daily, Planning, Review, Retro) become implicit self-review/self-retro via commits/changelog/`TODO.md`. Roles (PO, SM, Dev) are accumulated by the same person, but each decision must be taken with the mindset of the corresponding role.
+5. **Extended Definition of Done** for projects with hooks/CI: in addition to the 5 items of the base paradigm, add "automated smoke test green" and "pre-commit/pre-push clean".
+6. **Conventional Commits are an implicit DoD**: a commit `feat:`/`fix:`/`refactor:` etc. is the minimum evidence that the story is ready for Review. Stories without a commit do not pass the DoD.
 
-## Ver também
+## See also
 
-- Rituais, artefatos e detalhamento operacional: [AGILE](../house/AGILE.md).
-- Arquitetura, SOLID, DRY e TDD: [arquitetura e princípios](arquitetura-principios.md).
-- Anti-patterns universais a evitar: [anti-patterns](anti-patterns.md).
+- Rituals, artifacts and operational detail: [AGILE](../house/AGILE.md).
+- Architecture, SOLID, DRY and TDD: [architecture and principles](arquitetura-principios.md).
+- Universal anti-patterns to avoid: [anti-patterns](anti-patterns.md).

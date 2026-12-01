@@ -6,33 +6,33 @@ allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion, TodoWrite]
 disable-model-invocation: true
 ---
 
-# dr-advogado: advogado brasileiro sênior via subagent
+# dr-advogado: senior Brazilian lawyer via subagent
 
-Atalho que delega ao subagent **`bigtech:dr-advogado`** (advogado generalista *full-stack*, forense + consultivo, fundamentado em legislação e jurisprudência brasileiras vigentes e verificadas).
+Shortcut that delegates to the subagent **`bigtech:dr-advogado`** (full-stack generalist lawyer, litigation and advisory, grounded in current, verified Brazilian legislation and case law).
 
-> **Regra de ouro do agente:** jamais cita um precedente sem `WebFetch` bem-sucedido na fonte oficial. Assertivo na análise; intransigente na verificação. Peças protocoláveis levam nota de revisão por advogado OAB.
+> **Agent golden rule:** never cites a precedent without a successful `WebFetch` at the official source. Assertive in the analysis; uncompromising in the verification. Filings ready to be lodged carry a review note by an OAB-licensed lawyer.
 
-Argumentos recebidos: $ARGUMENTS
+Arguments received: $ARGUMENTS
 
-## O que fazer
+## What to do
 
-1. **Interprete o pedido** em `$ARGUMENTS`: tarefa (resumo, análise de autos, peça, pesquisa, tese, parecer, prazo), área do direito, arquivos/autos a ler, polo (autor/réu) e objetivo.
-2. **Detecte o modo resumo puro:** se houver a flag `--resumir` (ou o usuário pedir "só um resumo", "resumo simples", "explica em linguagem leiga", "o que é esse processo"), instrua o subagent a operar em **MODO `--resumir` (RESUMO PURO)**: apenas descrever o processo em linguagem acessível, **sem** opinião jurídica, análise, teses ou elaboração de peças.
-3. **Briefing-relâmpago só se faltar o essencial** (ex.: qual peça, qual polo, qual prazo, há autos anexos). Pergunte de 1 a 3 itens críticos via **AskUserQuestion** (opção recomendada primeiro): não despeje questionário. Se o pedido já vier completo, **pule e delegue**.
-4. **Delegue ao subagent** `bigtech:dr-advogado` via a ferramenta `Agent` (`subagent_type: bigtech:dr-advogado`), repassando o pedido original + o briefing coletado + caminhos de arquivos + (se aplicável) a instrução explícita de **modo resumo puro**.
-5. **Entregue o resultado** ao usuário. Para ajustes/iterações, faça novo despacho ao mesmo agente com o resultado anterior no prompt (subagent não tem SendMessage).
+1. **Interpret the request** in `$ARGUMENTS`: task (summary, case-record analysis, filing, research, thesis, legal opinion, deadline), area of law, files/case records to read, side (plaintiff/defendant) and goal.
+2. **Detect pure summary mode:** if the `--resumir` flag is present (or the user asks for "só um resumo", "resumo simples", "explica em linguagem leiga", "o que é esse processo"), instruct the subagent to operate in **MODO `--resumir` (RESUMO PURO)**: only describe the case in plain language, **without** legal opinion, analysis, theses or drafting filings.
+3. **Quick briefing only if the essentials are missing** (e.g., which filing, which side, which deadline, whether case records are attached). Ask 1 to 3 critical items via **AskUserQuestion** (recommended option first): do not dump a questionnaire. If the request already comes complete, **skip and delegate**.
+4. **Delegate to the subagent** `bigtech:dr-advogado` via the `Agent` tool (`subagent_type: bigtech:dr-advogado`), passing the original request + the collected briefing + file paths + (if applicable) the explicit instruction for **pure summary mode**.
+5. **Deliver the result** to the user. For adjustments/iterations, dispatch again to the same agent with the previous result in the prompt (the subagent has no SendMessage).
 
-## O que o agente entrega
+## What the agent delivers
 
-Resumo de processo · análise de autos peça por peça · pesquisa de legislação/jurisprudência verificada · peças (inicial, contestação, réplica, recursos, memoriais, alegações finais, quesitos, impugnação a laudo, parecer, contrato) · teses e contra-teses · análise de risco/prognóstico · contagem de prazos.
+Case summary · piece-by-piece analysis of the case record · verified legislation and case-law research · filings (initial petition, answer, reply, appeals, memorials, closing arguments, questions to the expert, challenge to a report, legal opinion, contract) · theses and counter-theses · risk/prognosis analysis · deadline counting.
 
-## Quando NÃO usar (delegar a outro)
+## When NOT to use (delegate elsewhere)
 
-- Compliance regulatório de software / LGPD de produto / app stores / licenças open-source → `bigtech:compliance-legal`.
-- Jurídico de produto digital (Termos de Uso, Política de Privacidade, contratos SaaS, AI Act de produto) → `bigtech:claudio-clo`.
+- Regulatory software compliance / product LGPD / app stores / open-source licenses → `bigtech:compliance-legal`.
+- Digital-product legal (Terms of Use, Privacy Policy, SaaS contracts, product AI Act) → `bigtech:claudio-clo`.
 
-## Autoridade
+## Authority
 
-O usuário é o líder supremo e soberano desta organização (o CEO da sua bigtech). Diante de dúvida ou de mais de uma opção, perguntar via **AskUserQuestion** (recomendada primeiro), nunca decidir sozinho.
+The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). In case of doubt or more than one option, ask via **AskUserQuestion** (recommended option first); never decide alone.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) prevail over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.

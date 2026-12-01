@@ -18,9 +18,9 @@ General rule: prefer the main path (remote marketplace). Use the local-clone alt
 
 `bigtech` is a plugin for Claude Code that packages a product-and-engineering organization:
 
-- **71 agents.** 12 C-level (CEO, CPO, CTO, CMO, COO, CISO, CDO, CAIO, CFO, CRO, CLO, and Chief of Staff) and 59 operational agents that do the work, including `visual-design-director`, the game-development squad, and the medical-expert agents.
+- **71 agents.** 12 C-level (CEO, CPO, CTO, CMO, COO, CISO, CDO, CAIO, CFO, CRO, CLO, and Chief of Staff) and 59 operational agents that do the work, including `visual-design-director` (the visual design director), the game-development squad, and the medical-expert agents.
 - **15 skills.** Orchestration skills (`/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo`, `/bigtech:tab_pendencias`), agent shortcuts (`/bigtech:visual-design-director`, `/bigtech:dr-advogado`, `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-psiquiatra`, `/bigtech:dr-medico-trabalho`, `/bigtech:learning-designer`, `/bigtech:suporte-linux`), the case orchestrator `/bigtech:pericia-medica`, and three operational skills: `/bigtech:watchcode`, `/bigtech:manter_ligado` and `/bigtech:eficacia`. `github-gossips` left the plugin and stays available outside it.
-- **Governance and TDD hooks.** Bootstrap of the manuals into the session, a reminder to classify the size, operating-mode reinforcement, TDD guard-rail (red, green, refactor), and a test runner.
+- **Governance and TDD hooks.** Bootstrap of the manuals into the session, a reminder to classify the size tier, operating-mode reinforcement, TDD guard-rail (red, green, refactor), and a test runner.
 
 Package identity (confirmed in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`):
 
@@ -35,7 +35,7 @@ Package identity (confirmed in `.claude-plugin/plugin.json` and `.claude-plugin/
 
 ### Installation in Claude Code (main path)
 
-Run these commands in a terminal, in order. Each step is a command, not a slash command.
+Run these commands in a terminal, in order. Each step is a terminal command, not a slash command.
 
 **Warning: without the recommended dependencies, bigtech is heavily compromised.** Install the full bundle, `bigtech-completo`, which brings everything at once. If you decline the dependencies, know what stops working:
 
@@ -103,7 +103,7 @@ Confirm the three signals. If any of them fails, report it to the user before mo
 
 1. **The 71 agents show up.** List the available agents and check for the C-level ones (`celso-ceo`, `capitolino-cpo`, `caetano-cto`, `camilo-cmo`, `cosmo-coo`, `narciso-ciso`, `candido-cdo`, `caio-caio`, `confucio-cfo`, `cicero-cro`, `claudio-clo`, `cosimo-chief-of-staff`) and a sample of the operational ones (`software-architect`, `backend-engineer`, `qa-engineer`, `visual-design-director`, `technical-writer`).
 2. **The 15 skills exist.** `/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:tab_pendencias` and `/bigtech:visual-design-director` must be listed and invokable.
-3. **The hooks run.** When starting a new session, `bigtech_session_init` should inject the path of the manuals into the context. On a code project without the `.bigtech-porte` marker, `bigtech_porte_reminder` reminds you to classify the size; with the marker, it anchors the operating mode and cites the recorded size. Use `/plugin` to confirm that the plugin is active and that the hooks are registered.
+3. **The hooks run.** When starting a new session, `bigtech_session_init` should inject the path of the manuals into the context. On a code project without the `.bigtech-porte` marker, `bigtech_porte_reminder` reminds you to classify the size tier; with the marker, it anchors the operating mode and cites the recorded size tier. Use `/plugin` to confirm that the plugin is active and that the hooks are registered.
 
 ### ⚠️ Name conflicts (check BEFORE installing)
 
@@ -140,13 +140,13 @@ This plugin's hooks **run code on the user's machine**, as that user. Before ins
 
 ### How to use it after installing
 
-The main entry points are the 4 orchestration skills: `/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo` and, for the backlog, `/bigtech:tab_pendencias`. Always invoke them with the `bigtech:` prefix: the name without the prefix only works while no other skill or command uses it. To get started, invoke `/bigtech:bigtech` pointing at the project: the Chief of Staff classifies the size (avoiding over-engineering) and returns the activation map, that is, which C-levels and operational agents to turn on and in which phases.
+The main entry points are the 4 orchestration skills: `/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo` and, for the backlog, `/bigtech:tab_pendencias`. Always invoke them with the `bigtech:` prefix: the name without the prefix only works while no other skill or command uses it. To get started, invoke `/bigtech:bigtech` pointing at the project: the Chief of Staff classifies the size tier (avoiding over-engineering) and returns the activation map, that is, which C-levels and operational agents to turn on and in which phases.
 
 ```
 /bigtech:bigtech ./my-project
 ```
 
-From there, `/bigtech:proj_software` runs the software cycle (`/bigtech:proj_jogo`, when the project is a game) and `/bigtech:tab_pendencias` plans the backlog. To keep that table fresh, follow one convention: when you commit work that closes or advances a `TODO.md` item, cite the item ID in the commit message and touch the `Status` column in the same commit (delivered implementation → `🔍 Pendente verificação`; `✅` only after the test/audit wave); reordering is separate and runs only through `/bigtech:tab_pendencias --reorder`. Detail in [docs/tabela-pendencias-frescor.md](docs/tabela-pendencias-frescor.md). For the detail of each skill, the agents, and the governance manuals, see the [README.md](README.md) and the `docs/` directory.
+From there, `/bigtech:proj_software` runs the software cycle (`/bigtech:proj_jogo`, when the project is a game) and `/bigtech:tab_pendencias` plans the backlog. To keep that table fresh, follow one convention: when you commit work that closes or advances a `TODO.md` item, cite the item ID in the commit message and touch the `Status` column in the same commit (delivered implementation → `🔍 Pendente verificação`; `✅` when the branch's CI is all green); reordering is separate and runs only through `/bigtech:tab_pendencias --reorder`. Detail in [docs/tabela-pendencias-frescor.md](docs/tabela-pendencias-frescor.md). For the detail of each skill, the agents, and the governance manuals, see the [README.md](README.md) and the `docs/` directory.
 
 ---
 

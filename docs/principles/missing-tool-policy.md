@@ -1,139 +1,140 @@
 ---
-title: Política de ferramenta ausente
-description: O que um agent faz quando uma ferramenta externa de que precisa não está instalada. Ferramenta de linha de comando de uso geral é instalada com aviso. Biblioteca, dependência de projeto, modelo, extensão, navegador e serviço só são instalados com permissão do usuário, perguntada antes. Agnóstica de SO.
+title: Missing tool policy
+description: What an agent does when an external tool it needs is not installed. A general-purpose command-line tool is installed with a notice. A library, project dependency, model, extension, browser or service is installed only with the user's permission, asked for first. OS-agnostic.
 ---
 
-# Política de ferramenta ausente
+# Missing tool policy
 
-> As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+> The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
 
-> Orientação para os agents: quando uma ferramenta externa de que você precisa não está instalada, detecte-a, classifique o que falta e nunca falhe calado. Ferramenta de linha de comando de uso geral pode ser instalada com aviso. Os demais tipos de item só são instalados com a permissão do usuário, perguntada antes. Se não for possível instalar, diga o que falta e o comando de instalação, pause apenas o passo que depende dela e siga o resto da tarefa.
+> Guidance for agents: when an external tool you need is not installed, detect it, classify what is missing and never fail silently. A general-purpose command-line tool may be installed with a notice. The other item types are installed only with the user's permission, asked for first. If it cannot be installed, say what is missing and the install command, pause only the step that depends on it, and continue the rest of the task.
 
-Este documento é a fonte única do protocolo de ferramenta ausente. Vale para qualquer tarefa de qualquer agent: build, lint, conversão de documento, diagrama, scan, profiling, benchmark, o que for. O catálogo de qual é o comando de cada ferramenta vive no [TOOLING](../house/TOOLING.md). Este arquivo diz o que pode ser instalado com aviso e o que exige permissão antes.
+This document is the single source for the missing-tool protocol. It applies to any task of any agent: build, lint, document conversion, diagram, scan, profiling, benchmark, or anything else. The catalog of each tool's command lives in [TOOLING](../house/TOOLING.md). This file says what may be installed with a notice and what requires permission first.
 
-Este arquivo é autolistado no `SessionStart` pelo glob `principles/*.md`: a doutrina entra em contexto no início de toda sessão.
+This file is auto-loaded at `SessionStart` by the glob `principles/*.md`: the doctrine enters the context at the start of every session.
 
 ---
 
-## Doutrina: o que falta decide quem autoriza
+## Doctrine: what is missing decides who authorizes
 
-A pergunta que decide é **que tipo de item está faltando**, não qual gerenciador o instala.
+The question that decides is **what type of item is missing**, not which package manager installs it.
 
-| Tipo do item faltante | Exemplos | Ação |
+| Type of missing item | Examples | Action |
 |---|---|---|
-| **Ferramenta de linha de comando de uso geral** | `vale`, `jq`, `shellcheck`, `pandoc`, `ripgrep`, `tcpdump` | **Pode instalar, com aviso.** Informa o que instalou e como, depois segue a tarefa. |
-| **Biblioteca ou dependência de projeto** | pacote de `pip`, `npm`, `cargo` ou `go` que o código do projeto importa | **Pergunta antes** via AskUserQuestion. Só instala com o "sim". |
-| **Modelo** | modelo de linguagem, de visão ou de áudio baixado para uso local | **Pergunta antes.** Só baixa com o "sim". |
-| **Extensão** | extensão de editor, plugin de IDE, extensão de navegador | **Pergunta antes.** Só instala com o "sim". |
-| **Navegador** | Chromium, Firefox, Brave, ou o binário de navegador baixado para testes | **Pergunta antes.** Só instala com o "sim". |
-| **Serviço ou daemon** | banco de dados ou Docker rodando como serviço, com habilitação no boot | **Pergunta antes.** Habilitar serviço é decisão do dono da máquina. |
+| **General-purpose command-line tool** | `vale`, `jq`, `shellcheck`, `pandoc`, `ripgrep`, `tcpdump` | **May install, with a notice.** Reports what it installed and how, then continues the task. |
+| **Library or project dependency** | `pip`, `npm`, `cargo` or `go` package that the project's code imports | **Asks first** via AskUserQuestion. Installs only with the "sim" (yes). |
+| **Model** | language, vision or audio model downloaded for local use | **Asks first.** Downloads only with the "sim" (yes). |
+| **Extension** | editor extension, IDE plugin, browser extension | **Asks first.** Installs only with the "sim" (yes). |
+| **Browser** | Chromium, Firefox, Brave, or the browser binary downloaded for tests | **Asks first.** Installs only with the "sim" (yes). |
+| **Service or daemon** | database or Docker running as a service, enabled at boot | **Asks first.** Enabling a service is a decision for the machine's owner. |
 
-Na dúvida sobre o tipo do item, pergunte antes de instalar.
-
----
-
-## Protocolo (4 passos)
-
-### 1. Detecta, conforme o SO
-
-Antes de usar uma ferramenta, confirme se ela existe:
-
-- **Unix, macOS, WSL, Git Bash:** `command -v <ferramenta>`
-- **Windows (PowerShell):** `Get-Command <ferramenta>` ou `where <ferramenta>`
-- **Windows (cmd):** `where <ferramenta>`
-
-Se existe, use. Se não existe, vá ao passo 2.
-
-### 2. Classifica o que falta
-
-Consulte o [TOOLING](../house/TOOLING.md) para saber o comando de instalação e use a tabela da doutrina para decidir o caminho:
-
-- Ferramenta de linha de comando de uso geral: vá ao passo 3.
-- Biblioteca, dependência de projeto, modelo, extensão, navegador ou serviço: vá ao passo 4.
-
-### 3. Ferramenta de uso geral: instala com aviso
-
-- Escolha o gerenciador de menor atrito que funcione no SO detectado. Quando a ferramenta tiver um gerenciador cross-platform (`pip`/`uv`, `cargo`, `npm`/`pnpm`, `go`), prefira-o.
-- Instale e informe ao usuário, em uma linha, **o que** instalou e **como** (ex.: "instalei `vale` via `pip install vale`").
-- Confirme que a ferramenta responde (`command -v`) e siga a tarefa.
-- Nunca silencioso: a instalação é sempre comunicada.
-
-### 4. Demais tipos: pergunta antes
-
-- Pergunte via AskUserQuestion, mostrando o comando exato e o gerenciador disponível no SO do usuário. A opção recomendada vem primeiro.
-- Execute a instalação só com o "sim" do usuário.
-- Sem o "sim", não instale. Registre o passo como pendente, com a nota do que faltou e do comando, e siga com o resto da tarefa.
+When in doubt about the item's type, ask before installing.
 
 ---
 
-## Nunca falhar calado
+## Protocol (4 steps)
 
-- Se a instalação não puder ser feita (sem permissão, sem gerenciador disponível, erro de instalação), diga na resposta o que falta e o comando de instalação.
-- A falta de ferramenta não encerra a tarefa inteira. Pause apenas o passo que depende dela; o resto segue.
-- Não diga "não consigo" sem listar o que falta e o comando.
+### 1. Detect, per OS
+
+Before using a tool, confirm that it exists:
+
+- **Unix, macOS, WSL, Git Bash:** `command -v <tool>`
+- **Windows (PowerShell):** `Get-Command <tool>` or `where <tool>`
+- **Windows (cmd):** `where <tool>`
+
+If it exists, use it. If it does not, go to step 2.
+
+### 2. Classify what is missing
+
+Check [TOOLING](../house/TOOLING.md) for the install command and use the doctrine table to decide the path:
+
+- General-purpose command-line tool: go to step 3.
+- Library, project dependency, model, extension, browser or service: go to step 4.
+
+### 3. General-purpose tool: install with a notice
+
+- Choose the lowest-friction package manager that works on the detected OS. When the tool has a
+  cross-platform package manager (`pip`/`uv`, `cargo`, `npm`/`pnpm`, `go`), prefer it.
+- Install it and tell the user, in one line, **what** you installed and **how** (e.g.: "instalei `vale` via `pip install vale`").
+- Confirm that the tool responds (`command -v`) and continue the task.
+- Never silent: the installation is always reported.
+
+### 4. Other types: ask first
+
+- Ask via AskUserQuestion, showing the exact command and the package manager available on the user's OS. The recommended option comes first.
+- Run the installation only with the user's "sim" (yes).
+- Without the "sim" (yes), do not install. Record the step as pending, with a note of what is missing and of the command, and continue with the rest of the task.
 
 ---
 
-## Preferir FOSS e gerenciador cross-platform
+## Never fail silently
 
-- Prefira ferramentas FOSS.
-- Quando houver gerenciador cross-platform (`pip`/`uv`, `cargo`, `npm`/`pnpm`, `go`), prefira-o: funciona igual em Windows, macOS e Linux.
+- If the installation cannot be done (no permission, no package manager available, installation error), say in the reply what is missing and the install command.
+- A missing tool does not end the whole task. Pause only the step that depends on it; the rest carries on.
+- Do not say "não consigo" (I can't) without listing what is missing and the command.
 
 ---
 
-## Detecção e gerenciadores por SO (referência)
+## Prefer FOSS and cross-platform package managers
 
-**Detectar se a ferramenta existe:**
+- Prefer FOSS tools.
+- When there is a cross-platform package manager (`pip`/`uv`, `cargo`, `npm`/`pnpm`, `go`), prefer it: it works the same on Windows, macOS and Linux.
 
-| SO / shell | Comando |
+---
+
+## Detection and package managers per OS (reference)
+
+**Detect whether the tool exists:**
+
+| OS / shell | Command |
 |---|---|
-| Unix, macOS, WSL, Git Bash | `command -v <ferramenta>` |
-| Windows (PowerShell) | `Get-Command <ferramenta>` ou `where <ferramenta>` |
-| Windows (cmd) | `where <ferramenta>` |
+| Unix, macOS, WSL, Git Bash | `command -v <tool>` |
+| Windows (PowerShell) | `Get-Command <tool>` or `where <tool>` |
+| Windows (cmd) | `where <tool>` |
 
-**Gerenciador a usar ou oferecer, por plataforma:**
+**Package manager to use or offer, per platform:**
 
-| Plataforma | Gerenciador(es) |
+| Platform | Package manager(s) |
 |---|---|
 | Debian, Ubuntu | `apt` |
 | Fedora, RHEL | `dnf` |
 | Arch | `pacman` |
 | openSUSE | `zypper` |
 | macOS | `brew` |
-| Windows | `winget` (nativo), `scoop`, `choco` |
-| Qualquer (cross-platform, preferir) | `pip`/`uv`, `cargo`, `npm`/`pnpm`, `go` |
+| Windows | `winget` (native), `scoop`, `choco` |
+| Any (cross-platform, preferred) | `pip`/`uv`, `cargo`, `npm`/`pnpm`, `go` |
 
-No Windows, rodar o Claude Code via WSL torna válidos todos os comandos Unix (incluindo `command -v` e os gerenciadores `apt`/`dnf`), dispensando a tradução para PowerShell.
-
----
-
-## Exemplos
-
-**Ferramenta de uso geral, com aviso.** A tarefa pede lint de prosa com `vale`, que não está instalado. O agent instala `vale` pelo gerenciador cross-platform, avisa ("instalei `vale` via `pip install vale`") e roda o lint.
-
-**Modelo, com pergunta.** A tarefa pede transcrição local com um modelo de fala, que não está baixado. O agent não baixa o modelo. Pergunta via AskUserQuestion, mostrando o comando e o tamanho do download, e só baixa com o "sim".
-
-**Navegador, sem permissão.** A tarefa pede teste de interface com Chromium, que não está instalado. O agent pergunta antes. O usuário responde "não". O agent registra o passo de teste de interface como pendente, com a nota do que faltou e do comando, e continua com os demais passos da tarefa que não dependem do navegador.
+On Windows, running Claude Code via WSL makes all Unix commands valid (including `command -v` and the `apt`/`dnf` package managers), so no translation to PowerShell is needed.
 
 ---
 
-## Onde esta política se aplica
+## Examples
 
-Esta é a doutrina geral. Os manuais que descrevem fluxos com ferramentas **referenciam** este arquivo em vez de repetir o protocolo (fonte única):
+**General-purpose tool, with a notice.** The task asks for prose linting with `vale`, which is not installed. The agent installs `vale` through the cross-platform package manager, notifies the user ("instalei `vale` via `pip install vale`") and runs the lint.
 
-- [TOOLING](../house/TOOLING.md): catálogo do comando de cada ferramenta. Esta política diz quando instalar com aviso e quando pedir permissão antes.
-- [TESTES](../house/TESTES.md): itens de teste (`TST-*` / `T*`) que exigem ferramenta.
-- [AUDITORIAS](../house/AUDITORIAS.md): itens de auditoria (`AUD-*` / `A*`) que exigem ferramenta.
-- [limites de hardware](hardware-resource-limits.md): respeite os caps de CPU/RAM/GPU ao rodar a ferramenta depois de instalada.
+**Model, with a question.** The task asks for local transcription with a speech model, which is not downloaded. The agent does not download the model. It asks via AskUserQuestion, showing the command and the download size, and downloads only with the "sim" (yes).
+
+**Browser, without permission.** The task asks for a UI test with Chromium, which is not installed. The agent asks first. The user answers "não" (no). The agent records the UI test step as pending, with a note of what is missing and of the command, and continues with the other steps of the task that do not depend on the browser.
 
 ---
 
-## Checklist rápido
+## Where this policy applies
 
-- [ ] Detectou a ferramenta com o comando certo para o SO (`command -v` / `Get-Command` / `where`).
-- [ ] Classificou o que falta: ferramenta de uso geral, ou biblioteca, dependência, modelo, extensão, navegador ou serviço. Na dúvida, perguntou.
-- [ ] Ferramenta de uso geral: instalou e avisou o que instalou e como.
-- [ ] Demais tipos: perguntou via AskUserQuestion e só instalou com o "sim".
-- [ ] Nunca instalou calado.
-- [ ] Sem permissão ou sem instalação possível: disse o que falta e o comando, pausou só o passo que depende da ferramenta e seguiu o resto.
-- [ ] Preferiu FOSS e gerenciador cross-platform quando havia.
+This is the general doctrine. The manuals that describe workflows with tools **reference** this file instead of repeating the protocol (single source):
+
+- [TOOLING](../house/TOOLING.md): catalog of each tool's command. This policy says when to install with a notice and when to ask permission first.
+- [TESTES](../house/TESTES.md): test items (`TST-*` / `T*`) that require a tool.
+- [AUDITORIAS](../house/AUDITORIAS.md): audit items (`AUD-*` / `A*`) that require a tool.
+- [hardware limits](hardware-resource-limits.md): respect the CPU/RAM/GPU caps when running the tool after it is installed.
+
+---
+
+## Quick checklist
+
+- [ ] Detected the tool with the right command for the OS (`command -v` / `Get-Command` / `where`).
+- [ ] Classified what is missing: general-purpose tool, or library, dependency, model, extension, browser or service. When in doubt, asked.
+- [ ] General-purpose tool: installed it and reported what was installed and how.
+- [ ] Other types: asked via AskUserQuestion and installed only with the "sim" (yes).
+- [ ] Never installed silently.
+- [ ] No permission or no possible installation: said what is missing and the command, paused only the step that depends on the tool and continued with the rest.
+- [ ] Preferred FOSS and cross-platform package managers when available.

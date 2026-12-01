@@ -6,45 +6,36 @@ argument-hint: "[--on|--off|--status|--limpar]"
 
 # manter_ligado
 
-Skill controladora. Executa o script conforme o argumento (default `--status`). Forma antiga aceita, sem o traço (`on`, `off`, `status`, `limpar`), com o mesmo efeito.
+Controller skill. Runs the script according to the argument (default `--status`). The old form without the dash (`on`, `off`, `status`, `limpar`) is also accepted, with the same effect.
 
 - `--on` → `bash ${CLAUDE_SKILL_DIR}/bin/manter_ligado.sh on`
 - `--off` → `bash ${CLAUDE_SKILL_DIR}/bin/manter_ligado.sh off`
 - `--status` → `bash ${CLAUDE_SKILL_DIR}/bin/manter_ligado.sh status`
 - `--limpar` → `bash ${CLAUDE_SKILL_DIR}/bin/manter_ligado.sh limpar`
 
-Ao invocar, rode o comando correspondente com a Bash tool e relate a saída ao usuário.
-Não peça confirmação para `--on`/`--off`/`--status`. Para `--limpar` (apaga snapshots), confirme antes.
+When invoked, run the matching command with the Bash tool and report the output to the user.
+Do not ask for confirmation for `--on`, `--off` or `--status`. For `--limpar` (deletes snapshots), ask for confirmation first.
 
-## O que faz
+## What it does
 
-- `--on`: registra a sessão atual e sobe um guardião singleton (`systemd --user` transitório) que segura
-  um inhibitor `sleep:handle-lid-switch` (tampa fechada não suspende; a tela apaga/acorda pelo KDE) e
-  roda um loop de bateria.
-- A **20%**: push de aviso ao celular (KDE Connect; fallback notify-send). O texto sugere rodar `/memo` nas
-  sessões pelo `/rc`. O `/rc` é o Remote Control do próprio Claude Code; o `/memo` não vem no plugin, é
-  opcional e só existe se estiver na configuração do usuário. Sem ele, o aviso vale só como alerta de bateria.
-- A **≤5%**: salva o estado de **todas** as sessões registradas (cópia do transcript, retenção=1). **Não
-  desliga nem hiberna**: a máquina segue.
-- Com `MEMO_HEADLESS=1` (desligado por padrão), a **≤5%** também roda `claude -p` com a skill
-  `/memo_persistente` para destilar memórias de cada sessão. Essa skill não vem no plugin: é opcional e só
-  funciona se existir na configuração do usuário. O código não falha sem ela (a saída e o erro do
-  `claude -p` são descartados), mas cada chamada pode levar até 90 s e atrasa a cópia das sessões
-  seguintes. Sem a skill, deixe `MEMO_HEADLESS` desligado.
-- `--off`: desregistra; guardião cai só no último `--off`. `--status`: mostra se está armado. `--limpar`: faxina.
+- `--on`: registers the current session and starts a singleton guardian (a transient `systemd --user` unit) that holds a `sleep:handle-lid-switch` inhibitor (a closed lid does not suspend; the screen turns off and on through KDE) and runs a battery loop.
+- At **20%**: push alert to the phone (KDE Connect; fallback notify-send). The text suggests running `/memo` on the sessions through `/rc`. `/rc` is the Remote Control of Claude Code itself; `/memo` does not come with the plugin, is optional, and exists only if it is in the user's configuration. Without it, the alert is only a battery warning.
+- At **≤5%**: saves the state of **all** registered sessions (copy of the transcript, retention = 1). **It does not shut down or hibernate**: the machine keeps running.
+- With `MEMO_HEADLESS=1` (off by default), at **≤5%** it also runs `claude -p` with the `/memo_persistente` skill to distill memories from each session. That skill does not come with the plugin: it is optional and only works if it exists in the user's configuration. The code does not fail without it (the output and the error of `claude -p` are discarded), but each call can take up to 90 s and delays the copy of the following sessions. Without the skill, leave `MEMO_HEADLESS` off.
+- `--off`: unregisters; the guardian goes down only with the last `--off`. `--status`: shows whether it is armed. `--limpar`: cleanup.
 
-Detalhes: ver `DESIGN.md` e `PLAN.md` nesta pasta.
+Details: see `DESIGN.md` and `PLAN.md` in this folder.
 
-## Plataforma
+## Platform
 
-Só Linux com systemd --user (`systemd-run` e `systemd-inhibit`). A guarda `ml_require_linux_systemd` (em `bin/lib.sh`) sai com código 3 e mensagem clara fora disso. Este arquivo é só o controlador; não há caminho de instalação em outro SO.
+Linux with systemd --user only (`systemd-run` and `systemd-inhibit`). The guard `ml_require_linux_systemd` (in `bin/lib.sh`) exits with code 3 and a clear message elsewhere. This file is only the controller; there is no install path for another OS.
 
-A bateria e a tomada são lidas em `/sys/class/power_supply/BAT1/capacity` e `/sys/class/power_supply/ACAD/online`, os nomes da máquina onde a skill foi desenvolvida. Em máquina com outros nomes (por exemplo `BAT0` ou `AC`; confira com `ls /sys/class/power_supply/`), a leitura cai no padrão, 100% e fora da tomada, e o aviso de 20% e o salvamento de 5% não disparam.
+The battery and the power supply are read from `/sys/class/power_supply/BAT1/capacity` and `/sys/class/power_supply/ACAD/online`, the names of the machine where the skill was developed. On a machine with other names (for example `BAT0` or `AC`; check with `ls /sys/class/power_supply/`), the read falls back to the default, 100% and not on mains power, and the 20% alert and the 5% save do not trigger.
 
-## Nota cross-platform (não implementado)
+## Cross-platform note (not implemented)
 
-Esta versão é Linux/systemd/KDE. Gêmeos a portar no futuro:
-- macOS: `caffeinate -disu` no lugar do inhibitor; `pmset -g batt` para a bateria.
-- Windows: `powercfg`/`presentationsettings` para o inhibitor; `WMICBattery`/`Get-CimInstance Win32_Battery`.
+This version is Linux / systemd / KDE. Twins to port in the future:
+- macOS: `caffeinate -disu` in place of the inhibitor; `pmset -g batt` for the battery.
+- Windows: `powercfg` / `presentationsettings` for the inhibitor; `WMICBattery` / `Get-CimInstance Win32_Battery`.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

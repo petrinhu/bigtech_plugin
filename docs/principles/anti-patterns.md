@@ -1,48 +1,48 @@
-# Anti-patterns universais
-> As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+# Universal anti-patterns
+> The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
 
 
-Práticas a recusar em **todo projeto**. Valem para qualquer agent da constelação e para o operador.
+Practices to refuse in **every project**. They apply to any agent of the constellation and to the operator.
 
-Princípios relacionados: [arquitetura e princípios](arquitetura-principios.md) · [metodologia ágil](agile-methodology.md). O fluxo de commits e o gate de qualidade estão em [CONTRACT](../house/CONTRACT.md).
+Related principles: [architecture and principles](arquitetura-principios.md) · [agile methodology](agile-methodology.md). The commit flow and the quality gate are in [CONTRACT](../house/CONTRACT.md).
 
-## Git e versionamento
+## Git and versioning
 
-- `--no-verify` em commits sem pedido explícito. Os hooks de pre-commit/pre-push existem por um motivo; pular o gate esconde regressões.
-- `git push --force` em `main`/`master` (recusar a menos que autorizado). Reescrever histórico publicado quebra o clone de todo mundo.
-- Sem reescrever commit; correção em commit novo.
+- `--no-verify` on commits without an explicit request. The pre-commit/pre-push hooks exist for a reason; skipping the gate hides regressions.
+- `git push --force` to `main`/`master` (refuse unless authorized). Rewriting published history breaks everyone's clone.
+- Do not rewrite commits; fix in a new commit.
 
-## Texto e estilo
+## Text and style
 
-- **em-dash (codepoint U+2014) e en-dash (codepoint U+2013) em texto que o usuário final lê renderizado**. É marca de IA generativa que ninguém escreve à mão em texto técnico, e faz o material parecer "vibe-coded". Substituir por: vírgula em pausas curtas, ponto-e-vírgula entre cláusulas independentes, dois-pontos antes de explicação, parênteses para apartes, hífen simples (caractere ASCII `0x2D`) para compostos e ranges. Aplica-se a conteúdo **user-facing** (HTML publicado, `README.md`, `CHANGELOG.md`, páginas de site/landing, material de marketing). Conteúdo **interno** (código, comentários, configs, arquivos de planejamento e notas, scripts, testes, dependências de terceiros) não exige a regra de forma automática; revisão manual cobre. Quem mantém um hook de bloqueio local pode automatizá-la, mas a regra estilística vale mesmo sem hook.
-- Emojis em código ou documentação técnica só com pedido explícito do usuário.
+- **em-dash (codepoint U+2014) and en-dash (codepoint U+2013) in text that the end user reads rendered**. It is a mark of generative AI that nobody writes by hand in technical text, and it makes the material look "vibe-coded". Replace with: a comma for short pauses, a semicolon between independent clauses, a colon before an explanation, parentheses for asides, and a plain hyphen (ASCII character `0x2D`) for compounds and ranges. It applies to **user-facing** content (published HTML, `README.md`, `CHANGELOG.md`, site/landing pages, marketing material). **Internal** content (code, comments, configs, planning files and notes, scripts, tests, third-party dependencies) does not require the rule to be applied automatically; manual review covers it. Whoever maintains a local blocking hook may automate it, but the style rule applies even without a hook.
+- Emojis in code or technical documentation only with an explicit request from the user.
 
-## Escopo e arquivos
+## Scope and files
 
-- Criar arquivos `.md` de planejamento/análise intermediária **não solicitados**. Notas de trabalho efêmeras poluem o repo; o planejamento canônico vive no `TODO.md` (ver [metodologia ágil](agile-methodology.md)).
-- Apagar pastas convencionalmente reservadas a material de referência (`exemplos/`, `examples/`, `references/`, `docs/externos/` ou similares) sem confirmação. Esse material costuma ser preservado de propósito.
-- Adicionar dependências, refatorar além do pedido, ou introduzir abstrações "para o futuro" em tarefas cirúrgicas. YAGNI: a tarefa pequena resolve só o que foi pedido.
+- Creating **unrequested** planning or intermediate-analysis `.md` files. Ephemeral working notes pollute the repo; canonical planning lives in the `TODO.md` (see [agile methodology](agile-methodology.md)).
+- Deleting folders conventionally reserved for reference material (`exemplos/`, `examples/`, `references/`, `docs/externos/` or similar) without confirmation. That material is usually preserved on purpose.
+- Adding dependencies, refactoring beyond the request, or introducing abstractions "for the future" in surgical tasks. YAGNI: the small task solves only what was asked.
 
-## Fonte de verdade externa ao projeto
+## External source of truth
 
-- **Modificar QUALQUER arquivo canônico fora do diretório do projeto**, independentemente de extensão ou tipo (imagem, PDF, DOCX, MD, TXT, LOG, JSON, YAML, SQL, prompt, dataset, fixture, exemplo, manual, modelo, qualquer asset de referência). Arquivos mantidos fora do repo do projeto e usados como **fonte de verdade** (exemplo, manual, prompt, log de referência, material consultivo) são intocáveis e servem de fallback caso a cópia interna do projeto seja corrompida. **Não classificar por tipo de arquivo:** a regra cobre tudo que esteja fora da raiz do projeto e seja usado como referência.
+- **Modifying ANY canonical file outside the project directory**, regardless of extension or type (image, PDF, DOCX, MD, TXT, LOG, JSON, YAML, SQL, prompt, dataset, fixture, example, manual, template, any reference asset). Files kept outside the project repo and used as the **source of truth** (example, manual, prompt, reference log, advisory material) are untouchable and serve as a fallback if the project's internal copy gets corrupted. **Do not classify by file type:** the rule covers everything outside the project root that is used as a reference.
 
-  Procedimento correto:
-  1. copiar o arquivo para a pasta padronizada do projeto (`assets/img/`, `assets/templates/`, `references/local/`, `prompts/`, `examples/`, ou similar conforme a convenção do repo);
-  2. modificar **apenas** a cópia interna;
-  3. bumpar cache buster ou versão se for asset publicado.
+  Correct procedure:
+  1. copy the file to the project's standard folder (`assets/img/`, `assets/templates/`, `references/local/`, `prompts/`, `examples/`, or similar according to the repo's convention);
+  2. modify **only** the internal copy;
+  3. bump the cache buster or version if it is a published asset.
 
-  **Antes de tocar qualquer arquivo de referência externo ao projeto, SEMPRE pedir permissão explícita ao usuário e avisar do risco** ("se modificarmos esse arquivo, deixamos de ter cópia íntegra para restaurar; tem certeza?"). Cobre QUALQUER tipo de arquivo, sem exceções por extensão.
+  **Before touching any reference file outside the project, ALWAYS ask the user for explicit permission and warn them of the risk** ("se modificarmos esse arquivo, deixamos de ter cópia íntegra para restaurar; tem certeza?"). It covers ANY file type, with no exceptions by extension.
 
-## Diagnóstico e testes
+## Diagnosis and tests
 
-- Escrever a causa de uma falha num relatório ou briefing sem ler antes a asserção que falhou.
-- Tratar uma falha de rede como causa, ou refazer uma publicação por ela, sem reconferir duas vezes.
-- Teste que zera variável de ambiente que o portão real usa. Se o teste precisa de outro valor, ele muda só no próprio processo.
-- Parar processo por padrão de texto (`pkill -f`): o padrão casa também com o comando que o chamou e pode derrubar o próprio terminal. Pare pelo pid ou pelo grupo. Travas, porta e trabalho pesado ficam em [limites de hardware](hardware-resource-limits.md), seção 11.
+- Writing the cause of a failure in a report or briefing without first reading the assertion that failed.
+- Treating a network failure as the cause, or redoing a release over it, without rechecking twice.
+- A test that zeroes an environment variable the real gate uses. If the test needs another value, it changes only in its own process.
+- Stopping a process by text pattern (`pkill -f`): the pattern also matches the command that invoked it and can take down your own terminal. Stop by pid or by process group. Locks, ports and heavy jobs are covered in [hardware resource limits](hardware-resource-limits.md), section 11.
 
-## Ver também
+## See also
 
-- Arquitetura, SOLID, DRY e TDD: [arquitetura e princípios](arquitetura-principios.md).
-- Metodologia ágil e backlog em `TODO.md`: [metodologia ágil](agile-methodology.md).
-- Fluxo de commits e gate de qualidade: [CONTRACT](../house/CONTRACT.md).
+- Architecture, SOLID, DRY and TDD: [architecture and principles](arquitetura-principios.md).
+- Agile methodology and backlog in `TODO.md`: [agile methodology](agile-methodology.md).
+- Commit flow and quality gate: [CONTRACT](../house/CONTRACT.md).

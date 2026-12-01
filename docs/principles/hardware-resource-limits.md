@@ -1,100 +1,95 @@
 ---
-title: Limites de recursos de hardware
-description: Como rodar workloads pesados (ML, RAG, build, suíte de testes, transcoding, render, big-data) sem esgotar CPU, RAM ou GPU da máquina do usuário, inclusive com vários agentes na mesma máquina.
+title: Hardware resource limits
+description: How to run heavy workloads (ML, RAG, build, test suite, transcoding, render, big data) without exhausting the CPU, RAM or GPU of the user's machine, including with several agents on the same machine.
 ---
 
-# Limites de recursos de hardware
-> As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+# Hardware resource limits
+> The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
 
 
-> Orientação para os agents: ao disparar qualquer workload pesado, **respeite os limites
-> de hardware da máquina onde o plugin roda**. Não sature CPU, RAM nem GPU a ponto de
-> travar o desktop, o IO ou outras tarefas do usuário. Quando um workload puder estourar
-> esses limites, **avise antes** e, em dúvida, peça confirmação (opção recomendada primeiro).
+> Guidance for agents: when launching any heavy workload, **respect the hardware limits of the machine where the plugin runs**. Do not saturate CPU, RAM or GPU to the point of freezing the desktop, I/O or the user's other tasks. When a workload may exceed these limits, **warn first** and, if in doubt, ask for confirmation (recommended option first).
 
-Este documento é referência transversal: vários agents apontam para ele antes de executar
-trabalho intensivo. O objetivo é dar **padrões genéricos e portáveis**: você ajusta os
-números ao **seu** hardware com os comandos da seção seguinte.
+This document is a cross-cutting reference: several agents point to it before running intensive work. Its goal is to give **generic, portable patterns**: you adjust the numbers to **your** hardware with the commands in the next section.
 
-> Os comandos de diagnóstico usam utilitários comuns de Linux (`nproc`, `free`, `nvidia-smi`).
-> Em outros sistemas, adapte ao equivalente (`sysctl`/Activity Monitor no macOS;
-> Task Manager/`Get-CimInstance` no Windows). A lógica dos caps é a mesma em qualquer plataforma.
+> The diagnostic commands use common Linux utilities (`nproc`, `free`, `nvidia-smi`).
+> On other systems, adapt to the equivalent (`sysctl`/Activity Monitor on macOS;
+> Task Manager/`Get-CimInstance` on Windows). The logic of the caps is the same on any platform.
 
 ---
 
-## Quando aplicar
+## When to apply
 
-Estes limites valem **sempre** que um comando puder consumir CPU/RAM/GPU de forma agressiva:
+These limits apply **always** whenever a command can aggressively consume CPU/RAM/GPU:
 
-- Treino ou inferência de ML local (PyTorch, TensorFlow, JAX, Hugging Face Transformers).
-- RAG, geração de embeddings, reranking.
-- Builds paralelos (`make -j`, `cmake --build -j`, `cargo build -j`, `ninja`, importação em lote).
-- Transcoding de áudio/vídeo (`ffmpeg -threads`).
-- Compressão/descompressão massiva (`zstd -T`, `xz -T`, pipelines de `tar`).
-- Big-data / processamento em lote (Spark local, pandas/polars em datasets grandes).
-- Suíte de testes, teste de navegador, container e checagem de tipos de projeto grande, sobretudo
-  com vários agentes na mesma máquina (§11).
-- **Qualquer comando com flag `-j N`, `--threads N`, `--jobs N` ou equivalente.**
+- Local ML training or inference (PyTorch, TensorFlow, JAX, Hugging Face Transformers).
+- RAG, embedding generation, reranking.
+- Parallel builds (`make -j`, `cmake --build -j`, `cargo build -j`, `ninja`, batch imports).
+- Audio/video transcoding (`ffmpeg -threads`).
+- Massive compression/decompression (`zstd -T`, `xz -T`, `tar` pipelines).
+- Big data / batch processing (local Spark, pandas/polars on large datasets).
+- Test suites, browser tests, containers and type checking of large projects, especially
+  with several agents on the same machine (§11).
+- **Any command with a `-j N`, `--threads N`, `--jobs N` flag or equivalent.**
 
 ---
 
-## 1. Descubra os limites do seu hardware
+## 1. Find out your hardware limits
 
-Antes de definir caps, meça a máquina. Rode:
+Before setting caps, measure the machine. Run:
 
 ```bash
-# Núcleos de CPU (lógicos)
+# CPU cores (logical)
 nproc
 
-# Memória total e livre, em formato legível
+# Total and free memory, in human-readable format
 free -h
 
-# GPU NVIDIA: modelo, VRAM total e VRAM em uso
+# NVIDIA GPU: model, total VRAM and VRAM in use
 nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
 
-# Swap configurado (tamanho e uso atual)
+# Configured swap (size and current use)
 swapon --show
 ```
 
-> **Equivalentes por SO.** Os comandos acima são Linux. Em outras plataformas:
+> **Equivalents per OS.** The commands above are Linux. On other platforms:
 >
-> | Medida | Linux | macOS | Windows (PowerShell) |
+> | Measure | Linux | macOS | Windows (PowerShell) |
 > |---|---|---|---|
-> | Cores lógicos | `nproc` | `sysctl -n hw.logicalcpu` | `$env:NUMBER_OF_PROCESSORS` |
-> | Memória | `free -h` | `vm_stat` (páginas de 4 KB) e `sysctl -n hw.memsize` (total) | `Get-CimInstance Win32_OperatingSystem \| Select FreePhysicalMemory,TotalVisibleMemorySize` |
+> | Logical cores | `nproc` | `sysctl -n hw.logicalcpu` | `$env:NUMBER_OF_PROCESSORS` |
+> | Memory | `free -h` | `vm_stat` (4 KB pages) and `sysctl -n hw.memsize` (total) | `Get-CimInstance Win32_OperatingSystem \| Select FreePhysicalMemory,TotalVisibleMemorySize` |
 > | Swap | `swapon --show` | `sysctl vm.swapusage` | `Get-CimInstance Win32_PageFileUsage` |
-> | GPU NVIDIA | `nvidia-smi ...` | `nvidia-smi` se houver driver; senão GPU integrada (Activity Monitor) | `nvidia-smi ...` (no `PATH` do driver) |
+> | NVIDIA GPU | `nvidia-smi ...` | `nvidia-smi` if there is a driver; otherwise the integrated GPU (Activity Monitor) | `nvidia-smi ...` (on the driver's `PATH`) |
 >
-> A lógica dos caps (§2) é a mesma em qualquer plataforma; só muda o comando que lê o número.
+> The logic of the caps (§2) is the same on every platform; only the command that reads the number changes.
 
-Anote três números:
+Note three numbers:
 
-- **Cores totais** (saída de `nproc`).
-- **RAM total** e **RAM tipicamente livre** com o desktop e apps abertos (de `free -h`).
-- **VRAM total** e **VRAM já ocupada** por outros processos de GPU (de `nvidia-smi`).
+- **Total cores** (output of `nproc`).
+- **Total RAM** and **typically free RAM** with the desktop and apps open (from `free -h`).
+- **Total VRAM** and **VRAM already in use** by other GPU processes (from `nvidia-smi`).
 
-> Sem GPU NVIDIA (CPU-only, GPU integrada, ou AMD/Intel)? `nvidia-smi` não existirá: ignore
-> as seções de GPU e force execução em CPU (ver §4).
+> No NVIDIA GPU (CPU-only, integrated GPU, or AMD/Intel)? `nvidia-smi` will not exist: ignore
+> the GPU sections and force execution on CPU (see §4).
 
 ---
 
-## 2. Defina seus caps (fórmulas portáveis)
+## 2. Set your caps (portable formulas)
 
-Use estas regras de bolso para não monopolizar a máquina. Os valores são **derivados do seu
-hardware**, não fixos.
+Use these rules of thumb so you do not monopolize the machine. The values are **derived from your
+hardware**, not fixed.
 
-### CPU: deixe folga para o desktop e o IO
+### CPU: leave headroom for the desktop and I/O
 
-- **Threads de workload = ~80% dos cores**, deixando pelo menos **2-3 cores livres**.
-- Fórmula: `cores * 0.8`, com piso de "total - 2".
+- **Workload threads = ~80% of the cores**, leaving at least **2-3 free cores**.
+- Formula: `cores * 0.8`, with a floor of "total - 2".
 
 ```bash
-# Threads recomendadas para workloads paralelos (80% dos cores)
+# Recommended threads for parallel workloads (80% of the cores)
 THREADS=$(( $(nproc) * 8 / 10 ))
-echo "Usar no máximo $THREADS threads"
+echo "Use at most $THREADS threads"
 ```
 
-| Cores totais (`nproc`) | Threads sugeridas (~80%) | Cores livres |
+| Total cores (`nproc`) | Suggested threads (~80%) | Free cores |
 |---|---|---|
 | 4  | 3  | 1 |
 | 8  | 6  | 2 |
@@ -102,115 +97,112 @@ echo "Usar no máximo $THREADS threads"
 | 16 | 13 | 3 |
 | 32 | 25 | 7 |
 
-### RAM: nunca encoste no total
+### RAM: never run close to the total
 
-- **Mantenha um colchão livre** (sugestão: ~30% da RAM total, ou no mínimo alguns GB) para o
-  desktop, navegador e cache de IO.
-- **Cap soft do workload = RAM total - colchão.** Exemplo: numa máquina de 32 GB com colchão de
-  ~10 GB, o teto do workload fica em ~20 GB.
-- **Não conte com swap** para caber o workload (ver §3).
+- **Keep a free buffer** (suggestion: ~30% of total RAM, or at least a few GB) for the desktop,
+  browser and I/O cache.
+- **Soft cap for the workload = total RAM - buffer.** Example: on a 32 GB machine with a ~10 GB
+  buffer, the workload's ceiling is ~20 GB.
+- **Do not count on swap** to fit the workload (see §3).
 
-### GPU / VRAM: conte só o que sobra
+### GPU / VRAM: count only what is left
 
-- **VRAM útil = VRAM total - VRAM já ocupada** por outros processos (servidores de modelo,
-  compositor gráfico, etc.).
-- Dimensione *batch size*, *contexto* e precisão do modelo para caber na VRAM útil, não na
-  total. Em GPUs pequenas (p.ex. 4-6 GB), prefira **uma carga de GPU por vez** (ver §5) e
-  reduza *batch* antes de assumir que vai caber.
-
----
-
-## 3. Swap não é recurso de workload
-
-Swap costuma já estar parcialmente ocupado e é ordens de magnitude mais lento que RAM. **Não
-dimensione um workload para "caber no swap"**: se o trabalho só fecha contando com swap, ele
-vai travar a máquina inteira (thrashing). Trate o swap como rede de segurança do SO, não como
-memória extra disponível.
+- **Usable VRAM = total VRAM - VRAM already in use** by other processes (model servers,
+  graphics compositor, etc.).
+- Size the *batch size*, *context* and model precision to fit the usable VRAM, not the total. On
+  small GPUs (e.g. 4-6 GB), prefer **one GPU load at a time** (see §5) and reduce the *batch*
+  before assuming it will fit.
 
 ---
 
-## 4. Padrões obrigatórios: limitar threads (env vars)
+## 3. Swap is not a workload resource
 
-Bibliotecas numéricas (BLAS, OpenMP, MKL, NumExpr) ignoram seu cap e tentam usar **todos** os
-cores por padrão. Exporte estas variáveis para conter a paralelização ao seu `THREADS`:
+Swap is often already partly in use and is orders of magnitude slower than RAM. **Do not size a
+workload to "fit in swap"**: if the job only works by counting on swap, it will freeze the whole
+machine (thrashing). Treat swap as the OS safety net, not as extra available memory.
+
+---
+
+## 4. Mandatory patterns: limit threads (env vars)
+
+Numerical libraries (BLAS, OpenMP, MKL, NumExpr) ignore your cap and try to use **all** cores by
+default. Export these variables to contain parallelism to your `THREADS`:
 
 ```bash
-# Calcule uma vez a partir dos seus cores (§2)
+# Calculate once from your cores (§2)
 THREADS=$(( $(nproc) * 8 / 10 ))
 
 export OMP_NUM_THREADS="$THREADS"       # OpenMP (PyTorch, NumPy, SciPy, ...)
 export MKL_NUM_THREADS="$THREADS"       # Intel MKL
 export OPENBLAS_NUM_THREADS="$THREADS"  # OpenBLAS
 export NUMEXPR_NUM_THREADS="$THREADS"   # NumExpr (pandas eval)
-export TOKENIZERS_PARALLELISM=false     # tokenizers do HF: evita fork-bomb de threads
+export TOKENIZERS_PARALLELISM=false     # HF tokenizers: avoids a thread fork bomb
 ```
 
-> Substitua `"$THREADS"` por um número fixo apenas se quiser travar o valor; o cálculo dinâmico
-> mantém o padrão portável entre máquinas.
+> Replace `"$THREADS"` with a fixed number only if you want to pin the value; the dynamic
+> calculation keeps the pattern portable across machines.
 
 ---
 
-## 5. Padrões obrigatórios: GPU / PyTorch
+## 5. Mandatory patterns: GPU / PyTorch
 
 ```bash
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True  # reduz fragmentação de VRAM
-export CUDA_VISIBLE_DEVICES=0                             # fixa a GPU usada (ajuste o índice)
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True  # reduces VRAM fragmentation
+export CUDA_VISIBLE_DEVICES=0                             # pins the GPU in use (adjust the index)
 ```
 
-- **Fallback para CPU:** ao carregar um modelo na GPU, trate `CUDA out of memory` (OOM) com
-  fallback automático para CPU em vez de deixar o processo morrer. Para forçar CPU:
+- **Fallback for CPU:** when loading a model on the GPU, handle `CUDA out of memory` (OOM) with
+  automatic fallback to CPU instead of letting the process die. To force CPU:
   `export CUDA_VISIBLE_DEVICES=""`.
-- **Uma carga de GPU por vez** em GPUs pequenas: serialize com lock (ver §6). Dois processos
-  pesados disputando a mesma VRAM resultam em OOM mesmo que individualmente coubessem.
-- **Não use `ulimit -v` rígido** para conter memória: um teto agressivo de memória virtual
-  bloqueia o `mmap` de modelos grandes (que mapeiam arquivos sem alocar tudo de fato) e quebra
-  o carregamento. Para limitar memória física, prefira *cgroups* (`systemd-run --user -p
-  MemoryMax=...`) a um `ulimit -v` baixo.
-  > **Por SO:** `systemd-run` é Linux (systemd). No macOS não há systemd nem cgroups: limite pela
-  > configuração do app (batch/contexto) ou rode em container com `--memory`. No Windows, use um
-  > Job Object (limite de memória do processo) ou um container com `--memory`; o WSL2 aceita um teto
-  > global de RAM via `.wslconfig` (`memory=`).
+- **One GPU load at a time** on small GPUs: serialize with a lock (see §6). Two heavy processes
+  competing for the same VRAM cause OOM even if each would fit on its own.
+- **Do not use a strict `ulimit -v`** to contain memory: an aggressive virtual memory ceiling
+  blocks the `mmap` of large models (which map files without allocating everything) and breaks
+  loading. To limit physical memory, prefer *cgroups* (`systemd-run --user -p
+  MemoryMax=...`) to a low `ulimit -v`.
+  > **Per OS:** `systemd-run` is Linux (systemd). On macOS there is no systemd or cgroups: limit through the
+  > app's configuration (batch/context) or run in a container with `--memory`. On Windows, use a
+  > Job Object (process memory limit) or a container with `--memory`; WSL2 accepts a global RAM ceiling via `.wslconfig` (`memory=`).
 
 ---
 
-## 6. Prioridade e serialização
+## 6. Priority and serialization
 
-Para que um workload pesado não disputizar de igual com o desktop, e para evitar concorrência
-por GPU/RAM:
+So that a heavy workload does not compete on equal footing with the desktop, and to avoid contention
+over GPU/RAM:
 
 ```bash
-# Roda em prioridade mais baixa (cede CPU ao restante do sistema)
-nice -n 5 <comando pesado>
+# Runs at lower priority (yields CPU to the rest of the system)
+nice -n 5 <heavy command>
 
-# Garante UMA instância por vez quando o workload satura GPU ou RAM.
-# A trava é liberada quando o comando termina.
-flock -x /tmp/<workload>.lock <comando pesado>
+# Guarantees ONE instance at a time when the workload saturates GPU or RAM.
+# The lock is released when the command exits.
+flock -x /tmp/<workload>.lock <heavy command>
 ```
 
-- **`nice -n 5`** (ou maior) em qualquer comando intensivo de CPU. Trabalho disparado por
-  agente usa a prioridade mínima, `nice -n 19` (§11).
-- **`flock`** quando o workload satura um recurso compartilhado (VRAM, RAM): garante **uma
-  execução por vez** e evita que duas chamadas se atropelem. Com vários agentes na mesma
-  máquina, todo trabalho pesado passa também por uma trava única da máquina, por fora da trava
-  do recurso (§11).
+- **`nice -n 5`** (or higher) on any CPU-intensive command. Work launched by an agent uses the lowest
+  priority, `nice -n 19` (§11).
+- **`flock`** when the workload saturates a shared resource (VRAM, RAM): it guarantees **one run at
+  a time** and prevents two calls from colliding. With several agents on the same machine, every
+  heavy job also goes through a machine-wide heavy-job lock, outside the resource lock (§11).
 
-> **Equivalentes por SO.** `nice` e `flock` são Unix (Linux/macOS). No macOS, `nice` existe;
-> `flock` não vem por padrão (instale via `brew install flock`, ou serialize com um lockfile
-> próprio). No Windows: prioridade com `Start-Process -Priority BelowNormal` (PowerShell), e
-> exclusão mútua com um mutex nomeado ou um lockfile; via WSL, `nice` e `flock` funcionam normalmente.
+> **Equivalents per OS.** `nice` and `flock` are Unix (Linux/macOS). On macOS, `nice` exists;
+> `flock` is not included by default (install it via `brew install flock`, or serialize with your own
+> lockfile). On Windows: priority with `Start-Process -Priority BelowNormal` (PowerShell), and
+> mutual exclusion with a named mutex or a lockfile; via WSL, `nice` and `flock` work normally.
 
 ---
 
-## 7. Receita: wrapper "safe" para workloads recorrentes
+## 7. Recipe: a "safe" wrapper for recurring workloads
 
-Para tarefas que você repete (RAG, transcoding, builds), em vez de lembrar das env vars toda
-vez, crie um wrapper único no seu `PATH` que combine **env vars + `nice` + `flock`**:
+For tasks you repeat (RAG, transcoding, builds), instead of remembering the env vars every time,
+create a single wrapper on your `PATH` that combines **env vars + `nice` + `flock`**:
 
 ```bash
 #!/usr/bin/env bash
-# Exemplo: wrapper "safe" para uma ferramenta hipotética `minha-tool`.
-# Salve em um diretório do seu PATH, dê permissão de execução (chmod +x) e chame o wrapper
-# no lugar do comando cru.
+# Example: a "safe" wrapper for a hypothetical tool `minha-tool`.
+# Save it in a directory on your PATH, make it executable (chmod +x) and call the wrapper
+# in place of the raw command.
 set -euo pipefail
 
 THREADS=$(( $(nproc) * 8 / 10 ))
@@ -224,142 +216,137 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 exec flock -x /tmp/minha-tool.lock nice -n 5 minha-tool "$@"
 ```
 
-> Comandos one-shot: exporte as env vars inline na mesma linha, ou reaproveite um wrapper que
-> já exista. Comandos recorrentes: padronize no wrapper.
+> One-off commands: export the env vars inline on the same line, or reuse a wrapper that
+> already exists. Recurring commands: standardize them in the wrapper.
 
-> **Por SO.** O wrapper acima é Bash (Linux/macOS; substitua `nproc` por `sysctl -n hw.logicalcpu`
-> no macOS, onde `flock` precisa de `brew install flock`). No Windows nativo, escreva o equivalente
-> em PowerShell: as mesmas env vars com `$env:OMP_NUM_THREADS = ...`, prioridade via
-> `Start-Process -Priority BelowNormal` e exclusão mútua por mutex/lockfile. Via WSL, o wrapper Bash
-> roda sem mudança.
-
----
-
-## 8. Exemplo aplicado: RAG / embeddings em GPU pequena
-
-Cenário comum em que os caps importam: um pipeline de RAG com modelos de embedding e reranking
-rodando localmente em uma GPU de **VRAM modesta** (4-6 GB), compartilhada com um servidor de
-modelos.
-
-- **Serialize as queries:** processe **uma por vez** com `flock`. Disparar várias em paralelo
-  satura a VRAM e faz as queries falharem (retornam avisos sem resultado válido).
-- **Reduza o *batch* do reranker:** baixe o `top_n` do estágio de recuperação (p.ex. de ~100
-  para ~25 candidatos) para o lote de reranking caber na VRAM útil.
-- **Device do reranker = GPU com fallback CPU automático** ao detectar OOM.
-- **Padronize via wrapper** (§7): chame o comando "safe" em vez do binário cru.
-
-A lição é geral: em GPU pequena, **menos paralelismo + *batch* menor + serialização** vence
-"rodar tudo de uma vez".
+> **Per OS.** The wrapper above is Bash (Linux/macOS; replace `nproc` with `sysctl -n hw.logicalcpu`
+> on macOS, where `flock` requires `brew install flock`). On native Windows, write the equivalent
+> in PowerShell: the same env vars with `$env:OMP_NUM_THREADS = ...`, priority via
+> `Start-Process -Priority BelowNormal` and mutual exclusion via mutex/lockfile. Via WSL, the Bash wrapper
+> runs without change.
 
 ---
 
-## 9. Falhas típicas que estes limites previnem
+## 8. Applied example: RAG / embeddings on a small GPU
 
-Padrões de incidente reais que estes caps evitam (use-os como sinal de alerta):
+A common scenario where the caps matter: a RAG pipeline with embedding and reranking models running
+locally on a GPU with **modest VRAM** (4-6 GB), shared with a model server.
 
-- **OOM de VRAM:** disparar várias cargas de GPU em paralelo (ex.: queries de RAG 2-a-2 ou
-  3-a-3) satura a VRAM e derruba o lote: os processos retornam só avisos, sem saída válida.
-  *Mitigação:* serializar com `flock` (§6).
-- **Falha de `mmap`:** um `ulimit -v` rígido demais bloqueia o `mmap` de um modelo de vários GB
-  e impede o carregamento. *Mitigação:* não usar `ulimit -v` baixo; preferir cgroups (§5).
-- **Sistema lento / thrashing:** RAM perto de 100% e swap muito ocupado deixam todos os outros
-  apps lentos durante um lote pesado. *Mitigação:* respeitar o colchão de RAM e não contar com
-  swap (§2, §3).
+- **Serialize the queries:** process **one at a time** with `flock`. Launching several in parallel
+  saturates the VRAM and makes the queries fail (they return warnings with no valid result).
+- **Reduce the reranker *batch*:** lower the `top_n` of the retrieval stage (e.g. from ~100 to ~25
+  candidates) so the reranking batch fits in the usable VRAM.
+- **Reranker device = GPU with automatic CPU fallback** when OOM is detected.
+- **Standardize via wrapper** (§7): call the "safe" command instead of the raw binary.
 
----
-
-## 10. Procedimento antes de disparar trabalho pesado
-
-Se as regras do usuário definirem travas de trabalho pesado ou de GPU, elas prevalecem
-sobre os passos abaixo.
-
-1. **Meça** o hardware (§1) se ainda não conhece os números da máquina.
-2. **Exporte** as env vars de threads (§4) e, se houver GPU, as de GPU (§5).
-3. **Envolva** o comando em `nice` e, se ele saturar GPU/RAM, em `flock` (§6); ou use um
-   wrapper "safe" (§7).
-4. **Com vários agentes na mesma máquina, siga §11:** trava única, núcleos reservados, teto de
-   memória e de processos por trabalho e prioridade mínima; a publicação vem primeiro.
-5. **Na falta de travas definidas pelo usuário, avise antes de paralelizar** cargas pesadas
-   ou de qualquer lote que possa estourar os limites.
-6. **Peça autorização antes de usar a GPU.** Em dúvida, peça confirmação, apresentando a
-   opção recomendada primeiro. A decisão de disparar uma carga arriscada é do usuário.
+The lesson is general: on a small GPU, **less parallelism + a smaller *batch* + serialization** beats
+"running everything at once".
 
 ---
 
-## 11. Máquina compartilhada por vários agentes
+## 9. Typical failures these limits prevent
 
-Com vários agentes ou sessões na mesma máquina, o limite de cada comando não basta. Dois
-trabalhos pesados juntos disputam CPU e memória, levam mais tempo do que um depois do outro e
-ainda podem falhar por falta de memória. As práticas abaixo valem para build, suíte de testes,
-teste de navegador, container e checagem de tipos de projeto grande. Os valores são exemplos:
-ajuste-os ao seu hardware (§1). Se as regras do usuário definirem outras travas ou limites,
-elas prevalecem.
+Real incident patterns these caps prevent (use them as warning signs):
 
-- **Um trabalho pesado por vez, numa trava única da máquina.** Todos os agentes e sessões usam
-  o mesmo arquivo de trava (por exemplo `/var/tmp/pesado.lock`). Uma trava por projeto não
-  basta, porque a disputa é pela máquina.
-- **Núcleos reservados ao sistema.** O trabalho pesado fica fora de alguns núcleos, para o
-  sistema e o assistente continuarem respondendo enquanto ele roda. Com
-  `taskset -c 2-$(( $(nproc) - 1 ))`, os núcleos 0 e 1 ficam livres.
-- **Teto de memória e de processos por trabalho.** Cada trabalho pesado roda num escopo com
-  teto próprio, e um teste descontrolado é contido sem derrubar o resto:
-  `systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400`. O teto é ajustável por
-  projeto: o link de um C++ grande pode precisar de mais memória que o padrão.
-- **Prioridade baixa para agentes.** O trabalho de agente roda com a prioridade mínima
+- **VRAM OOM:** launching several GPU loads in parallel (e.g.: RAG queries 2 at a time or 3 at a
+  time) saturates the VRAM and brings down the batch: the processes return only warnings, with no
+  valid output. *Mitigation:* serialize with `flock` (§6).
+- **`mmap` failure:** an overly strict `ulimit -v` blocks the `mmap` of a multi-GB model and
+  prevents it from loading. *Mitigation:* do not use a low `ulimit -v`; prefer cgroups (§5).
+- **Slow system / thrashing:** RAM near 100% and heavily used swap make all other apps slow during
+  a heavy batch. *Mitigation:* respect the RAM buffer and do not count on swap (§2, §3).
+
+---
+
+## 10. Procedure before launching a heavy job
+
+If the user's rules define locks for heavy jobs or GPU use, they take precedence over the steps below.
+
+1. **Measure** the hardware (§1) if you do not yet know the machine's numbers.
+2. **Export** the thread env vars (§4) and, if there is a GPU, the GPU ones (§5).
+3. **Wrap** the command in `nice` and, if it saturates GPU/RAM, in `flock` (§6); or use a "safe"
+   wrapper (§7).
+4. **With several agents on the same machine, follow §11:** a single machine-wide lock, reserved
+   cores, a memory and process ceiling per job, and the lowest priority; releases come first.
+5. **Without locks defined by the user, warn before parallelizing** heavy loads or any batch that
+   may exceed the limits.
+6. **Ask for authorization before using the GPU.** If in doubt, ask for confirmation, presenting the
+   recommended option first. The decision to launch a risky load belongs to the user.
+
+---
+
+## 11. Machine shared by several agents
+
+With several agents or sessions on the same machine, the limit on each command is not enough. Two
+heavy jobs together compete for CPU and memory, take longer than one after the other, and can still
+fail for lack of memory. The practices below apply to builds, test suites, browser tests, containers
+and type checks of large projects. The values are examples: adjust them to your hardware (§1). If
+the user's rules define other locks or limits, they take precedence.
+
+- **One heavy job at a time, under a single machine-wide lock.** All agents and sessions use the
+  same lock file (for example `/var/tmp/pesado.lock`). A lock per project is not enough, because
+  the contention is over the machine.
+- **Cores reserved for the system.** Heavy work stays off some cores, so the system and the
+  assistant keep responding while it runs. With `taskset -c 2-$(( $(nproc) - 1 ))`, cores 0 and 1
+  stay free.
+- **Memory and process ceiling per job.** Each heavy job runs in a scope with its own ceiling, and a
+  runaway test is contained without bringing down the rest:
+  `systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400`. The ceiling is adjustable per
+  project: the link step of a large C++ project may need more memory than the default.
+- **Low priority for agents.** Agent work runs at the lowest priority
   (`nice -n 19`).
-- **A publicação vem primeiro.** A trava não garante a ordem de chegada, e uma publicação pode
-  esperar na fila sem começar. Por isso a publicação roda fora da fila, com prioridade normal;
-  os agentes seguem com um pesado por vez, em prioridade mínima.
-- **Espera sem laço.** Esperar é bloquear na própria trava (`flock` sem `-n`) ou no aviso de
-  fim da ferramenta. Laço de espera (`sleep` curto repetido, `read -t`, consulta em intervalo
-  curto) gasta núcleo e processo sem avançar.
-- **Teste sem janela roda no host, com estes limites. Teste que abre janela fica isolado**
-  (container, display virtual ou compositor aninhado), para não tocar a tela, o teclado nem o
-  foco de quem usa a máquina. Teste de widget Qt com `QT_QPA_PLATFORM=offscreen` não abre
-  janela e roda no host; só o que precisa de janela de verdade fica isolado.
-- **Build nativo com várias worktrees.** Um cache de compilação comum (`ccache` numa pasta
-  única, compartilhada por todas as worktrees, por exemplo `CCACHE_DIR=/var/tmp/ccache`)
-  evita recompilar em cada cópia o que outra já compilou. O build fica fora da árvore do código
-  (`cmake -B <pasta de build>`), e um linker rápido (`mold`) entra onde o projeto aceitar.
+- **Releases come first.** The lock does not guarantee arrival order, and a release can wait in the
+  queue without starting. So the release runs outside the queue, at normal priority; agents keep to
+  one heavy job at a time, at the lowest priority.
+- **Waiting without a loop.** Waiting means blocking on the lock itself (`flock` without `-n`) or on
+  the tool's end-of-run notice. A waiting loop (a short repeated `sleep`, `read -t`, polling at a
+  short interval) burns cores and processes without making progress.
+- **Tests without a window run on the host, under these limits. Tests that open a window stay isolated**
+  (container, virtual display or nested compositor), so they do not touch the screen, the keyboard or the
+  focus of whoever is using the machine. A Qt widget test with `QT_QPA_PLATFORM=offscreen` does not open a window
+  and runs on the host; only what really needs a window is isolated.
+- **Native build with several worktrees.** A shared compilation cache (`ccache` in a single folder,
+  shared by all worktrees, for example `CCACHE_DIR=/var/tmp/ccache`)
+  avoids recompiling in each worktree what another one has already compiled. The build stays outside the
+  code tree (`cmake -B <build folder>`), and a fast linker (`mold`) is used wherever the project accepts it.
 
-Os quatro limites juntos, num comando (valores de exemplo):
+The four limits together, in one command (example values):
 
 ```bash
 flock /var/tmp/pesado.lock \
   systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400 \
   nice -n 19 taskset -c 2-$(( $(nproc) - 1 )) \
-  <comando pesado>
+  <heavy command>
 ```
 
-> **Por SO.** `systemd-run` e `taskset` são Linux com systemd. Em container, os equivalentes
-> são `--cpuset-cpus`, `--memory` e `--pids-limit` (por exemplo
-> `docker run --cpuset-cpus=2-7 --memory=6g --pids-limit=400 ...`). No macOS e no Windows, use
-> o container ou os equivalentes de §5 e §6.
+> **Per OS.** `systemd-run` and `taskset` are Linux with systemd. In a container, the equivalents
+> are `--cpuset-cpus`, `--memory` and `--pids-limit` (for example
+> `docker run --cpuset-cpus=2-7 --memory=6g --pids-limit=400 ...`). On macOS and Windows, use
+> the container or the equivalents in §5 and §6.
 
-Tropeços que estas práticas evitam:
+Pitfalls these practices prevent:
 
-- **Processo se para pelo número (pid) ou pelo grupo, nunca por padrão de texto.**
-  `pkill -f <padrão>` casa também com o texto do comando que o chamou e pode derrubar o
-  próprio terminal. Guarde o pid ao iniciar (`$!`) e use `kill <pid>`, ou `kill -- -<pgid>`
-  para o grupo.
-- **Travas sempre na mesma ordem.** Quando um trabalho precisa de duas travas, a do trabalho
-  pesado vem por fora e a do recurso (uma porta, a GPU) por dentro. Com a ordem trocada entre
-  dois agentes, cada um segura a trava que o outro espera, e os dois param.
-- **Porta livre antes de teste de navegador.** Antes de subir o servidor do teste, confira que
-  a porta está livre (`ss -ltnH 'sport = :<porta>'` não imprime nada). Um servidor esquecido de
-  outra rodada faz o teste conferir a versão errada e dar falso vermelho. Ao parar o teste, pare
-  também o servidor dele.
+- **Stop a process by its number (pid) or its group, never by text pattern.**
+  `pkill -f <pattern>` also matches the text of the command that invoked it and can bring down the
+  terminal itself. Save the pid when starting (`$!`) and use `kill <pid>`, or `kill -- -<pgid>`
+  for the group.
+- **Locks always in the same order.** When a job needs two locks, the heavy-job lock goes on the
+  outside and the resource lock (a port, the GPU) on the inside. With the order swapped between two
+  agents, each holds the lock the other is waiting for, and both stop.
+- **Port free before a browser test.** Before starting the test server, check that the port is free
+  (`ss -ltnH 'sport = :<port>'` prints nothing). A server left over from another run makes the test
+  check the wrong version and give a false red. When you stop the test, also stop its server.
 
 ---
 
-## Checklist rápido
+## Quick checklist
 
-- [ ] Caps derivados do hardware real (`nproc`, `free -h`, `nvidia-smi`), não chutados.
-- [ ] `OMP/MKL/OPENBLAS/NUMEXPR_NUM_THREADS` exportadas; `TOKENIZERS_PARALLELISM=false`.
-- [ ] Pelo menos 2-3 cores e um colchão de RAM deixados livres.
-- [ ] Workload não depende de swap para caber.
-- [ ] Env de GPU exportada; fallback CPU no OOM; **sem** `ulimit -v` rígido.
-- [ ] `nice` em comando pesado; `flock` quando satura GPU/RAM (1 instância por vez).
-- [ ] Usuário avisado antes de lote arriscado; autorização pedida antes de qualquer processo de GPU.
-- [ ] Vários agentes na máquina: um pesado por vez na trava única, núcleos reservados, teto de memória e de processos, `nice -n 19` (§11).
-- [ ] Espera na trava ou no aviso de fim, nunca em laço; processo parado pelo pid, nunca com `pkill -f`.
+- [ ] Caps derived from the real hardware (`nproc`, `free -h`, `nvidia-smi`), not guessed.
+- [ ] `OMP/MKL/OPENBLAS/NUMEXPR_NUM_THREADS` exported; `TOKENIZERS_PARALLELISM=false`.
+- [ ] At least 2-3 cores and a RAM buffer left free.
+- [ ] Workload does not depend on swap to fit.
+- [ ] GPU env exported; CPU fallback on OOM; **no** strict `ulimit -v`.
+- [ ] `nice` on heavy commands; `flock` when it saturates GPU/RAM (1 instance at a time).
+- [ ] User warned before a risky batch; authorization requested before any GPU process.
+- [ ] Several agents on the machine: one heavy job at a time under the single lock, reserved cores, memory and process ceiling, `nice -n 19` (§11).
+- [ ] Waiting on the lock or the end-of-run notice, never in a loop; process stopped by pid, never with `pkill -f`.

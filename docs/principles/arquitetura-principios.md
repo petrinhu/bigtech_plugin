@@ -1,52 +1,52 @@
-# Arquitetura e princípios universais
-> As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+# Universal architecture and principles
+> The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
 
 
-Aplicáveis a **todo projeto novo** e como meta de refatoração para projetos existentes. Desvios devem virar item rastreado na tabela de pendências.
+Applicable to **every new project** and as a refactoring target for existing projects. Deviations must become a tracked item in the pending-items table.
 
-Princípios relacionados: [anti-patterns](anti-patterns.md) · [metodologia ágil](agile-methodology.md). Manuais de engenharia que detalham o fluxo: [CONTRACT](../house/CONTRACT.md), [TESTES](../house/TESTES.md), [AGILE](../house/AGILE.md).
+Related principles: [anti-patterns](anti-patterns.md) · [agile methodology](agile-methodology.md). Engineering manuals that detail the flow: [CONTRACT](../house/CONTRACT.md), [TESTES](../house/TESTES.md), [AGILE](../house/AGILE.md).
 
-## Arquitetura em 4 camadas
+## Architecture in 4 layers
 
-Toda solução, mesmo pequena, separa em quatro camadas com dependência unidirecional (cada camada só depende das de baixo, nunca o inverso):
+Every solution, even a small one, separates into four layers with one-way dependency (each layer depends only on the layers below it, never the reverse):
 
-1. **Front**: interface com usuário/sistema externo. HTML/CSS/JS na web; QML/widgets em apps desktop nativos; flags/argv no CLI. Sem lógica de negócio, sem SQL, sem cripto.
-2. **Mid**: orquestração e protocolo. Endpoints REST, controllers, casos de uso, glue. Recebe input, valida, chama back, devolve resposta. Sem regra de domínio embutida.
-3. **Back**: domínio + serviços de aplicação. Regras de negócio, repositories, helpers de criptografia/auth/persistência. Não conhece HTTP nem widget; pode ser invocado de CLI, web ou GUI.
-4. **Foundation**: infraestrutura. Schema DB + migrations, configs/secrets fora do código-fonte, configuração de servidor web/serviço (`.htaccess`/nginx/systemd), cron, integrações 3rd-party (SMTP, captcha, analytics), build, CI/CD, observabilidade.
+1. **Front**: interface with the user or external system. HTML/CSS/JS on the web; QML/widgets in native desktop apps; flags/argv in the CLI. No business logic, no SQL, no cryptography.
+2. **Mid**: orchestration and protocol. REST endpoints, controllers, use cases, glue. Receives input, validates it, calls back, returns the response. No domain rule embedded.
+3. **Back**: domain and application services. Business rules, repositories, cryptography/auth/persistence helpers. Does not know HTTP or widgets; it can be invoked from a CLI, web or GUI.
+4. **Foundation**: infrastructure. DB schema and migrations, configs/secrets outside the source code, web server or service configuration (`.htaccess`/nginx/systemd), cron, 3rd-party integrations (SMTP, captcha, analytics), build, CI/CD, observability.
 
-Convenções de diretório/nomenclatura devem refletir essa separação (ex.: `assets/` `api/` `lib/` na web; `view/` `controller/` `domain/` `infra/` no backend; `ui/` `app/` `core/` `platform/` em app desktop). Vazamentos cruzados (SQL na view, regra de negócio no controller, cripto na foundation) são dívida (abrir item de auditoria na tabela de pendências).
+Directory and naming conventions must reflect this separation (e.g.: `assets/` `api/` `lib/` on the web; `view/` `controller/` `domain/` `infra/` in the backend; `ui/` `app/` `core/` `platform/` in a desktop app). Cross-layer leaks (SQL in the view, business rule in the controller, cryptography in the foundation) are debt (open an audit item in the pending-items table).
 
 ## SOLID
 
-- **S**ingle Responsibility: cada classe/módulo/função tem **uma** razão para mudar.
-- **O**pen/Closed: aberto para extensão, fechado para modificação. Funcionalidade nova vira nova classe/método, não edita o existente.
-- **L**iskov Substitution: subtipos honram o contrato do supertipo. Sem `if (x instanceof X)` ramificando comportamento.
-- **I**nterface Segregation: interfaces pequenas e específicas. Clientes não dependem de métodos que não usam.
-- **D**ependency Inversion: depender de abstrações; injeção de dependência sobre criação direta. Mocks/fakes em teste só funcionam se o código respeita isso.
+- **S**ingle Responsibility: each class/module/function has **one** reason to change.
+- **O**pen/Closed: open for extension, closed for modification. New functionality becomes a new class or method; it does not edit the existing one.
+- **L**iskov Substitution: subtypes honor the contract of the supertype. No `if (x instanceof X)` branching behavior.
+- **I**nterface Segregation: small, specific interfaces. Clients do not depend on methods they do not use.
+- **D**ependency Inversion: depend on abstractions; dependency injection over direct creation. Mocks/fakes in tests only work if the code respects this.
 
-Violar consciente é permitido **com comentário explicando o porquê**. Violar inconsciente é dívida.
+Knowingly violating a principle is allowed **with a comment explaining why**. Violating it unknowingly is debt.
 
 ## DRY (Don't Repeat Yourself)
 
-- **Regra de 3**: na terceira ocorrência do mesmo padrão, extrair. Antes disso, aceitar duplicação para não criar abstração prematura (WET, Write Everything Twice, é melhor que abstração errada).
-- Distinguir **duplicação real** (mesma razão de mudar) de **coincidência** (parecem similares hoje, divergem amanhã). Não unificar coincidência (vira abstração que não cabe em ninguém).
-- Toda refatoração DRY deve nomear explicitamente a "razão de mudança comum", não só a similaridade de código.
+- **Rule of 3**: on the third occurrence of the same pattern, extract. Before that, accept duplication so as not to create a premature abstraction (WET, Write Everything Twice, is better than a wrong abstraction).
+- Distinguish **real duplication** (same reason to change) from **coincidence** (they look similar today and diverge tomorrow). Do not unify coincidences; that produces an abstraction that fits no one.
+- Every DRY refactoring must explicitly name the "common reason to change", not just the code similarity.
 
-## TDD obrigatório (red / green / refactor)
+## Mandatory TDD (red / green / refactor)
 
-Para todo código de comportamento (regra de domínio, endpoint, adaptador com lógica, script de produção):
+For all behavioral code (domain rule, endpoint, adapter with logic, production script):
 
-1. **Red**: escrever o teste **primeiro**, rodá-lo, ver falhar. O teste descreve a regra desejada antes de existir implementação. Sem teste vermelho, não há licença para escrever código de produção.
-2. **Green**: código mínimo para o teste passar. Sem elegância, sem otimização. Objetivo exclusivamente: sair do vermelho.
-3. **Refactor**: limpar mantendo todos os testes verdes. Renomear, extrair, simplificar. Os testes garantem que nada quebrou.
+1. **Red**: write the test **first**, run it, and see it fail. The test describes the desired rule before any implementation exists. Without a red test, there is no license to write production code.
+2. **Green**: minimal code to make the test pass. No elegance, no optimization. Sole goal: get out of red.
+3. **Refactor**: clean up while keeping all tests green. Rename, extract, simplify. The tests guarantee that nothing broke.
 
-Ciclo curto (idealmente < 10 min por iteração). **Cobertura não é meta**, mudança guiada por teste é. Bug fix sempre começa por teste que reproduz o bug em vermelho; só então a correção.
+Short cycle (ideally under 10 min per iteration). **Coverage is not a goal**; test-driven change is. A bug fix always starts with a test that reproduces the bug in red; only then comes the fix.
 
-Exceções (protótipo descartável, script ad-hoc, adaptador que só encaminha) devem ser declaradas explicitamente, não viram default.
+Exceptions (throwaway prototype, ad-hoc script, adapter that only forwards) must be declared explicitly; they do not become the default.
 
-## Ver também
+## See also
 
-- Anti-patterns universais a evitar: [anti-patterns](anti-patterns.md).
-- Metodologia ágil e decomposição de trabalho: [metodologia ágil](agile-methodology.md).
-- Detalhamento do fluxo de engenharia: [CONTRACT](../house/CONTRACT.md) · [TESTES](../house/TESTES.md) · [AGILE](../house/AGILE.md).
+- Universal anti-patterns to avoid: [anti-patterns](anti-patterns.md).
+- Agile methodology and work decomposition: [agile methodology](agile-methodology.md).
+- Engineering flow detail: [CONTRACT](../house/CONTRACT.md) · [TESTES](../house/TESTES.md) · [AGILE](../house/AGILE.md).

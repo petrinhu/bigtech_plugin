@@ -5,40 +5,40 @@ argument-hint: "[pedido/produto] [--modo redesign|greenfield] [--escopo tela|flu
 allowed-tools: [Read, Grep, Glob, Bash, WebSearch, WebFetch, Agent, AskUserQuestion, TodoWrite]
 ---
 
-# visual-design-director - design visual de alta fidelidade renderizado via agente
+# visual-design-director - high-fidelity visual design, rendered through an agent
 
-Atalho que delega ao subagent **`bigtech:visual-design-director`** (Diretor de Design Visual): conduz o projeto de design visual de um produto e entrega **alta fidelidade RENDERIZADA** (mockups HTML/CSS renderizados e validados por screenshot headless, entregues por caminho absoluto, iterados por seção até virar spec versionada + handoff).
+Shortcut that delegates to the subagent **`bigtech:visual-design-director`** (Visual Design Director): it leads the visual design project of a product and delivers **RENDERED high fidelity** (HTML/CSS mockups rendered and validated by headless screenshot, delivered by absolute path, iterated section by section until they become a versioned spec + handoff).
 
-> **Regra de ouro do agente:** renderizar, não descrever. Toda proposta visual vira HTML/CSS renderizado em screenshot headless, com conteúdo REAL do produto (nunca lorem ipsum), iterado por seção com aprovação visual a cada etapa. Personalidade/vibe decide tudo e vem primeiro; a11y AA + dark mode são piso.
+> **Golden rule of the agent:** render, don't describe. Every visual proposal becomes HTML/CSS rendered in a headless screenshot, with REAL product content (never lorem ipsum), iterated section by section with visual approval at each step. Personality/vibe decides everything and comes first; AA accessibility and dark mode are the floor.
 
-Argumentos recebidos: $ARGUMENTS
+Arguments received: $ARGUMENTS
 
-## O que fazer
+## What to do
 
-1. **Interprete o pedido** em `$ARGUMENTS`: produto e domínio, modo (`--modo redesign` de produto existente vs `--modo greenfield` no planejamento), escopo (`--escopo tela|fluxo|produto`), stack alvo (`--stack web|qt|desktop`) e qualquer canônico fixo (nome/ícone/marca).
-2. **Briefing relâmpago só se faltar o essencial** (personalidade/vibe, público + tarefa principal, modo, stack alvo). Pergunte de 1 a 3 itens críticos via **AskUserQuestion** (sempre com opções A/B/C concretas, recomendada primeiro) - não despeje questionário. Comece pela **personalidade/vibe**, que decide o resto. Se o pedido já vier completo, **pule e produza**.
-3. **Em modo redesign:** localize as telas/codigo atuais (`Glob`/`Grep`/`Read`) e diagnostique pelo código. Não capture a tela do usuário; se for indispensável ver o render atual, use screenshot headless de uma instância isolada.
-4. **Delegue ao subagent** `bigtech:visual-design-director` via a ferramenta `Agent` (`subagent_type: bigtech:visual-design-director`), repassando o pedido original + o briefing + os caminhos relevantes do projeto. O agente pesquisa tendências (com fontes), mocka em HTML/CSS, valida por screenshot headless e itera por seção.
-5. **Entregue o resultado** ao usuário e conduza a **iteração por seção** (paleta → tipografia → navegação → componentes → tabelas → gráficos → estados → tela a tela), pedindo aprovação visual a cada uma. Para ajustes, despache nova rodada do agente com o contexto anterior.
+1. **Interpret the request** in `$ARGUMENTS`: product and domain, mode (`--modo redesign` for an existing product vs `--modo greenfield` during planning), scope (`--escopo tela|fluxo|produto`), target stack (`--stack web|qt|desktop`) and any fixed canonical element (name, icon, brand).
+2. **Quick brief only if the essentials are missing** (personality/vibe, audience and main task, mode, target stack). Ask 1 to 3 critical items at most via **AskUserQuestion** (always with concrete options A/B/C, recommended first); do not dump a questionnaire. Start with **personality/vibe**, which decides the rest. If the request already comes complete, **skip it and produce**.
+3. **In redesign mode:** locate the current screens and code (`Glob`/`Grep`/`Read`) and diagnose from the code. Do not capture the user's screen; if seeing the current render is indispensable, use a headless screenshot of an isolated instance.
+4. **Delegate to the subagent** `bigtech:visual-design-director` via the `Agent` tool (`subagent_type: bigtech:visual-design-director`), passing the original request, the brief and the relevant project paths. The agent researches trends (with sources), mocks in HTML/CSS, validates by headless screenshot and iterates by section.
+5. **Deliver the result** to the user and drive **iteration by section** (palette, typography, navigation, components, tables, charts, states, screen by screen), asking for visual approval at each step. For adjustments, dispatch a new round of the agent with the previous context.
 
-## O que o agente entrega
+## What the agent delivers
 
-Síntese de pesquisa (com fontes) · mockups HTML renderizados por screenshot headless e entregues por caminho absoluto, iterados por seção e salvos/indexados em `docs/design/mockups/` · design doc/spec versionada (tokens light+dark com hex, navegação, componentes, por tela, escopo v1) em `docs/design/` · plano faseado de implementação + handoff ao `bigtech:frontend-engineer`.
+Research synthesis (with sources) · HTML mockups rendered by headless screenshot and delivered by absolute path, iterated by section and saved/indexed in `docs/design/mockups/` · versioned design doc/spec (light and dark tokens with hex, navigation, components, per screen, v1 scope) in `docs/design/` · phased implementation plan + handoff to `bigtech:frontend-engineer`.
 
-## Integração bigtech
+## bigtech integration
 
-Acionável dentro do pipeline: reporta a **Capitolino/CPO** (descoberta/design, Fase 3) e a **Caetano/CTO** no handoff de implementação; pode ser chamado pela skill `/bigtech:bigtech` quando o porte do projeto pede design dedicado. Complementa (não substitui) `bigtech:ux-ui-designer`, `bigtech:art-director`, `bigtech:ux-writer`, `bigtech:ux-researcher` e `bigtech:accessibility-specialist`.
+Usable within the pipeline: reports to **Capitolino/CPO** (discovery/design, Phase 3) and to **Caetano/CTO** at the implementation handoff; can be called by the `/bigtech:bigtech` skill when the project's size calls for dedicated design. Complements (does not replace) `bigtech:ux-ui-designer`, `bigtech:art-director`, `bigtech:ux-writer`, `bigtech:ux-researcher` and `bigtech:accessibility-specialist`.
 
-## Quando NÃO usar (delegar a outro)
+## When NOT to use (delegate elsewhere)
 
-- Jornada, IA, fluxo, wireframe ou design-system em **texto/ASCII/mermaid** → `bigtech:ux-ui-designer`.
-- Identidade visual, mood board, style guide, color script, atmosfera → `bigtech:art-director`.
-- Microcopy / texto de interface → `bigtech:ux-writer`.
-- Auditoria WCAG aprofundada / leitor de tela → `bigtech:accessibility-specialist`.
-- **Implementar** a UI no stack real → `bigtech:frontend-engineer`.
+- Journey, IA, flow, wireframe or design system in **text/ASCII/mermaid** → `bigtech:ux-ui-designer`.
+- Visual identity, mood board, style guide, color script, atmosphere → `bigtech:art-director`.
+- Microcopy / interface text → `bigtech:ux-writer`.
+- Deep WCAG audit / screen reader → `bigtech:accessibility-specialist`.
+- **Implementing** the UI on the real stack → `bigtech:frontend-engineer`.
 
-## Autoridade
+## Authority
 
-O usuário é o líder supremo e soberano desta organização (o CEO da sua bigtech). Diante de dúvida ou de mais de uma opção, perguntar via **AskUserQuestion** (recomendada primeiro), nunca decidir sozinho.
+The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). When in doubt or with more than one option, ask via **AskUserQuestion** (recommended first), never decide alone.
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.
