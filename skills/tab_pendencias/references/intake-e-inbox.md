@@ -1,199 +1,190 @@
-# Intake e INBOX residual (`--add` / `--drain`)
+# Intake and residual INBOX (`--add` / `--drain`)
 
-> Referência operacional do pipeline de intake (ADR-0002), movida do `SKILL.md`
-> em 21/08/2026 para reduzir o contexto carregado a cada invocação da skill.
-> O `SKILL.md` mantém as proibições e os gates; o detalhe está aqui.
-> Convenções de frescor e a forma do arquivo:
-> [`frescor-da-tabela.md`](frescor-da-tabela.md) (§5.1 cobre a INBOX residual do
-> ponto de vista do formato). Sinais `TAB_*`:
+> Operational reference for the intake pipeline (ADR-0002), moved from the `SKILL.md`
+> on 21/08/2026 to reduce the context loaded on each invocation of the skill.
+> The `SKILL.md` keeps the prohibitions and the gates; the detail is here.
+> Freshness conventions and the file format:
+> [`frescor-da-tabela.md`](frescor-da-tabela.md) (§5.1 covers the residual INBOX from the
+> format point of view). `TAB_*` signals:
 > [`sinais-de-frescor.md`](sinais-de-frescor.md).
 
-## INBOX (exception queue -- nao e fila normal)
+## INBOX (exception queue -- not a normal queue)
 
-> **Historico (pre-intake):** versoes antigas da skill mandavam *toda* descoberta
-> para a INBOX "na hora" e esperavam dreno humano/`--reorder`. Isso ficou
-> obsoleto com o pipeline de intake (ADR-0002). A INBOX residual **nao** e a
-> fila normal de descoberta.
+> **History (pre-intake):** older versions of the skill told *every* discovery to go to the
+> INBOX "right away" and waited for a human drain or `--reorder`. That became obsolete with the
+> intake pipeline (ADR-0002). The residual INBOX is **not** the normal discovery queue.
 
-Trabalho novo descoberto no meio do sprint **nao espera reordenar**: a thread
-principal chama o **intake** (`--add` / `tools/todo_intake.py`). A cascata decide:
+New work discovered in the middle of a sprint **does not wait for a reorder**: the main thread
+calls the **intake** (`--add` / `tools/todo_intake.py`). The cascade decides:
 
-1. **Local (L0)** -- entra no `TODO.md` na hora (append).
-2. **Escopado / fundacao** -- `SCOPED_REORDER` ou `FULL_REORDER` proporcional.
-3. **Duplicata** -- nao cria linha; limpa residual relacionado se houver.
-4. **Ambiguo / sem autoridade** -- so entao vira **INBOX residual** (exception
-   queue) com metadado `[triage ...]`, sem Onda nem WSJF.
+1. **Local (L0)** -- goes into the `TODO.md` right away (append).
+2. **Scoped / foundation** -- `SCOPED_REORDER` or `FULL_REORDER`, in proportion.
+3. **Duplicate** -- creates no row; cleans up the related residual, if there is one.
+4. **Ambiguous / no authority** -- only then does it become a **residual INBOX** (exception
+   queue) with the `[triage ...]` metadata, without Wave or WSJF.
 
-Workers/subagentes **nao** escrevem na INBOX: devolvem `DISCOVERED_WORK` e o
-main chama o intake (ver secao **Fluxo agentivo de `--add`**).
+Workers/subagents **do not** write to the INBOX: they return `DISCOVERED_WORK` and the
+main thread calls the intake (see the section **Agentic flow of `--add` (agent judges, engine persists)**).
 
-- **Local da residual:** secao **ANTES da tabela** do `TODO.md` de projeto
-  (ordem canonica acima; o formato legado -- INBOX depois -- ainda e lido,
-  com aviso):
+- **Location of the residual:** a section **BEFORE the table** of the project `TODO.md`
+  (canonical order above; the legacy format -- INBOX after the table -- is still read, with
+  a warning):
   ```markdown
   ## INBOX (descobertas não priorizadas)
-  - <ID tentativo ou —>: [triage ...] descricao curta
+  - <tentative ID or —>: [triage ...] short description
   ```
-- **Concorrência (worktrees/PRs paralelos, sem orquestrador comum):** fallback
-  `inbox/` via `tools/concurrent_inbox.py` (arquivo por descoberta). Nao e
-  backlog normal. Resolucao de conflito: **sempre uniao, NUNCA descartar linha**.
-- **Dreno (secao residual `## INBOX` no `TODO.md`):** preferir `--drain`
-  (classifiable com julgamento agentivo + residual envelhece por `cycles`
-  **ou** idade em dias). `--create` e `--reorder` tambem drenam essa secao
-  residual no TODO. O motor **nao** le nem apaga `inbox/*.md`.
-- **Fallback `inbox/` (arquivos concurrent):** fluxo proprio entre sessoes --
-  `concurrent_inbox.list_pending` / `read_discovery`, depois a thread principal
-  processa cada `DISCOVERED_WORK` via bridge+intake. Nao confiar em `--drain`
-  para esvaziar o diretorio. `TAB_TRIAGE_REQUIRED` e **acao obrigatoria**
-  da thread principal (SessionStart/health), nao lembrete passivo. Sinais:
-  secao **Sinais de frescor (`TAB_*`)** e `sinais-de-frescor.md`.
+- **Concurrency (worktrees/parallel PRs, no common orchestrator):** fallback `inbox/` via
+  `tools/concurrent_inbox.py` (one file per discovery). It is not a normal backlog.
+  Conflict resolution: **always union, NEVER discard a line**.
+- **Drain (residual `## INBOX` section in the `TODO.md`):** prefer `--drain` (classifiable
+  with agentic judgment; the residual ages by `cycles` **or** by age in days). `--create` and
+  `--reorder` also drain this residual section in the TODO. The engine does **not** read or
+  delete `inbox/*.md`.
+- **Fallback `inbox/` (concurrent files):** its own flow across sessions --
+  `concurrent_inbox.list_pending` / `read_discovery`, then the main thread processes each
+  `DISCOVERED_WORK` via bridge+intake. Do not rely on `--drain` to empty the directory.
+  `TAB_TRIAGE_REQUIRED` is a **mandatory action** of the main thread (SessionStart/health), not a
+  passive reminder. Signals: the section **Freshness signals (`TAB_*`)** and
+  `sinais-de-frescor.md`.
 
-> **Dois tipos de `TODO.md`:** o de **projeto** (itens editaveis; item↔commit
-> faz sentido; esta secao se aplica) e o **hub agregador** (contagens derivadas;
-> NÃO marcar a mao nem usar INBOX -- regenerar por script; ver
-> `hub-agregador.md` e guarda `hub_is_derived_readonly`). A
-> convencao de frescor vale no de projeto.
+> **Two kinds of `TODO.md`:** the **project** one (editable items; item↔commit makes sense;
+> this section applies) and the **aggregating hub** (derived counts; do NOT mark by hand nor use
+> the INBOX -- regenerate by script; see `hub-agregador.md` and the guard
+> `hub_is_derived_readonly`). The freshness convention applies to the project one.
 
 ## `--add`
 
-Entrada de descoberta / item novo no pipeline de intake (ADR-0002). O núcleo
-mecânico é `tools/todo_intake.py` (offline, stdlib, sem LLM): recebe um
-`WorkCandidate` **já julgado** (flags booleanas de predicado preenchidas por
-quem chama -- a skill/agente --, o núcleo **não** infere de prosa) e aplica a
-cascata fixa de rota.
+Discovery entry / new item in the intake pipeline (ADR-0002). The mechanical core is
+`tools/todo_intake.py` (offline, stdlib, no LLM): it receives a **already judged**
+`WorkCandidate` (boolean predicate flags filled in by the caller -- the skill/agent --, the core
+does **not** infer from prose) and applies the fixed route cascade.
 
-**Cascata** (primeiro que casa vence):
+**Cascade** (first match wins):
 
-1. ID já **na tabela** **ou** descrição normalizada (strip + colapsa whitespace +
-   casefold) igual a item da tabela/INBOX residual, com critérios de aceitação
-   iguais se **ambos** tiverem o campo → `DUPLICATE` (não cria linha; limpa
-   residual relacionado se houver). Fronteira: equivalência **além** de string
-   normalizada é julgamento do agente (sem NLP no núcleo).
-2. campos incompletos / dep inexistente / source inválido → `NEEDS_TRIAGE` (INBOX residual)
-3. sem autoridade → `NEEDS_LEADER_DECISION` (INBOX residual)
-4. fundação → `FULL_REORDER` (topo estável + ondas; `--apply` grava)
-5. local (L0) → `LOCAL_INTEGRATION` (append puro de 1 linha no fim da tabela)
-6. escopado → `SCOPED_REORDER` (subgrafo S; `--apply` grava com equivalência fora de S)
+1. ID already **in the table** **or** normalized description (strip + collapse whitespace +
+   casefold) equal to an item of the table/residual INBOX, with equal acceptance criteria if
+   **both** have the field → `DUPLICATE` (creates no row; cleans up the related residual, if
+   there is one). Boundary: equivalence **beyond** a normalized string is the agent's judgment
+   (no NLP in the core).
+2. incomplete fields / nonexistent dep / invalid source → `NEEDS_TRIAGE` (residual INBOX)
+3. no authority → `NEEDS_LEADER_DECISION` (residual INBOX)
+4. foundation → `FULL_REORDER` (stable top + waves; `--apply` writes)
+5. local (L0) → `LOCAL_INTEGRATION` (pure append of 1 line at the end of the table)
+6. scoped → `SCOPED_REORDER` (subgraph S; `--apply` writes with equivalence outside S)
 7. default → `FULL_REORDER`
 
-P-dup por **id** **não** conta id só na INBOX residual: residual re-entra no
-pipeline (ex.: após o usuário decidir). P-dup por **descrição normalizada**
-**sim** casa residual. Id só na residual + flags de integração → rota
-L0/SCOPED/FULL e o núcleo remove a linha residual do mesmo id ao gravar.
+Duplicate by **id** does **not** count an id that is only in the residual INBOX: the residual
+re-enters the pipeline (e.g. after the user decides). Duplicate by **normalized description**
+**does** match the residual. An id that is only in the residual + integration flags → route
+L0/SCOPED/FULL, and the core removes the residual line with the same id when writing.
 
-**Contrato de L0:** zero células de linhas existentes mudam; marcador
-recuperável `<!-- intake:CANDIDATE_ID -->` na descrição (para o journal
-`recover_orphans`). Journal write-ahead antes de mutar (L0/residual/DUPLICATE);
-`mark_done` após escrita validada. Working tree do `TODO.md` limpa é
-pré-condição de `--apply`. Se a INBOX residual tiver item **classificável**
-(sem `[triage ...]` válido), o apply aborta com `classifiable_inbox_present`
--- drain-first.
+**L0 contract:** zero cells of existing lines change; recoverable marker
+`<!-- intake:CANDIDATE_ID -->` in the description (for the journal `recover_orphans`). Write-ahead
+journal before mutating (L0/residual/DUPLICATE); `mark_done` after validated write. A clean
+`TODO.md` working tree is a precondition of `--apply`. If the residual INBOX has a
+**classifiable** item (without a valid `[triage ...]`), the apply aborts with
+`classifiable_inbox_present` -- drain-first.
 
-**Contrato SCOPED/FULL (TAB-ADD-005/006):** `item_id` obrigatório; W1
-(Status de linhas pré-existentes nunca muda); FULL faz topological sort
-estável + ondas `W1..` e insere o candidato com o marcador intake.
-SCOPED calcula o menor subgrafo seguro `S` (deps abertas + ancestrais
-não-done + descendentes + peers de onda); se `|S|/n` exceder
-`scoped_reorder_max_fraction` (default 0.5; override via
-`WorkCandidate.scoped_max_fraction`, env `TAB_INTAKE_SCOPED_MAX_FRACTION`
-ou `.tab_pendencias.ini` `[intake]`) **ou** `S` tocar mais de um `Grupo`,
-promove a FULL (`promoted_from=SCOPED_REORDER`). Fora de `S`, a linha
-bruta de cada id existente permanece byte-a-byte idêntica; violação
-aborta com `scoped_equivalence_failed` sem escrever. SCOPED/FULL montam
-o texto em memória **antes** do journal (ciclo/equivalência não deixam
-órfão NEW); journal imediatamente antes da escrita atômica.
+**SCOPED/FULL contract (TAB-ADD-005/006):** `item_id` mandatory; W1 (the Status of pre-existing
+lines never changes); FULL does a stable topological sort + waves `W1..` and inserts the
+candidate with the intake marker. SCOPED computes the smallest safe subgraph `S` (open deps +
+non-done ancestors + descendants + wave peers); if `|S|/n` exceeds
+`scoped_reorder_max_fraction` (default 0.5; override via `WorkCandidate.scoped_max_fraction`,
+env `TAB_INTAKE_SCOPED_MAX_FRACTION` or `[intake]` in `.tab_pendencias.ini`) **or** `S` touches
+more than one `Grupo`, it is promoted to FULL (`promoted_from=SCOPED_REORDER`). Outside `S`, the
+raw line of each existing id stays byte-for-byte identical; a violation aborts with
+`scoped_equivalence_failed` without writing. SCOPED/FULL build the text in memory **before** the
+journal (a cycle/equivalence failure leaves no orphan NEW); journal right before the atomic write.
 
-**Após decisão do usuário (TAB-ADD-007):** residual `needs-leader-decision`
-não fica estacionado. A skill/agente (não o Python) apresenta 2–3 opções
-com trade-offs. Quando o usuário decide, a **thread chama de novo o intake**
-com as flags de julgamento preenchidas (`fields_complete=True`, rota
-`local` / `scoped` / `full` / fundação conforme o caso,
-`authority_ok=True`). O núcleo integra e **remove da INBOX residual
-qualquer linha com o mesmo `item_id`** (outras linhas da INBOX ficam;
-heading vazio pode permanecer). Apresentar opções e colher a decisão é
-dever da skill/agente; o strip do residual é mecânico no apply.
+**After the user's decision (TAB-ADD-007):** a residual `needs-leader-decision` does not stay
+parked. The skill/agent (not the Python) presents 2–3 options with trade-offs. When the user
+decides, the **thread calls the intake again** with the judgment flags filled in
+(`fields_complete=True`, route `local` / `scoped` / `full` / foundation as the case requires,
+`authority_ok=True`). The core integrates and **removes from the residual INBOX any line with the
+same `item_id`** (other INBOX lines stay; an empty heading may remain). Presenting the options and
+collecting the decision is the duty of the skill/agent; stripping the residual is mechanical in the
+apply.
 
-**Uso mecânico (CLI):**
+**Mechanical use (CLI):**
 
 ```text
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --todo TODO.md \
   --candidate-id cand-1 --item-id F-12 \
   --description "..." --source agent \
   --fields-complete --local
-# dry-run (exit 2 se a rota exigiria escrita)
+# dry-run (exit 2 if the route would require a write)
 
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --todo TODO.md ... --apply
 ```
 
-Gatilhos em linguagem natural ("adicione isto às pendências", "registra esta
-feature", "isso precisa entrar no TODO") usam o mesmo pipeline. A skill
-preenche o julgamento (local/escopado/fundação/autoridade/campos) e chama o
-núcleo; não joga L0 na INBOX por conveniência.
+Natural-language triggers ("add this to the pending items", "register this feature", "this needs
+to go into the TODO") use the same pipeline. The skill fills in the judgment (local/scoped/
+foundation/authority/fields) and calls the core; it does not dump an L0 into the INBOX out of
+convenience.
 
-## Fluxo agentivo de `--add` (agente julga, motor persiste)
+## Agentic flow of `--add` (agent judges, engine persists)
 
-Subagentes / workers **não** editam `TODO.md`. Devolvem descoberta no bloco:
+Subagents / workers **do not** edit `TODO.md`. They return the discovery in the block:
 
 ```text
 DISCOVERED_WORK
-source_item: <ID atual>
-description: <trabalho descoberto>
-evidence: <arquivo:linha/teste/log>
-known_dependencies: <IDs ou unknown>
+source_item: <current ID>
+description: <discovered work>
+evidence: <file:line/test/log>
+known_dependencies: <IDs or unknown>
 blast_radius: <local/component/system/unknown>
 ```
 
-A thread principal (único escritor lógico por orquestração):
+The main thread (the only logical writer per orchestration):
 
-1. Lê o bloco (prosa já julgada pelo agente).
-2. Converte com `tools/intake_agent_bridge.py` (stdlib, **sem LLM**):
-   `parse_discovered_work` + `judgment_from_discovered` mapeia
-   `blast_radius` → flags (`local`→`is_local`, `component`→`is_scoped`,
-   `system`→`is_foundation`, `unknown`→`fields_complete=False`).
-3. Ou preenche as mesmas flags via CLI (`--local` / `--scoped` / …).
-4. Chama `todo_intake.run_intake(..., apply=True)` -- o motor só **persiste**
-   (com `TodoWriteLock` antes de mutar; timeout default 10s).
+1. Reads the block (prose already judged by the agent).
+2. Converts it with `tools/intake_agent_bridge.py` (stdlib, **no LLM**):
+   `parse_discovered_work` + `judgment_from_discovered` maps `blast_radius` → flags
+   (`local`→`is_local`, `component`→`is_scoped`, `system`→`is_foundation`,
+   `unknown`→`fields_complete=False`).
+3. Or fills in the same flags via the CLI (`--local` / `--scoped` / …).
+4. Calls `todo_intake.run_intake(..., apply=True)` -- the engine only **persists** (with
+   `TodoWriteLock` before mutating; default timeout 10s).
 
-Fronteira: o agente **julga** (prosa, impacto, autoridade); o motor
-**classifica por flags e grava**. Não há NLP no núcleo.
+Boundary: the agent **judges** (prose, impact, authority); the engine **classifies by flags and
+writes**. There is no NLP in the core.
 
-## Concorrência e `inbox/` (TAB-CONC)
+## Concurrency and `inbox/` (TAB-CONC)
 
-- **Dentro de uma orquestração multi-agent:** só o `main` altera a tabela.
-  Subagente devolve `DISCOVERED_WORK`; main chama bridge + intake.
-- **Sessões / worktrees independentes (sem orquestrador comum):** usar
-  `tools/concurrent_inbox.write_discovery(root, session_id, slug, body_md)`
-  → `inbox/YYYYMMDD-HHMMSS-<session>-<slug>.md`. Não é backlog normal.
-- **Próxima sessão principal:** se `todo_health` emitir
-  `TAB_CONCURRENT_INBOX_PRESENT` / `TAB_TRIAGE_REQUIRED` por `inbox/`,
-  processar cada arquivo (`list_pending` → `read_discovery` → bridge+intake)
-  no próximo ponto seguro. `--drain` **nao** consome `inbox/*.md` -- so a
-  secao residual `## INBOX` do `TODO.md`.
-- **Escrita segura:** `run_intake`/`run_drain` em apply adquirem
-  `tools/todo_lock.TodoWriteLock` (fcntl em POSIX; msvcrt em Windows;
-  fallback exclusive-create com stale 120s). Lock reentrant no mesmo
-  thread (drain aninha intake).
+- **Inside a multi-agent orchestration:** only the `main` changes the table. A subagent returns
+  `DISCOVERED_WORK`; the main calls bridge + intake.
+- **Independent sessions / worktrees (no common orchestrator):** use
+  `tools/concurrent_inbox.write_discovery(root, session_id, slug, body_md)` →
+  `inbox/YYYYMMDD-HHMMSS-<session>-<slug>.md`. It is not a normal backlog.
+- **Next main session:** if `todo_health` emits `TAB_CONCURRENT_INBOX_PRESENT` /
+  `TAB_TRIAGE_REQUIRED` due to `inbox/`, process each file (`list_pending` → `read_discovery` →
+  bridge+intake) at the next safe point. `--drain` does **not** consume `inbox/*.md` -- only the
+  residual `## INBOX` section of the `TODO.md`.
+- **Safe writing:** `run_intake`/`run_drain` in apply acquire `tools/todo_lock.TodoWriteLock`
+  (fcntl on POSIX; msvcrt on Windows; fallback exclusive-create with a 120s stale timeout). Lock
+  reentrant in the same thread (drain nests intake).
+
 ## `--drain` (TAB-INBOX-004)
 
-Opera a secao residual `## INBOX` do `TODO.md` como **exception queue**.
-Motor: `tools/todo_intake.py --drain`. **Nao** le nem apaga arquivos em
-`inbox/` (fallback concurrent -- ver secao TAB-CONC acima).
+Operates on the residual `## INBOX` section of the `TODO.md` as an **exception queue**. Engine:
+`tools/todo_intake.py --drain`. It does **not** read or delete files in `inbox/` (concurrent
+fallback -- see the TAB-CONC section above).
 
 ```text
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH --apply
 python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH --apply --judgments-json PATH
-# ou --judgments-json -  (stdin) / --json com --drain
+# or --judgments-json -  (stdin) / --json with --drain
 ```
 
-Comportamento:
+Behavior:
 
-1. Lê INBOX via `inbox_entries`.
-2. **classifiable** (sem `[triage ...]` válido): dry-run lista e exit 2;
-   `--apply` exige julgamento em `--judgments-json` (senão exit 1).
-3. Residual com triage **válido**: em apply, incrementa `cycles` no metadado;
-   `needs-leader-decision` **não** auto-integra (só envelhece).
-4. Judgments (por id da linha INBOX):
+1. Reads the INBOX via `inbox_entries`.
+2. **classifiable** (without a valid `[triage ...]`): dry-run lists it and exits 2; `--apply`
+   requires judgment in `--judgments-json` (otherwise exit 1).
+3. Residual with a **valid** triage: in apply, increments `cycles` in the metadata;
+   `needs-leader-decision` is **not** auto-integrated (it only ages).
+4. Judgments (by the id of the INBOX line):
 
 ```json
 {
@@ -208,19 +199,18 @@ Comportamento:
 }
 ```
 
-   `action`: `integrate` (1 item), `split` (N items), `keep` (+ `reason` de
-   triage). Após integrate/split remove a linha original e chama `run_intake`
-   apply por candidato (journal write-ahead por candidato).
-5. Pós-condição de apply bem-sucedido: `classifiable_inbox_count == 0`
-   (senão rc=1). Working tree do TODO limpa no início do apply.
-   Contagem e strip referem-se só a bullets da secao residual no TODO --
-   `inbox/*.md` permanece intacto mesmo com drain verde.
+   `action`: `integrate` (1 item), `split` (N items), `keep` (+ `reason` from the triage). After
+   integrate/split it removes the original line and calls `run_intake` apply per candidate
+   (write-ahead journal per candidate).
+5. Post-condition of a successful apply: `classifiable_inbox_count == 0` (otherwise rc=1). The
+   TODO working tree is clean at the start of the apply. The count and the strip refer only to the
+   bullets of the residual section in the TODO -- `inbox/*.md` stays intact even when the drain is
+   green.
 
-Health (`todo_health.py`) consome `session_signals.collect_signals` e imprime
-as linhas `TAB_*` (ver secao **Sinais de frescor** e
-`sinais-de-frescor.md`). `TAB_TRIAGE_REQUIRED` = classifiable **ou**
-residual aged (cycles/idade) **ou** `inbox/` concorrente -- **nao**
-`inbox_count>=3` so de leader frescos. Quando o gatilho e so `inbox/`, a
-acao e o fluxo TAB-CONC (list_pending + bridge+intake), nao "apagar pasta
-apos `--drain`". Contagem de `needs-leader-decision` fresco e separada;
-so o aged emite `TAB_LEADER_DECISION_AGED` (+ TRIAGE).
+Health (`todo_health.py`) consumes `session_signals.collect_signals` and prints the `TAB_*` lines
+(see the section **Freshness signals** and `sinais-de-frescor.md`). `TAB_TRIAGE_REQUIRED` =
+classifiable **or** residual aged (cycles/age) **or** concurrent `inbox/` -- **not**
+`inbox_count>=3` just from fresh leaders. When the trigger is only `inbox/`, the action is the
+TAB-CONC flow (list_pending + bridge+intake), rather than: delete the folder after `--drain`. The count of
+fresh `needs-leader-decision` is separate; only the aged one emits `TAB_LEADER_DECISION_AGED`
+(+ TRIAGE).

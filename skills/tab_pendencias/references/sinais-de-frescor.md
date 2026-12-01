@@ -1,150 +1,140 @@
-# Sinais de frescor (`TAB_*`)
+# Freshness signals (`TAB_*`)
 
-> Contrato dos identificadores emitidos pelo motor `tools/session_signals.py`
-> (Fase 6 / TAB-HOOK-001..004 + INTAKE-AGE-1). Read-only, offline, sem LLM.
-> Consumidores: `todo_health.py` e o adapter de hook
-> `tools/hooks/tab_pendencias_reminder.py`.
+> Contract of the identifiers emitted by the engine `tools/session_signals.py`
+> (Phase 6 / TAB-HOOK-001..004 + INTAKE-AGE-1). Read-only, offline, no LLM.
+> Consumers: `todo_health.py` and the hook adapter `tools/hooks/tab_pendencias_reminder.py`.
 
-## Principios
+## Principles
 
-1. **Deterministico.** Predicados so leem disco/git local; relogio injetavel
-   (`now=date`) para testes.
-2. **Sem reordenacao por relogio (TAB-HOOK-003).** Idade/ciclos pedem
-   **triagem** (`--drain`), nunca `--reorder` automatico.
-3. **Fail-open no hook.** Adapter sempre sai 0 e `continue: true`.
-4. **Uma fonte de regra.** Adapter e health so formatam; a logica mora em
+1. **Deterministic.** Predicates only read disk/local git; the clock is injectable
+   (`now=date`) for tests.
+2. **No reordering by the clock (TAB-HOOK-003).** Age/cycles call for **triage**
+   (`--drain`), never for an automatic `--reorder`.
+3. **Fail-open in the hook.** The adapter always exits 0 and `continue: true`.
+4. **One source of rules.** The adapter and health only format; the logic lives in
    `session_signals.collect_signals`.
 
-## Config (`.tab_pendencias.ini` secao `[signals]`)
+## Config (`.tab_pendencias.ini` section `[signals]`)
 
-| Chave | Default | Uso |
+| Key | Default | Use |
 |---|---|---|
-| `triage_max_cycles` | 2 | residual envelhece se `cycles >= N` |
-| `triage_max_age_days` | 1 | residual envelhece se idade desde `since` >= N dias |
-| `verification_aging_min_count` | 5 | `TAB_VERIFICATION_AGING` se n de 🔍 >= N |
-| `verification_aging_min_days` | 7 | ou se n de 🔍 >= 1 e dias sem tocar TODO >= N |
-| `status_sync_min_commits` | 5 | sync se commits desde ultimo toque no TODO >= N |
-| `status_sync_min_days` | 3 | ou dias desde ultimo toque >= N |
+| `triage_max_cycles` | 2 | the residual ages if `cycles >= N` |
+| `triage_max_age_days` | 1 | the residual ages if the age since `since` is >= N days |
+| `verification_aging_min_count` | 5 | `TAB_VERIFICATION_AGING` if the count of 🔍 is >= N |
+| `verification_aging_min_days` | 7 | or if the count of 🔍 is >= 1 and days without touching the TODO >= N |
+| `status_sync_min_commits` | 5 | sync if commits since the last touch of the TODO >= N |
+| `status_sync_min_days` | 3 | or days since the last touch >= N |
 
-Lido por `todo_lib.load_signals_config(todo_path)`. Ausencia do arquivo ou
-da secao devolve defaults (fail-open).
+Read by `todo_lib.load_signals_config(todo_path)`. Absence of the file or of the section
+returns the defaults (fail-open).
 
-## Predicado de envelhecimento (INTAKE-AGE-1)
+## Aging predicate (INTAKE-AGE-1)
 
 `todo_lib.residual_is_aged(entry, *, now, max_cycles=2, max_age_days=1)`:
 
-- so avalia residual com `[triage ...]` **valido**;
-- envelhece por **OU**:
-  - `cycles >= max_cycles` (avanca no `--drain`), **ou**
-  - `(now - since).days >= max_age_days` (avanca pelo calendario mesmo
-    quando ninguem drena -- fecha a falha de liveness do contador so-no-drain).
+- it only evaluates a residual with a **valid** `[triage ...]`;
+- it ages by **OR**:
+  - `cycles >= max_cycles` (advances on `--drain`), **or**
+  - `(now - since).days >= max_age_days` (advances by the calendar even when nobody
+    drains -- closes the liveness failure of the counter that only moves on drain).
 
-Decisao do usuario (ADR-0002): apresentacao **hibrida** -- silencio enquanto
-fresco; interrupcao quando envelhece.
+User decision (ADR-0002): **hybrid** presentation -- silence while fresh; interruption when
+it ages.
 
-## Catalogo de IDs
+## Catalog of IDs
 
-| ID | Ativo quando | Acao esperada da thread |
+| ID | Active when | Expected action of the thread |
 |---|---|---|
-| `TAB_TODO_CREATE_REQUIRED` | repo git sem `TODO.md` na raiz | `/bigtech:tab_pendencias --create` |
-| `TAB_STATUS_SYNC_RECOMMENDED` | ha ⏳ ou 🔄 **e** (commits_since_todo_touch >= min_commits **ou** days_since_todo_touch >= min_days) | `python3 ${CLAUDE_SKILL_DIR}/tools/todo_sync.py` (barato; nunca reordena) |
-| `TAB_TRIAGE_REQUIRED` | `classifiable > 0` **ou** residual aged **ou** `inbox/*.md` pendente | `--drain` no proximo ponto seguro |
-| `TAB_CONCURRENT_INBOX_PRESENT` | count de `inbox/*.md` > 0 | dreno do fallback entre sessoes |
-| `TAB_LEADER_DECISION_AGED` | residual `reason=needs-leader-decision` **e** `residual_is_aged` | apresentar 2-3 opcoes (AskUserQuestion); re-chamar intake apos decisao |
-| `TAB_VERIFICATION_AGING` | n_verif >= min_count **ou** (n_verif >= 1 e days_since_todo_touch >= min_days) | conferir o CI do ramo e fechar com ✅ o que ficou verde |
-| `TAB_INTAKE_RECOVERY_REQUIRED` | journal de intake com orfaos (`state != DONE`) | recuperacao idempotente antes de novo intake |
+| `TAB_TODO_CREATE_REQUIRED` | git repo without a `TODO.md` at the root | `/bigtech:tab_pendencias --create` |
+| `TAB_STATUS_SYNC_RECOMMENDED` | there are ⏳ or 🔄 **and** (commits_since_todo_touch >= min_commits **or** days_since_todo_touch >= min_days) | `python3 ${CLAUDE_SKILL_DIR}/tools/todo_sync.py` (cheap; never reorders) |
+| `TAB_TRIAGE_REQUIRED` | `classifiable > 0` **or** residual aged **or** pending `inbox/*.md` | `--drain` at the next safe point |
+| `TAB_CONCURRENT_INBOX_PRESENT` | count of `inbox/*.md` > 0 | drain of the fallback between sessions |
+| `TAB_LEADER_DECISION_AGED` | residual `reason=needs-leader-decision` **and** `residual_is_aged` | present 2-3 options (AskUserQuestion); call the intake again after the decision |
+| `TAB_VERIFICATION_AGING` | n_verif >= min_count **or** (n_verif >= 1 and days_since_todo_touch >= min_days) | check the branch's CI and close with ✅ what turned green |
+| `TAB_INTAKE_RECOVERY_REQUIRED` | intake journal with orphans (`state != DONE`) | idempotent recovery before a new intake |
 
-### O que **nao** dispara `TAB_TRIAGE_REQUIRED`
+### What does **not** trigger `TAB_TRIAGE_REQUIRED`
 
-- so `needs-leader-decision` **frescos** (cycles baixo e since recente),
-  mesmo que sejam 5+ (ADR-0002 F9: breaker de `inbox_count >= 3` com
-  residuais de usuario vira ruido permanente);
-- tabela so com ⏳/🔄 sem INBOX/classifiable/aged/concurrent (isso e
-  `TAB_STATUS_SYNC_RECOMMENDED` se a defasagem de commits/dias bater).
+- only **fresh** `needs-leader-decision` items (low cycles and recent since), even if
+  there are 5+ (ADR-0002 F9: a `inbox_count >= 3` breaker with user residuals becomes
+  permanent noise);
+- a table with only ⏳/🔄 and no INBOX/classifiable/aged/concurrent (that is
+  `TAB_STATUS_SYNC_RECOMMENDED` if the commit/day lag matches).
 
-## Roteamento por evento de hook (TAB-HOOK-005)
+## Routing by hook event (TAB-HOOK-005)
 
-O mesmo adapter e ligado a **dois** eventos do harness (`SessionStart` e
-`UserPromptSubmit`). Cada sinal e emitido em **exatamente um** deles -- a
-particao e exaustiva e disjunta sobre `SIGNAL_IDS`, garantida por teste. Um
-sinal nos dois eventos repetiria a mesma mensagem ao usuario, que e
-exatamente o defeito que este roteamento fecha.
+The same adapter is wired to **two** harness events (`SessionStart` and
+`UserPromptSubmit`). Each signal is emitted on **exactly one** of them -- the partition is
+exhaustive and disjoint over `SIGNAL_IDS`, guaranteed by a test. A signal on both would repeat
+the same message to the user, which is exactly the defect this routing closes.
 
-Criterio: **estado do repositorio** (granularidade de commit, dia ou ciclo de
-drain) vai para `SessionStart`, porque reavaliar a cada prompt so gera ruido;
-**reativo ao turno** (o que outra sessao/agent produz enquanto esta roda, e
-cuja acao esperada acontece dentro do turno) vai para `UserPromptSubmit`.
+Criterion: **repository state** (commit granularity, day or drain cycle) goes to
+`SessionStart`, because re-evaluating on every prompt only generates noise; **turn-reactive**
+(what another session/agent produces while this one runs, and whose expected action happens
+within the turn) goes to `UserPromptSubmit`.
 
-| ID | Evento | Por que |
+| ID | Event | Why |
 |---|---|---|
-| `TAB_TODO_CREATE_REQUIRED` | `SessionStart` | so muda quando alguem cria o `TODO.md` |
-| `TAB_STATUS_SYNC_RECOMMENDED` | `SessionStart` | defasagem em commits/dias, nao em prompts |
-| `TAB_TRIAGE_REQUIRED` | `SessionStart` | "planejar um `--drain`" e decisao de uma vez por sessao; a parcela rapida (`inbox/`) tem sinal proprio por turno |
-| `TAB_LEADER_DECISION_AGED` | `SessionStart` | envelhece em dias/ciclos de drain |
-| `TAB_VERIFICATION_AGING` | `SessionStart` | contagem de 🔍 + dias sem tocar a tabela; planejamento de onda |
-| `TAB_INTAKE_RECOVERY_REQUIRED` | `SessionStart` | orfao no journal de intake; decisao do usuario em 19/08/2026 (nota abaixo) |
-| `TAB_CONCURRENT_INBOX_PRESENT` | `UserPromptSubmit` | `inbox/*.md` e escrito por OUTRA sessao enquanto esta roda |
+| `TAB_TODO_CREATE_REQUIRED` | `SessionStart` | only changes when someone creates the `TODO.md` |
+| `TAB_STATUS_SYNC_RECOMMENDED` | `SessionStart` | lag in commits/days, not in prompts |
+| `TAB_TRIAGE_REQUIRED` | `SessionStart` | "planning a `--drain`" is a once-per-session decision; the fast part (`inbox/`) has its own per-turn signal |
+| `TAB_LEADER_DECISION_AGED` | `SessionStart` | ages in days/drain cycles |
+| `TAB_VERIFICATION_AGING` | `SessionStart` | count of 🔍 + days without touching the table; wave planning |
+| `TAB_INTAKE_RECOVERY_REQUIRED` | `SessionStart` | orphan in the intake journal; user decision of 19/08/2026 (note below) |
+| `TAB_CONCURRENT_INBOX_PRESENT` | `UserPromptSubmit` | `inbox/*.md` is written by ANOTHER session while this one runs |
 
-### Nota: `TAB_INTAKE_RECOVERY_REQUIRED` (decidido em 19/08/2026)
+### Note: `TAB_INTAKE_RECOVERY_REQUIRED` (decided on 19/08/2026)
 
-Este sinal cabe nas duas leituras do criterio. O orfao **e** estado durado do
-repositorio -- o journal sobrevive ao fim da sessao --, mas tambem pode
-**nascer no meio da sessao**, quando um intake morre entre o write-ahead e a
-integracao. A primeira implementacao pos o sinal no `UserPromptSubmit` pela
-segunda leitura, contrariando a letra do plano de campanha
-(`docs/campanha/PLANO-MELHORIA-TAB-PENDENCIAS-CLAUDE-CODE-2026-08-16.md`,
-regra 4 do journal write-ahead e tick 3 da revisao final, que atribuem a
-deteccao ao `SessionStart`).
+This signal fits both readings of the criterion. The orphan **is** durable state of the
+repository -- the journal survives the end of the session -- but it can also **be born in the
+middle of a session**, when an intake dies between the write-ahead and the integration. The first
+implementation put the signal on `UserPromptSubmit` following the second reading, contrary to the
+letter of the campaign plan
+(`docs/campanha/PLANO-MELHORIA-TAB-PENDENCIAS-CLAUDE-CODE-2026-08-16.md`, rule 4 of the write-ahead
+journal and tick 3 of the final review, which assign the detection to `SessionStart`).
 
-**O usuario decidiu pelo `SessionStart`**, alinhando o codigo ao plano. Criterio
-de desempate: **zero repeticao** ao usuario. **Trade-off aceito e explicito:**
-um orfao criado no meio da sessao **so aparece na sessao seguinte**. A
-recuperacao continua disponivel na hora por `todo_health.py`, que imprime as
-mesmas linhas `TAB_*` sob demanda, sem depender do hook.
+**The user decided on `SessionStart`**, aligning the code with the plan. Tie-breaker: **zero
+repetition** to the user. **Trade-off accepted and explicit:** an orphan created in the middle of
+a session **only appears in the next session**. Recovery remains available at any time through
+`todo_health.py`, which prints the same `TAB_*` lines on demand, without depending on the hook.
 
-### `hook_event_name` ausente ou desconhecido
+### `hook_event_name` absent or unknown
 
-- **Ausente/vazio** (invocacao manual, harness de terceiro, payload
-  truncado) -> assume `SessionStart`. E o lado que **nao repete** (assumir
-  `UserPromptSubmit` emitiria a cada turno, o defeito original), e e o
-  conjunto informativo para um consumidor manual. Emitir nada deixaria o
-  hook indistinguivel de "nenhum sinal ativo".
-- **Desconhecido** (`PreToolUse`, `Stop`, nome futuro) -> nao casa nenhuma
-  chave e **nao emite nada**. Evento para o qual ninguem projetou o conteudo
-  merece silencio, nao ruido.
-- Comparacao **case-insensitive**, com `strip()`.
+- **Absent/empty** (manual invocation, third-party harness, truncated payload) -> assumes
+  `SessionStart`. It is the side that **does not repeat** (assuming `UserPromptSubmit` would emit on
+  every turn, the original defect), and it is the informational set for a manual consumer. Emitting
+  nothing would leave the hook indistinguishable from "no active signal".
+- **Unknown** (`PreToolUse`, `Stop`, a future name) -> matches no key and **emits nothing**. An event
+  for which nobody designed the content deserves silence, not noise.
+- Comparison **case-insensitive**, with `strip()`.
 
-### Deduplicacao por sessao
+### Deduplication per session
 
-Somente no evento por-turno (`UserPromptSubmit`): um sinal com as **mesmas
-reasons** nao se repete no mesmo `session_id`. Se o fato mudar
-(`inbox_files=1` -> `inbox_files=2`), o sinal volta a ser emitido -- dedup
-nunca silencia informacao nova.
+Only on the per-turn event (`UserPromptSubmit`): a signal with the **same reasons** does not repeat
+in the same `session_id`. If the fact changes (`inbox_files=1` -> `inbox_files=2`), the signal is
+emitted again -- dedup never silences new information.
 
-- Estado: um arquivo JSON por sessao num diretorio privado do usuario
-  (`$XDG_RUNTIME_DIR/tab_pendencias_hook_state`, ou
-  `~/.cache/tab_pendencias_hook_state` sem ele), criado com modo 0700 e
-  recusado se for symlink, de outro dono ou gravavel por grupo e outros.
-  **Nunca** `tempfile.gettempdir()` (/tmp e compartilhado entre usuarios) e
-  **nunca** dentro do repositorio do usuario. O
-  `session_id` vira digest hex (sem travessia de caminho); escrita atomica
-  por `os.replace`; limpeza por TTL de 7 dias e teto de arquivos.
-- `SessionStart` **nao** e deduplicado de proposito: dispara poucas vezes por
-  sessao e cada disparo (`startup`/`resume`/`clear`/`compact`) segue um reset
-  de contexto -- suprimir ali apagaria a injecao quando ela mais importa.
-- Sem `session_id`, ou com estado ilegivel: **fail-open**, emite.
+- State: one JSON file per session in a private user directory (`$XDG_RUNTIME_DIR/tab_pendencias_hook_state`,
+  or `~/.cache/tab_pendencias_hook_state` without it), created with mode 0700 and refused if it is a
+  symlink, owned by someone else, or writable by group or others. **Never** `tempfile.gettempdir()`
+  (/tmp is shared between users) and **never** inside the user's repository. The `session_id` becomes
+  a hex digest (no path traversal); atomic write via `os.replace`; cleanup by a 7-day TTL and a file cap.
+- `SessionStart` is **not** deduplicated on purpose: it fires a few times per session and each firing
+  (`startup`/`resume`/`clear`/`compact`) follows a context reset -- suppressing it there would erase the
+  injection exactly when it matters most.
+- Without a `session_id`, or with unreadable state: **fail-open**, emits.
 
-## Formatos de saida
+## Output formats
 
-- **Prosa** (`format_human`): uma linha por sinal ativo, que começa pelo
-  ID do sinal: `TAB_ID: texto (motivos)`.
-- **Hook adapter**: JSON `{"continue": true, "hookSpecificOutput": {...}}`, com a prosa
-  em `hookSpecificOutput.additionalContext`. Emite só a linha de prosa; sem sinal ativo,
-  não emite `hookSpecificOutput`. A linha máquina (`format_machine`) fica para o CLI
-  `todo_health.py`, que não passa pelo hook.
+- **Prose** (`format_human`): one line per active signal, starting with the signal ID:
+  `TAB_ID: text (reasons)`.
+- **Hook adapter**: JSON `{"continue": true, "hookSpecificOutput": {...}}`, with the prose in
+  `hookSpecificOutput.additionalContext`. It emits only the prose line; with no active signal, it does
+  not emit `hookSpecificOutput`. The machine line (`format_machine`) is for the `todo_health.py` CLI,
+  which does not go through the hook.
 
-## Fronteiras
+## Boundaries
 
-- Nao chama `run_intake`, WSJF, LLM nem rede.
-- Nao escreve `TODO.md` nem muta journal.
-- Nao implica full reorder: tempo/idade -> triagem, nao reordenacao cega.
+- It does not call `run_intake`, WSJF, an LLM or the network.
+- It does not write `TODO.md` nor mutate the journal.
+- It does not imply a full reorder: time/age -> triage, not blind reordering.
