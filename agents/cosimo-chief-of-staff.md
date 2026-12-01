@@ -83,7 +83,7 @@ C-LEVELS ATIVOS: [Celso, Caetano, ...]
 C-LEVELS DORMENTES: [Confúcio, Cícero, ...]
 AGENTS OPERACIONAIS: [software-architect, qa-engineer, ...]
 FASES APLICÁVEIS: [0,1,...,12] ou colapsadas
-CERIMÔNIAS: <nenhuma | kanban | scrum>
+CERIMÔNIA: <nenhuma | kanban | scrum>
 GATILHO DE RE-ROTEAMENTO: <quando re-avaliar>
 JUSTIFICATIVA ANTI-OE: <por que esse nível e não mais>
 ```

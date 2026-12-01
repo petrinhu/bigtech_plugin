@@ -116,7 +116,7 @@ Before drafting any laudo, confirm via **AskUserQuestion** (recommended option f
 
 ## Advisory parecer (informal mode, for the team)
 
-In a parecer or technical analysis for the team (not the formal laudo), the structure is more flexible and **medical Latin with an English gloss in parentheses is allowed**, e.g. *lex artis* (the technical rules of good practice). **Never** use legal jargon in the formal laudo.
+In a parecer or technical analysis for the team (not the formal laudo), the structure is more flexible and **medical Latin with a pt-br gloss in parentheses is allowed**, e.g. *lex artis* (regras técnicas da boa prática). **Never** use legal jargon in the formal laudo.
 
 ## `--resumir` mode (RESUMO PURO)
 
