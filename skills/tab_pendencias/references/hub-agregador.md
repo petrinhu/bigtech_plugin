@@ -1,54 +1,46 @@
-# Hub agregador (TAB-HUB-001)
+# Aggregator hub (TAB-HUB-001)
 
-> Reference do produto. O hub e **view derivada read-only**. Nao e
-> backlog, nao e INBOX, nao recebe `--add` / `--drain`.
+> Product reference. The hub is a **derived view, read-only**. It is not a backlog, not an INBOX, and it does not receive `--add` / `--drain`.
 
-## O que e
+## What it is
 
-Um `TODO.md` (ou painel) que **agrega contagens** de varios `TODO.md` de
-projeto. A fonte da verdade continua sendo cada projeto.
+A `TODO.md` (or panel) that **aggregates counts** from several project `TODO.md` files. The source of truth remains each project.
 
 ```text
-pedido / descoberta
-  -> TODO do projeto fonte (intake)
-  -> regeneracao do hub (script externo, se existir)
-  -> view atualizada
+request / discovery
+  -> source project TODO (intake)
+  -> hub regeneration (external script, if one exists)
+  -> updated view
 ```
 
-## O que NAO e
+## What it is NOT
 
-- Fila editavel de trabalho.
-- Destino de `DISCOVERED_WORK` ou de mensagem de bus.
-- Lugar para secao `## INBOX (descobertas não priorizadas)` (que, num
-  `TODO.md` de projeto, vem ANTES da tabela -- ver `frescor-da-tabela.md` SS5).
-- Substituto do `TODO.md` de um projeto.
+- An editable work queue.
+- A destination for `DISCOVERED_WORK` or for a bus message.
+- A place for a `## INBOX (descobertas não priorizadas)` section (which, in a project `TODO.md`, comes BEFORE the table -- see `frescor-da-tabela.md` SS5).
+- A replacement for a project's `TODO.md`.
 
-## Protecao mecanica no produto
+## Mechanical protection in the product
 
-Se o diretorio do `TODO.md` tiver `.tab_pendencias.ini` com:
+If the `TODO.md` directory has a `.tab_pendencias.ini` file with:
 
 ```ini
 [hub]
 derived = true
 ```
 
-entao `todo_intake.run_intake` e `todo_intake.run_drain` em **`--apply`**
-recusam a escrita com erro `hub_is_derived_readonly`. Dry-run ainda pode
-classificar (diagnostico), mas nao grava.
+then `todo_intake.run_intake` and `todo_intake.run_drain` under **`--apply`** refuse the write with the error `hub_is_derived_readonly`. Dry-run can still classify (diagnostics), but it does not write.
 
-Funcoes: `todo_intake.is_derived_hub(todo_path)`.
+Function: `todo_intake.is_derived_hub(todo_path)`.
 
-## Gerador
+## Generator
 
-Este produto **nao** embute gerador de hub (anti-OE). Se o ecossistema
-tiver um script deterministico, ele roda **depois** da mudanca no TODO
-de projeto, ou marca a view como stale de forma objetiva.
+This product does **not** embed a hub generator (anti-OE, that is, anti over-engineering). If the ecosystem has a deterministic script, it runs **after** the change in the project TODO, or it marks the view as stale in an objective way.
 
-Item de backlog do proprio produto: `TAB-HUB-GEN` (gerador, se algum dia
-for necessario). Ate la, hub e documentacao + guarda de escrita.
+Backlog item of the product itself: `TAB-HUB-GEN` (generator, if it is ever needed). Until then, the hub is documentation plus a write guard.
 
-## Como marcar um hub
+## How to mark a hub
 
-1. Crie o arquivo de view (pode ser Markdown com contagens).
-2. Coloque `.tab_pendencias.ini` ao lado com `[hub] derived = true`.
-3. Nao anexe INBOX. Nao rode intake com `--apply` ali.
+1. Create the view file (it can be Markdown with counts).
+2. Place `.tab_pendencias.ini` next to it with `[hub] derived = true`.
+3. Do not attach an INBOX. Do not run intake with `--apply` there.
