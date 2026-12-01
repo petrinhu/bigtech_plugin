@@ -1,3 +1,13 @@
+## [2.3.6] - 2026-12-01
+
+Patch: wave 6 is complete. The agents, skills, principles, LLM.md and house manuals have English bodies, and the README's English half is fully English. All agents and skills still report to the leader in pt-br. No change to hooks, commands or triggers.
+
+Patch: a onda 6 está completa. Os agents, skills, princípios, LLM.md e manuais house têm o corpo em inglês, e a metade em inglês do README está totalmente em inglês. Todos os agents e skills seguem reportando ao líder em pt-br. Sem mudança de hooks, comandos ou gatilhos.
+
+### Changed
+
+- **Onda 6 completa (R5, I18N-155 a 157).** O README passa a ter a metade em inglês totalmente em inglês (I18N-155 e 156). Agents, skills, princípios, LLM.md e manuais house têm o corpo em inglês, e os agents e skills seguem reportando ao líder em pt-br (I18N-157).
+
 ## [2.3.5] - 2026-12-01
 
 Patch: the bodies of the remaining 37 agents move to English, so all 71 agents now have their bodies in English. Frontmatter, descriptions, tools, triggers and the closing line "Report to main thread in pt-br." are unchanged, so every agent keeps reporting to the leader in pt-br. No change to hooks, commands or triggers.
