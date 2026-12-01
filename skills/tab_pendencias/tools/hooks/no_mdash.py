@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-~/.claude/hooks/no_mdash.py
+<config>/hooks/no_mdash.py
 
 Blocks em-dash (U+2014) and en-dash (U+2013) ONLY in content that the
 end user will read rendered: HTML pages, README.md and
@@ -13,7 +13,7 @@ DOES NOT block internal content:
   .cpp, .h, .hpp, .qml, .java, .kt, .rb, .pl, .lua, .sql, .yml, .yaml,
   .toml, .json, .ini, .conf, .htaccess, .env, .gitignore, .lock).
 - Internal docs (TODO.md, MEMORY.md, CLAUDE.md, AGILE.md, AGENTS.md,
-  GEMINI.md), files under `~/.claude/`, under `docs/auditoria/`,
+  GEMINI.md), files under the config dir, under `docs/auditoria/`,
   `docs/superpowers/`, `docs/lgpd/`, `tests/`, `.githooks/`, `vendor/`,
   `node_modules/`, `.git/`.
 - String literals inside code (simple scope by extension; manual
@@ -43,12 +43,12 @@ Per-project opt-in: a .no_mdash.json file at the repo root lists the public docs
 one) share these functions, so they decide the same way. Without the file,
 the rule is the usual one. Invalid JSON warns and follows the default rule.
 
-Usage (in ~/.claude/settings.json):
+Usage (in the settings.json of your Claude Code config dir):
 {
   "hooks": {
     "PreToolUse": [
       { "matcher": "Write|Edit|MultiEdit",
-        "hooks": [{"type": "command", "command": "python3 ~/.claude/hooks/no_mdash.py"}] }
+        "hooks": [{"type": "command", "command": "python3 <path>/no_mdash.py"}] }
     ]
   }
 }
@@ -96,7 +96,7 @@ PUBLIC_PATH_FRAGMENTS = (
     "/docs/site/",
     "/dist/",
     "/build/",
-    # GusWorld canon — prose vai pra livro publicado Vol 1+Vol 2
+    # narrative canon: prose goes to a published book
     "/docs/narrative/",
     "/docs/book/",
 )
@@ -318,7 +318,7 @@ def decidir(file_path: str, publico=None, rel=None):
 
     # 3) .md or .txt content inside folders served to the user.
     if ext in (".md", ".txt"):
-        # Supreme canon exceptions (in-world-docs prose in-character, GusWorld)
+        # Canon exceptions (in-world-docs prose in-character)
         for exc in PUBLIC_PATH_EXCEPTIONS:
             if base == exc:
                 return False, "excecao de canon (in-world-docs)"
