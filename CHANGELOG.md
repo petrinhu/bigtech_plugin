@@ -1,3 +1,13 @@
+## [2.3.5] - 2026-12-01
+
+Patch: the bodies of the remaining 37 agents move to English, so all 71 agents now have their bodies in English. Frontmatter, descriptions, tools, triggers and the closing line "Report to main thread in pt-br." are unchanged, so every agent keeps reporting to the leader in pt-br. No change to hooks, commands or triggers.
+
+Patch: o corpo dos 37 agents restantes passa para inglês, então os 71 agents agora têm o corpo em inglês. Frontmatter, descriptions, ferramentas, gatilhos e a linha final "Report to main thread in pt-br." ficam iguais, então todos os agents seguem reportando ao líder em pt-br. Sem mudança de hooks, comandos ou gatilhos.
+
+### Changed
+
+- **Corpo dos 71 agents em inglês.** Os agents de `agents/3d-artist-rigger.md` a `agents/visual-design-director.md` (I18N-111 a 154) têm o corpo em inglês. Cada um termina com "Report to main thread in pt-br." (Q-02 e Q-14).
+
 ## [2.3.4] - 2026-12-01
 
 Patch: the bodies of 22 agents (from `3d-artist-rigger` to `engineering-manager`) move to English. Frontmatter, descriptions, tools, triggers and the closing line "Report to main thread in pt-br." are unchanged, so these agents keep reporting to the leader in pt-br. No change to hooks, commands or triggers.
