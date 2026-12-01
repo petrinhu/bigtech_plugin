@@ -1,19 +1,19 @@
 <!--
   docs/house sync
   origem: vault claudebrain / CONTRACT.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 860bbace0fdab523408ed9f40d6ea05e62bf237a15d22febc512bb9bb1da4861
+  sync_date: 2026-12-01
+  hmac_vault_sha256: b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
 # AI Coder Contract  -  Best Practices, Architecture & Standards
 
-> **Cópia canônica** na raiz do vault. Versão estável espelhada em [[Resources/Standards/CONTRACT]].
+> **Canonical copy** at the vault root. Stable version mirrored at [[Resources/Standards/CONTRACT]].
 
-## Referências cruzadas
+## Cross-references
 
-- Manuais irmãos: [[AGILE]] · [[TESTES]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
+- Sibling manuals: [[AGILE]] · [[TESTES]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
 - Hub: [[Standards]] · [[CLAUDE]]
 
 ---
@@ -71,7 +71,7 @@ Identify layer (Front / Mid / Back / Foundation; the user's layering rules preva
 Apply SOLID + Design Pattern rules
       │
       ▼
-Lógica de produto: teste que falha → vê falhar → código mínimo → vê passar → refatora
+Product logic: failing test → see it fail → minimal code → see it pass → refactor
       │
       ▼
 Commit with Conventional Commits format
@@ -188,7 +188,7 @@ class RepositorioNulo : public IRepositorioProdutos {
 // CORRECT  -  explicit null object that documents intent
 class RepositorioNulo : public IRepositorioProdutos {
     QVector<Produto> buscar(const QString&) override {
-        qWarning() << "RepositorioNulo: operação não suportada";
+        qWarning() << "RepositorioNulo: operation not supported";
         return {};
     }
 };
@@ -406,7 +406,7 @@ void processar(Item c) {
 void processar(const Item& c) {
     if (!c.valida()) return;
     if (cache.tem(c.id)) return;
-    if (!api.disponivel()) { reportarErro("API indisponível"); return; }
+    if (!api.disponivel()) { reportarErro("API unavailable"); return; }
     // actual logic at top level
 }
 ```
@@ -422,7 +422,7 @@ void processar(const Item& c) {
 i++;  // increment i
 
 // CORRECT
-// API externa usa páginas base-1; nossa API interna usa base-0
+// External API uses 1-based pages; our internal API uses 0-based
 pagina++;
 ```
 
@@ -457,35 +457,35 @@ QPixmap px = img.scaled(TAMANHO_MINIATURA);
 
 ### 6.7 DRY  -  Don't Repeat Yourself
 
-**Regra de Três:** Na **primeira** ocorrência, escreva. Na **segunda**, registre a repetição. Na **terceira**, extraia.
+**Rule of Three:** On the **first** occurrence, write it. On the **second**, record the repetition. On the **third**, extract it.
 
 ```cpp
-// 1ª e 2ª ocorrências: duplicação aceitável (WET  -  Write Everything Twice)
+// 1st and 2nd occurrences: acceptable duplication (WET  -  Write Everything Twice)
 QString formatarPreco(double v)  { return QString("R$ %1").arg(v, 0, 'f', 2); }
 QString formatarSaldo(double v)  { return QString("R$ %1").arg(v, 0, 'f', 2); }
 
-// 3ª ocorrência: EXTRAIA  -  nomeie a razão comum de mudança
-// Razão: "formatação de valores monetários em BRL"
+// 3rd occurrence: EXTRACT  -  name the common reason to change
+// Reason: "formatting of monetary values in BRL"
 QString formatarBRL(double valor, int casas = 2) {
     return QString("R$ %1").arg(valor, 0, 'f', casas);
 }
 ```
 
-**Duplicação real vs. coincidência:**
+**Real duplication vs. coincidence:**
 
-| Tipo | Definição | Regra |
+| Type | Definition | Rule |
 |------|-----------|-------|
-| **Duplicação real** | Mesmo conceito, mesma razão de mudar | MUST extrair |
-| **Coincidência** | Parece similar hoje; divergirá amanhã | MUST NOT unificar |
+| **Real duplication** | Same concept, same reason to change | MUST extract |
+| **Coincidence** | Looks similar today; will diverge tomorrow | MUST NOT unify |
 
 ```cpp
-// COINCIDÊNCIA  -  NÃO unificar mesmo tendo lógica idêntica hoje:
-// Regras de negócio distintas; mudarão de forma independente
+// COINCIDENCE  -  MUST NOT unify even though the logic is identical today:
+// Distinct business rules; they will change independently
 bool validarIdade(int anos)        { return anos >= 0 && anos <= 120; }
 bool validarAnoFabricacao(int ano) { return ano  >= 0 && ano  <= 120; }
 
-// DUPLICAÇÃO REAL  -  MUST extrair:
-// Mesma razão de mudar: "validar quantidade positiva com teto de estoque"
+// REAL DUPLICATION  -  MUST extract:
+// Same reason to change: "validate positive quantity with a stock ceiling"
 bool validarQuantidade(int qtd)  { return qtd > 0 && qtd <= 9999; }
 bool validarEstoque(int estoq)   { return estoq > 0 && estoq <= 9999; }
 // → bool validarQuantidadePositiva(int val) { return val > 0 && val <= 9999; }
@@ -645,8 +645,8 @@ Format: `<type>(<scope>): <description>`
 
 ```bash
 # CORRECT examples
-git commit -m "feat(filtros): add real-time chip filter applied to loaded grid"
-git commit -m "fix(tema): type icon not rendering in QLabel RichText via data URI"
+git commit -m "feat(filters): add real-time chip filter applied to loaded grid"
+git commit -m "fix(theme): type icon not rendering in QLabel RichText via data URI"
 git commit -m "docs: add TESTES.md with complete audit and quality guide"
 git commit -m "chore: convert type images webp→png, remove webp files"
 
@@ -659,15 +659,15 @@ git commit -m "changes"
 ### 10.3 Branch Naming
 
 ```
-feat/nome-da-feature
-fix/descricao-do-bug
-refactor/modulo-afetado
-docs/nome-do-documento
-chore/ferramenta-ou-dep
-test/modulo-testado
+feat/feature-name
+fix/bug-description
+refactor/affected-module
+docs/document-name
+chore/tool-or-dep
+test/tested-module
 ```
 
-Faça o ramo de uma parte durar no máximo um dia. Suba a parte pela metade desligada, atrás de uma chave de recurso, porque assim o ramo cabe no dia.
+Keep a part's branch to one day at most. Push the part half-disabled, behind a feature flag, because that way the branch fits within the day.
 
 ### 10.4 Commit Checklist
 
@@ -688,7 +688,7 @@ Build, warnings and product-logic tests are checked by the CI, the only gate; th
 - MUST NOT amend published commits (use a new commit instead).
 - MUST NOT use `--no-verify` to skip hooks unless explicitly instructed.
 - MUST NOT batch unrelated changes into one commit.
-- MUST NOT juntar o merge a outro comando: ele roda sozinho, num comando curto, separado da conferência da publicação anterior.
+- MUST NOT combine the merge with another command: it runs alone, in a short command, separate from the check of the previous release.
 - MUST NOT commit generated files (build artifacts, `moc_*.cpp`, `qrc_*.cpp`).
 
 ### 10.6 Pull Request Description Template
@@ -710,17 +710,17 @@ Build, warnings and product-logic tests are checked by the CI, the only gate; th
 - [ ] CHANGELOG.md updated (if user-facing change)
 ```
 
-### 10.7 Pausa e retomada
+### 10.7 Pause and resume
 
-Agente pausado para num ponto limpo: commit do que está verde e patch do resto. A retomada é pelo mesmo agente.
+An agent paused at a clean point: commit what is green and a patch of the rest. Resumption is done by the same agent.
 
 ---
 
 ## 11. Testing & Audit Mandate
 
-> **Piso de testes.** Teste só para lógica de produto. O CI é o portão, uma vez, depois do push; sem CI na nuvem, o pré-CI seletivo ([TESTES.md](TESTES.md) T15) é o portão. Nada de teste de mutação, sabotagem, auditoria, reauditoria, varredura de gêmeos, checklist de perguntas do revisor, script de verificação extra nem portão local novo. Exceção: segurança, privacidade e deploy irreversível.
+> **Test floor.** Test only product logic. The CI is the gate, once, after the push; without cloud CI, the selective pre-CI ([TESTES.md](TESTES.md) T15) is the gate. No mutation testing, sabotage, audits, re-audits, twin-defect sweeps, reviewer question checklists, extra verification scripts or new local gates. Exception: security, privacy and irreversible deploy.
 
-> Sem CI na nuvem, onde este contrato diz "CI", leia o pré-CI seletivo.
+> Without cloud CI, where this contract says "CI", read the selective pre-CI.
 
 > Catalog of procedures, commands, and tools: **[TESTES.md](TESTES.md)**. Anything there beyond this floor runs only when the user asks.
 
@@ -729,7 +729,7 @@ Agente pausado para num ponto limpo: commit do que está verde e patch do resto.
 | Event | Required |
 |-------|----------|
 | Product logic added or changed | A test written first (TDD, T1), run by the CI |
-| Every push | O CI do ramo, uma vez; push só de docs roda só a busca de segredos e o portão de privacidade |
+| Every push | The branch's CI, once; a docs-only push runs only the secret scan and the privacy gate |
 | New dependency added | T5 (dependency scan) + T12 (CVE check), in the CI |
 | Auth/crypto code changed | T8 (secrets), T10 (SQL injection), A5 (dynamic analysis) |
 | Personal data touched | Privacy review (section 17) |
@@ -738,9 +738,9 @@ Agente pausado para num ponto limpo: commit do que está verde e patch do resto.
 ### Minimum Quality Gate (MUST pass before release)
 
 ```
-[ ] A versão só nasce depois do CI verde, sem ensaio duplicado: build,
-    testes de lógica de produto (T1), segredos (T8: 0 achados),
-    CVE (T12: 0 CRITICAL sem correção)
+[ ] A release is born only after green CI, with no duplicate rehearsal: build,
+    product-logic tests (T1), secrets (T8: 0 findings),
+    CVE (T12: 0 CRITICAL without a fix)
 ```
 
 - The CI MUST be the only gate. MUST NOT add mutation testing, sabotage, audits, re-audits, twin-defect sweeps, reviewer question checklists, extra verification scripts or new local gates.
@@ -748,37 +748,37 @@ Agente pausado para num ponto limpo: commit do que está verde e patch do resto.
 
 ### Post-Release Cleanup (per the user's rules)
 
-Após uma release ser efetivamente lançada (tag publicada + artefatos anexados + CI verde no remoto), limpe os builds e temporários do próprio trabalho conforme as regras do usuário; na falta delas, pergunte antes.
+After a release has actually shipped (tag published + artifacts attached + green CI on the remote), clean up the builds and temporary files of your own work according to the user's rules; if there are none, ask first.
 
-**Quando perguntar:** só quando as regras do usuário não definirem a limpeza, e somente após confirmação de release publicada (não após push comum, não após build local de teste, não antes de CI verde).
+**When to ask:** only when the user's rules do not define the cleanup, and only after confirming the release was published (not after a plain push, not after a local test build, not before green CI).
 
-**Pergunta padrão, só sem regras do usuário:**
+**Standard question, only without the user's rules** (the question stays in pt-br, the language the user reads):
 
 > "Release lançada. Quer apagar pastas desnecessárias geradas pelo ciclo de build/test (ex.: `build/`, `dist/`, `.venv/`, `target/`, `node_modules/`, caches)?"
 
-**Se o usuário disser não:** registrar e não tocar em nada.
+**If the user says no:** record it and do not touch anything.
 
-**Se o usuário disser sim:**
+**If the user says yes:**
 
-1. Varrer a raiz do projeto buscando candidatos comuns por stack:
-   - **Genéricos:** `build/`, `dist/`, `out/`, `tmp/`, `.cache/`, `coverage/`, `htmlcov/`
+1. Scan the project root for common candidates by stack:
+   - **Generic:** `build/`, `dist/`, `out/`, `tmp/`, `.cache/`, `coverage/`, `htmlcov/`
    - **Python:** `.venv/`, `__pycache__/`, `*.egg-info/`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `.hypothesis/`, `.tox/`, `.import_linter_cache/`
    - **C++/CMake:** `build/`, `build-*/`, `cmake-build-*/`, `_deps/`, `CMakeFiles/`, `Testing/`
    - **Rust:** `target/`
    - **Node/TS:** `node_modules/`, `.next/`, `.turbo/`, `.nuxt/`, `.svelte-kit/`
-   - **IDE/SO:** `.DS_Store`, `Thumbs.db`
-2. Listar cada candidato encontrado com tamanho aproximado (`du -sh`).
-3. **CONFIRMAR explicitamente cada grupo antes de remover** (operação destrutiva). Nunca apagar sem listar primeiro.
-4. Excluir caminhos rastreados pelo git ou que contenham mudanças não commitadas. Checar com `git status --ignored` e `git ls-files`.
-5. Excluir pastas que estão no `.gitignore` mas o usuário marcou como "manter" (ex.: `.venv/` em projetos que prefere preservar).
-6. Após remoção, mostrar resumo: "removidos X paths, Y MB liberados".
+   - **IDE/OS:** `.DS_Store`, `Thumbs.db`
+2. List each candidate found with approximate size (`du -sh`).
+3. **CONFIRM each group explicitly before removing** (destructive operation). Never delete without listing first.
+4. Exclude paths tracked by git or that contain uncommitted changes. Check with `git status --ignored` and `git ls-files`.
+5. Exclude folders that are in `.gitignore` but that the user marked as "manter" (keep) (e.g., `.venv/` in projects where they prefer to keep it).
+6. After removal, show a summary (in pt-br): "removidos X paths, Y MB liberados".
 
-**Regras invioláveis:**
+**Inviolable rules:**
 
-- NUNCA apagar pasta versionada (`src/`, `tests/`, `docs/`, etc.).
-- NUNCA apagar `dist/` se a release ainda não anexou os artefatos no servidor.
-- NUNCA apagar `.git/`, `.github/` nem a configuração de CI (`.github/workflows/`) ou outra config persistente.
-- Sempre listar antes, confirmar depois.
+- NEVER delete a versioned folder (`src/`, `tests/`, `docs/`, etc.).
+- NEVER delete `dist/` if the release has not yet attached the artifacts to the server.
+- NEVER delete `.git/`, `.github/`, the CI configuration (`.github/workflows/`) or other persistent config.
+- Always list first, then confirm.
 
 ---
 
@@ -786,7 +786,7 @@ Após uma release ser efetivamente lançada (tag publicada + artefatos anexados 
 
 ### 12.1 C++ / Qt *(Mandatory)*
 
-> Exemplo de stack do projeto (configurável). Os mandatos de memória, RAII e thread-safety abaixo valem como referência mesmo quando a stack for outra.
+> Example project stack (configurable). The memory, RAII and thread-safety mandates below remain valid as reference even when the stack is different.
 
 **Version:** defined by the project or the user's instructions; this manual does not fix a minimum version. Example: Qt 6.x.
 
@@ -835,7 +835,7 @@ strcpy/strcat  // use QString or std::string
 ```
 
 **Build:**
-- Cabeçalho pré-compilado nos cabeçalhos estáveis; `-ftime-trace` uma vez antes de otimizar o tempo de build.
+- Precompiled header in the stable headers; `-ftime-trace` once before optimizing build time.
 
 ---
 

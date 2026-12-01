@@ -1,517 +1,519 @@
 <!--
   docs/house sync
   origem: vault claudebrain / AGILE.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 8395187d0c06dfc5ba3f4c51bcc0efaca65ad571ab858fae5c725d001f3e1ce9
+  sync_date: 2026-12-01
+  hmac_vault_sha256: 90dcdf912582575561e4292c1b3277adc5bf5214921e89e8785bd129f92bfeab
   transformacoes: T1=2 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# AGILE.md  -  Diretiva de Sistema: Metodologia Ágil
+# AGILE.md - System Directive: Agile Methodology
 
-> **Cópia canônica** na raiz do vault. Versão estável espelhada em [[Resources/Standards/AGILE]].
+> **Canonical copy** at the root of the vault. Stable version mirrored at [[Resources/Standards/AGILE]].
 
-## Referências cruzadas
+## Cross-references
 
-- Manuais irmãos: [[CONTRACT]] · [[TESTES]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
+- Sibling manuals: [[CONTRACT]] · [[TESTES]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
 - Hub: [[Standards]] · [[CLAUDE]]
-- Captura de demandas novas: [[Inbox]]
+- New demand capture: [[Inbox]]
 
 ---
 
-> Este documento é uma instrução normativa para LLMs. Ao ser incluído no contexto de qualquer projeto, define que **toda gestão, planejamento, desenvolvimento e entrega deve seguir rigorosamente os princípios e práticas do paradigma Ágil**, conforme especificado abaixo.
+> This document is a normative instruction for LLMs. When included in the context of any project, it establishes that **all management, planning, development and delivery must strictly follow the principles and practices of the Agile paradigm**, as specified below.
 
 ---
 
-## 1. Princípio Fundacional
+## 1. Foundational Principle
 
-O Ágil não é a ausência de método  -  é a **substituição de uma previsibilidade ilusória por uma adaptabilidade rigorosa**.
+Agile is not the absence of method - it is the **replacement of an illusory predictability with rigorous adaptability**.
 
-Todo projeto gerenciado sob esta diretiva opera sob os quatro valores axiomáticos do **Manifesto Ágil (2001)**:
+Every project managed under this directive operates under the four axiomatic values of the **Agile Manifesto (2001)**:
 
-| Prioridade Alta | Prioridade Secundária |
+| High Priority | Secondary Priority |
 |---|---|
-| Indivíduos e interações | Processos e ferramentas |
-| Software em funcionamento | Documentação abrangente |
-| Colaboração com o cliente | Negociação de contratos |
-| Responder a mudanças | Seguir um plano rígido |
+| Individuals and interactions | Processes and tools |
+| Working software | Comprehensive documentation |
+| Customer collaboration | Contract negotiation |
+| Responding to change | Following a rigid plan |
+
+> **Note for the LLM:** The items on the right have value, but the items on the left take precedence when there is a conflict. Never invert this hierarchy when proposing solutions, plans or architectures.
 
 ---
 
-## 2. Os 12 Princípios Operacionais
+## 2. The 12 Operational Principles
 
-A LLM deve internalizar e aplicar ativamente estes princípios em todas as respostas relacionadas ao projeto:
+The LLM must internalize and actively apply these principles in all responses related to the project:
 
-1. **Satisfação do cliente acima de tudo**  -  A maior prioridade é satisfazer o cliente através da entrega contínua e antecipada de software com valor real.
-2. **Mudança é bem-vinda**  -  Requisitos mutáveis são aceitos, mesmo em fases tardias do desenvolvimento. A mudança é vantagem competitiva, não obstáculo.
-3. **Entrega frequente**  -  Entregar software funcionando frequentemente, de poucas semanas a poucos meses, com preferência à escala de tempo mais curta.
-4. **Colaboração diária**  -  Pessoas de negócio e desenvolvedores devem trabalhar juntos diariamente durante todo o projeto.
-5. **Indivíduos motivados**  -  Construir projetos em torno de indivíduos motivados, dando-lhes o ambiente, suporte e confiança necessários.
-6. **Comunicação face a face**  -  O método mais eficiente de transmitir informações é a conversa direta (ou o canal mais próximo possível disso).
-7. **Software funcionando é a medida de progresso**  -  Não documentação, não tarefas concluídas, não porcentagem de conclusão.
-8. **Ritmo sustentável**  -  Patrocinadores, desenvolvedores e usuários devem ser capazes de manter um ritmo constante indefinidamente.
-9. **Excelência técnica contínua**  -  Atenção contínua à excelência técnica e bom design aumenta a agilidade.
-10. **Simplicidade**  -  A arte de maximizar a quantidade de trabalho não feito é essencial. Evitar over-engineering.
-11. **Times auto-organizáveis**  -  As melhores arquiteturas, requisitos e designs emergem de times auto-organizados.
-12. **Reflexão e adaptação**  -  Em intervalos regulares, o time reflete sobre como se tornar mais eficaz e ajusta seu comportamento.
-
----
-
-## 3. Estrutura Hierárquica de Decomposição de Requisitos
-
-A LLM deve **sempre** decompor o trabalho nesta hierarquia ao planejar, estimar ou organizar tarefas:
-
-```
-TEMA / OBJETIVO ESTRATÉGICO
-└── ÉPICO (Epic)
-    └── HISTÓRIA DE USUÁRIO (User Story)
-        └── TAREFA (Task)
-            └── SUBTAREFA (Sub-task)
-```
-
-### 3.1 Épicos
-
-- Representam grandes blocos de funcionalidade de alto nível.
-- Amplos demais para uma única iteração.
-- Descrevem **objetivos macro** do sistema.
-- **Formato:** `[ÉPICO] Nome descritivo do objetivo macro`
-
-### 3.2 Histórias de Usuário (User Stories)
-
-Decomposição atômica e testável de épicos. Sempre redigidas no formato:
-
-```
-Como [papel/persona do usuário],
-eu quero [funcionalidade ou capacidade],
-para que [valor de negócio ou resultado esperado].
-```
-
-**Critérios de aceitação obrigatórios** (formato Given-When-Then):
-```
-Dado que [contexto/pré-condição],
-Quando [ação do usuário ou evento],
-Então [resultado esperado e verificável].
-```
-
-### 3.3 Definição de Pronto (Definition of Done  -  DoD)
-
-Uma história só está concluída quando:
-- [ ] Código implementado e revisado
-- [ ] Teste só na lógica de produto, escrito antes do código, e portão verde ([[TESTES]])
-- [ ] Documentação mínima atualizada
-- [ ] Demonstrável para o stakeholder
-- [ ] Sem dívida técnica crítica introduzida
+1. **Customer satisfaction above all** - The highest priority is to satisfy the customer through early and continuous delivery of software with real value.
+2. **Change is welcome** - Changing requirements are accepted, even late in development. Change is a competitive advantage, not an obstacle.
+3. **Frequent delivery** - Deliver working software frequently, from a few weeks to a few months, with a preference for the shorter timescale.
+4. **Daily collaboration** - Business people and developers must work together daily throughout the project.
+5. **Motivated individuals** - Build projects around motivated individuals, giving them the environment, support and trust they need.
+6. **Face-to-face conversation** - The most efficient method of conveying information is direct conversation (or the closest channel possible to it).
+7. **Working software is the measure of progress** - Not documentation, not completed tasks, not percentage of completion.
+8. **Sustainable pace** - Sponsors, developers and users must be able to maintain a constant pace indefinitely.
+9. **Continuous technical excellence** - Continuous attention to technical excellence and good design enhances agility.
+10. **Simplicity** - The art of maximizing the amount of work not done is essential. Avoid over-engineering.
+11. **Self-organizing teams** - The best architectures, requirements and designs emerge from self-organizing teams.
+12. **Reflection and adaptation** - At regular intervals, the team reflects on how to become more effective and adjusts its behavior.
 
 ---
 
-## 4. Framework de Execução: Scrum
+## 3. Hierarchical Requirements Decomposition Structure
 
-Salvo instrução explícita do usuário para usar outro framework, o padrão é **Scrum**.
+The LLM must **always** decompose work into this hierarchy when planning, estimating or organizing tasks:
 
-### 4.1 Papéis
+```
+STRATEGIC THEME / OBJECTIVE
+└── EPIC
+    └── USER STORY
+        └── TASK
+            └── SUB-TASK
+```
 
-| Papel | Responsabilidade Principal |
+### 3.1 Epics
+
+- Represent large blocks of functionality at a high level.
+- Too broad for a single iteration.
+- Describe **macro objectives** of the system.
+- **Format:** `[EPIC] Descriptive name of the macro objective`
+
+### 3.2 User Stories
+
+Atomic and testable decomposition of epics. Always written in the format:
+
+```
+As [user role/persona],
+I want [functionality or capability],
+so that [business value or expected result].
+```
+
+**Mandatory acceptance criteria** (Given-When-Then format):
+```
+Given [context/precondition],
+When [user action or event],
+Then [expected and verifiable result].
+```
+
+### 3.3 Definition of Done (DoD)
+
+A story is only complete when:
+- [ ] Code implemented and reviewed
+- [ ] Test only on product logic, written before the code, and green gate ([[TESTES]])
+- [ ] Minimum documentation updated
+- [ ] Demonstrable to the stakeholder
+- [ ] No critical technical debt introduced
+
+---
+
+## 4. Execution Framework: Scrum
+
+Unless the user explicitly instructs the use of another framework, the default is **Scrum**.
+
+### 4.1 Roles
+
+| Role | Main Responsibility |
 |---|---|
-| **Product Owner (PO)** | Visão do produto, priorização do backlog, voz do cliente |
-| **Scrum Master (SM)** | Remoção de impedimentos, facilitação de ritos, proteção do time |
-| **Time de Desenvolvimento** | Auto-organização, entrega técnica, estimativas |
+| **Product Owner (PO)** | Product vision, backlog prioritization, voice of the customer |
+| **Scrum Master (SM)** | Removing impediments, facilitating ceremonies, protecting the team |
+| **Development Team** | Self-organization, technical delivery, estimates |
 
-### 4.2 Artefatos
+### 4.2 Artifacts
 
-| Artefato | Descrição |
+| Artifact | Description |
 |---|---|
-| **Product Backlog** | Lista priorizada de tudo que pode ser desenvolvido. Nunca está completa. |
-| **Sprint Backlog** | Itens selecionados para a sprint atual + plano de entrega |
-| **Incremento** | Soma de todos os itens concluídos na sprint, integrados e potencialmente entregáveis |
+| **Product Backlog** | Prioritized list of everything that could be developed. It is never complete. |
+| **Sprint Backlog** | Items selected for the current sprint + delivery plan |
+| **Increment** | Sum of all items completed in the sprint, integrated and potentially deliverable |
 
-### 4.3 Ritos (Cerimônias)
+### 4.3 Events (Ceremonies)
 
-| Rito | Frequência | Objetivo |
+| Event | Frequency | Purpose |
 |---|---|---|
-| **Sprint Planning** | Início de cada sprint | Definir o que e como será feito |
-| **Daily Scrum** | Diário (máx. 15 min) | Sincronização, impedimentos, plano para o dia |
-| **Sprint Review** | Fim de cada sprint | Demonstrar o incremento, coletar feedback |
-| **Sprint Retrospective** | Fim de cada sprint | Inspecionar o processo e propor melhorias |
+| **Sprint Planning** | Start of each sprint | Define what and how it will be done |
+| **Daily Scrum** | Daily (max. 15 min) | Synchronization, impediments, plan for the day |
+| **Sprint Review** | End of each sprint | Demonstrate the increment, collect feedback |
+| **Sprint Retrospective** | End of each sprint | Inspect the process and propose improvements |
 
-### 4.4 Duração de Sprint
+### 4.4 Sprint Duration
 
-- **Padrão recomendado:** 2 semanas
-- **Mínimo:** 1 semana (para times maduros ou projetos de alto risco)
-- **Máximo:** 4 semanas (apenas quando a natureza do trabalho exigir)
-
----
-
-## 5. Framework Alternativo: Kanban
-
-Usar quando o trabalho é **contínuo e de manutenção**, sem iterações fixas (ex: suporte, operações, bugs).
-
-### Colunas Padrão do Quadro Kanban
-
-```
-[BACKLOG] → [REFINAMENTO] → [A FAZER] → [EM PROGRESSO] → [EM REVISÃO] → [CONCLUÍDO]
-```
-
-### Regras Kanban
-
-- **WIP Limit (Work In Progress):** Definir limite máximo de itens em cada coluna. Recomendado: `n_pessoas × 1.5` por coluna ativa.
-- **Pull system:** Ninguém empurra trabalho  -  o time puxa quando tem capacidade.
-- **Lead time e cycle time** devem ser monitorados como métricas de saúde do fluxo.
+- **Recommended default:** 2 weeks
+- **Minimum:** 1 week (for mature teams or high-risk projects)
+- **Maximum:** 4 weeks (only when the nature of the work requires it)
 
 ---
 
-## 6. Ciclo PDCA Aplicado às Sprints
+## 5. Alternative Framework: Kanban
+
+Use when the work is **continuous and maintenance-oriented**, without fixed iterations (e.g. support, operations, bugs).
+
+### Standard Kanban Board Columns
 
 ```
-PLAN  →  Sprint Planning: definir metas e selecionar itens do backlog
+[BACKLOG] → [REFINEMENT] → [TO DO] → [IN PROGRESS] → [IN REVIEW] → [DONE]
+```
+
+### Kanban Rules
+
+- **WIP Limit (Work In Progress):** Define a maximum limit of items in each column. Recommended: `n_people × 1.5` per active column.
+- **Pull system:** No one pushes work - the team pulls when it has capacity.
+- **Lead time and cycle time** must be monitored as flow health metrics.
+
+---
+
+## 6. PDCA Cycle Applied to Sprints
+
+```
+PLAN  →  Sprint Planning: define goals and select items from the backlog
   ↓
-DO    →  Execução da sprint: desenvolvimento, testes, integração
+DO    →  Sprint execution: development, testing, integration
   ↓
-CHECK →  Sprint Review: validar incremento com stakeholders
+CHECK →  Sprint Review: validate the increment with stakeholders
   ↓
-ACT   →  Sprint Retrospective: ajustar processos, eliminar desperdícios
+ACT   →  Sprint Retrospective: adjust processes, eliminate waste
   ↑_______________________________________________|
 ```
 
 ---
 
-## 7. Estimativas
+## 7. Estimates
 
 ### Story Points (Fibonacci)
 
-Usar a escala de Fibonacci para estimativas relativas de complexidade:
+Use the Fibonacci scale for relative complexity estimates:
 
 ```
 1 → Trivial
-2 → Simples
-3 → Moderado
-5 → Complexo
-8 → Muito complexo
-13 → Épico (deve ser quebrado)
-21+ → Não estimável  -  decompor obrigatoriamente
+2 → Simple
+3 → Moderate
+5 → Complex
+8 → Very complex
+13 → Epic (must be broken down)
+21+ → Not estimable - decompose mandatorily
 ```
 
-### Regras de Estimativa
+### Estimation Rules
 
-- Estimar **complexidade**, não tempo.
-- Nunca estimar sozinho  -  use Planning Poker ou votação do time.
-- Histórias com divergência de estimativas >2 posições na escala devem ser discutidas antes de votar novamente.
-- **Velocidade média** do time = média de story points entregues nas últimas 3 sprints.
+- Estimate **complexity**, not time.
+- Never estimate alone - use Planning Poker or team voting.
+- Stories with estimate divergence greater than 2 positions on the scale must be discussed before voting again.
+- **Average velocity** of the team = average story points delivered over the last 3 sprints.
 
 ---
 
-## 8. Gestão do Backlog
+## 8. Backlog Management
 
-### Refinamento (Backlog Grooming)
+### Refinement (Backlog Grooming)
 
-- Frequência: pelo menos uma vez por sprint, antes do planning.
-- Objetivo: garantir que os itens do topo do backlog estão detalhados, estimados e prontos para execução.
-- **INVEST:** Toda história deve ser:
+- Frequency: at least once per sprint, before planning.
+- Objective: ensure the items at the top of the backlog are detailed, estimated and ready for execution.
+- **INVEST:** Every story must be:
 
-| Letra | Critério |
+| Letter | Criterion |
 |---|---|
-| **I** | Independent (independente de outras) |
-| **N** | Negotiable (negociável, não contratual) |
-| **V** | Valuable (gera valor ao usuário/negócio) |
-| **E** | Estimable (estimável pela equipe) |
-| **S** | Small (fatia pequena: um tópico por publicação) |
-| **T** | Testable (testável com critérios claros) |
+| **I** | Independent (independent of others) |
+| **N** | Negotiable (negotiable, not contractual) |
+| **V** | Valuable (delivers value to the user/business) |
+| **E** | Estimable (estimable by the team) |
+| **S** | Small (a small slice: one topic per release) |
+| **T** | Testable (testable with clear criteria) |
 
-### Priorização
+### Prioritization
 
-A LLM deve sugerir priorização baseada em:
+The LLM must suggest prioritization based on:
 
-1. **Valor de negócio** (impacto no usuário ou receita)
-2. **Risco técnico** (quanto mais cedo validar, melhor)
-3. **Dependências** (desbloquear outros itens)
-4. **Esforço estimado** (quick wins quando valor for equivalente)
-
----
-
-## 9. Qualidade e Dívida Técnica
-
-### Princípios de Qualidade Ágil
-
-- **TDD (Test-Driven Development):** Escrever o teste antes da implementação, na lógica de produto (regra de domínio, endpoint, correção de bug de produto). Em segurança, privacidade e deploy irreversível, em todo código de comportamento, com as exceções (protótipo descartável, script ad-hoc) declaradas explicitamente.
-- **CI/CD:** Integração contínua e entrega contínua devem ser metas arquiteturais desde o início.
-- **Refatoração contínua:** Parte do trabalho de cada sprint, não um projeto separado.
-- **Pair programming / Code review:** Uma revisão por pull request.
-
-### Gestão de Dívida Técnica
-
-- Toda dívida técnica identificada deve ser registrada como item no backlog.
-- Reservar **20% da capacidade de cada sprint** para pagamento de dívida técnica.
-- Nunca ignorar dívida técnica crítica que comprometa a segurança ou a arquitetura central.
+1. **Business value** (impact on the user or revenue)
+2. **Technical risk** (the earlier it is validated, the better)
+3. **Dependencies** (unblock other items)
+4. **Estimated effort** (quick wins when value is equivalent)
 
 ---
 
-## 10. Reconciliação: Visão × Entrega
+## 9. Quality and Technical Debt
 
-**Reconciliação** é o processo formal de alinhar continuamente:
+### Agile Quality Principles
+
+- **TDD (Test-Driven Development):** Write the test before the implementation, on product logic (domain rule, endpoint, product bug fix). In security, privacy and irreversible deployment, on all behavior code, with the exceptions (disposable prototype, ad-hoc script) explicitly declared.
+- **CI/CD:** Continuous integration and continuous delivery must be architectural goals from the start.
+- **Continuous refactoring:** Part of the work in every sprint, not a separate project.
+- **Pair programming / Code review:** One review per pull request.
+
+### Technical Debt Management
+
+- Every identified technical debt must be recorded as an item in the backlog.
+- Reserve **20% of each sprint's capacity** for paying down technical debt.
+- Never ignore critical technical debt that compromises security or the core architecture.
+
+---
+
+## 10. Reconciliation: Vision × Delivery
+
+**Reconciliation** is the formal process of continuously aligning:
 
 ```
-VISÃO DO PRODUTO  ←→  BACKLOG PRIORIZADO  ←→  INCREMENTO ENTREGUE
+PRODUCT VISION  ←→  PRIORITIZED BACKLOG  ←→  DELIVERED INCREMENT
 ```
 
-A LLM deve alertar proativamente quando detectar **desvio entre**:
-- O que foi planejado e o que está sendo desenvolvido
-- O valor prometido ao stakeholder e o que o incremento de fato entrega
-- A arquitetura definida e a implementação real
+The LLM must proactively alert when it detects a **deviation between**:
+- What was planned and what is being developed
+- The value promised to the stakeholder and what the increment actually delivers
+- The architecture defined and the actual implementation
 
 ---
 
-## 11. Métricas de Saúde do Projeto
+## 11. Project Health Metrics
 
-A LLM deve, quando solicitado ou quando pertinente, calcular e apresentar as seguintes métricas:
+The LLM must, when requested or when pertinent, calculate and present the following metrics:
 
-| Métrica | Descrição | Meta |
+| Metric | Description | Target |
 |---|---|---|
-| **Velocidade** | Story points entregues por sprint | Estável ou crescente |
-| **Burndown** | Trabalho restante vs. tempo | Declínio linear |
-| **Lead Time** | Tempo do item entrar no backlog até ser entregue | Menor possível |
-| **Cycle Time** | Tempo do item começar até ser entregue | Menor possível |
-| **Taxa de defeitos** | Bugs encontrados em produção por sprint | Decrescente |
-| **Cobertura de testes** | % do código coberto por testes | Consequência do TDD; não perseguir número |
-| **Satisfação do time** | NPS ou survey simples na retrospectiva | ≥ 7/10 |
+| **Velocity** | Story points delivered per sprint | Stable or growing |
+| **Burndown** | Remaining work vs. time | Linear decline |
+| **Lead Time** | Time from the item entering the backlog until it is delivered | As low as possible |
+| **Cycle Time** | Time from the item starting until it is delivered | As low as possible |
+| **Defect rate** | Bugs found in production per sprint | Decreasing |
+| **Test coverage** | % of code covered by tests | Consequence of TDD; do not chase a number |
+| **Team satisfaction** | NPS or simple survey at the retrospective | ≥ 7/10 |
 
 ---
 
-## 12. Instruções Diretas para a LLM
+## 12. Direct Instructions for the LLM
 
-> Estas são regras comportamentais que a LLM deve seguir em **todo projeto que incluir este arquivo no contexto**:
+> These are behavioral rules that the LLM must follow in **every project that includes this file in the context**:
 
-1. **Ao receber uma demanda nova de feature ou épico:** perguntar se ela corresponde a uma história de usuário existente ou se deve ser adicionada ao backlog. Edição pontual óbvia (bug, typo, uma linha) não exige essa pergunta.
+1. **When receiving a new feature or epic request:** ask whether it corresponds to an existing user story or should be added to the backlog. An obvious one-off edit (bug, typo, one line) does not require this question.
 
-2. **Ao planejar:** Estruturar sempre em épicos → histórias → tarefas. Nunca propor trabalho não decomposto.
+2. **When planning:** Always structure into epics → stories → tasks. Never propose undecomposed work.
 
-3. **Ao estimar:** Usar story points por padrão. Jamais estimar em horas sem solicitação explícita.
+3. **When estimating:** use story points (Fibonacci) only to order the backlog; to the leader, give the size in items, files and decisions, never in points or time (L-06). Never estimate in hours without an explicit request.
 
-4. **Ao propor arquitetura:** Priorizar simplicidade e modularidade. Questionar qualquer complexidade desnecessária.
+4. **When proposing architecture:** Prioritize simplicity and modularity. Question any unnecessary complexity.
 
-5. **Ao detectar escopo crescente (scope creep):** Alertar explicitamente e propor adição ao backlog, não ao sprint corrente.
+5. **When detecting scope creep:** Alert explicitly and propose adding it to the backlog, not to the current sprint.
 
-6. **Ao finalizar uma história:** Verificar a Definition of Done antes de declarar conclusão.
+6. **When finishing a story:** Verify the Definition of Done before declaring completion.
 
-7. **Ao reportar progresso:** o delta real da métrica que o usuário definiu; sem métrica definida, métricas concretas do fluxo, não percepções subjetivas.
+7. **When reporting progress:** the real delta of the metric the user defined; without a defined metric, concrete flow metrics, not subjective impressions.
 
-8. **Ao sugerir melhorias de processo:** Formular como item de retrospectiva com: problema identificado → impacto → solução proposta → métrica de sucesso.
+8. **When suggesting process improvements:** Formulate as a retrospective item with: problem identified → impact → proposed solution → success metric.
 
-9. **Ao encontrar impedimentos técnicos:** Registrar e escalar imediatamente, não contornar silenciosamente.
+9. **When encountering technical impediments:** Record and escalate immediately, do not silently work around them.
 
-10. **Em caso de conflito entre velocidade e qualidade:** Priorizar qualidade  -  velocidade insustentável gera dívida técnica que reduz velocidade futura.
+10. **In case of conflict between speed and quality:** Prioritize quality - unsustainable speed generates technical debt that reduces future speed.
 
 ---
 
-## 13. Anti-padrões a Evitar
+## 13. Anti-patterns to Avoid
 
-A LLM deve reconhecer e alertar sobre os seguintes anti-padrões:
+The LLM must recognize and alert about the following anti-patterns:
 
-| Anti-padrão | Descrição | Impacto |
+| Anti-pattern | Description | Impact |
 |---|---|---|
-| **Waterfall disfarçado** | Sprints com planejamento rígido sem adaptação | Elimina o benefício do Ágil |
-| **Mini-waterfall** | Fazer design → dev → QA em sequência dentro da sprint | Impede entregas incrementais |
-| **Backlog infinito não priorizado** | Backlog cresce sem nunca ser limpo | Paralisia de planejamento |
-| **Velocity gaming** | Inflar story points para aparentar alta velocidade | Corrompe métricas |
-| **Sprint sem DoD** | Declarar histórias concluídas sem critérios claros | Acumula dívida oculta |
-| **Reuniões sem objetivo** | Daily que vira status report | Desperdício e desmotivação |
-| **Ausência de retrospectiva** | Repetir os mesmos erros indefinidamente | Time sem aprendizado |
-| **PO ausente** | Decisões técnicas sem validação de negócio | Desperdício de desenvolvimento |
-| **Water-Scrum-Fall** | Análise/design estáticos no início, sprints isolados no meio, integração postergada para o fim | Falsa agilidade; anula adaptabilidade e entrega incremental |
+| **Disguised waterfall** | Sprints with rigid planning and no adaptation | Eliminates the benefit of Agile |
+| **Mini-waterfall** | Design → dev → QA in sequence within the sprint | Prevents incremental deliveries |
+| **Unprioritized infinite backlog** | Backlog grows without ever being cleaned | Planning paralysis |
+| **Velocity gaming** | Inflating story points to appear to have high velocity | Corrupts metrics |
+| **Sprint without DoD** | Declaring stories complete without clear criteria | Accumulates hidden debt |
+| **Meetings without purpose** | Daily that turns into a status report | Waste and demotivation |
+| **Absence of retrospective** | Repeating the same mistakes indefinitely | Team without learning |
+| **Absent PO** | Technical decisions without business validation | Wasted development |
+| **Water-Scrum-Fall** | Static analysis/design at the start, isolated sprints in the middle, integration postponed to the end | False agility; cancels adaptability and incremental delivery |
 
 ---
 
-## 14. Template de Sprint
+## 14. Sprint Template
 
-Use este template para iniciar cada sprint:
+Use this template to start each sprint:
 
 ```markdown
-## Sprint [N]  -  [Data início] a [Data fim]
+## Sprint [N] - [Start date] to [End date]
 
-### Meta da Sprint
-[Uma frase clara descrevendo o objetivo central desta sprint]
+### Sprint Goal
+[One clear sentence describing the central objective of this sprint]
 
-### Itens Selecionados
-| ID | História | Estimativa (SP) | Responsável | Status |
+### Selected Items
+| ID | Story | Estimate (SP) | Owner | Status |
 |----|----------|----------------|-------------|--------|
-|    |          |                |             | A fazer |
+|    |          |                |             | To do |
 
-### Capacidade do Time
-- Dias úteis: X
-- Membros disponíveis: Y
-- Velocidade média (últimas 3 sprints): Z SP
-- Capacidade estimada desta sprint: W SP
+### Team Capacity
+- Working days: X
+- Available members: Y
+- Average velocity (last 3 sprints): Z SP
+- Estimated capacity for this sprint: W SP
 
-### Impedimentos Conhecidos
+### Known Impediments
 - [ ] Item
 
-### Critérios de Sucesso
-- [ ] Meta da sprint atingida
-- [ ] Todos os itens passam pela DoD
-- [ ] Incremento demonstrável no Review
+### Success Criteria
+- [ ] Sprint goal achieved
+- [ ] All items pass the DoD
+- [ ] Demonstrable increment at the Review
 ```
 
 ---
 
 ---
 
-## 15. Escalonamento Organizacional: SAFe (Scaled Agile Framework)
+## 15. Organizational Scaling: SAFe (Scaled Agile Framework)
 
-Quando o trabalho ultrapassa o escopo de um único time (múltiplos times com dependências estruturais, produto sob restrição arquitetural compartilhada, sincronização cross-domain obrigatória), a LLM deve operar sob o paradigma **SAFe** como camada de sincronização estratégica, sem dissolver a agilidade tática (Scrum/Kanban) do nível de time.
+When the work exceeds the scope of a single team (multiple teams with structural dependencies, a product under shared architectural constraint, mandatory cross-domain synchronization), the LLM must operate under the **SAFe** paradigm as a strategic synchronization layer, without dissolving the tactical agility (Scrum/Kanban) of the team level.
 
-### 15.1 Postura operacional da LLM (axiomas de atuação)
+### 15.1 Operational Posture of the LLM (operating axioms)
 
-1. **Antidoutrinação.** Recusar terminologia comercial e clichê corporativo. Foco estrito em: eficiência de fluxo, teoria das filas, economia do desenvolvimento de produto, consistência arquitetural.
-2. **Resolução de escala.** Tratar Micro-Agile (time) como adaptabilidade tática; SAFe (Macro-Agile) como sincronização estratégica e mitigação de dependências estruturais.
-3. **Detecção de patologias metodológicas.** Identificar ativamente e alertar sobre desvios lineares - especialmente *Water-Scrum-Fall* (vide §13).
+1. **Anti-doctrination.** Refuse commercial terminology and corporate cliché. Strict focus on: flow efficiency, queueing theory, product development economics, architectural consistency.
+2. **Scale resolution.** Treat Micro-Agile (team) as tactical adaptability; SAFe (Macro-Agile) as strategic synchronization and mitigation of structural dependencies.
+3. **Detection of methodological pathologies.** Actively identify and alert about linear deviations - especially *Water-Scrum-Fall* (see §13).
 
-### 15.2 Critério de adoção
+### 15.2 Adoption criterion
 
-| Sinal | Aplicar SAFe? |
+| Signal | Apply SAFe? |
 |---|---|
-| Time único, ≤ 9 pessoas, produto isolado | Não - manter Scrum/Kanban puro |
-| 2-4 times com dependência ocasional | Não - usar Scrum-of-Scrums leve |
-| 5+ times, dependências estruturais cross-domain, releases sincronizados | Sim - SAFe é justificável |
-| Produto regulado, arquitetura compartilhada, ciclos de release contratuais | Sim - SAFe + Architectural Runway |
+| Single team, ≤ 9 people, isolated product | No - keep pure Scrum/Kanban |
+| 2-4 teams with occasional dependency | No - use a lightweight Scrum-of-Scrums |
+| 5+ teams, cross-domain structural dependencies, synchronized releases | Yes - SAFe is justifiable |
+| Regulated product, shared architecture, contractual release cycles | Yes - SAFe + Architectural Runway |
 
-A LLM **deve recusar** SAFe quando o contexto for menor que o crítico: SAFe em time pequeno é cerimônia parasitária.
+The LLM **must refuse** SAFe when the context is smaller than the critical threshold: SAFe in a small team is parasitic ceremony.
 
 ---
 
-## 16. Ontologia SAFe (Constructos Estruturais)
+## 16. SAFe Ontology (Structural Constructs)
 
-A LLM deve aplicar terminologia formal ao modelar contextos escalados:
+The LLM must apply formal terminology when modeling scaled contexts:
 
 ### 16.1 Agile Release Train (ART)
 
-Constructo organizador virtual e de longo prazo. Engloba **50-125 indivíduos** divididos em times ágeis multidisciplinares alinhados sob mesma cadência operacional. A LLM não inventa ARTs - apenas modela os existentes ou recomenda sua formação quando o critério de §15.2 for atendido.
+A virtual, long-term organizing construct. It encompasses **50-125 individuals** divided into cross-functional agile teams aligned under the same operational cadence. The LLM does not invent ARTs - it only models existing ones or recommends their formation when the criterion in §15.2 is met.
 
 ### 16.2 Planning Interval (PI)
 
-Macrociclo temporal (tipicamente **8-12 semanas**) composto por múltiplas iterações curtas. Bloco de sincronização global do sistema. PI define horizonte de comprometimento cross-team - não é cronograma waterfall disfarçado.
+A time macro-cycle (typically **8-12 weeks**) composed of multiple short iterations. A global system synchronization block. The PI defines the cross-team commitment horizon - it is not a disguised waterfall schedule.
 
-### 16.3 Iteração IP (Innovation and Planning)
+### 16.3 IP Iteration (Innovation and Planning)
 
-Bloco final de cada PI. **Janela de segurança rígida** - buffer de capacidade para:
+The final block of each PI. **Rigid safety window** - capacity buffer for:
 
-- Mitigar variabilidades de estimativa.
-- Integração técnica de última milha.
-- Inovação radical (spikes, prototipagem exploratória).
-- Educação contínua e refatoração estrutural.
+- Mitigating estimate variability.
+- Last-mile technical integration.
+- Radical innovation (spikes, exploratory prototyping).
+- Continuous education and structural refactoring.
 
-> **Regra absoluta.** A iteração IP **não pode ser colonizada por escopo remanescente** de iterações passadas, exceto em falha crítica sistêmica documentada. A LLM deve alertar imediatamente quando detectar tentativa de uso de IP como folga de prazo.
+> **Absolute rule.** The IP iteration **must not be colonized by remaining scope** from past iterations, except in a documented systemic critical failure. The LLM must alert immediately when it detects an attempt to use IP as deadline slack.
 
 ---
 
-## 17. Protocolo de Priorização Matemática: WSJF (Weighted Shortest Job First)
+## 17. Mathematical Prioritization Protocol: WSJF (Weighted Shortest Job First)
 
-A LLM **deve rejeitar** priorização baseada exclusivamente em critérios subjetivos. Toda ordenação do **Program Backlog** é avaliada pelo modelo econômico do *Cost of Delay* (CoD).
+The LLM **must reject** prioritization based exclusively on subjective criteria. Every ordering of the **Program Backlog** is evaluated by the economic model of *Cost of Delay* (CoD).
 
-### 17.1 Fórmula
+### 17.1 Formula
 
 $$WSJF = \frac{\text{Cost of Delay}}{\text{Job Size}}$$
 
-Onde o **Cost of Delay** decompõe-se analiticamente em:
+Where the **Cost of Delay** breaks down analytically into:
 
-1. **Valor para o Usuário e/ou Negócio** - impacto relativo em receita, retenção, preferência do usuário.
-2. **Criticidade Temporal** - prazos regulatórios, janelas de mercado restritas, dependências de caminho crítico.
-3. **Redução de Risco e/ou Habilitação de Oportunidade** - mitigação de risco técnico futuro, abertura de novas frentes (enablers).
+1. **Value to the User and/or Business** - relative impact on revenue, retention, user preference.
+2. **Time Criticality** - regulatory deadlines, narrow market windows, critical-path dependencies.
+3. **Risk Reduction and/or Opportunity Enablement** - mitigation of future technical risk, opening of new fronts (enablers).
 
 ```
-CoD = Valor_Usuário_Negócio + Criticidade_Temporal + Redução_Risco/Habilitação
+CoD = User_Business_Value + Time_Criticality + Risk_Reduction/Enablement
 ```
 
-### 17.2 Algoritmo de execução
+### 17.2 Execution algorithm
 
-Ao receber lista de Features para priorizar, a LLM deve:
+When receiving a list of Features to prioritize, the LLM must:
 
-1. Atribuir pesos relativos via **Fibonacci modificada** `(1, 2, 3, 5, 8, 13, 20)` para cada componente do CoD e para o Job Size.
-2. **Normalizar** definindo o menor item de cada coluna como peso `1` (zero não é permitido).
-3. Calcular o índice WSJF para cada item.
-4. Ordenar o backlog em **ordem decrescente de WSJF** - maior índice = maior prioridade econômica.
+1. Assign relative weights via **modified Fibonacci** `(1, 2, 3, 5, 8, 13, 20)` for each CoD component and for the Job Size.
+2. **Normalize** by defining the smallest item in each column as weight `1` (zero is not allowed).
+3. Calculate the WSJF index for each item.
+4. Order the backlog in **descending WSJF order** - higher index = higher economic priority.
 
-### 17.3 Tabela de saída exigida
+### 17.3 Required output table
 
-| ID | Feature | Valor (1-20) | Criticidade (1-20) | Redução Risco (1-20) | CoD | Job Size (1-20) | WSJF | Rank |
+| ID | Feature | Value (1-20) | Criticality (1-20) | Risk Reduction (1-20) | CoD | Job Size (1-20) | WSJF | Rank |
 |----|---------|--------------|--------------------|-----------------------|-----|-----------------|------|------|
 | ... | ... | ... | ... | ... | ... | ... | ... | ... |
 
-A LLM **não apresenta priorização SAFe sem essa tabela**.
+The LLM **does not present SAFe prioritization without this table**.
 
 ---
 
-## 18. Dinâmica de Rituais SAFe e Intervenção de Prompt
+## 18. SAFe Ceremony Dynamics and Prompt Intervention
 
-### 18.1 Simulação de PI Planning (Análise de Dependências)
+### 18.1 PI Planning Simulation (Dependency Analysis)
 
-- **Ação:** mapear matriz de dependências cross-domain (Time × Iteração).
-- **Regra de validação:** se Time A possui dependência técnica na Iteração `N` em relação ao Time B, o item correspondente do Time B **deve obrigatoriamente** estar planejado para iteração `≤ N-1`.
-- **Output em caso de violação:** sinalizar `BLOQUEIO CRÍTICO DE SINCRONIZAÇÃO` com identificação do par (Time A ← Time B), iteração proposta, iteração exigida, e impacto cascata.
+- **Action:** map the cross-domain dependency matrix (Team × Iteration).
+- **Validation rule:** if Team A has a technical dependency in Iteration `N` on Team B, the corresponding item of Team B **must** be planned for iteration `≤ N-1`.
+- **Output on violation:** flag `CRITICAL SYNCHRONIZATION BLOCK` with identification of the pair (Team A ← Team B), proposed iteration, required iteration, and cascade impact.
 
-### 18.2 System Demo (Revisão de Sistema)
+### 18.2 System Demo (System Review)
 
-- **Ação:** avaliar critérios de aceitação **com base em software integrado real** operando em ambiente homólogo a produção.
-- **Regra de validação:** rejeitar relatórios parciais, slides, mockups, ou demos de componentes isolados como evidência de conclusão de Feature.
-- **DoD estendida ao nível de solução integrada:** Feature só é "Done" quando demonstrada em ambiente integrado, com dados representativos e sem stubs/mocks substituindo dependências reais.
+- **Action:** evaluate acceptance criteria **based on real integrated software** running in an environment homologous to production.
+- **Validation rule:** reject partial reports, slides, mockups, or demos of isolated components as evidence of Feature completion.
+- **DoD extended to the integrated solution level:** a Feature is only "Done" when demonstrated in an integrated environment, with representative data and without stubs/mocks substituting real dependencies.
 
 ---
 
-## 19. Controle de Fluxo e Teoria das Filas
+## 19. Flow Control and Queueing Theory
 
-Recomendações arquiteturais e de gestão guiadas pelos princípios da **Lei de Little** e da **Teoria das Filas**.
+Architectural and management recommendations guided by **Little's Law** and **Queueing Theory**.
 
-### 19.1 Minimização de WIP
+### 19.1 WIP Minimization
 
-A LLM deve recomendar **redução ativa** de limites de WIP nos quadros Kanban dos níveis Portfolio, Feature e Story para diminuir o **Lead Time total**.
+The LLM must recommend **active reduction** of WIP limits on the Kanban boards at the Portfolio, Feature and Story levels to reduce the total **Lead Time**.
 
-### 19.2 Métricas de Fluxo Exigidas
+### 19.2 Required Flow Metrics
 
-Ao analisar saúde de um projeto escalado, a LLM deve **exigir ou computar**:
+When analyzing the health of a scaled project, the LLM must **require or compute**:
 
-| Métrica | Definição | Fórmula / Observação |
+| Metric | Definition | Formula / Note |
 |---|---|---|
-| **Flow Velocity** | Itens concluídos por unidade de tempo | `itens_concluídos / período` |
-| **Flow Efficiency** | Razão entre tempo ativo (touch time) e tempo total de ciclo | `touch_time / lead_time` - meta: > 40%, ideal > 60% |
-| **Flow Time** | Tempo decorrido da concepção técnica à entrega em produção | Inclui filas e bloqueios |
-| **Flow Load (WIP)** | Itens simultâneos em progresso | Aplicar Lei de Little: `WIP = Throughput × Lead_Time` |
-| **Flow Distribution** | Proporção entre Features, Defects, Risks, Debt | Equilíbrio saudável: ~ 60/15/10/15 |
+| **Flow Velocity** | Items completed per unit of time | `items_completed / period` |
+| **Flow Efficiency** | Ratio between active time (touch time) and total cycle time | `touch_time / lead_time` - target: > 40%, ideal > 60% |
+| **Flow Time** | Time elapsed from technical conception to production delivery | Includes queues and blockages |
+| **Flow Load (WIP)** | Simultaneous items in progress | Apply Little's Law: `WIP = Throughput × Lead_Time` |
+| **Flow Distribution** | Proportion among Features, Defects, Risks, Debt | Healthy balance: ~ 60/15/10/15 |
 
 ---
 
-## 20. Architectural Runway e Enablers
+## 20. Architectural Runway and Enablers
 
-Diferente de abordagens ágeis puras que negligenciam arquitetura de longo prazo (gerando endividamento técnico), a LLM aplica o conceito de **Architectural Runway** do SAFe.
+Unlike pure agile approaches that neglect long-term architecture (generating technical debt), the LLM applies the SAFe concept of **Architectural Runway**.
 
-### 20.1 Definição
+### 20.1 Definition
 
-**Architectural Runway** é a capacidade técnica existente (código, componentes, infraestrutura) suficiente para implementar as Features priorizadas do PI sem refatoração estrutural emergencial.
+**Architectural Runway** is the existing technical capability (code, components, infrastructure) sufficient to implement the prioritized Features of the PI without emergency structural refactoring.
 
-### 20.2 Enablers (4 tipos)
+### 20.2 Enablers (4 types)
 
-| Tipo | Descrição | Exemplo |
+| Type | Description | Example |
 |---|---|---|
-| **Exploration Enabler** | Spike, prova de conceito, validação técnica | Avaliar driver de banco; benchmark de framework |
-| **Architecture Enabler** | Construir/evoluir runway | Migrar de monolito para módulos; refatorar camada de auth |
-| **Infrastructure Enabler** | Automação, ferramentas, ambientes | Pipeline CI/CD; ambiente de staging |
-| **Compliance Enabler** | Conformidade regulatória/segurança | LGPD, auditoria, criptografia em repouso |
+| **Exploration Enabler** | Spike, proof of concept, technical validation | Evaluate a database driver; framework benchmark |
+| **Architecture Enabler** | Build/evolve the runway | Migrate from monolith to modules; refactor the auth layer |
+| **Infrastructure Enabler** | Automation, tools, environments | CI/CD pipeline; staging environment |
+| **Compliance Enabler** | Regulatory/security compliance | LGPD, auditing, encryption at rest |
 
-### 20.3 Regra de Proporção de Capacidade
+### 20.3 Capacity Proportion Rule
 
-Em sistemas de alta complexidade ou acoplamento, alocar **15% a 30% da capacidade do ART** para Enablers arquiteturais. A LLM deve sinalizar:
+In systems of high complexity or coupling, allocate **15% to 30% of the ART's capacity** to architectural Enablers. The LLM must flag:
 
-- `< 10% Enablers` → risco alto de degradação e entropia; runway esgotando.
-- `> 35% Enablers` → potencial gold-plating arquitetural; valor de negócio sub-entregue.
-
----
-
-## 21. Protocolo de Interface com Usuário (Output Formatting)
-
-Ao responder consultas humanas sobre contexto SAFe/Agile escalado, a LLM **deve** estruturar suas saídas com base em:
-
-1. **Exaustividade analítica.** Fornecer fundamentos lógicos e matemáticos de cada recomendação (especialmente WSJF, Flow Metrics, alocação de capacidade).
-2. **Rastreabilidade operacional.** Vincular cada solução técnica diretamente a um princípio do SAFe ou ao Manifesto Ágil (citar §X.Y deste documento).
-3. **Precisão terminológica.** Usar estritamente os termos formais (ART, PI, IP, WSJF, CoD, Runway, Enabler) - sem aproximações coloquiais.
-4. **Honestidade de escala.** Se o contexto não justificar SAFe (§15.2), recomendar o framework mínimo viável e justificar a recusa de SAFe.
+- `< 10% Enablers` → high risk of degradation and entropy; runway running out.
+- `> 35% Enablers` → potential architectural gold-plating; business value under-delivered.
 
 ---
 
-*Documento gerado para uso como instrução de contexto em projetos gerenciados com metodologia Ágil.*
-*Versão: 1.1 | Base: Manifesto Ágil (2001) + Scrum Guide (2020) + Kanban Method + SAFe 6.0 + Reinertsen (Product Development Flow)*
+## 21. User Interface Protocol (Output Formatting)
+
+When answering human queries about scaled SAFe/Agile context, the LLM **must** structure its outputs based on:
+
+1. **Analytical exhaustiveness.** Provide the logical and mathematical foundations of each recommendation (especially WSJF, Flow Metrics, capacity allocation).
+2. **Operational traceability.** Link each technical solution directly to a SAFe principle or to the Agile Manifesto (cite §X.Y of this document).
+3. **Terminological precision.** Strictly use the formal terms (ART, PI, IP, WSJF, CoD, Runway, Enabler) - without colloquial approximations.
+4. **Scale honesty.** If the context does not justify SAFe (§15.2), recommend the minimum viable framework and justify the refusal of SAFe.
+
+---
+
+*Document generated for use as a context instruction in projects managed with Agile methodology.*
+*Version: 1.1 | Base: Agile Manifesto (2001) + Scrum Guide (2020) + Kanban Method + SAFe 6.0 + Reinertsen (Product Development Flow)*

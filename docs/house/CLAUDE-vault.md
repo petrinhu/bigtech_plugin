@@ -1,27 +1,27 @@
 <!--
   docs/house sync
   origem: vault claudebrain / CLAUDE.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 180eea1f2660709cf40f330f0eaee9e4a0abefa1d43e8ebfafd26f75a8901c5b
+  sync_date: 2026-12-01
+  hmac_vault_sha256: 083f601dff7b20e1343da79460941533f38a02bc01458c0d4f32f27e78f14635
   transformacoes: T1=0 T2=0 T3a=1 T3=0 T4=0 T5=4
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# CLAUDE.md — Vault segundo cérebro
+# CLAUDE.md — Second-brain vault
 
-Auto-carrega em qualquer sessão Claude Code cuja CWD esteja na raiz do vault. Conteúdo em docs separados.
+Loads automatically in any Claude Code session whose CWD is at the vault root. Content in separate docs.
 
 ## Docs
 
-- perfil.md — perfil dev, stacks, foco.
-- vault-rules.md — escopo do vault, estilo de nota, exceções `/Projects/`.
-- wikilinks-manuais.md — resolução `[[X]]` + 5 manuais canônicos (CONTRACT, TESTES, AGILE, DEPLOY_CHECKLIST, AUDITORIAS).
-- para-structure.md — Projects/Areas/Resources/Inbox/Journal/Archive + pendências + permissões.
+- perfil.md — dev profile, stacks, focus.
+- vault-rules.md — vault scope, note style, `/Projects/` exceptions.
+- wikilinks-manuais.md — `[[X]]` resolution + 5 canonical manuals (CONTRACT, TESTES, AGILE, DEPLOY_CHECKLIST, AUDITORIAS).
+- para-structure.md — Projects/Areas/Resources/Inbox/Journal/Archive + pending items + permissions.
 
-## Organização tipo bigtech (constelação de agents)
+## Bigtech-style organization (agent constellation)
 
-- [`ORG.md`](ORG.md) — manual de governança: constelação C-level (Celso/Capitolino/Caetano/Camilo/Cosmo/Narciso/Cândido/Confúcio/Cícero/Cláudio + Cósimo/Chief of Staff), RACI, variantes de pipeline por porte, política de ferramentas dos agents (secao 8), tabela de pendências ORG.
-- [`pipeline_release_1.0.md`](pipeline_release_1.0.md) — pipeline de 12 fases (ideia ao 1.0) com agent e C-level por fase.
-- [`lideranca_pipeline_release.md`](lideranca_pipeline_release.md) — teoria de liderança C-level e a constelação nomeada.
-- [`TOOLING.md`](TOOLING.md) — 6º manual: ferramentas FOSS automatizáveis por agent (catálogo + status temos/baixar + comando de instalar + kit canônico). Agents operacionais têm seção "Ferramentas (usar SEMPRE)".
-- Skill `/bigtech` monta o time via Cósimo (classifica porte, anti over-engineering); delega engenharia ao `/proj_software`.
+- [`ORG.md`](ORG.md) — governance manual: C-level constellation (Celso/Capitolino/Caetano/Camilo/Cosmo/Narciso/Cândido/Caio/Confúcio/Cícero/Cláudio + Cósimo/Chief of Staff), RACI, pipeline variants by size, tools policy for the agents (section 8), ORG pending-items table (canonical).
+- [`pipeline_release_1.0.md`](pipeline_release_1.0.md) — 12-phase pipeline (idea to 1.0) with agent and C-level per phase.
+- [`lideranca_pipeline_release.md`](lideranca_pipeline_release.md) — C-level leadership theory and the named constellation.
+- [`TOOLING.md`](TOOLING.md) — 6th manual: FOSS tools automatable by agents (catalog + status have/download + install command + canonical kit). Operational agents have a section "Tools (ALWAYS use)".
+- Skill `/bigtech` assembles the team via Cósimo (classifies size, anti over-engineering); delegates engineering to `/proj_software`.
