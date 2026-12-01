@@ -19,7 +19,7 @@ One night of autonomous work, with two project sessions and one management sessi
 
 Efficacy does not grow without limit. What tends to zero is waiting and management overhead; the ceiling is the production cost of each delivery. Baseline of the origin night: availability close to zero, with two sessions stopped for more than five hours and the management spending about 130 turns without any action.
 
-Where to measure: `vigia.sh status` gives availability (fraction of the timer's passes in which the session was busy, excluding ordered stops) and the minutes waiting. The spend comes from the account's usage %, which only the leader sees and reports.
+Where to measure: `vigia.sh status` gives availability (fraction of the timer's passes in which the session was busy or recently idle, excluding ordered stops; an idle session past the threshold, logged as `ociosa_longa`, counts as not available) and the minutes waiting. The spend comes from the account's usage %, which only the leader sees and reports.
 
 ## Vocabulary
 

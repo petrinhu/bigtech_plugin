@@ -129,10 +129,15 @@ assert_not "$out" "OCIOSA: lambda" "c: idle recente nao vira desvio"
 assert_has "$out" "lambda" "d: idle recente aparece como linha"
 env $IDLE_ENV bash "$VIGIA" check >/dev/null 2>&1
 st_idle() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ISO/state/bigtech-eficacia/log.tsv"; }
-assert_eq "$(st_idle kappa)" "ociosa" "e: log: kappa ociosa"
-assert_eq "$(st_idle lambda)" "ociosa" "f: log: lambda ociosa"
+assert_eq "$(st_idle kappa)" "ociosa_longa" "e: log: kappa acima do limiar (ociosa_longa)"
+assert_eq "$(st_idle lambda)" "ociosa" "f: log: lambda recente (ociosa)"
 assert_has "$(cat "$SANDBOX/avisos.txt")" "OCIOSA: kappa" "g: passada real avisa OCIOSA"
 assert_not "$(cat "$SANDBOX/avisos.txt")" "OCIOSA: lambda" "h: passada real nao avisa idle recente"
+st_out="$(env $IDLE_ENV bash "$VIGIA" status 2>&1)"
+# status imprime a tabela de disponibilidade e depois a de tokens: so a primeira linha da sessao.
+pct_de() { printf '%s\n' "$st_out" | awk -v s="$1" '$1==s{print $2; exit}'; }
+assert_eq "$(pct_de lambda)" "100.0%" "j: status: ociosa recente conta como disponivel"
+assert_eq "$(pct_de kappa)" "0.0%" "k: status: OCIOSA acima do limiar sai da disponibilidade"
 
 mkdir -p "$ISO/conf/bigtech"; printf '{"limiar_ociosa_min":25}\n' > "$ISO/conf/bigtech/eficacia.json"
 out="$(env $IDLE_ENV bash "$VIGIA" check --dry-run 2>&1)"

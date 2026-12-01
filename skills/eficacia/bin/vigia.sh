@@ -190,7 +190,7 @@ cmd_check() {
     if [ "$st" = idle ]; then
       age=$(( sua > 0 ? now - sua : 0 ))
       if [ "$sua" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
-        add_row "$n" ociosa "pid $p, ociosa ha $(( age / 60 )) min"
+        add_row "$n" ociosa_longa "pid $p, ociosa ha $(( age / 60 )) min"
         add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
       else
         add_row "$n" ociosa "pid $p, ociosa recente"
@@ -271,7 +271,8 @@ cmd_status() {
     $1 < lim { next }
     {
       s = $2; e = $3
-      if (e != "parada") { tot[s]++; if (e == "ocupada") oc[s]++ }
+      # Disponivel = ocupada ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
+      if (e != "parada") { tot[s]++; if (e == "ocupada" || e == "ociosa") oc[s]++ }
       # Tempo em esperando = soma dos intervalos entre passadas consecutivas da mesma sessao
       # cuja passada anterior estava em "esperando" (o log nao guarda o intervalo).
       if ((s in pe) && pe[s] == "esperando") esp[s] += $1 - pt[s]
