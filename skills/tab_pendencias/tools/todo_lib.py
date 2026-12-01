@@ -886,15 +886,15 @@ def legacy_layout_warning(text, table=None):
     if lay["order"] == LAYOUT_NO_TABLE or lay["canonical"]:
         return None
     if lay["legacy"]:
-        return ("AVISO: formato LEGADO -- a secao INBOX esta DEPOIS da "
-                "tabela (linha {}); a ordem canonica poe a INBOX ANTES e "
-                "termina o arquivo na tabela. Leitura continua valida; "
-                "converta com `python3 tools/todo_migrate_inbox.py "
+        return ("WARNING: LEGACY format -- the INBOX section is AFTER the "
+                "table (line {}); the canonical order puts the INBOX BEFORE "
+                "it and ends the file at the table. Reading still works; "
+                "convert with `python3 tools/todo_migrate_inbox.py "
                 "--apply`.".format(lay["inbox_line"] + 1))
     n, _txt = lay["trailing"][0]
-    return ("AVISO: ha texto DEPOIS do fim da tabela (linha {}); a ordem "
-            "canonica termina o arquivo na tabela. Leitura continua "
-            "valida; converta com `python3 tools/todo_migrate_inbox.py "
+    return ("WARNING: there is text AFTER the end of the table (line {}); "
+            "the canonical order ends the file at the table. Reading still "
+            "works; convert with `python3 tools/todo_migrate_inbox.py "
             "--apply`.".format(n + 1))
 
 

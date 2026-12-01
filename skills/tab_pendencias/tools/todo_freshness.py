@@ -55,19 +55,19 @@ def _build_parser():
     p = _AlwaysZeroParser(
         prog="todo_freshness.py",
         description=(
-            "Git hook post-commit (Camada 2 local) de frescor da TODO.md: "
-            "avisa, sem NUNCA bloquear o commit, quando o commit tocou "
-            "codigo sem citar ID do TODO.md, ou cita um ID cujo Status "
-            "ainda esta pendente."
+            "Git post-commit hook (local layer 2) for TODO.md freshness: "
+            "warns, without EVER blocking the commit, when the commit touched "
+            "code without citing a TODO.md ID, or cites an ID whose Status "
+            "is still pending."
         ),
-        epilog="Exit code: sempre 0 (warn-only; avisos vao para stderr).",
+        epilog="Exit code: always 0 (warn-only; warnings go to stderr).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument(
         "-v", "--verbose", action="store_true",
-        help="Alem da linha curta (tipo + mensagem), imprime o traceback "
-             "completo de uma excecao na leitura do TODO.md em stderr. Nao "
-             "muda o exit code (warn-only continua sempre 0).")
+        help="In addition to the short line (type + message), prints the "
+             "full traceback of an exception while reading TODO.md to stderr. "
+             "Does not change the exit code (warn-only stays always 0).")
     return p
 
 # Re-export (compat de testes + clareza).
@@ -83,18 +83,18 @@ def build_warnings(message, files, items):
     for i in cited:
         if L.is_pending(items[i]):
             warns.append(
-                f"[todo-fresh] o commit cita {i}, mas no TODO.md o Status segue "
-                f"'{items[i]}'. Se entregou, atualize o Status (implementacao -> "
-                "'Pendente verificacao'; 'Concluido' so apos a onda de "
-                "teste/auditoria)."
+                f"[todo-fresh] the commit cites {i}, but in TODO.md the Status is still "
+                f"'{items[i]}'. If it was delivered, update the Status (implementation -> "
+                "'Pendente verificacao'; 'Concluido' only after the "
+                "test/audit wave)."
             )
     if touched_code(files) and not cited:
         exemplo = next(iter(items)) if items else "ID"
         warns.append(
-            "[todo-fresh] o commit tocou codigo mas nao citou nenhum ID de item "
-            f"do TODO.md. Se fecha ou avanca um item, cite o ID (ex: {exemplo}) "
-            "na mensagem para rastrear o status. (refactor/exploracao pode "
-            "legitimamente nao mapear; isto so avisa, nunca bloqueia.)"
+            "[todo-fresh] the commit touched code but cites no item ID from "
+            f"TODO.md. If it closes or advances an item, cite the ID (e.g. {exemplo}) "
+            "in the message to track its status. (refactor/exploration may "
+            "legitimately not map; this only warns, never blocks.)"
         )
     return warns, cited
 
@@ -122,8 +122,8 @@ def _warn_leitura_falhou(root, exc, verbose):
     deliberadamente sem os campos "code="/"cited="/"warns=" para o
     todo_health.py._adesao no filtrar por "code=1" continuar ignorando-a sem
     contorno especial). --verbose acrescenta o traceback completo."""
-    print(f"[todo-fresh] leitura do TODO.md falhou ({type(exc).__name__}: "
-          f"{exc}); avisos de frescor pulados neste commit.", file=sys.stderr)
+    print(f"[todo-fresh] reading TODO.md failed ({type(exc).__name__}: "
+          f"{exc}); freshness warnings skipped for this commit.", file=sys.stderr)
     if verbose:
         traceback.print_exc(file=sys.stderr)
     gd = L.git_dir(root)
