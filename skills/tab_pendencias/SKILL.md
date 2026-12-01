@@ -7,351 +7,256 @@ allowed-tools: [Read, Write, Edit, Glob, Grep, Agent, TodoWrite, AskUserQuestion
 
 # tab_pendencias
 
-Cria, ordena e exibe tabelas de planejamento. O diferencial: a tabela sai **ordenada de cima para baixo na ordem de execução que minimiza retrabalho**, com a coluna **Onda** marcando os passos de igual valor que podem rodar em paralelo.
+Creates, orders and shows planning tables. Its differentiator: the table comes out **ordered top to bottom in the execution order that minimizes rework**, with the **Onda** column marking steps of equal value that can run in parallel.
 
-O usuário invocou com: $ARGUMENTS
+The user invoked with: $ARGUMENTS
 
-As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.
 
 ---
 
-## Schema canônico (10 colunas)
+## Canonical schema (10 columns)
 
 ```markdown
 | WSJF | ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 ```
 
-A ordem das linhas (de cima para baixo) É a ordem de execução recomendada. A coluna `Onda` agrupa passos paralelizáveis.
+The order of the rows (top to bottom) IS the recommended execution order. The `Onda` column groups parallelizable steps.
 
-### Ordem canônica do arquivo (INBOX antes, tabela por último)
+### Canonical file order (INBOX before, table last)
 
-O `TODO.md` tem esta ordem, de cima para baixo -- contrato de FORMA, detalhe normativo em `references/frescor-da-tabela.md` §5:
+The `TODO.md` has this order, top to bottom -- a FORM contract, normative detail in `references/frescor-da-tabela.md` §5:
 
-1. linha 1: título `#` do arquivo;
-2. preâmbulo livre (prosa, legenda, critérios, notas de montagem);
-3. seção **`## INBOX (...)`** -- a exception queue, **antes** da tabela;
-4. (opcional) mais prosa/seções livres;
-5. **a tabela canônica**;
-6. **EOF logo após a última linha da tabela** -- nada vem depois dela.
+1. line 1: the `#` title of the file;
+2. free preamble (prose, legend, criteria, assembly notes);
+3. section **`## INBOX (...)`** -- the exception queue, **before** the table;
+4. (optional) more free prose or sections;
+5. **the canonical table**;
+6. **EOF right after the last table row** -- nothing comes after it.
 
-**UMA tabela no arquivo, e só uma** -- sem qualificação: **qualquer segundo bloco `|...|` é violação**, tenha coluna `Status` ou não. Legenda, matriz, sumário, índice, contagem e scoring vão em **bullets ou lista**, nunca em tabela auxiliar. Proibido junto: **linha em branco dentro da tabela** -- em Markdown ela encerra a tabela ali (e cria um bloco novo). Motivo mecânico: a leitura **para no primeiro cabeçalho repetido**, então tudo que estiver numa segunda tabela com `Status` fica invisível para qualquer contagem, sem erro na tela (um backlog de 491 itens já se apresentou como 1); e a regra é literal, sem exceção para "tabela auxiliar inofensiva", porque toda tabela a mais é candidata a ser eleita por engano -- critério que exige inspecionar coluna se degrada na primeira exceção.
+**ONE table in the file, and only one** -- no qualification: **any second `|...|` block is a violation**, whether or not it has a `Status` column. Legend, matrix, summary, index, count and scoring go in **bullets or lists**, never in an auxiliary table. Also forbidden: **a blank line inside the table** -- in Markdown it ends the table right there (and starts a new block). Mechanical reason: reading **stops at the first repeated header**, so everything in a second table with a `Status` becomes invisible to any count, with no error on screen (a backlog of 491 items once showed up as 1); the rule is literal, with no exception for a "harmless auxiliary table", because every extra table is a candidate to be picked by mistake -- a criterion that requires inspecting columns degrades at the first exception.
 
-**Uma tabela de checklist por PROJETO**, e ela vive no `TODO.md` (contrato §5.0.1): nenhum outro arquivo do projeto carrega fila de trabalho (`TODO_ARCHIVE.md`, `AUDIT_FIND.md`, `PLANO.md` com coluna `Status`). Tabela em documento que **não é fila de trabalho** (índice de ADR com `Status = Aceito`, matriz de rotas, contagem) continua legítima -- o `--audit` (CHK-21) só acusa tabela com **ID + Status + status do vocabulário fechado**, e é desligável por `.tab_pendencias.ini` (`[audit] checklist_scan = off`).
+**One checklist table per PROJECT**, and it lives in `TODO.md` (contract §5.0.1): no other file in the project carries a work queue (`TODO_ARCHIVE.md`, `AUDIT_FIND.md`, `PLANO.md` with a `Status` column). A table in a document that **is not a work queue** (an ADR index with `Status = Aceito`, a route matrix, a count) remains legitimate -- `--audit` (CHK-21) only flags a table with **ID + Status + a status from the closed vocabulary**, and it can be turned off via `.tab_pendencias.ini` (`[audit] checklist_scan = off`).
 
-**Forma do arquivo (o modelo da casa, detalhe em `references/frescor-da-tabela.md` §5.2):** a **linha 1** declara a estrutura em uma linha (`> **ESTRUTURA CANÔNICA DO ARQUIVO — NÃO QUEBRAR A TABELA:** ... **EOF** ... **Proibido:** segunda tabela; linha em branco **dentro** da tabela ...`), antes do título `#`; a tabela tem o heading próprio **`## TABELA UNIFICADA`** logo acima dela (o nome carrega a regra: unificada = uma só); e **checklists/sumários/material de referência vão em bullets no cabeçalho** (nunca em tabela: o arquivo tem um bloco `|...|` só). **O WSJF é a exceção:** o **valor calculado de cada item vive na coluna `WSJF`**, a primeira da tabela, e **não** em bullet no cabeçalho; o que fica no cabeçalho é só a **fórmula** (como se calcula), sob `### Scoring WSJF (referência — **não** é tabela de trabalho)` com a linha de escopo *"o status de trabalho vive só na tabela única"*. Isso é **forma**, não leitura: arquivo sem esses elementos continua válido -- eles existem para a regra ficar visível dentro do próprio arquivo, e para ninguém acrescentar coluna `Status` num bloco de referência.
+**File shape (the house model, detail in `references/frescor-da-tabela.md` §5.2):** the **line 1** declares the structure in one line (`> **ESTRUTURA CANÔNICA DO ARQUIVO — NÃO QUEBRAR A TABELA:** ... **EOF** ... **Proibido:** segunda tabela; linha em branco **dentro** da tabela ...`), before the `#` title. The table has its own heading **`## TABELA UNIFICADA`** right above it (the name carries the rule: unified means only one). Checklists, summaries and reference material go in **bullets in the header**, never in a table, so the file keeps one `|...|` block. **WSJF is the exception:** the **calculated value of each item lives in the `WSJF` column**, the first column of the table, and **not** in a bullet in the header. What stays in the header is only the **formula** (how it is computed), under `### Scoring WSJF (reference -- **not** a work table)` with the scope line *"the work status lives only in the single table"*. This is **form**, not reading: a file without these elements stays valid; they make the rule visible inside the file and stop anyone from adding a `Status` column to a reference block.
 
-**Mudou em 2026-08-19:** a INBOX ficava DEPOIS da tabela. Ela subiu porque "fim da tabela = fim do arquivo" é a invariante que ferramentas e guards de consumidor usam para acrescentar linha sem procurar onde a tabela acaba -- uma seção depois da tabela a tornava falsa por construção.
+**Changed on 2026-08-19:** the INBOX used to sit AFTER the table. It moved up because "end of table = end of file" is the invariant that tools and consumer guards rely on to append a row without searching for where the table ends; a section after the table made that invariant false by construction.
 
-**Compatibilidade:** arquivo no formato **legado** (INBOX depois, ou qualquer texto após a tabela) continua **válido para LEITURA**, com aviso (`todo_lib.legacy_layout_warning`); os itens e entradas lidos são os mesmos. **Escrita e criação usam sempre a ordem nova.** Conversão mecânica, idempotente e byte-preserving:
+**Compatibility:** a file in the **legacy** layout (INBOX after, or any text after the table) stays **valid for READING**, with a warning (`todo_lib.legacy_layout_warning`); the items and entries read are the same. **Writing and creation always use the new order.** Mechanical, idempotent, byte-preserving conversion:
 
 ```bash
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --check    # diagnostica (exit 2 = legado)
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --apply    # converte
+python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --check    # diagnose (exit 2 = legacy)
+python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --apply    # convert
 ```
 
-### Valores por coluna
+### Values per column
 
-- **Onda**: `W1`, `W2`, `W3`, ... (leva de execução). Itens da mesma Onda não dependem entre si e têm valor comparável: **podem rodar em paralelo (igual valor)**. `—` para itens concluídos ou fora do fluxo.
+- **Onda**: `W1`, `W2`, `W3`, ... (execution wave). Items in the same Onda do not depend on each other and have comparable value: **they can run in parallel (equal value)**. `—` for completed items or items outside the flow.
 - **Prioridade**: Alta / Média / Baixa.
-- **Pré-requisito**: `—` (nenhum) ou ID(s) que precisam estar concluídos antes (ex: `F1.4`, `F2.1, F2.2`).
-- **Dificuldade**: Alta / Média / Baixa (atalho qualitativo de Job Size no WSJF early; o motor usa a régua fib `1,2,3,5,8,13,20`).
-- **Status**: símbolo + texto.
+- **Pré-requisito**: `—` (none) or ID(s) that must be completed first (e.g. `F1.4`, `F2.1, F2.2`).
+- **Dificuldade**: Alta / Média / Baixa (qualitative shortcut for Job Size in early WSJF; the engine uses the fibonacci scale `1,2,3,5,8,13,20`).
+- **Status**: symbol + text.
 
-| Status | Significado |
+| Status | Meaning |
 |:---|:---|
-| ✅ Concluído | finalizada |
-| 🔄 Em andamento | em progresso |
-| 🟡 Parcial | feito em parte |
-| ⏳ Pendente | não iniciado |
-| 💡 Decisão tomada | abordagem definida, implementação futura |
-| 🎨 Pendente design | aguarda spec/brainstorm |
-| 🔍 Pendente verificação | implementado, aguarda validação |
-| ⛔ Bloqueado | parou por causa externa; não avança até a causa sair |
-| ❌ Reprovado | foi entregue, passou por revisão adversarial e FALHOU; volta para a fila com o motivo na Descrição |
-| 🚫 Cancelado | decidiu-se NÃO fazer; nada foi entregue e não está na fila |
+| ✅ Concluído | done |
+| 🔄 Em andamento | in progress |
+| 🟡 Parcial | partly done |
+| ⏳ Pendente | not started |
+| 💡 Decisão tomada | approach defined, implementation later |
+| 🎨 Pendente design | waits for spec or brainstorm |
+| 🔍 Pendente verificação | implemented, waits for validation |
+| ⛔ Bloqueado | stopped by an external cause; does not move until the cause is gone |
+| ❌ Reprovado | delivered, went through adversarial review and FAILED; returns to the queue with the reason in the Description |
+| 🚫 Cancelado | decided not to do it; nothing was delivered and it is not in the queue |
 
-`❌ Reprovado` ≠ `🔍 Pendente verificação` (este é "entregue, ninguém olhou
-ainda") e ≠ `⏳ Pendente` (este apaga a informação de que houve entrega e
-falha). `🚫 Cancelado` ≠ `✅ Concluído` (nada entregue), ≠ `⏳ Pendente` (não
-está na fila), ≠ `⛔ Bloqueado` (não vai destravar), ≠ `❌ Reprovado`
-(ninguém tentou). Nenhum dos três é elegível a auto-avanço mecânico
-(`--sync`/`todo_sync.py` nunca toca ⛔/❌/🚫).
+`❌ Reprovado` ≠ `🔍 Pendente verificação` (this one means "delivered, nobody has looked yet") and ≠ `⏳ Pendente` (this one erases the information that there was a delivery and a failure). `🚫 Cancelado` ≠ `✅ Concluído` (nothing delivered), ≠ `⏳ Pendente` (not in the queue), ≠ `⛔ Bloqueado` (it will not unblock), ≠ `❌ Reprovado` (nobody tried). None of the three is eligible for mechanical auto-advance (`--sync`/`todo_sync.py` never touches ⛔/❌/🚫).
 
-**Duas camadas de casamento.** A camada canônica é o **emoji-prefixo**: o
-primeiro caractere não-espaço da célula decide o status, nunca uma busca por
-palavra no texto livre que vem depois. Existe também um **fallback textual
-legado** (radicais `pendente`/`andamento`/`conclu`/`verifica`/`design`) só
-para célula sem nenhum dos 10 emojis reconhecidos — cobre 7 dos 10 status
-(fica de fora `🟡 Parcial`/`💡 Decisão tomada`, que nunca tiveram forma
-textual pura reconhecida, e, por decisão explícita, `⛔`/`❌`/`🚫`: as
-palavras "bloqueado" e "cancelado" aparecem com frequência em nota livre
-dentro de OUTRA célula de status, ex. `⏳ Pendente (bloqueado até o líder
-responder)`, e um radical aí correria o mesmo risco de falso-positivo já
-corrigido para "verificar" — sem emoji, essas 3 células ficam `unknown`
-(CHK-08 aponta, severidade IMPORTANTE) em vez de arriscar casar substring de
-anotação livre.
+**Two matching layers.** The canonical layer is the **emoji prefix**: the first non-space character of the cell decides the status, never a word search in the free text that follows. There is also a **legacy textual fallback** (stems `pendente`/`andamento`/`conclu`/`verifica`/`design`) used only for a cell with none of the 10 recognized emojis; it covers 7 of the 10 statuses. `🟡 Parcial` and `💡 Decisão tomada` are left out, since they never had a recognized pure-text form; `⛔`/`❌`/`🚫` are left out by explicit decision too: the words "bloqueado" and "cancelado" appear often in free notes inside ANOTHER status cell, e.g. `⏳ Pendente (bloqueado até o líder
+responder)`, and a stem there would carry the same false-positive risk already fixed for "verificar". Without an emoji, these 3 cells stay `unknown` (CHK-08 flags them, severity IMPORTANTE) rather than risk matching a substring of a free annotation.
 
-- **Estado Auditado**: `—` (não auditado) | `✓` (aprovado) | `⚠` (com ressalvas).
+- **Estado Auditado**: `—` (not audited) | `✓` (approved) | `⚠` (with caveats).
 
-> Compatibilidade: tabelas legadas de 8 colunas (sem Onda) continuam válidas para `--show`/`--main`. Ao rodar `--reorder` numa tabela de 8 colunas, a skill adiciona a coluna Onda.
+> Compatibility: legacy 8-column tables (no Onda) remain valid for `--show`/`--main`. When `--reorder` runs on an 8-column table, the skill adds the Onda column.
 
 ---
 
-## Frescor: manter a tabela viva no sprint
+## Freshness: keeping the table alive during the sprint
 
-Para a tabela não apodrecer durante o sprint, separe SEMPRE duas operações de naturezas opostas (detalhe canônico em `references/frescor-da-tabela.md`):
+To keep the table from rotting during the sprint, ALWAYS separate two operations of opposite nature (canonical detail in `references/frescor-da-tabela.md`):
 
-- **Sincronizar status** (barato, frequente, no commit): ao fechar trabalho, toque a coluna `Status` do item no MESMO PR, com o ID que o projeto JÁ tem (não renumerar). Implementação entregue vira `🔍 Pendente verificação` (NUNCA `✅` direto); `✅ Concluído` quando o CI do ramo fecha verde (com CI na nuvem, o CI seletivo é o portão e o pré-CI é opcional; sem CI na nuvem, o pré-CI seletivo é o portão). **Marcar status nunca dispara o time de agents.**
-- **Reordenar** (caro, raro, julgamento): só via `--reorder`, e só quando um input de priorização muda (nova dependência, item ficou urgente, INBOX não-vazia). Nunca por passagem de tempo, loop ou monitor contínuo.
+- **Sync status** (cheap, frequent, at commit): when closing work, touch the `Status` column of the item in the SAME PR, using the ID the project ALREADY has (do not renumber). Delivered implementation becomes `🔍 Pendente verificação` (NEVER `✅` directly); `✅ Concluído` comes when the branch's CI closes green (with cloud CI, the selective CI is the gate and the pre-CI is optional; without cloud CI, the selective pre-CI is the gate). **Marking a status never triggers the agent team.**
+- **Reorder** (expensive, rare, a judgment call): only via `--reorder`, and only when a prioritization input changes (new dependency, an item became urgent, INBOX not empty). Never when time passed, in a loop, or on a continuous monitor.
 
-A parte mecânica (sincronizar status) tem executores LOCAIS e determinísticos, **offline, sem agents/LLM** (rodam fora desta skill, no próprio repo do projeto que usa a skill): `python3 ${CLAUDE_SKILL_DIR}/tools/todo_sync.py [--apply]` avança itens entregues `⏳`/`🔄` → `🔍` a partir dos IDs citados nos commits (nunca `✅`, nunca reordena); `python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py` reporta presos em `🔍`, INBOX e adesão. Esta skill cobre o **planejamento** (`--reorder`, julgamento); a sincronização mecânica vive nesses scripts. Ver `tools/README.md`.
+The mechanical part (status sync) has LOCAL, deterministic executors, **offline, with no agents or LLM** (they run outside this skill, in the project's own repo that uses the skill): `python3 ${CLAUDE_SKILL_DIR}/tools/todo_sync.py [--apply]` advances delivered items `⏳`/`🔄` → `🔍` from the IDs cited in commits (never `✅`, never reorders); `python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py` reports items stuck in `🔍`, the INBOX, and adherence. This skill covers **planning** (`--reorder`, judgment); the mechanical sync lives in those scripts. See `tools/README.md`.
 
-### INBOX (exception queue -- nao e fila normal)
+### INBOX (exception queue -- not a normal queue)
 
-A INBOX residual **nao** e a fila normal de descoberta: trabalho novo vai ao
-intake (`--add`), e so o ambiguo / sem autoridade vira residual `[triage ...]`,
-sem Onda nem WSJF. Proibicoes que valem sempre, sem abrir a referencia:
-workers/subagentes **nao** escrevem na INBOX (devolvem `DISCOVERED_WORK` e o
-main chama o intake); conflito de INBOX resolve **sempre por uniao, NUNCA
-descartando linha**; **hub agregador** nao usa INBOX nem marcacao a mao (view
-derivada -- `references/hub-agregador.md`); e `--drain` opera so a secao
-`## INBOX` do `TODO.md`, nunca os arquivos `inbox/*.md`.
+The residual **INBOX is NOT** the normal discovery queue: new work goes to intake (`--add`), and only the ambiguous or unauthorized becomes a residual `[triage ...]`, without Onda or WSJF. Prohibitions that always apply, without opening the reference: workers and subagents **do not** write to the INBOX (they return `DISCOVERED_WORK` and the main thread calls intake); INBOX conflicts are always resolved by **union, NEVER by discarding a line**; an **aggregator hub** uses no INBOX and no manual marking (it is a derived view -- `references/hub-agregador.md`); and `--drain` operates only on the `## INBOX` section of `TODO.md`, never on the `inbox/*.md` files.
 
-> Cascata de rota, local e formato do bullet residual, dreno e a fronteira entre
-> `## INBOX` e o fallback `inbox/`: [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Route cascade, location and residual bullet format, drain, and the boundary between `## INBOX` and the `inbox/` fallback: [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
-### Sinais de frescor (`TAB_*`)
+### Freshness signals (`TAB_*`)
 
-Motor read-only `tools/session_signals.py`; adapter de hook
-`tools/hooks/tab_pendencias_reminder.py`; `todo_health.py` imprime as mesmas
-linhas sob demanda. Sinal `TAB_*` emitido e **acao obrigatoria da thread
-principal**, nunca lembrete passivo -- e nenhum deles autoriza reordenar por
-relogio.
+Read-only engine `tools/session_signals.py`; hook adapter `tools/hooks/tab_pendencias_reminder.py`; `todo_health.py` prints the same lines on demand. An emitted `TAB_*` signal is a **mandatory action of the main thread**, never a passive reminder -- and none of them authorizes reordering by the clock.
 
-> Os 7 sinais (`TODO_CREATE_REQUIRED`, `STATUS_SYNC_RECOMMENDED`,
-> `TRIAGE_REQUIRED`, `CONCURRENT_INBOX_PRESENT`, `LEADER_DECISION_AGED`,
-> `VERIFICATION_AGING`, `INTAKE_RECOVERY_REQUIRED`) com gatilho, acao da thread,
-> roteamento SessionStart/UserPromptSubmit e envelhecimento residual:
-> [`references/sinais-de-frescor.md`](references/sinais-de-frescor.md).
+> The 7 signals (`TODO_CREATE_REQUIRED`, `STATUS_SYNC_RECOMMENDED`, `TRIAGE_REQUIRED`, `CONCURRENT_INBOX_PRESENT`, `LEADER_DECISION_AGED`, `VERIFICATION_AGING`, `INTAKE_RECOVERY_REQUIRED`) with trigger, thread action, SessionStart/UserPromptSubmit routing and residual aging: [`references/sinais-de-frescor.md`](references/sinais-de-frescor.md).
 
 ---
 
-## Método de ordenação (anti-retrabalho)
+## Ordering method (anti-rework)
 
-Aplicado no `--create` e `--reorder`:
+Applied in `--create` and `--reorder`:
 
-1. **Topological sort por `Pré-requisito`.** Nada aparece antes do que ele depende. Quebra ciclo se houver (sinaliza).
-2. **Dentro de cada nível topológico, ordena por WSJF** (Weighted Shortest Job First):
-   `WSJF = Custo de Atraso / Job Size`, onde Custo de Atraso = valor de negócio + criticidade temporal + redução de risco/viabilização; Job Size ~ `Dificuldade`. Maior WSJF primeiro.
-   Efeito anti-retrabalho: **fundação e decisões one-way-door sobem ao topo** (errar nelas é o retrabalho mais caro).
-3. **Agrupa em Ondas.** Itens no mesmo nível topológico, sem dependência mútua e com WSJF comparável = mesma Onda (`W1`, `W2`, ...). Sinaliza o que é paralelizável (igual valor).
+1. **Topological sort by `Pre-requisito`.** Nothing appears before what it depends on. Breaks a cycle if there is one (and flags it).
+2. **Within each topological level, sort by WSJF** (Weighted Shortest Job First): `WSJF = Cost of Delay / Job Size`, where Cost of Delay = business value + time criticality + risk reduction or enablement, and Job Size ~ `Dificuldade`. Highest WSJF first; anti-rework effect: **foundation and one-way-door decisions rise to the top** (getting them wrong is the most expensive rework).
+3. **Group into Ondas.** Items in the same topological level, with no mutual dependency and comparable WSJF, form the same Onda (`W1`, `W2`, ...). Flags what is parallelizable (equal value).
 
-### Tabela de scoring WSJF (obrigatória em scale/bigtech, conforme [AGILE](../../docs/house/AGILE.md) §17.3)
+### WSJF scoring table (mandatory at scale/bigtech, per [AGILE](../../docs/house/AGILE.md) §17.3)
 
-Em contexto SAFe (porte scale-up/bigtech, definido por Cósimo), NÃO apresentar a priorização sem a tabela de scoring que justifica cada WSJF (AGILE §17.3 é taxativo). Emitir junto:
+In a SAFe context (scale-up/bigtech size, defined by Cosimo), do NOT present prioritization without the scoring table that justifies each WSJF (AGILE §17.3 is explicit). Issue it together:
 
 ```markdown
-| ID | Item | Valor (1,2,3,5,8,13,20) | Criticidade (1,2,3,5,8,13,20) | Redução de Risco (1,2,3,5,8,13,20) | CoD | Job Size (1,2,3,5,8,13,20) | WSJF | Rank |
+| ID | Item | Value (1,2,3,5,8,13,20) | Criticality (1,2,3,5,8,13,20) | Risk Reduction (1,2,3,5,8,13,20) | CoD | Job Size (1,2,3,5,8,13,20) | WSJF | Rank |
 ```
 
-`CoD = Valor + Criticidade + Redução de Risco`; `WSJF = CoD / Job Size`. Rank = ordem decrescente de WSJF **dentro do nível topológico** (dependência sempre vence). A régua do motor é a Fibonacci modificada `(1,2,3,5,8,13,20)` -- o intervalo "1-20" antigo era só o min/max, não escala linear. Em early o motor aceita rótulos Alta/Média/Baixa só como atalho para fib 8/5/2 no candidato; peers só entram com ints explícitos. Remetente `bus` nunca pontua por rótulo. Em projeto pequeno (early), o WSJF pode ser qualitativo (sem a tabela completa de cerimônia SAFe), respeitando o anti-OE.
+`CoD = Value + Criticality + Risk Reduction`; `WSJF = CoD / Job Size`. Rank = descending WSJF order **within the topological level** (dependency always wins). The engine's scale is the modified Fibonacci `(1,2,3,5,8,13,20)`: the old "1-20" range was only min and max, not a linear scale. In early stage the engine accepts the Alta/Média/Baixa labels only as a shortcut for fib 8/5/2 on the candidate; peers only enter with explicit integers; sender `bus` never scores by label; in a small (early) project, WSJF may be qualitative, without the full SAFe ceremony table, respecting the anti-OE rule (anti over-engineering).
 
-### Testes e auditoria: piso e ordem
+### Tests and audits: floor and order
 
-**Piso de testes.** Teste só para lógica de produto. Com CI na nuvem, o CI seletivo é o portão e o pré-CI é opcional; sem CI na nuvem, o pré-CI seletivo é o portão. Nada de teste de mutação, sabotagem, auditoria, reauditoria, varredura de gêmeos, checklist de perguntas do revisor, script de verificação extra nem portão local novo. Exceção: segurança, privacidade e deploy irreversível.
+**Test floor.** Tests only for product logic. With cloud CI, the selective CI is the gate and the pre-CI is optional; without cloud CI, the selective pre-CI is the gate. No mutation testing, sabotage, audit, re-audit, twin sweep, reviewer question checklist, extra verification script or new local gate. Exception: security, privacy and irreversible deploy.
 
-- **Teste unitario (T1) = TDD:** ride COM o item de implementacao (escrito antes/junto do codigo), garantido pelo hook de TDD (tdd_guard/tdd_runner). **NAO vira item** na tabela; nao criar "escrever testes unitarios" como passo solto.
-- **Demais testes (T2-T15) e auditorias nao sao injetados por padrao.** Entram so quando o usuario pede (`--add_tests_audit`) ou, na excecao, como a auditoria de seguranca da secao "Sugestão de testes e auditoria".
-- **Quando existem, ficam depois do que cobrem:** `TST-*` numa Onda apos a implementacao; `AUD-*` com `Pre-requisito` = os itens de codigo+teste que audita, numa Onda posterior. Cada auditoria roda uma vez; a correcao de um achado se confere no CI, sem reauditoria.
-- **Invariante:** nunca agendar teste/auditoria antes do que ele cobre. Se a ordenacao produzir isso, a dependencia esta errada (corrigir o `Pre-requisito`).
+- **Unit test (T1) = TDD:** rides WITH the implementation item (written before or alongside the code), guaranteed by the TDD hook (tdd_guard/tdd_runner). **It is not an item** in the table; do not create "write unit tests" as a loose step.
+- **Other tests (T2-T15) and audits are not injected by default.** They come in only when the user asks (`--add_tests_audit`) or, as the exception, as the security audit in the section "Test and audit suggestion".
+- **When they exist, they go after what they cover:** `TST-*` in an Onda after the implementation; `AUD-*` with `Pre-requisito` = the code and test items it audits, in a later Onda. Each audit runs once; the fix for a finding is checked in CI, with no re-audit.
+- **Invariant:** never schedule a test or audit before what it covers. If ordering produces that, the dependency is wrong (fix the `Pre-requisito`).
 
 ---
 
-## `--create` e `--reorder` (orquestrado)
+## `--create` and `--reorder` (orchestrated)
 
-### Gate anti over-engineering (sempre primeiro)
+### Anti over-engineering gate (always first)
 
-**O Cosimo (Chief of Staff) recomenda a abordagem de montagem (em `--create` e `--reorder`)**: ele classifica a complexidade da tabela (número de itens, dependências cruzadas, criticidade) e indica thread direta (simples) ou orquestrar o time (complexa); a escolha segue as regras do usuário e, sem regra própria, é apresentada antes de montar o time. Calibrar pelo porte/complexidade (ver `bigtech:cosimo-chief-of-staff` / [ORG](../../docs/house/ORG.md)).
-- **Tabela pequena/simples** (até ~8 itens, baixa complexidade e poucas dependencias cruzadas): **NÃO** spawnar o time. A própria thread aplica o método (topological + WSJF + ondas) e escreve. Anti-OE por complexidade da tabela, nao por porte "solo" (que nao existe: a constelacao esta sempre disponivel).
-- **Tabela grande/complexa** (muitos itens, dependências cruzadas, cross-funcional): orquestrar o time abaixo.
+**Cosimo (Chief of Staff) recommends the assembly approach (in `--create` and `--reorder`):** he classifies the table's complexity (number of items, cross dependencies, criticality) and indicates a direct thread (simple) or orchestrating the team (complex). The choice follows the user's rules and, without a rule of their own, is presented before the team is assembled. Calibrate by size and complexity (see `bigtech:cosimo-chief-of-staff` / [ORG](../../docs/house/ORG.md)).
+- **Small, simple table** (up to ~8 items, low complexity and few cross dependencies): **do NOT** spawn the team. The thread applies the method itself (topological + WSJF + waves) and writes. Anti-OE by table complexity, not by "solo" size (there is no solo size: the constellation is always available).
+- **Large, complex table** (many items, cross dependencies, cross-functional): orchestrate the team below.
 
-### Orquestração (tabela grande)
+### Orchestration (large table)
 
-Quando o Cosimo determina "via time", o **Cosmo (COO) coordena a montagem**: a skill (thread principal) dispara os agents em paralelo, cada um com a lista bruta de itens, para sua lente:
+When Cosimo determines "via team", **Cosmo (COO) coordinates the assembly**: the skill (main thread) dispatches the agents in parallel, each with the raw list of items, for its lens:
 
-| Agent | Lente que devolve |
+| Agent | Lens it returns |
 |---|---|
-| `bigtech:software-architect` + `bigtech:tech-lead` | grafo de dependência técnica + flags de fundação / one-way-door |
-| `bigtech:product-manager` | Custo de Atraso por item (valor + urgência + risco) |
-| `bigtech:engineering-manager` | Job Size / esforço / capacity por item |
-| `bigtech:scrum-master` | topological sort + agrupamento em ondas + limite de WIP |
+| `bigtech:software-architect` + `bigtech:tech-lead` | technical dependency graph + foundation / one-way-door flags |
+| `bigtech:product-manager` | Cost of Delay per item (value + urgency + risk) |
+| `bigtech:engineering-manager` | Job Size / effort / capacity per item |
+| `bigtech:scrum-master` | topological sort + grouping into waves + WIP limit |
 
-Depois a skill dispara `bigtech:cosmo-coo` com os quatro retornos para **consolidar** na tabela final: ordem de linha (execução) + coluna Onda. Cosmo resolve conflito de lente (ex: valor alto x dependência não resolvida vence a dependência).
+Then the skill dispatches `bigtech:cosmo-coo` with the four returns to **consolidate** them into the final table: row order (execution) + Onda column. Cosmo resolves lens conflicts (e.g. high value x unresolved dependency: the dependency wins).
 
-Subagent não dispara subagent: quem dispara cada agent é a thread principal (a skill); os agents devolvem dados, a skill/Cosmo consolidam.
+A subagent does not dispatch a subagent: the main thread (the skill) dispatches each agent; the agents return data, and the skill or Cosmo consolidates it.
 
-### Passos do `--create`
+### `--create` steps
 
-1. Coletar os itens (do usuário; se vier de um doc, ler).
-2. Perguntar só o essencial: caminho (sugerir `TODO.md` na raiz) e título do projeto.
-3. Aplicar o gate anti-OE: **o Cosimo recomenda a abordagem** (thread direta vs time) pela complexidade; o usuário escolhe.
-4. Montar a tabela: thread direta (simples) OU **time coordenado pelo Cosmo** (complexa), conforme a escolha do usuário.
-5. Escrever `TODO.md` com as 10 colunas, linhas em ordem de execução, Onda preenchida. Se houver secao residual `## INBOX` no TODO, drená-la (integrar e limpar residual). Se houver `inbox/*.md` concurrent, processar em fluxo proprio (`list_pending` + bridge+intake por arquivo) -- o motor de `--drain`/`--create`/`--reorder` **nao** apaga esses arquivos.
+1. Collect the items (from the user; if they come from a document, read it).
+2. Ask only the essentials: the path (suggest `TODO.md` at the root) and the project title.
+3. Apply the anti-OE gate: **Cosimo recommends the approach** (direct thread vs team) by complexity; the user chooses.
+4. Assemble the table: direct thread (simple) OR **team coordinated by Cosmo** (complex), per the user's choice.
+5. Write `TODO.md` with the 10 columns, rows in execution order, Onda filled in. If there is a residual `## INBOX` section in the TODO, drain it (integrate it and clean the residual). If there are concurrent `inbox/*.md` files, process them in their own flow (`list_pending` + bridge and intake per file); the `--drain`/`--create`/`--reorder` engine does **not** delete those files.
 
 ### `--reorder`
 
-Reordena uma tabela existente (mesmo método e gate). Preserva IDs, Status e Estado Auditado; só recalcula ordem das linhas e a coluna Onda. **Drena a secao residual `## INBOX` do TODO**: integra cada descoberta na ordenação e remove as linhas residual. Arquivos em `inbox/` **nao** sao esvaziados pelo reorder/drain automatico; exigem fluxo de fallback (`list_pending` + main processa `DISCOVERED_WORK` via bridge+intake). Útil quando novas pendências entraram ou dependências mudaram.
+Reorders an existing table (same method and gate). Preserves IDs, Status and Estado Auditado; only recalculates the row order and the Onda column. **Drains the residual `## INBOX` section of the TODO**: integrates each discovery into the ordering and removes the residual rows. Files in `inbox/` are **not** emptied by automatic reorder or drain; they require the fallback flow (`list_pending` + the main thread processes `DISCOVERED_WORK` via bridge and intake); useful when new pending items came in or dependencies changed.
 
-### Gatilho de reordenação (proporcional ao tamanho e à repercussão)
+### Reorder trigger (proportional to size and impact)
 
-Quando uma pendência NOVA entra, a thread principal apresenta ao usuário, com a recomendação, as opções **só anexar** ou **reordenar tudo**, proporcional ao tamanho da solicitação e ao impacto no projeto inteiro. **O Cosimo (Chief of Staff) recomenda a abordagem** (só anexar vs reordenar) pela complexidade/repercussão; quando reordena via time, **o Cosmo (COO) coordena a montagem** (dispara as lentes e consolida). Em caso dúbio sobre a repercussão, o Cosmo (COO) recomenda.
+When a NEW pending item comes in, the main thread presents the user, with a recommendation, the options **append only** or **reorder everything**, proportional to the request's size and to the impact on the whole project. **Cosimo (Chief of Staff) recommends the approach** (append only vs reorder) by complexity and impact; when reordering via team, **Cosmo (COO) coordinates the assembly** (dispatches the lenses and consolidates). In case of doubt about impact, Cosmo (COO) recommends.
 
-- **Só anexar** (sem reordenar): item pequeno, escopo local, sem criar dependência sobre itens já ordenados, não mexe em fundação nem one-way-door. Adicionar na Onda adequada (ou ao fim) e seguir.
-- **Reordenar (`--reorder`, orquestra o time):** quando o item novo
-  - cria ou altera dependência de itens existentes, ou
-  - é fundação / decisão one-way-door (errar reordena tudo a jusante), ou
-  - tem repercussão cross-módulo ou no projeto inteiro, ou
-  - é grande o bastante para mudar o WSJF relativo de vários itens.
+- **Append only** (no reorder): small item, local scope, creates no dependency on already ordered items, does not touch foundation or one-way-door decisions. Add it to the appropriate Onda (or to the end) and move on.
+- **Reorder (`--reorder`, orchestrates the team):** when the new item
+  - creates or changes a dependency on existing items, or
+  - is foundation or a one-way-door decision (getting it wrong reorders everything downstream), or
+  - has cross-module or project-wide impact, or
+  - is big enough to change the relative WSJF of several items.
 
-Regra de ouro: o custo de reordenar deve ser menor que o retrabalho que ele evita. Reordenação total NÃO é automática (anti-ruído): quando os critérios acima aparecem, a skill sugere `--reorder` e espera o usuário decidir; só reordena por comando explícito.
+Golden rule: the cost of reordering must be less than the rework it prevents. Full reorder is not automatic (anti-noise): when the criteria above appear, the skill suggests `--reorder` and waits for the user to decide; it reorders only on an explicit command.
 
 ---
 
-## Sugestão de testes e auditoria (piso de testes)
+## Test and audit suggestion (test floor)
 
-Por padrão, nenhum comando (`--create`, `--reorder`, `--show`, `--main`) injeta item de
-teste ou de auditoria, cria `./TESTES.md` ou `./AUDITORIAS.md`, ou abre pergunta de
-confirmação. Catálogo de referência: `references/catalogo-testes-auditorias.md`.
+By default, no command (`--create`, `--reorder`, `--show`, `--main`) injects a test or audit item, creates `./TESTES.md` or `./AUDITORIAS.md`, or opens a confirmation question. Reference catalog: `references/catalogo-testes-auditorias.md`.
 
-### O que a skill sugere
+### What the skill suggests
 
-No fim do `--create` e do `--reorder`, no máximo uma linha de sugestão, sem escrever nada
-na tabela:
+At the end of `--create` and `--reorder`, at most one suggestion line, without writing anything into the table:
 
-1. **Teste de lógica de produto:** item de implementação com regra de produto e sem teste
-   previsto recebe a sugestão de testar essa regra junto do próprio item (TDD). O teste
-   não vira item separado.
-2. **Auditoria de segurança, só na exceção:** quando o projeto toca segurança, privacidade
-   (dado pessoal) ou deploy irreversível, sugere um item `AUD-SEC` numa Onda depois do
-   código que ele cobre. Deploy irreversível (login, permissão, token, segredo, apagar dado,
-   schema e rotação de chave) segue também o `DEPLOY_CHECKLIST`.
+1. **Product logic test:** an implementation item with a product rule and no planned test gets the suggestion to test that rule alongside the item itself (TDD). The test does not become a separate item.
+2. **Security audit, only as the exception:** when the project touches security, privacy (personal data) or irreversible deploy, suggest an `AUD-SEC` item in an Onda after the code it covers. Irreversible deploy (login, permission, token, secret, deleting data, schema and key rotation) also follows the `DEPLOY_CHECKLIST`.
 
-Fora desses dois casos, a skill não sugere teste nem auditoria.
+Outside these two cases, the skill suggests no test and no audit.
 
 ### --add_tests_audit
 
-Comando dedicado, só quando o usuário pede: injeta os `TST-*`/`AUD-*` que ele escolher do
-catálogo (podados pelo stack), cria `./TESTES.md` e `./AUDITORIAS.md` se faltarem (nunca
-sobrescreve) e reaplica a ordenação. Idempotente; avisa o que fez (ou "nada a fazer").
+Dedicated command, only when the user asks: injects the `TST-*`/`AUD-*` items the user picks from the catalog (pruned by stack), creates `./TESTES.md` and `./AUDITORIAS.md` if they are missing (never overwrites), and reapplies the ordering. Idempotent; reports what it did (or "nada a fazer").
 
-### Hook de TDD ausente
+### Missing TDD hook
 
-T1 sempre fora. Se o projeto NAO tem `.claude/tdd-guard.json`, avisar uma vez:
-"TDD nao esta sob hook neste projeto; ative o hook ou inclua testes unitarios
-manualmente." (nao bloqueia).
+T1 is always out. If the project does NOT have `.claude/tdd-guard.json`, warn once: "TDD nao esta sob hook neste projeto; ative o hook ou inclua testes unitarios manualmente." (does not block). The warning is user-facing output, so it stays in pt-br.
 
-### Modo não-interativo
+### Non-interactive mode
 
-Sem humano para responder (ex.: invocação por workflow/agente): executa o comando, não
-injeta nada e deixa a sugestão em uma linha.
+With no human to answer (e.g. invocation by a workflow or agent): run the command, inject nothing, and leave the suggestion in one line.
 
 ---
 
 ## `--show` / `--main`
 
-- **`--show`**: localizar `TODO.md` na raiz; se não existir, perguntar ao usuário (não há fonte alternativa). Exibir tabela **completa**, incluindo `✅`.
-- **`--main`**: mesma localização, **filtrar fora** `✅`. Mostrar só ⏳ 🔄 🟡 💡 🎨 🔍, preservando a ordem (Onda) das pendentes.
+- **`--show`**: locate `TODO.md` at the root; if it does not exist, ask the user (there is no alternative source). Show the **complete** table, including `✅`.
+- **`--main`**: same location, **filter out** `✅`. Show only ⏳ 🔄 🟡 💡 🎨 🔍, preserving the order (Onda) of the pending items.
 
 ### `--add`
 
-Entrada de item novo no pipeline de intake (ADR-0002). Motor
-`tools/todo_intake.py` (offline, stdlib, **sem LLM**). Fronteira fixa: **o
-agente julga** (prosa, impacto, autoridade) e preenche flags booleanas; **o
-nucleo nao infere de prosa**, so classifica por flag e grava. Cascata, primeiro
-que casa vence: `DUPLICATE` -> `NEEDS_TRIAGE` -> `NEEDS_LEADER_DECISION` ->
-`FULL_REORDER` (fundacao) -> `LOCAL_INTEGRATION` (L0) -> `SCOPED_REORDER` ->
-`FULL_REORDER` (default). Nunca jogar L0 na INBOX por conveniencia.
+Entry of a new item into the intake pipeline (ADR-0002). Engine `tools/todo_intake.py` (offline, stdlib, **no LLM**). Fixed boundary: **the agent judges** (prose, impact, authority) and fills in boolean flags; **the core does not infer from prose**, it only classifies by flag and writes. Cascade, first match wins: `DUPLICATE` -> `NEEDS_TRIAGE` -> `NEEDS_LEADER_DECISION` -> `FULL_REORDER` (foundation) -> `LOCAL_INTEGRATION` (L0) -> `SCOPED_REORDER` -> `FULL_REORDER` (default); never put L0 in the INBOX out of convenience.
 
-Gates que abortam o `--apply` sem escrever: working tree do `TODO.md` suja;
-INBOX residual com item **classificavel** (`classifiable_inbox_present` --
-drain-first); equivalencia fora do subgrafo violada (`scoped_equivalence_failed`).
-`Status` de linha pre-existente nunca muda.
+Gates that abort `--apply` without writing: a dirty working tree of `TODO.md`; a residual INBOX with a **classifiable** item (`classifiable_inbox_present` -- drain first); an equivalence outside the subgraph that is violated (`scoped_equivalence_failed`). The `Status` of a pre-existing row never changes.
 
-> Contratos de L0/SCOPED/FULL, regra de duplicata, journal write-ahead,
-> `scoped_reorder_max_fraction`, retomada apos decisao do usuario e a CLI:
-> [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Contracts of L0, SCOPED and FULL, the duplicate rule, the write-ahead journal, `scoped_reorder_max_fraction`, resuming after a user decision, and the CLI: [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
-### Fluxo agentivo de `--add` (agente julga, motor persiste)
+### Agentic flow of `--add` (agent judges, engine persists)
 
-Subagentes/workers **nao editam `TODO.md`**: devolvem o bloco `DISCOVERED_WORK`
-(`source_item` / `description` / `evidence` / `known_dependencies` /
-`blast_radius`) e a thread principal converte com `tools/intake_agent_bridge.py`
-(stdlib, sem LLM) e chama o intake.
+Subagents and workers **do not edit `TODO.md`**: they return the `DISCOVERED_WORK` block (`source_item` / `description` / `evidence` / `known_dependencies` / `blast_radius`) and the main thread converts it with `tools/intake_agent_bridge.py` (stdlib, no LLM) and calls intake.
 
-> Formato do bloco e mapa `blast_radius` -> flags: secao "Fluxo agentivo" de
-> [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Block format and the `blast_radius` -> flags map: section "Fluxo agentivo" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
-### Concorrência e `inbox/` (TAB-CONC)
+### Concurrency and `inbox/` (TAB-CONC)
 
-Dentro de uma orquestracao multi-agent, **so o `main` altera a tabela**.
-Sessoes/worktrees independentes escrevem em `inbox/*.md` via
-`tools/concurrent_inbox.py`: nao e backlog normal, e o `--drain` **nao** le nem
-apaga esses arquivos. Escrita em apply sempre sob `tools/todo_lock.TodoWriteLock`.
+Within a multi-agent orchestration, **only the `main` alters the table**. Independent sessions and worktrees write to `inbox/*.md` via `tools/concurrent_inbox.py`: it is not a normal backlog, and `--drain` neither reads nor deletes those files. Writing in apply always runs under `tools/todo_lock.TodoWriteLock`.
 
-> Receita de processamento por arquivo e detalhe do lock: secao "Concorrencia"
-> de [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Per-file processing recipe and lock detail: section "Concorrencia" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
 ### `--drain` (TAB-INBOX-004)
 
-Opera **somente** a secao residual `## INBOX` do `TODO.md`
-(`tools/todo_intake.py --drain`). Item classificavel sem julgamento nao e
-adivinhado: dry-run lista e sai `2`; `--apply` sem `--judgments-json` sai `1`.
-`needs-leader-decision` **nunca** auto-integra, so envelhece. Pos-condicao de
-apply verde: `classifiable_inbox_count == 0`.
+Operates **only** on the residual `## INBOX` section of `TODO.md` (`tools/todo_intake.py --drain`). A classifiable item with no judgment is not guessed: dry-run lists it and exits `2`; `--apply` without `--judgments-json` exits `1`. `needs-leader-decision` **never** auto-integrates; it only ages. Post-condition of a green apply: `classifiable_inbox_count == 0`.
 
-> CLI, schema dos judgments (`integrate` / `split` / `keep`) e ciclo de
-> envelhecimento: secao "`--drain`" de
-> [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> CLI, judgments schema (`integrate` / `split` / `keep`) and the aging cycle: section "`--drain`" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
 ## `--audit`
 
-Auditoria estrutural do proprio `TODO.md` (`tools/todo_audit.py`): offline, sem
-LLM/rede, sem orquestrar agent; **nao** faz parte da Sugestão de testes e
-auditoria acima. **Sempre read-only** -- nenhum caminho abre o `TODO.md` para
-escrita nem muta estado de git; `--output` e a unica escrita possivel e e
-**bloqueada (`exit 1`) se resolver para dentro do repositorio auditado**.
+Structural audit of the `TODO.md` itself (`tools/todo_audit.py`): offline, no LLM or network, without orchestrating an agent. It is **not** part of the Test and audit suggestion above. **Always read-only** -- no path opens `TODO.md` for writing nor mutates git state. `--output` is the only possible write, and it is **blocked (`exit 1`) if it resolves to inside the audited repository**.
 
-Exit codes fixos, nenhum check inventa outro: `0` = ok e zero achados; `1` = erro
-de execucao; `2` = ok e ha 1+ achado, **de qualquer severidade, inclusive so
-COSMETICO** (por isso automacao filtra por severidade no relatorio, nunca pelo
-exit code). Achado CRITICO **nunca** e truncado por `--max-per-check`, e o que
-ficou de fora e sempre contado e declarado ("no silent caps"). O perfil `casa` e
-**aditivo, nunca substitutivo** (14 checks do nucleo + 3 da casa); sob `core`
-cada check `casa` e declarado como nao executado, nunca silenciado.
+Fixed exit codes; no check invents another: `0` = ok and zero findings; `1` = execution error; `2` = ok and there are 1+ findings, **of any severity, including COSMETICO only** (that is why automation filters by severity in the report, never by exit code). A CRITICO finding is **never** truncated by `--max-per-check`, and whatever was left out is always counted and declared ("no silent caps"). The `casa` profile is **additive, never a substitute** (14 core checks + 3 house checks); under `core`, each `casa` check is declared as not run, never silenced.
 
-> Catalogo dos 17 checks (CHK-01..14, CHK-19..21) com severidade e perfil, flags
-> (`--todo`, `--profile`, `--max-per-check`, `--output`, `-v`) e degradacao fora
-> de repositorio git: [`references/audit-e-fix.md`](references/audit-e-fix.md).
+> Catalog of the 17 checks (CHK-01..14, CHK-19..21) with severity and profile, flags (`--todo`, `--profile`, `--max-per-check`, `--output`, `-v`) and degradation outside a git repository: [`references/audit-e-fix.md`](references/audit-e-fix.md).
 
 ### `--fix` (`tools/todo_fix.py`)
 
-Aplica **so** as duas classes mecanicas e byte-preserving do escopo real:
-`escapar_pipe_cru` (CHK-02) e `remover_fragmento_duplicado` (CHK-01). **Nunca**
-muda `Status`, nunca reordena, nunca toca branch/commit. **Default e dry-run**;
-`--apply` e confirmado **classe a classe**, nunca por um "sim" global implicito.
-Precondicao obrigatoria: working tree do `TODO.md` limpa (suja, ou sem repo git
-resolvivel, aborta com `exit 1` sem tocar o arquivo). Escrita sempre atomica, com
-prova de round-trip antes do `os.replace`; correcao cuja posicao o motor nao
-localiza sem ambiguidade sai no plano como **nao aplicavel** -- o motor nunca
-escreve adivinhando. Regra fixa: todo `--audit` termina sugerindo o
-`--fix` com o que faria.
+Applies **only** the two mechanical, byte-preserving classes of the real scope: `escapar_pipe_cru` (CHK-02) and `remover_fragmento_duplicado` (CHK-01). **Never** changes `Status`, never reorders, never touches branch or commit. **Default is dry-run**; `--apply` is confirmed **class by class**, never by an implicit global "yes". Mandatory precondition: a clean `TODO.md` working tree (dirty, or no resolvable git repo, aborts with `exit 1` without touching the file). Writing is always atomic, with a round-trip proof before `os.replace`; a fix whose position the engine cannot locate unambiguously is shown in the plan as **not applicable** -- the engine never writes by guessing. Fixed rule: every `--audit` ends by suggesting the `--fix` with what it would do.
 
-> Fora do auto-fix por desenho: consolidar tabela (CHK-03/04) e reescrever claim
-> (CHK-09). Exit codes e detalhe do plano:
-> [`references/audit-e-fix.md`](references/audit-e-fix.md).
+> Out of auto-fix by design: consolidating the table (CHK-03/04) and rewriting a claim (CHK-09). Exit codes and plan detail: [`references/audit-e-fix.md`](references/audit-e-fix.md).
 
-## Invocação sem argumento
+## Invocation without argument
 
 - "mostrar pendências" / "o que falta" / "em que ordem" → `--main`
 - "tabela completa" / "histórico" → `--show`
@@ -361,23 +266,25 @@ escreve adivinhando. Regra fixa: todo `--audit` termina sugerindo o
 - "auditar a tabela" / "achar defeito na tabela" / "checar integridade do TODO" → `--audit`
 - "corrigir a tabela" / "aplicar auto-fix" / "consertar pipes/duplicatas" → `--fix`
 
+(The quoted phrases are the user's own trigger words in pt-br and stay as they are.)
+
 ---
 
-## Arquivo canônico
+## Canonical file
 
-**A tabela é sempre `TODO.md` na raiz do projeto.** Única localização válida. Toda leitura e escrita em `TODO.md`. Se não existir, criar sem perguntar. Nunca usar `PLANNING.md` como destino.
+**The table is always `TODO.md` at the root of the project.** It is the only valid location. Every read and write goes to `TODO.md`. If it does not exist, create it without asking. Never use `PLANNING.md` as the destination.
 
-## Registro no CLAUDE.md
+## Registration in CLAUDE.md
 
-Ao criar/confirmar o `TODO.md` num projeto, verificar se o `CLAUDE.md` da raiz já referencia o `TODO.md`. Se não, acrescentar (sem duplicar):
+When creating or confirming the `TODO.md` in a project, check whether the root `CLAUDE.md` already references `TODO.md`. If not, append the following (without duplicating it). The text is the project's own pt-br section, so it stays as written:
 
 ```
 ## Pendências
 A tabela de pendências e planejamento do projeto está em `TODO.md` na raiz (ordenada por execução, coluna Onda marca passos paralelizáveis).
 ```
 
-## Integração
+## Integration
 
-- Agents: `bigtech:cosmo-coo` (orquestra), `bigtech:software-architect`, `bigtech:tech-lead`, `bigtech:product-manager`, `bigtech:engineering-manager`, `bigtech:scrum-master`. Constelação em [ORG](../../docs/house/ORG.md).
-- Manuais: [AGILE](../../docs/house/AGILE.md) (WSJF, fluxo, WIP), [CONTRACT](../../docs/house/CONTRACT.md). Ferramentas por agent: [TOOLING](../../docs/house/TOOLING.md).
-- Linguagem: pt-br.
+- Agents: `bigtech:cosmo-coo` (orchestrates), `bigtech:software-architect`, `bigtech:tech-lead`, `bigtech:product-manager`, `bigtech:engineering-manager`, `bigtech:scrum-master`. The constellation is in [ORG](../../docs/house/ORG.md).
+- Manuals: [AGILE](../../docs/house/AGILE.md) (WSJF, flow, WIP), [CONTRACT](../../docs/house/CONTRACT.md). Tools per agent: [TOOLING](../../docs/house/TOOLING.md).
+- Output language: pt-br.
