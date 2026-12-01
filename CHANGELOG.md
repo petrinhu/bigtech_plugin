@@ -1,3 +1,11 @@
+## [2.3.1] - 2026-12-01
+
+Patch: the `eficacia` vigia no longer reports an idle session as busy. No change to agents, hooks, skills or commands.
+
+### Fixed
+
+- **Idle sessions get their own state.** A session with status `idle` was reported as `ocupada` unless its transcript had stalled, so two stopped sessions looked busy. Past `limiar_ociosa_min` (default 10 min, configurable) it becomes the deviation `OCIOSA`. A recent idle counts as available in `status`; an `OCIOSA` leaves the availability count.
+
 ## [2.3.0] - 2026-11-30
 
 Agents get a turn cap, read-only agents skip the project CLAUDE.md, and five shortcut skills become command-only. Behavior change: an agent that reaches its turn cap returns partial output, and the five shortcut skills no longer appear in the model's skill listing.
