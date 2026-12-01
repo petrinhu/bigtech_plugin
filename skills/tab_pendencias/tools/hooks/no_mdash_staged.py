@@ -210,7 +210,28 @@ def main() -> int:
     repo_root = p.stdout.decode("utf-8", "replace").strip()
 
     staged = _arquivos_staged(repo_root)
-    candidatos = [f for f in staged if modulo.is_user_facing(f)]
+    if hasattr(modulo, "carregar_optin"):
+        # Per-project opt-in (ARQUIVO_OPTIN at the repo root), read by the canon.
+        # Without the file, publico is None and the default rule applies, as before.
+        publico, aviso_optin = modulo.carregar_optin(repo_root)
+        if aviso_optin:
+            print(f"no_mdash_staged: {aviso_optin}", file=sys.stderr)
+        candidatos = [f for f in staged if modulo.decidir(f, publico, f)[0]]
+    else:
+        arquivo_optin = os.path.join(
+            repo_root, getattr(modulo, "ARQUIVO_OPTIN", ".no_mdash.json")
+        )
+        if os.path.isfile(arquivo_optin):
+            # Fail-closed: an old canon would silently ignore the opt-in.
+            print(
+                f"no_mdash_staged: FAILED. {arquivo_optin} exists but the canonical "
+                f"module has no carregar_optin (old version on disk); cannot apply "
+                f"the opt-in.",
+                file=sys.stderr,
+            )
+            return 1
+        # Same call as before the opt-in existed (no file, old canon).
+        candidatos = [f for f in staged if modulo.is_user_facing(f)]
     encontrados = len(candidatos)
     analisados = 0
     falharam = 0
