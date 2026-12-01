@@ -15,8 +15,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import check_semantic_drift as drift
-
-from test_check_semantic_drift import _minimal_plugin  # noqa: E402
+from test_check_semantic_drift import _minimal_plugin
 
 MARCADORES_EN = ("do not write", "does not exist", "never write", "read as", "to early")
 
