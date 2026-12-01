@@ -1,3 +1,16 @@
+## [2.3.2] - 2026-12-01
+
+Patch: the `docs/house` manuals are now in English, generated from the vault, and the sync and drift parsers accept both languages. Also, the messages of `tab_pendencias` go to the model in English, and `caio-caio` enters the `/bigtech` dispatch table. No change to agents, hooks, commands or triggers.
+
+Patch: os manuais de `docs/house` passam para inglês, gerados do vault, e os parsers do sync e do drift aceitam as duas línguas. As mensagens de `tab_pendencias` ao modelo passam para inglês, e `caio-caio` entra na tabela de despacho do `/bigtech`. Sem mudança de agents, hooks, comandos nem gatilhos.
+
+### Changed
+
+- **`docs/house` em inglês, gerado do vault.** Os 12 manuais e o README são regenerados do vault em inglês (I18N-96). (I18N-96)
+- **Parsers do sync e do drift bilingues.** `sync_house` e `check_semantic_drift` casam a fonte em pt-br e em inglês, com testes nas duas línguas. (I18N-87)
+- **Mensagens de `tab_pendencias` em inglês.** `todo_lib`, `todo_freshness` e o hook `no_mdash_staged` falam com o modelo em inglês; os cabeçalhos e status da TODO.md não mudam. (I18N-84, I18N-85, I18N-227)
+- **`caio-caio` na tabela do `/bigtech`.** A linha de IA como capability entra em `skills/bigtech/SKILL.md`, e a citação do WSJF passa a §17.3 do AGILE. (I18N-228)
+
 ## [2.3.1] - 2026-12-01
 
 Patch: the `eficacia` vigia no longer reports an idle session as busy. No change to agents, hooks, skills or commands.
