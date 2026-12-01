@@ -117,7 +117,7 @@ class FeedViewModel @Inject constructor(
         _state.value = FeedUiState.Loading
         runCatching { repo.fetchFeed() }
             .onSuccess { _state.value = FeedUiState.Loaded(it) }
-            .onFailure { _state.value = FeedUiState.Error(it.message ?: "Error") }
+            .onFailure { _state.value = FeedUiState.Error(it.message ?: "Erro") }
     }
 }
 ```

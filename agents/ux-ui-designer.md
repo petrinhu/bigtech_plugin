@@ -215,7 +215,7 @@ flowchart TD
 - **Placeholder as label**: disappears when the user types, kills accessibility
 - **Disabled without a visible reason**: prefer enabled + inline error
 - **Modal for everything**: stacks context, breaks the flow
-- **Mandatory carousel**: click-through rate drops sharply after the first slide
+- **Mandatory carousel**: click-through rate is minimal beyond the first slide
 - **Fully justified text in UI**: large gaps, poor readability
 - **Color alone for meaning**: colorblind users lose it
 - **Confirmation pop-up for a reversible action**: use undo

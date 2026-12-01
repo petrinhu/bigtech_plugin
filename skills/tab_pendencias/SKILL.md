@@ -228,13 +228,13 @@ Gates that abort `--apply` without writing: a dirty working tree of `TODO.md`; a
 
 Subagents and workers **do not edit `TODO.md`**: they return the `DISCOVERED_WORK` block (`source_item` / `description` / `evidence` / `known_dependencies` / `blast_radius`) and the main thread converts it with `tools/intake_agent_bridge.py` (stdlib, no LLM) and calls intake.
 
-> Block format and the `blast_radius` -> flags map: section "Fluxo agentivo" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Block format and the `blast_radius` -> flags map: section "Agentic flow" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
 ### Concurrency and `inbox/` (TAB-CONC)
 
 Within a multi-agent orchestration, **only the `main` alters the table**. Independent sessions and worktrees write to `inbox/*.md` via `tools/concurrent_inbox.py`: it is not a normal backlog, and `--drain` neither reads nor deletes those files. Writing in apply always runs under `tools/todo_lock.TodoWriteLock`.
 
-> Per-file processing recipe and lock detail: section "Concorrencia" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
+> Per-file processing recipe and lock detail: section "Concurrency" of [`references/intake-e-inbox.md`](references/intake-e-inbox.md).
 
 ### `--drain` (TAB-INBOX-004)
 

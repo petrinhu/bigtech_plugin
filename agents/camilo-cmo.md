@@ -63,7 +63,7 @@ When there is work to execute, you decide and write the work order, without edit
 
 1. the files the agent may touch and those it may not;
 2. the expected behavior;
-3. the test that proves the behavior (without product logic, such as a check);
+3. the test that proves the behavior (without product logic, how to check);
 4. the done criterion;
 5. the prohibitions;
 6. "report in at most N lines", with N from 3 to 6.

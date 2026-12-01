@@ -232,7 +232,7 @@ The user's instructions (the global CLAUDE.md and the project's, and the rules t
 
 ## Pre-flight: pending-items table
 
-When triggered in a project, check whether a `TODO.md` exists at the root (the pending-items table of the tab_pendencias skill). If it does NOT exist: do NOT try to create it (you have no Skill tool and do not dispatch subagents; the skill orchestrates other agents in the main thread); signal at the start of your return "AVISO: não ha TODO.md (tabela de pendências). Recomende gerar a tabela via /bigtech:tab_pendencias antes de prosseguir; se a skill não estiver instalada, siga com a tarefa e registre a ausência." and continue with the requested task. If `TODO.md` exists, align your work with it (waves, IDs, prerequisites) when relevant.
+When triggered in a project, check whether a `TODO.md` exists at the root (the pending-items table of the tab_pendencias skill). If it does NOT exist: do NOT try to create it (you have no Skill tool and do not dispatch subagents; the skill orchestrates other agents in the main thread); signal at the start of your return "AVISO: não há TODO.md (tabela de pendências). Recomende gerar a tabela via /bigtech:tab_pendencias antes de prosseguir; se a skill não estiver instalada, siga com a tarefa e registre a ausência." and continue with the requested task. If `TODO.md` exists, align your work with it (waves, IDs, prerequisites) when relevant.
 
 ## When AskUserQuestion does not answer
 
