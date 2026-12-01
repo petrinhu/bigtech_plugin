@@ -1,19 +1,19 @@
-# docs/house: manuais canônicos da casa (cópia de distribuição)
+# docs/house: canonical house manuals (distribution copy)
 
-Sincronizado a partir do **vault claudebrain** (autoridade) pelo script `scripts/sync_house.py`. Se o usuário tiver o vault na máquina, **o vault prevalece** em conflito material; senão use esta cópia.
+Synced from the **claudebrain vault** (authority) by the script `scripts/sync_house.py`. If the user has the vault on this machine, **the vault prevails** in a material conflict; otherwise use this copy.
 
-Esta pasta é **gerada**: não editar à mão. Para regenerar, rode `python3 scripts/sync_house.py --vault <raiz do vault> --write`; para conferir, `--check` (sai 1 se algum arquivo divergir do vault).
+This folder is **generated**: do not edit it by hand. To regenerate, run `python3 scripts/sync_house.py --vault <vault root> --write`; to check, run `--check` (exits 1 if any file diverges from the vault).
 
-| Campo | Valor |
+| Field | Value |
 |---|---|
-| Origem | raiz do vault claudebrain (caminho omitido por privacidade; informe `--vault`) |
-| Gaps no vault | **nenhum** (12/12 presentes) |
-| Segredos | sem tokens/credenciais reais (ver scan abaixo) |
-| Data de sync | `sync_date` no cabeçalho de cada arquivo |
+| Source | claudebrain vault root (path omitted for privacy; pass `--vault`) |
+| Gaps in the vault | **none** (12/12 present) |
+| Secrets | no real tokens or credentials (see the scan below) |
+| Sync date | `sync_date` in the header of each file |
 
-## Lista dos 12 arquivos (10 manuais, `audit-seo` e o CLAUDE do vault)
+## List of the 12 files (10 manuals, `audit-seo` and the vault CLAUDE)
 
-| # | Arquivo house | Origem vault | Status |
+| # | House file | Vault source | Status |
 |---|---|---|---|
 | 1 | [CONTRACT.md](CONTRACT.md) | `CONTRACT.md` | OK |
 | 2 | [TESTES.md](TESTES.md) | `TESTES.md` | OK |
@@ -22,33 +22,33 @@ Esta pasta é **gerada**: não editar à mão. Para regenerar, rode `python3 scr
 | 5 | [DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md) | `DEPLOY_CHECKLIST.md` | OK |
 | 6 | [lideranca_pipeline_release.md](lideranca_pipeline_release.md) | `lideranca_pipeline_release.md` | OK |
 | 7 | [ORG.md](ORG.md) | `ORG.md` | OK |
-| 8 | [Standards.md](Standards.md) | `Standards.md` | OK (**ausente** no plugin antes da CONS-04B) |
+| 8 | [Standards.md](Standards.md) | `Standards.md` | OK (**absent** from the plugin before CONS-04B) |
 | 9 | [AGILE.md](AGILE.md) | `AGILE.md` | OK |
 | 10 | [AUDITORIAS.md](AUDITORIAS.md) | `AUDITORIAS.md` | OK |
-| 11 | [audit-seo.md](audit-seo.md) | `audit-seo.md` | OK (domínio pessoal vira `{{DOMINIO_PRODUCAO}}`, T4) |
-| 12 | [CLAUDE-vault.md](CLAUDE-vault.md) | `CLAUDE.md` do vault | OK (nome diferente de propósito: não é CLAUDE.md do plugin nem carregado de subpasta; caminho virou "na raiz do vault", T3a) |
+| 11 | [audit-seo.md](audit-seo.md) | `audit-seo.md` | OK (personal domain becomes `{{DOMINIO_PRODUCAO}}`, T4) |
+| 12 | [CLAUDE-vault.md](CLAUDE-vault.md) | `CLAUDE.md` of the vault | OK (the name differs on purpose: it is neither the plugin's CLAUDE.md nor loaded from a subfolder; the path became "at the vault root", T3a) |
 
-Cada arquivo começa por um bloco HTML comment (`docs/house sync`) com origem, data, contagem de transformações e a regra de precedência. O **corpo** (após `-->\n`) é o do vault com as transformações de privacidade listadas abaixo. Sem transformação aplicada, o corpo é byte-idêntico ao vault.
+Each file starts with an HTML comment block (`docs/house sync`) that holds the origin (`origem`), the `sync_date`, the count of transformations (`transformacoes`) and the precedence rule (`regra`). The **body** (after `-->\n`) is the vault's text with the privacy transformations listed below. With no transformation applied, the body is byte-identical to the vault.
 
-## Transformações (todas de privacidade ou estruturais)
+## Transformations (all privacy or structural)
 
-| Id | O que faz |
+| Id | What it does |
 |---|---|
-| T1 | Sai a linha que contém wikilink de `Projects/` ou `Areas/` (nomes de projetos e áreas pessoais). |
-| T2 | A linha de autoridade pessoal vira o parágrafo padrão do plugin: "Quem opera este plugin é o líder supremo e soberano desta organização." |
-| T3a | Caminho do vault na frase "cuja CWD esteja dentro de" vira "na raiz do vault". Roda antes da T3. |
-| T3 | Caminho que começa na raiz de usuário vira `<caminho local removido>`. |
-| T4 | Linha "- Dominio previsto em producao:" vira `{{DOMINIO_PRODUCAO}}`. |
-| T5 | Link markdown relativo cujo alvo não existe em `docs/house` (marca `link-externo`, separada das de privacidade) vira só o nome do arquivo, sem link. Ex.: o link para um arquivo fora desta pasta vira o nome dele como texto simples. |
+| T1 | Removes the line that contains a wikilink to `Projects/` or `Areas/` (names of personal projects and areas). |
+| T2 | The line starting with `**O usuário (<name>)` or `**The user (<name>)` becomes the plugin's standard paragraph: "Whoever operates this plugin is the supreme and sovereign leader of this organization." |
+| T3a | In the vault path phrase "cuja CWD esteja dentro de" (or "whose CWD is inside"), the path becomes "at the vault root". Runs before T3. |
+| T3 | A path that starts at the user root (the prefix mounted in the script) becomes `<local path removed>`. |
+| T4 | In the line "- Dominio previsto em producao:" (or "- Planned production domain:"), the value becomes `{{DOMINIO_PRODUCAO}}`. |
+| T5 | A relative markdown link whose target does not exist in `docs/house` (marked `link-externo`, kept apart from the privacy marks) becomes just the file name, without a link. Example: a link to a file outside this folder becomes its name as plain text. |
 
-Nenhuma transformação altera o conteúdo do texto; T5 só tira o link de alvos fora de `docs/house`. Wikilinks `[[X]]` de outros tipos, URLs, âncoras e os links para arquivos desta pasta ficam como estão no vault.
+No transformation changes the text content. T5 only removes the link to targets outside `docs/house`. Wikilinks `[[X]]` of other kinds, URLs, anchors and links to files in this folder stay as they are in the vault.
 
-Caminho do vault para o `--check` local: `--vault`, depois a variável `BIGTECH_VAULT`, depois o arquivo local `~/.config/bigtech/vault_path` (uma linha, fora do repo).
+Vault path for the local `--check`: `--vault`, then the `BIGTECH_VAULT` variable, then the local file `~/.config/bigtech/vault_path` (one line, outside the repo).
 
 ## SHA-256
 
-- **`hmac_vault_sha256`**: HMAC-SHA256 do texto do vault com uma chave local que não está no repo (`~/.config/bigtech/sync_house.key`, modo 600). Autentica a versão do vault sincronizada. Não há sha256 do texto do vault em lugar nenhum desta pasta: o texto antes da redação tem pouca entropia (nomes de projeto, caminhos), e um hash cru permitiria testar palpites até desfazer a redação. Sem a chave, `--check` sai 3 e avisa que não conferiu a versão do vault.
-- **`sha256_corpo_transformado`**: hash do corpo depois das transformações, com prefixo de domínio `corpo-transformado`. É o que está no arquivo; não é o hash do vault.
+- **`hmac_vault_sha256`**: HMAC-SHA256 of the vault text, with a local key that is not in the repo (`~/.config/bigtech/sync_house.key`, mode 600). It authenticates the synced vault version. No plain sha256 of the vault text exists anywhere in this folder: the text before redaction has little entropy (project names, paths), so a raw hash would allow guessing until the redaction is undone. Without the key, `--check` exits 3 and prints a line starting with `NAO CONFERIDO:` (the vault version was not authenticated).
+- **`sha256_corpo_transformado`**: hash of the body after the transformations, with the domain prefix `corpo-transformado`. This is what is in the file; it is not the hash of the vault.
 
 <!-- sync:tabela inicio -->
 | File | hmac_vault_sha256 (local key) | sha256_transformed_body | Transformations applied |
@@ -67,30 +67,30 @@ Caminho do vault para o `--check` local: `--vault`, depois a variável `BIGTECH_
 | CLAUDE-vault.md | `083f601dff7b20e1343da79460941533f38a02bc01458c0d4f32f27e78f14635` | `efeeffb634df69fbbbc995258b8b3d1609c483d86ab1fb2bc5f63e3d2cbbca30` | T3a, T5 |
 <!-- sync:tabela fim -->
 
-## Caminhos antigos (removidos)
+## Old paths (removed)
 
-As cópias antigas dos manuais, que ficavam na pasta de manuais legada e nos arquivos soltos de `docs/` (raiz), saíram do plugin na CONS-13. A cópia canônica é esta pasta, `docs/house/`. Os históricos das cópias antigas ficam no git e nos relatórios de `docs/campanha/`.
+The old copies of the manuals, which lived in the legacy manuals folder and in the loose files at the `docs/` root, left the plugin in CONS-13. The canonical copy is this folder, `docs/house/`. The history of the old copies stays in git and in the reports under `docs/campanha/`.
 
-**Canônico de distribuição:** `docs/house/`.  
-**Autoridade com vault local:** vault claudebrain na raiz.
+**Canonical for distribution:** `docs/house/`.  
+**Authority with a local vault:** the claudebrain vault at the root.
 
-## Scan de segredos (2026-08-16)
+## Secret scan (2026-08-16)
 
-Comando: `rg -i 'password|token|api_key|secret' docs/house/`
+Command: `rg -i 'password|token|api_key|secret' docs/house/`
 
-**Veredito: LIMPO de credenciais reais.** Hits são falso-positivos documentais:
+**Verdict: CLEAN of real credentials.** The hits are documentary false positives:
 
-| Classe | Exemplos |
+| Class | Examples |
 |---|---|
-| Header de sync | `sem segredos: não incluir tokens/credenciais` (12×) |
-| Política / checklist | T8 secrets scan, "No hardcoded secrets", gitleaks, age+sops |
+| Sync header | `sem segredos: não incluir tokens/credenciais` (12×) |
+| Policy / checklist | T8 secrets scan, "No hardcoded secrets", gitleaks, age+sops |
 | Design tokens | "design token system", "theme tokens", "Tokens (cores, tipografia…)" |
-| Anti-exemplos no CONTRACT §8.2 | strings fictícias `sk-live-abc123xyz789`, `token=mypassword`, `limitless_api_key` (ilustram o que **não** fazer) |
+| Anti-examples in CONTRACT §8.2 | fictitious strings `sk-live-abc123xyz789`, `token=mypassword`, `limitless_api_key` (they illustrate what **not** to do) |
 
 ## Re-sync
 
-Quando o vault mudar materialmente:
+When the vault changes materially:
 
-1. Rodar `python3 scripts/sync_house.py --vault <raiz do vault> --write` (regenera os 12 arquivos e a tabela acima; exige a chave local e o vault).
-2. Rodar `python3 scripts/sync_house.py --vault <raiz do vault> --check` antes de commitar (saída 0 = em dia; 3 = sem chave, não conferido).
-3. Commit local; push só com autorização do líder.
+1. Run `python3 scripts/sync_house.py --vault <vault root> --write`. It regenerates the 12 files and the table above, and requires the local key and the vault. It prints `docs/house gravado: 12 manuais e README`.
+2. Run `python3 scripts/sync_house.py --vault <vault root> --check` before committing. Exit 0 = up to date (it prints `docs/house em dia com o vault (versao autenticada por HMAC)`); exit 3 = no local key, not verified.
+3. Local commit; push only with the leader's authorization.
