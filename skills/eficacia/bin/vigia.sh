@@ -42,7 +42,7 @@ vigia_notify() {
 }
 
 # Leitura unica: python3 -I le config e sessoes e devolve TSV. Nunca abre os .key.
-# Linhas: C<esp><trav> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo>
+# Linhas: C<esp><trav><auto><ociosa> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo>
 # updatedAt NAO e usado como batimento (nao confiavel).
 PY_READ='
 import glob, json, os, re, sys
@@ -61,6 +61,7 @@ try:
     esp = int(cfg.get("limiar_espera_min", 10))
     trav = int(cfg.get("limiar_travada_min", 15))
     auto = int(cfg.get("bandeira_auto_min", 30))
+    ocio = int(cfg.get("limiar_ociosa_min", 10))
     nomes = cfg.get("esperadas", [])
     if not isinstance(nomes, list):
         raise ValueError("esperadas deve ser lista")
@@ -68,7 +69,7 @@ except (OSError, ValueError, TypeError) as e:
     sys.stderr.write("vigia: config invalida em %s (%s)\n" % (cfg_path, e))
     sys.exit(2)
 
-print("C\t%d\t%d\t%d" % (esp, trav, auto))
+print("C\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio))
 for n in nomes:
     print("E\t%s" % clean(n))
 
@@ -146,14 +147,14 @@ cmd_check() {
   done
 
   vigia_read
-  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 kind a b c d e f
+  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 kind a b c d e f
   local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=()
   local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
   declare -A alive=()
 
   while IFS=$'\t' read -r kind a b c d e f; do
     case "$kind" in
-      C) esp="$a"; trav="$b"; auto="$c"; fixnum esp; fixnum trav; fixnum auto ;;
+      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio ;;
       E) E_NAMES+=("$a") ;;
       S)
         fixnum a; fixnum d; fixnum e; fixnum f
@@ -186,8 +187,17 @@ cmd_check() {
       fi
       continue
     fi
+    if [ "$st" = idle ]; then
+      age=$(( sua > 0 ? now - sua : 0 ))
+      if [ "$sua" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
+        add_row "$n" ociosa "pid $p, ociosa ha $(( age / 60 )) min"
+        add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
+      else
+        add_row "$n" ociosa "pid $p, ociosa recente"
+      fi
+      continue
+    fi
     # A VERIFICAR (fora desta fatia): falta de delta de CPU da arvore do pid; por ora so o transcript.
-    # Nota: status "idle" conta aqui (regra da letra: status != waiting). Confirmar com dados reais.
     if [ "$tm" -gt 0 ] && [ $(( now - tm )) -gt $(( trav * 60 )) ]; then
       add_row "$n" travada "pid $p, transcript parado ha $(( (now - tm) / 60 )) min"
       add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - tm) / 60 )) min"

@@ -47,13 +47,13 @@ Where to measure: `vigia.sh status` gives availability (fraction of the timer's 
 
 ## Detectors
 
-**V** = verified (measured on the origin day or covered by the `vigia.sh` tests); **A** = to verify. The thresholds come from the config; the defaults are 10 min of waiting and 15 min of a stalled transcript.
+**V** = verified (measured on the origin day or covered by the `vigia.sh` tests); **A** = to verify. The thresholds come from the config; the defaults are 10 min of waiting, 15 min of a stalled transcript and 10 min of idle. The idle default equals the waiting default (`limiar_ociosa_min`): an idle session with no work for longer than the waiting threshold is worth a look, and the value can be raised in the config if the leader's answers normally take longer.
 
 | Situation | How to detect | State |
 |---|---|---|
 | Waiting for an answer | `status` equal to `waiting` in the session JSON and `now − statusUpdatedAt` above `limiar_espera_min` | V |
 | Busy but stuck | the project's `.jsonl` transcript stalled above `limiar_travada_min`; still missing: add the CPU of the pid's tree without progress and the absence of a ticket in the heavy-job queue | V (transcript), A (CPU and threshold) |
-| Idle | has no state of its own: with the transcript stalled above the threshold, it shows up as stuck | A |
+| Idle (`OCIOSA`) | `status` equal to `idle` in the session JSON and `now − statusUpdatedAt` above `limiar_ociosa_min` becomes the deviation `OCIOSA`; a recent idle is a row `ociosa` with no deviation; an idle session never falls into `ocupada` or `travada`; an ordered stop (`parada/<nome>`) takes precedence | V |
 | Dead | session in the `esperadas` list with no live process | V |
 | Ordered stop | file `parada/<nome>` in the state directory; never a deviation | V |
 | Permission prompt | blocks like a question; still to see whether it shows up as `waiting` | A |
@@ -101,7 +101,8 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 {
   "esperadas": ["projeto-a", "projeto-b"],
   "limiar_espera_min": 10,
-  "limiar_travada_min": 15
+  "limiar_travada_min": 15,
+  "limiar_ociosa_min": 10
 }
 ```
 

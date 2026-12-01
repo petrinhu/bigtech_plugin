@@ -111,6 +111,33 @@ assert_has "$(cat "$U/bigtech-eficacia.service" 2>/dev/null)" "check" "instalar 
 PATH="$SANDBOX/bin:$PATH" bash "$VIGIA" remover >/dev/null 2>&1
 if [ ! -e "$U/bigtech-eficacia.timer" ]; then pass "remover apaga o timer"; else fail "remover nao apagou o timer"; fi
 
+echo "== idle: ociosa acima do limiar vira desvio OCIOSA; recente nao"
+# Sandbox proprio: as contagens de desvio dos blocos acima nao mudam.
+ISO="$SANDBOX/idle"
+mkdir -p "$ISO/home/.claude/sessions" "$ISO/home/.claude/projects"
+IDLE_ENV="HOME=$ISO/home XDG_STATE_HOME=$ISO/state XDG_CONFIG_HOME=$ISO/conf"
+# kappa: idle ha 20 min (acima do padrao de 10). lambda: idle agora (recente).
+printf '{"pid":%s,"name":"kappa","cwd":"%s","status":"idle","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$ISO/work/kappa" $(( NOW_MS - 20*60*1000 )) > "$ISO/home/.claude/sessions/kappa.json"
+printf '{"pid":%s,"name":"lambda","cwd":"%s","status":"idle","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$ISO/work/lambda" "$NOW_MS" > "$ISO/home/.claude/sessions/lambda.json"
+
+out="$(env $IDLE_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "OCIOSA: kappa (pid $PID_VIVO) ociosa ha 20 min" "a: idle acima do limiar vira OCIOSA"
+assert_not "$out" "ocupada" "b: idle nunca cai em ocupada"
+assert_not "$out" "OCIOSA: lambda" "c: idle recente nao vira desvio"
+assert_has "$out" "lambda" "d: idle recente aparece como linha"
+env $IDLE_ENV bash "$VIGIA" check >/dev/null 2>&1
+st_idle() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ISO/state/bigtech-eficacia/log.tsv"; }
+assert_eq "$(st_idle kappa)" "ociosa" "e: log: kappa ociosa"
+assert_eq "$(st_idle lambda)" "ociosa" "f: log: lambda ociosa"
+assert_has "$(cat "$SANDBOX/avisos.txt")" "OCIOSA: kappa" "g: passada real avisa OCIOSA"
+assert_not "$(cat "$SANDBOX/avisos.txt")" "OCIOSA: lambda" "h: passada real nao avisa idle recente"
+
+mkdir -p "$ISO/conf/bigtech"; printf '{"limiar_ociosa_min":25}\n' > "$ISO/conf/bigtech/eficacia.json"
+out="$(env $IDLE_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_not "$out" "OCIOSA: kappa" "i: limiar_ociosa_min na config e respeitado"
+
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 bash "$VIGIA" check --dry-run >/dev/null 2>&1; rc=$?

@@ -8,7 +8,7 @@ argument-hint: "[--gerente|--projeto|--sessao|--status]"
 
 Goal: the most useful work for the least spend. Read [references/eficacia.md](references/eficacia.md) before the first use: it has the problems that gave rise to the skill, the equation, the detectors (V verified, A to verify), the 3 decision classes and the spend diet. This file only says what to do in each mode. Default argument: `--status`. Old form accepted: `gerente`, `projeto` and `status`, with the same effect.
 
-The `vigia.sh` script has no model: `bash ${CLAUDE_SKILL_DIR}/bin/vigia.sh <subcommand>`, with `check [--dry-run]`, `status`, `instalar [--intervalo MIN]`, `remover`, `dormir` and `acordar`. Optional config at `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json` (`esperadas`, `limiar_espera_min`, `limiar_travada_min`, `bandeira_auto_min`; 0 turns off the automatic flag).
+The `vigia.sh` script has no model: `bash ${CLAUDE_SKILL_DIR}/bin/vigia.sh <subcommand>`, with `check [--dry-run]`, `status`, `instalar [--intervalo MIN]`, `remover`, `dormir` and `acordar`. Optional config at `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json` (`esperadas`, `limiar_espera_min`, `limiar_travada_min`, `limiar_ociosa_min`, `bandeira_auto_min`; 0 turns off the automatic flag). A session `idle` for longer than `limiar_ociosa_min` is reported as the deviation `OCIOSA`, never as `ocupada`.
 
 ## `--gerente`: dedicated management session
 
