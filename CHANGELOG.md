@@ -1,3 +1,13 @@
+## [2.3.8] - 2026-12-01
+
+Patch: the plugin's no_mdash hook now honors the per-project opt-in (`.no_mdash.json` at the repo root) and ships its own copy of `no_mdash.py`, so the staged-files gate no longer fails closed on a machine without `~/.claude`. The shipped copy has no personal paths or names; its code matches the canon. Hook events, commands and triggers are unchanged.
+
+Patch: o hook no_mdash do plugin passa a respeitar a opção por projeto (`.no_mdash.json` na raiz do repo) e traz a própria cópia de `no_mdash.py`, então o gate de arquivos em stage deixa de falhar fechado numa máquina sem `~/.claude`. A cópia distribuída não tem caminhos nem nomes pessoais; o código é o do canon. Eventos, comandos e gatilhos dos hooks não mudam.
+
+### Changed
+
+- **no_mdash com opt-in por projeto (I18N-227).** `skills/tab_pendencias/tools/hooks/no_mdash_staged.py` lê `.no_mdash.json` e importa o `no_mdash.py` irmão, incluído no plugin. Teste em `hooks/tests/test_no_mdash_staged_optin.py` (10 casos).
+
 ## [2.3.7] - 2026-12-01
 
 Patch: review fixes for wave 6. Nine agent body lines are corrected after the meaning review (mandatory-reading titles restored, a pt-br notice and a pt-br label fixed, a Kotlin literal back to pt-br, and three wordings made faithful). The tab_pendencias tools README and the SKILL section names it cites are in English, and the prose of the docs/house README is in English; the table between its sync markers is unchanged. Frontmatter, triggers and hooks are unchanged.
