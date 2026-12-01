@@ -51,20 +51,20 @@ Caminho do vault para o `--check` local: `--vault`, depois a variável `BIGTECH_
 - **`sha256_corpo_transformado`**: hash do corpo depois das transformações, com prefixo de domínio `corpo-transformado`. É o que está no arquivo; não é o hash do vault.
 
 <!-- sync:tabela inicio -->
-| Arquivo | hmac_vault_sha256 (chave local) | sha256_corpo_transformado | Transformações aplicadas |
+| File | hmac_vault_sha256 (local key) | sha256_transformed_body | Transformations applied |
 |---|---|---|---|
-| CONTRACT.md | `860bbace0fdab523408ed9f40d6ea05e62bf237a15d22febc512bb9bb1da4861` | `16c60f4e0bea6ad052b282262945ad4398ec677f088571a0ebbdcc860f86ff8d` | T1 |
-| TESTES.md | `f5104865913bf9c3d51f0df893e0c2dd97cda9e99ada1118bdd04a11afe87b7a` | `5e31e3aeeecc8d839298f6c39fabc56e1a50b9e1c46e528e78d3a12a205dc10c` | T1 |
-| TOOLING.md | `007be5c5577d4054168afbcec2c53470b53c00a9daa6171c47202ce0d7c168b2` | `b024c05bc83cb1fa62d51e370461d52675fd880d6da768f6f621db5412ae7d08` | nenhuma |
-| pipeline_release_1.0.md | `2be688e483f6588b36a060ec718939dd51cbbd1eaa90291c3be8f491de163994` | `0b5a90ae31316cce4be8bb58b79b841c8a77f0e9a6dd8b51f1924247e33f60e3` | nenhuma |
-| DEPLOY_CHECKLIST.md | `51414fc76586eb2c39a92ce368b0f36687ff645b56a9ee7d42fd2d0117d30f9a` | `5c926bdffdaa94e300728ac647c1d2daaf6249121031ce49dcb4707d2e184424` | T1 |
-| lideranca_pipeline_release.md | `6fa88b4477e725fe51d666387e05572eabebf28223e1819e31f6a53efbe9257d` | `20cd774f42b11fc20bb65d9d6c3912b9b666c39aa6133eb23ac81486250f4b89` | nenhuma |
-| ORG.md | `4a478eb75d28fcc2fecdb6650084d6c2eebc9eec5f193fba1feddc4faa96e1c0` | `21fdace270f69c04aa616f10f988347d06df58788f41c82c3f563fe345550643` | T2 |
-| Standards.md | `6d73c4c246498ae8027a59166408393f0a42d3fe00bba40b5a6d0ec59af25eaf` | `dec4bc0c1297c03f050356b45305bad9aa4a0c44f696b5a02d735a5d45d5cad4` | T1 |
-| AGILE.md | `8395187d0c06dfc5ba3f4c51bcc0efaca65ad571ab858fae5c725d001f3e1ce9` | `35e63eaa5d76e987717b20fa102243a23b0ad5537bd87c5ae7619fa2ab781165` | T1 |
-| AUDITORIAS.md | `6782751c19f404353a43cc9e2c3db22760df2c7b4417d6c493bc9790673591b2` | `1126051a179c726cfb2533cb01cbd1272ce30fabe8cefa0ac4140cf591642030` | T1 |
-| audit-seo.md | `d0ce5704cbec73a320f2ecba5a967f680d1d7d465da35553cfbbf860f5cd01f1` | `491b79f3443e7f554219ce6f463edb1af6e14a4963764d63f87c078c1935e1e3` | T4 |
-| CLAUDE-vault.md | `180eea1f2660709cf40f330f0eaee9e4a0abefa1d43e8ebfafd26f75a8901c5b` | `2e7d2615f60cc0b86aec250a3e46fb2a3d9c7b3420c77a189681a32e60cb68f3` | T3a, T5 |
+| CONTRACT.md | `b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38` | `e181016eb80fb244b63d260b7483d4fbc0062574cbce38fb8d6f1eaf6909bf9a` | T1 |
+| TESTES.md | `dd97cea88d0a1e63be3733c1f949089ae9e100b0adc1109c62566fa099c06c9b` | `2cf55251e5256b7c4bb5808a1dd8a881271ad4a69242c018a1736e0630bca5cd` | T1 |
+| TOOLING.md | `6877ecad80d50266a55b10d8826ee892d69b982d266afe64d67484ca96d4edcd` | `827fb0dc01e41f499f3c01a58cd5935fd4d65a82b9487dbcf3e66b8cefea5c75` | none |
+| pipeline_release_1.0.md | `a24bffc115b8cc9a89f3dcb8f5f1e71fd1eb942d8a3b840fe74a1c63a5b1ebad` | `26fc6052cbb370017593902809806aff0c761183853bbc960e553bbe7e8da106` | none |
+| DEPLOY_CHECKLIST.md | `5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b` | `58cc94da30337e0897b329d59b2e8f73ffa788f1c82c810f544ade7dca177527` | T1 |
+| lideranca_pipeline_release.md | `84c71f779b4cd20739ca99a53174b73209ecc836add85f3ffef57ea013639ada` | `3dfc3e19c34a49cd44c789dc25798bc31ae5daa5efc79e1aa1beb51dba9a4771` | none |
+| ORG.md | `2a0e860605fa4314150ac8c9add0a0cf596e00b76b373a9872c5746a353bca46` | `114d1b431ef210bdfde615e97799261cc8b7938dd61d61417321146732ad6e23` | T2 |
+| Standards.md | `95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6` | `ed770974330002a14f1c49577cc74257433e5f801cf8b53fe1160558e9eec140` | T1 |
+| AGILE.md | `90dcdf912582575561e4292c1b3277adc5bf5214921e89e8785bd129f92bfeab` | `e74b958f76b8361f24428643f73c0ff9d2d2aafe9c9377a352d0ae70c9f7fa1d` | T1 |
+| AUDITORIAS.md | `93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f` | `13016b9511f7c60b94d13ca88d65d4f0b166f546d0c6fd7649d52804ff64f4e0` | T1 |
+| audit-seo.md | `43d64f35b92ca5aeb28f32baaf3e153275faa9bf6686011a97c8cafd6ecbb946` | `f78703b12f9c4d1d1b6ec4a4f9f3b4dc57fcffe40074f0faeb5bf5c8450e17d3` | T4 |
+| CLAUDE-vault.md | `083f601dff7b20e1343da79460941533f38a02bc01458c0d4f32f27e78f14635` | `efeeffb634df69fbbbc995258b8b3d1609c483d86ab1fb2bc5f63e3d2cbbca30` | T3a, T5 |
 <!-- sync:tabela fim -->
 
 ## Caminhos antigos (removidos)

@@ -1,45 +1,45 @@
 <!--
   docs/house sync
   origem: vault claudebrain / Standards.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 6d73c4c246498ae8027a59166408393f0a42d3fe00bba40b5a6d0ec59af25eaf
+  sync_date: 2026-12-01
+  hmac_vault_sha256: 95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6
   transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# Standards & Manuais de Referência
+# Standards & Reference Manuals
 
-Hub canônico do vault. Os manuais oficiais ficam na **raiz** (este diretório). Cópias estáveis espelhadas em [[Resources/Standards]].
+Canonical hub of the vault. The official manuals live at the **root** (this directory). Stable copies mirrored in [[Resources/Standards]].
 
-## Manuais Principais (raiz, canônicos)
+## Main Manuals (root, canonical)
 
-- [[CONTRACT]] : AI Coder Contract (padrões de código, SOLID, Clean Code, Git, RFC 2119)
-- [[TESTES]] : Guia Completo de Testes, Qualidade e Auditoria (T1-T15, A1-A13)
-- [[AGILE]] : Metodologia Ágil (Manifesto, Scrum, Kanban, PDCA, INVEST)
-- [[DEPLOY_CHECKLIST]] : Checklist 7 fases de deploy irreversível, só para login, permissão, token, segredo, apagar dado, schema de banco e rotação de chave
-- [[AUDITORIAS]] : Checklists C++/Python/Web com prioridade CRÍTICO, IMPORTANTE ou COSMÉTICO
-- [[TOOLING]] : Ferramentas FOSS automatizáveis dos agents (catálogo tool->agent, status temos/baixar, comando de instalar, kit canônico por agent)
+- [[CONTRACT]] : AI Coder Contract (code standards, SOLID, Clean Code, Git, RFC 2119)
+- [[TESTES]] : Complete Guide to Testing, Quality and Auditing (T1-T15, A1-A13)
+- [[AGILE]] : Agile Methodology (Manifesto, Scrum, Kanban, PDCA, INVEST)
+- [[DEPLOY_CHECKLIST]] : 7-phase checklist for irreversible deploys, only for login, permission, token, secret, data deletion, database schema and key rotation
+- [[AUDITORIAS]] : C++/Python/Web checklists with CRITICAL, IMPORTANT or COSMETIC priority
+- [[TOOLING]] : Automatable FOSS tools for the agents (tool->agent catalog, have/download status, install command, canonical kit per agent)
 
-## Organização e Pipeline (constelação de agents)
+## Organization and Pipeline (agent constellation)
 
-- [[ORG]] : Organização tipo bigtech no Claude (constelação C-level Celso/Capitolino/Caetano/Camilo/Cosmo/Narciso/Cândido/Confúcio/Cícero/Cláudio + Cósimo Chief of Staff, RACI, variantes de pipeline por porte, tabela de pendências)
-- [[pipeline_release_1.0]] : Pipeline completo de 12 fases (ideia ao 1.0), com agent e C-level responsável por fase
-- [[lideranca_pipeline_release]] : Teoria de liderança C-level e como ela vira a constelação de agents
+- [[ORG]] : Bigtech-style organization in Claude (C-level constellation Celso/Capitolino/Caetano/Camilo/Cosmo/Narciso/Cândido/Confúcio/Cícero/Cláudio + Cósimo Chief of Staff, RACI, pipeline variants by size, pending-items table)
+- [[pipeline_release_1.0]] : Complete 12-phase pipeline (idea to 1.0), with the agent and C-level owner for each phase
+- [[lideranca_pipeline_release]] : C-level leadership theory and how it becomes the agent constellation
 
-## Espelhos estáveis
+## Stable mirrors
 
 - [[Resources/Standards/CONTRACT]] · [[Resources/Standards/TESTES]] · [[Resources/Standards/AGILE]] · [[Resources/Standards/DEPLOY_CHECKLIST]] · [[Resources/Standards/AUDITORIAS]]
 
-## Como usar com Claude
+## How to use with Claude
 
-Sessão nova: o [[CLAUDE]] da raiz já injeta os 5 manuais como obrigatórios. Não precisa repetir no prompt. Pausa e retomada de agente: [[CONTRACT]] 10.7.
+New session: the root [[CLAUDE]] already injects the 5 manuals as mandatory. No need to repeat them in the prompt. Agent pause and resume: [[CONTRACT]] 10.7, "Pause and resume".
 
-## Estrutura PARA (configurada)
+## PARA structure (configured)
 
-- [[Projects]] : 16 projetos ativos (C++/Qt, Python, Web, embedded)
-- [[Resources]] : referência reutilizável ([[Resources/Standards]], [[Resources/Livros]], [[Resources/Snippets]], [[Resources/Prompts]], [[Resources/Datasets]])
-- [[Inbox]] : captura rápida pré-triagem (triar semanalmente)
-- [[Journal]] : notas datadas ([[Journal/daily]] + [[Journal/eventos]])
-- [[Archive]] : projetos / areas / resources encerrados
+- [[Projects]] : 16 active projects (C++/Qt, Python, Web, embedded)
+- [[Resources]] : reusable reference ([[Resources/Standards]], [[Resources/Livros]], [[Resources/Snippets]], [[Resources/Prompts]], [[Resources/Datasets]])
+- [[Inbox]] : quick capture before triage (triage weekly)
+- [[Journal]] : dated notes ([[Journal/daily]] + [[Journal/eventos]])
+- [[Archive]] : closed projects / areas / resources
 
-Cada pasta tem `_README.md` próprio explicando escopo e padrão de notas.
+Each folder has its own `_README.md` explaining its scope and note standard.

@@ -1,25 +1,25 @@
 <!--
   docs/house sync
   origem: vault claudebrain / pipeline_release_1.0.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 2be688e483f6588b36a060ec718939dd51cbbd1eaa90291c3be8f491de163994
+  sync_date: 2026-12-01
+  hmac_vault_sha256: a24bffc115b8cc9a89f3dcb8f5f1e71fd1eb942d8a3b840fe74a1c63a5b1ebad
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# Pipeline Completo: Da Ideia ao Release 1.0 de um Aplicativo
+# Pipeline Completo: From the Idea to Release 1.0 of an Application
 
-> Referência profissional do ciclo completo de desenvolvimento de produto digital: fases, sub-fases, caminhos paralelos, entregáveis, papéis humanos e o **agent responsável** em cada etapa. Integrado à constelação de C-levels em [[ORG]] e à teoria de liderança em [[lideranca_pipeline_release]].
+> Professional reference for the complete digital product development cycle: phases, sub-phases, parallel paths, deliverables, human roles and the **responsible agent** at each stage. Integrated with the C-level constellation in [[ORG]] and with the leadership theory in [[lideranca_pipeline_release]].
 
-Manuais canônicos aplicáveis: [[CONTRACT]] (código), [[TESTES]] (qualidade), [[AGILE]] (cadência), [[DEPLOY_CHECKLIST]] (deploy), [[AUDITORIAS]] (checklists). Hub: [[Standards]].
+Applicable canonical manuals: [[CONTRACT]] (code), [[TESTES]] (quality), [[AGILE]] (cadence), [[DEPLOY_CHECKLIST]] (deploy), [[AUDITORIAS]] (checklists). Hub: [[Standards]].
 
 ---
 
-## Visão geral do pipeline
+## Pipeline overview
 
 ```mermaid
 flowchart TD
-    F0["0. Ideação"] --> F1["1. Discovery"] --> F2["2. Definição"] --> F3["3. Design"] --> F4["4. Arquitetura"] --> F5["5. Setup Eng"]
+    F0["0. Ideation"] --> F1["1. Discovery"] --> F2["2. Definition"] --> F3["3. Design"] --> F4["4. Architecture"] --> F5["5. Eng Setup"]
     F5 --> F6a["6a. Frontend"]
     F5 --> F6b["6b. Backend"]
     F5 --> F6c["6c. Mobile"]
@@ -31,460 +31,460 @@ flowchart TD
     F6c --> F8
     F7 --> F9["9. Beta"]
     F8 --> F9
-    F9 --> F10["10. GTM"] --> F11["11. Release 1.0"] --> F12["12. Pós"]
-    F12 -. aprendizado .-> F1
+    F9 --> F10["10. GTM"] --> F11["11. Release 1.0"] --> F12["12. Post"]
+    F12 -. learning .-> F1
 ```
 
-**Alternativa textual do fluxo** (equivalente ao diagrama acima, para leitor de tela): o pipeline avança em sequência pelas fases 0. Ideação, 1. Discovery, 2. Definição, 3. Design, 4. Arquitetura e 5. Setup Eng. A partir do Setup, o desenvolvimento se ramifica em três trilhas paralelas (6a. Frontend, 6b. Backend e 6c. Mobile), que convergem para duas fases simultâneas: 7. QA e 8. SecOps. Ambas alimentam a 9. Beta, seguida por 10. GTM, 11. Release 1.0 e 12. Pós. O aprendizado da fase 12 realimenta a 1. Discovery, fechando o ciclo.
+**Text alternative for the flow** (equivalent to the diagram above, for screen readers): the pipeline advances in sequence through phases 0. Ideation, 1. Discovery, 2. Definition, 3. Design, 4. Architecture and 5. Eng Setup. From Setup onward, development branches into three parallel tracks (6a. Frontend, 6b. Backend and 6c. Mobile), which converge into two simultaneous phases: 7. QA and 8. SecOps. Both feed 9. Beta, followed by 10. GTM, 11. Release 1.0 and 12. Post. The learning from phase 12 feeds back into 1. Discovery, closing the cycle.
 
-Cada fase tem loops internos (uma descoberta volta ao Discovery, um bug volta ao Dev). O pipeline é **iterativo dentro de cada fase, sequencial entre macro-fases**.
+Each phase has internal loops (a discovery loops back to Discovery, a bug loops back to Dev). The pipeline is **iterative within each phase, sequential between macro-phases**.
 
-### Mapa fase, C-level e agent
+### Phase, C-level and agent map
 
-Quem lidera cada fase (detalhe e RACI completo em [[ORG]] seção 4):
+Who leads each phase (details and full RACI in [[ORG]] section 4):
 
-| Fase | C-level (agent) | Agents operacionais |
+| Phase | C-level (agent) | Operational agents |
 |---|---|---|
-| 0. Ideação | Celso (CEO) | product-manager |
+| 0. Ideation | Celso (CEO) | product-manager |
 | 1. Discovery | Capitolino (CPO) | product-manager, ux-ui-designer |
-| 2. Definição | Capitolino (CPO) | product-manager |
+| 2. Definition | Capitolino (CPO) | product-manager |
 | 3. Design | Capitolino (CPO) | ux-ui-designer, visual-design-director, ux-writer, accessibility-specialist |
-| 4. Arquitetura | Caetano (CTO) | software-architect, security-engineer |
-| 5. Setup Eng | Caetano (CTO) | devops-sre, tech-lead |
-| 6. Desenvolvimento | Caetano (CTO) + Cosmo (COO) | frontend/backend/mobile-engineer, devops-sre |
+| 4. Architecture | Caetano (CTO) | software-architect, security-engineer |
+| 5. Eng Setup | Caetano (CTO) | devops-sre, tech-lead |
+| 6. Development | Caetano (CTO) + Cosmo (COO) | frontend/backend/mobile-engineer, devops-sre |
 | 7. QA | Caetano (CTO) | qa-engineer, accessibility-specialist |
-| 8. Segurança/Compliance | Narciso (CISO) + Cláudio (CLO) | security-engineer, compliance-legal |
+| 8. Security/Compliance | Narciso (CISO) + Cláudio (CLO) | security-engineer, compliance-legal |
 | 9. Beta | Capitolino + Caetano | qa-engineer, technical-writer, customer-success, support-engineer |
 | 10. GTM | Camilo (CMO) | product-marketing-manager, growth-engineer, content-seo, pr-comms, community-manager |
-| 11. Release 1.0 | Celso (CEO) coordena | release-manager, devops-sre, tech-lead, qa-engineer |
-| 12. Pós | Capitolino (CPO) | data-scientist, product-manager, customer-success, support-engineer |
+| 11. Release 1.0 | Celso (CEO) coordinates | release-manager, devops-sre, tech-lead, qa-engineer |
+| 12. Post | Capitolino (CPO) | data-scientist, product-manager, customer-success, support-engineer |
 
-Antes de iniciar, **Cósimo (Chief of Staff)** classifica o porte e recomenda a variante de pipeline (seção final); o usuário confirma. Em projeto pequeno, fases colapsam e a maioria dos agents fica dormente.
+Before starting, **Cósimo (Chief of Staff)** classifies the size and recommends the pipeline variant (final section); the user confirms. In a small project, phases collapse and most agents stay dormant.
 
-Quando IA é capability do produto, **Caio (CAIO)** entra (Fases 2, 4, 6-8, 12) e delega `applied-ai-engineer` (feature LLM: prompt, agente, RAG-app, eval-app, guardrail) e `ml-engineer` (infra/MLOps), em paralelo a Cândido (CDO) no lado do dado. Fronteira: CDO governa o dado, CAIO governa o modelo e o uso de IA. Uma integração Claude pontual NÃO acorda o CAIO (usa só a skill `claude-api` + `applied-ai-engineer`).
-
----
-
-## Fase 0: Ideação e Concepção
-
-### 0.1. Identificação do problema
-Origem da ideia: dor própria, observação de mercado, job to be done mal resolvido, oportunidade tecnológica (nova API, novo modelo de IA, nova regulamentação). Formulação inicial em uma frase: "Para [usuário], que [contexto/problema], nosso produto é [categoria] que [diferencial chave]."
-
-### 0.2. Hipótese de valor e de crescimento
-- **Valor**: usuários vão querer e usar.
-- **Crescimento**: existe canal de aquisição economicamente viável.
-
-### 0.3. Validação ultrarrápida (ciclo curto)
-Entrevistas exploratórias (5 a 10 pessoas do público-alvo), análise de soluções existentes (busca, app stores, Reddit, fóruns nichados), smoke test (landing page com formulário de interesse + tráfego pago baixo). Decisão **go / no-go / pivot**.
-
-### 0.4. Entregáveis
-One-pager da ideia, lista de hipóteses, resumo das entrevistas (3 a 5 insights).
-
-### 0.5. Liderança
-Celso (CEO) prepara a recomendação de go/no-go; a decisão é do usuário. Apoio: Capitolino (CPO) via `product-manager`. Papéis humanos: Founder, PM, UX Researcher, Domain Expert.
+When AI is a product capability, **Caio (CAIO)** joins (Phases 2, 4, 6-8, 12) and delegates `applied-ai-engineer` (LLM feature: prompt, agent, RAG app, eval app, guardrail) and `ml-engineer` (infra/MLOps), in parallel with Cândido (CDO) on the data side. Boundary: CDO governs the data, CAIO governs the model and the use of AI. A one-off Claude integration does NOT wake CAIO (it uses only the `claude-api` skill + `applied-ai-engineer`).
 
 ---
 
-## Fase 1: Discovery e Estratégia
+## Phase 0: Ideation and Conception
 
-### 1.1. Pesquisa de usuário
-- **Qualitativa**: 8 a 15 entrevistas em profundidade, contextuais quando possível.
-- **Quantitativa**: surveys (Typeform, Google Forms), dados públicos.
-- **Etnográfica**: observação no ambiente real (clínica, escritório, casa).
+### 0.1. Problem identification
+Origin of the idea: own pain, market observation, poorly solved job to be done, technological opportunity (new API, new AI model, new regulation). Initial formulation in one sentence: "For [user], who [context/problem], our product is [category] that [key differentiator]."
 
-### 1.2. Análise competitiva
-Matriz de concorrentes (features, preço, UX, posicionamento), SWOT própria, feature gap analysis.
+### 0.2. Value and growth hypothesis
+- **Value**: users will want and use it.
+- **Growth**: there is an economically viable acquisition channel.
 
-### 1.3. Frameworks estratégicos
-Personas (3 a 5 arquétipos), Jobs to Be Done, Value Proposition Canvas (Osterwalder), Business Model Canvas, Lean Canvas (alternativa enxuta).
+### 0.3. Ultra-fast validation (short cycle)
+Exploratory interviews (5 to 10 people from the target audience), analysis of existing solutions (search, app stores, Reddit, niche forums), smoke test (landing page with an interest form + low paid traffic). Decision: **go / no-go / pivot**.
 
-### 1.4. Mercado e segmentação
-TAM / SAM / SOM. Beachhead market (mercado inicial estreito).
+### 0.4. Deliverables
+One-pager for the idea, list of hypotheses, interview summary (3 to 5 insights).
 
-### 1.5. Entregáveis
-Relatório de Discovery, personas documentadas, BMC + Lean Canvas validados, lista priorizada de problemas.
-
-### 1.6. Liderança
-Capitolino (CPO) lidera, via `product-manager` e `ux-ui-designer`. Apoio: Celso (CEO), Camilo (CMO). Papéis humanos: PM, UX Researcher, Business Analyst, Data Analyst.
+### 0.5. Leadership
+Celso (CEO) prepares the go/no-go recommendation; the decision belongs to the user. Support: Capitolino (CPO) via `product-manager`. Human roles: Founder, PM, UX Researcher, Domain Expert.
 
 ---
 
-## Fase 2: Definição de Produto
+## Phase 1: Discovery and Strategy
+
+### 1.1. User research
+- **Qualitative**: 8 to 15 in-depth interviews, contextual whenever possible.
+- **Quantitative**: surveys (Typeform, Google Forms), public data.
+- **Ethnographic**: observation in the real environment (clinic, office, home).
+
+### 1.2. Competitive analysis
+Competitor matrix (features, price, UX, positioning), own SWOT, feature gap analysis.
+
+### 1.3. Strategic frameworks
+Personas (3 to 5 archetypes), Jobs to Be Done, Value Proposition Canvas (Osterwalder), Business Model Canvas, Lean Canvas (lean alternative).
+
+### 1.4. Market and segmentation
+TAM / SAM / SOM. Beachhead market (narrow initial market).
+
+### 1.5. Deliverables
+Discovery report, documented personas, validated BMC + Lean Canvas, prioritized list of problems.
+
+### 1.6. Leadership
+Capitolino (CPO) leads, via `product-manager` and `ux-ui-designer`. Support: Celso (CEO), Camilo (CMO). Human roles: PM, UX Researcher, Business Analyst, Data Analyst.
+
+---
+
+## Phase 2: Product Definition
 
 ### 2.1. PRD (Product Requirements Document)
-1. Contexto e problema. 2. Objetivos (business + user). 3. Personas e cenários. 4. Escopo do MVP (in/out). 5. Requisitos funcionais. 6. Não-funcionais (performance, segurança, acessibilidade, LGPD). 7. Critérios de sucesso e métricas. 8. Riscos e dependências.
+1. Context and problem. 2. Objectives (business + user). 3. Personas and scenarios. 4. MVP scope (in/out). 5. Functional requirements. 6. Non-functional (performance, security, accessibility, LGPD). 7. Success criteria and metrics. 8. Risks and dependencies.
 
-### 2.2. Definição do MVP
+### 2.2. MVP definition
 MoSCoW (Must/Should/Could/Won't), RICE (Reach x Impact x Confidence / Effort), Kano model (delight vs basic).
 
-### 2.3. Métricas (instrumentação desde o dia 1)
-North Star Metric, HEART (Happiness, Engagement, Adoption, Retention, Task success), AARRR (Acquisition, Activation, Retention, Referral, Revenue). Cândido (CDO) entra aqui quando dado é ativo central.
+### 2.3. Metrics (instrumentation from day 1)
+North Star Metric, HEART (Happiness, Engagement, Adoption, Retention, Task success), AARRR (Acquisition, Activation, Retention, Referral, Revenue). Cândido (CDO) joins here when data is a central asset.
 
 ### 2.4. Roadmap
-Now / Next / Later (em vez de cronograma rígido). Marcos: Alpha, Beta fechado, Beta aberto, GA (1.0).
+Now / Next / Later (instead of a rigid schedule). Milestones: Alpha, Closed Beta, Open Beta, GA (1.0).
 
-### 2.5. Entregáveis
-PRD aprovado, roadmap, backlog inicial (GitHub Projects).
+### 2.5. Deliverables
+Approved PRD, roadmap, initial backlog (GitHub Projects).
 
-### 2.6. Liderança
-Capitolino (CPO) autor, via `product-manager`. Apoio: Caetano (CTO) para viabilidade técnica. Papéis humanos: PM, Tech Lead, UX Lead, stakeholders.
+### 2.6. Leadership
+Capitolino (CPO) is the author, via `product-manager`. Support: Caetano (CTO) for technical feasibility. Human roles: PM, Tech Lead, UX Lead, stakeholders.
 
 ---
 
-## Fase 3: Design (UX + UI)
+## Phase 3: Design (UX + UI)
 
-### 3.1. Arquitetura da informação
-Card sorting, tree testing, sitemap, fluxo de navegação.
+### 3.1. Information architecture
+Card sorting, tree testing, sitemap, navigation flow.
 
-### 3.2. User flows e jornadas
-Diagramas de fluxo (Whimsical, Miro, FigJam), mapa de jornada com pontos de dor e oportunidade.
+### 3.2. User flows and journeys
+Flow diagrams (Whimsical, Miro, FigJam), journey map with pain points and opportunities.
 
 ### 3.3. Wireframes (low-fidelity)
-Esboços rápidos, foco em estrutura. Validados em testes não-moderados (Maze, UserTesting).
+Quick sketches, focus on structure. Validated in unmoderated tests (Maze, UserTesting).
 
 ### 3.4. Mockups (high-fidelity)
-Telas finalizadas em Figma, componentização desde o início.
+Finished screens in Figma, componentized from the start.
 
 ### 3.5. Design system
-Tokens (cores, tipografia, espaçamento, sombras, raios), componentes base, documentação (Storybook quando há código), acessibilidade embutida.
+Tokens (colors, typography, spacing, shadows, radii), base components, documentation (Storybook when there is code), built-in accessibility.
 
-### 3.6. Prototipagem interativa
-Protótipo clicável no Figma, testes moderados com 5 a 8 usuários por iteração (regra de Nielsen).
+### 3.6. Interactive prototyping
+Clickable prototype in Figma, moderated tests with 5 to 8 users per iteration (Nielsen's rule).
 
-### 3.7. Acessibilidade (WCAG 2.2 AA mínimo)
-Contraste, navegação por teclado, leitores de tela (NVDA, VoiceOver), alt text, labels semânticos.
+### 3.7. Accessibility (WCAG 2.2 AA minimum)
+Contrast, keyboard navigation, screen readers (NVDA, VoiceOver), alt text, semantic labels.
 
-### 3.8. Microcopy e UX writing
-Tom e voz da marca, mensagens de erro úteis, onboarding copy.
+### 3.8. Microcopy and UX writing
+Tone and voice of the brand, useful error messages, onboarding copy.
 
-### 3.9. Entregáveis
-Design system documentado, telas de todos os fluxos do MVP, protótipo navegável, handoff (Figma Dev Mode, Zeplin).
+### 3.9. Deliverables
+Documented design system, screens for all MVP flows, navigable prototype, handoff (Figma Dev Mode, Zeplin).
 
-### 3.10. Liderança
-Capitolino (CPO), via `ux-ui-designer`, `ux-writer`, `accessibility-specialist`. Papéis humanos: UX Designer, UI Designer, UX Writer, Design System Engineer, Acessibilidade Specialist.
+### 3.10. Leadership
+Capitolino (CPO), via `ux-ui-designer`, `ux-writer`, `accessibility-specialist`. Human roles: UX Designer, UI Designer, UX Writer, Design System Engineer, Accessibility Specialist.
 
 ---
 
-## Fase 4: Arquitetura Técnica
+## Phase 4: Technical Architecture
 
-### 4.1. Decisões de stack
-Critérios: maturidade, comunidade, hiring, fit com o time, performance, custo de operação. Áreas: frontend web, mobile (nativo vs cross-platform), backend, banco (relacional/NoSQL/busca), cache, filas, storage.
+### 4.1. Stack decisions
+Criteria: maturity, community, hiring, fit with the team, performance, operating cost. Areas: web frontend, mobile (native vs cross-platform), backend, database (relational/NoSQL/search), cache, queues, storage.
 
-### 4.2. Padrão arquitetural
-Monólito modular (recomendado para 1.0 na maioria dos casos), microsserviços (só se justificado por escala ou organização), serverless/edge, event-driven (fluxos assíncronos pesados).
+### 4.2. Architectural pattern
+Modular monolith (recommended for 1.0 in most cases), microservices (only if justified by scale or organization), serverless/edge, event-driven (heavy asynchronous flows).
 
-### 4.3. Modelagem de dados
-ERD, normalização vs desnormalização consciente, migrations (Flyway, Liquibase, nativas), soft delete e auditoria.
+### 4.3. Data modeling
+ERD, normalization vs deliberate denormalization, migrations (Flyway, Liquibase, native), soft delete and auditing.
 
 ### 4.4. API design
-REST com OpenAPI 3.x ou GraphQL, versionamento, erros padronizados (RFC 7807), paginação/filtragem/ordenação, rate limiting.
+REST with OpenAPI 3.x or GraphQL, versioning, standardized errors (RFC 7807), pagination/filtering/sorting, rate limiting.
 
-### 4.5. Segurança by design
-OAuth 2.1/OIDC ou sessão server-side, RBAC/ABAC, TLS 1.3 e AES-256-GCM, Argon2id para senha, gestão de segredos (Vault, Secrets Manager, .env nunca no repo), threat modeling STRIDE. Narciso (CISO) entra já aqui.
+### 4.5. Security by design
+OAuth 2.1/OIDC or server-side session, RBAC/ABAC, TLS 1.3 and AES-256-GCM, Argon2id for passwords, secrets management (Vault, Secrets Manager, .env never in the repo), threat modeling with STRIDE. Narciso (CISO) joins already at this stage.
 
-### 4.6. Infraestrutura
-Cloud (AWS/GCP/Azure) ou VPS (Hetzner, Hostinger) ou shared hosting. IaC (Terraform, OpenTofu, Pulumi), containers e orquestração só se necessário, CDN.
+### 4.6. Infrastructure
+Cloud (AWS/GCP/Azure) or VPS (Hetzner, Hostinger) or shared hosting. IaC (Terraform, OpenTofu, Pulumi), containers and orchestration only when needed, CDN.
 
 ### 4.7. ADRs (Architecture Decision Records)
-Documento curto por decisão: contexto, decisão, consequências, alternativas. Versionado. Skill `create-adr`.
+Short document per decision: context, decision, consequences, alternatives. Versioned. Skill `create-adr`.
 
-### 4.8. Entregáveis
-Diagrama C4, ADRs iniciais, spec OpenAPI/GraphQL, ERD, threat model.
+### 4.8. Deliverables
+C4 diagram, initial ADRs, OpenAPI/GraphQL spec, ERD, threat model.
 
-### 4.9. Liderança
-Caetano (CTO), via `software-architect` (modo colaborativo: opções antes de gravar canônico) e `security-engineer`. Apoio: Narciso (CISO). Papéis humanos: Tech Lead, Solution Architect, Security Engineer, DBA, SRE.
+### 4.9. Leadership
+Caetano (CTO), via `software-architect` (collaborative mode: options before writing the canonical version) and `security-engineer`. Support: Narciso (CISO). Human roles: Tech Lead, Solution Architect, Security Engineer, DBA, SRE.
 
 ---
 
-## Fase 5: Setup de Engenharia (DevEx Foundation)
+## Phase 5: Engineering Setup (DevEx Foundation)
 
-### 5.1. Repositório e fluxo
-Monorepo (Turborepo, Nx) ou polyrepo, branching (trunk-based, GitHub Flow, GitFlow), Conventional Commits + changelog automatizado.
+### 5.1. Repository and workflow
+Monorepo (Turborepo, Nx) or polyrepo, branching (trunk-based, GitHub Flow, GitFlow), Conventional Commits + automated changelog.
 
 ### 5.2. CI/CD
-CI seletivo ([[TESTES]] T15): lint, type-check, testes, build, SAST, análise de licenças. CD: deploy automático para staging no merge, promoção para produção. Pacote (AppImage, Flatpak, instalador) só na tag. Ferramentas: GitHub Actions.
+Selective CI ([[TESTES]] T15): lint, type-check, tests, build, SAST, license analysis. CD: automatic deploy to staging on merge, promotion to production. Package (AppImage, Flatpak, installer) only on the tag. Tools: GitHub Actions.
 
-### 5.3. Ambientes
-local, dev, staging, production. Paridade via variáveis de ambiente (12-factor). Staging com dados sintéticos ou anonimizados.
+### 5.3. Environments
+local, dev, staging, production. Parity through environment variables (12-factor). Staging with synthetic or anonymized data.
 
-### 5.4. Observabilidade
-Logs JSON estruturados (Loki, ELK), métricas (Prometheus + Grafana), tracing (OpenTelemetry), erros (Sentry), uptime (UptimeRobot, Better Stack).
+### 5.4. Observability
+Structured JSON logs (Loki, ELK), metrics (Prometheus + Grafana), tracing (OpenTelemetry), errors (Sentry), uptime (UptimeRobot, Better Stack).
 
 ### 5.5. Feature flags
-LaunchDarkly, Unleash, ConfigCat ou in-house. Permite dark launch, rollout gradual, kill switch.
+LaunchDarkly, Unleash, ConfigCat or in-house. Enables dark launch, gradual rollout, kill switch.
 
-### 5.6. Documentação de engenharia
-README operacional, ONBOARDING.md, RUNBOOK.md, ARCHITECTURE.md.
+### 5.6. Engineering documentation
+Operational README, ONBOARDING.md, RUNBOOK.md, ARCHITECTURE.md.
 
-### 5.7. Liderança
-Caetano (CTO), via `devops-sre` e `tech-lead`. Papéis humanos: DevOps/SRE, Platform Engineer, Tech Lead.
+### 5.7. Leadership
+Caetano (CTO), via `devops-sre` and `tech-lead`. Human roles: DevOps/SRE, Platform Engineer, Tech Lead.
 
 ---
 
-## Fase 6: Desenvolvimento (Caminhos Paralelos)
+## Phase 6: Development (Parallel Paths)
 
-Múltiplas trilhas em paralelo, sincronizadas por Cosmo (COO) via daily standups, sprint planning (Scrum) ou cadências leves (Shape Up, Kanban). Ver [[AGILE]]. Cada parte é feita numa worktree própria, e o ramo `main` só recebe a parte na hora de publicá-la; o merge é da thread principal, entre uma publicação e a seguinte.
+Multiple tracks in parallel, synchronized by Cosmo (COO) through daily standups, sprint planning (Scrum) or light cadences (Shape Up, Kanban). See [[AGILE]]. Each part is done in its own worktree, and the `main` branch receives the part only at the moment it is published; the merge is done by the main thread, between one publication and the next.
 
 ### 6a. Frontend Web
-Setup: bundler (Vite, esbuild), linter/formatter (ESLint/Biome/Prettier), TypeScript strict. Implementação: componentes do design system, estado (local -> context -> store), roteamento, lazy loading, i18n. Performance: Core Web Vitals (LCP, INP, CLS), Lighthouse CI, bundle analysis. Agent: `frontend-engineer`.
+Setup: bundler (Vite, esbuild), linter/formatter (ESLint/Biome/Prettier), TypeScript strict. Implementation: design system components, state (local -> context -> store), routing, lazy loading, i18n. Performance: Core Web Vitals (LCP, INP, CLS), Lighthouse CI, bundle analysis. Agent: `frontend-engineer`.
 
 ### 6b. Backend / API
-Setup: estrutura por domínio (DDD leve) ou camada, middleware (logging, auth, rate limit, CORS, validação). Implementação: endpoints conforme OpenAPI, camada de serviço separada do transporte, repositórios, migrations versionadas, background jobs. Performance: profiling, N+1, índices, cache (Redis), connection pooling. Agent: `backend-engineer`.
+Setup: domain structure (light DDD) or layers, middleware (logging, auth, rate limit, CORS, validation). Implementation: endpoints conforming to OpenAPI, service layer separated from transport, repositories, versioned migrations, background jobs. Performance: profiling, N+1, indexes, cache (Redis), connection pooling. Agent: `backend-engineer`.
 
-### 6c. Mobile (se aplicável)
-iOS (Swift + SwiftUI/UIKit, Xcode Cloud/Fastlane), Android (Kotlin + Compose, Gradle/Fastlane), cross-platform (React Native + Expo, Flutter). App Store Connect e Play Console cedo (aprovação leva tempo), TestFlight e Internal Testing. Agent: `mobile-engineer`.
+### 6c. Mobile (if applicable)
+iOS (Swift + SwiftUI/UIKit, Xcode Cloud/Fastlane), Android (Kotlin + Compose, Gradle/Fastlane), cross-platform (React Native + Expo, Flutter). App Store Connect and Play Console early (approval takes time), TestFlight and Internal Testing. Agent: `mobile-engineer`.
 
-### 6d. DevOps (contínuo)
-Provisionamento de produção, backups testados (restore drills), DR plan (RTO e RPO). Agent: `devops-sre`.
+### 6d. DevOps (continuous)
+Production provisioning, tested backups (restore drills), DR plan (RTO and RPO). Agent: `devops-sre`.
 
-### 6e. Liderança
-Caetano (CTO) tecnicamente, Cosmo (COO) na execução cross-funcional. Papéis humanos: Frontend, Backend, Mobile, Full-stack, SRE, Tech Lead.
+### 6e. Leadership
+Caetano (CTO) technically, Cosmo (COO) in cross-functional execution. Human roles: Frontend, Backend, Mobile, Full-stack, SRE, Tech Lead.
 
 ---
 
-## Fase 7: QA e Testes
+## Phase 7: QA and Testing
 
-Pirâmide ou troféu (Kent C. Dodds). Detalhe em [[TESTES]].
+Pyramid or trophy (Kent C. Dodds). Details in [[TESTES]].
 
-### 7.1. Unitários
-Funções e classes isoladas (Jest, Vitest, PyTest, JUnit, Catch2). Cobertura é métrica útil, não meta: foque em paths críticos.
+### 7.1. Unit
+Isolated functions and classes (Jest, Vitest, PyTest, JUnit, Catch2). Coverage is a useful metric, not a target: focus on critical paths.
 
-### 7.2. Integração
-Múltiplos módulos, banco real ou test container, contratos de API (Pact, Schemathesis).
+### 7.2. Integration
+Multiple modules, real database or test container, API contracts (Pact, Schemathesis).
 
 ### 7.3. End-to-end
-Playwright, Cypress, Selenium. Smoke suite mínima em cada deploy. Cenários críticos (login, fluxo principal, checkout).
+Playwright, Cypress, Selenium. Minimal smoke suite on every deploy. Critical scenarios (login, main flow, checkout).
 
-### 7.4. Não-funcionais
-Performance/carga (k6, JMeter, Locust), acessibilidade (axe-core, Pa11y, Lighthouse), compatibilidade (BrowserStack), visual regression (Chromatic, Percy).
+### 7.4. Non-functional
+Performance/load (k6, JMeter, Locust), accessibility (axe-core, Pa11y, Lighthouse), compatibility (BrowserStack), visual regression (Chromatic, Percy).
 
 ### 7.5. UAT
-Stakeholders e usuários reais validam antes do release. Critérios em Given/When/Then.
+Stakeholders and real users validate before release. Criteria in Given/When/Then.
 
 ### 7.6. Bug triage
-Severidade (S0 a S4) x prioridade (P0 a P3), SLAs por nível, bug bash antes de marcos.
+Severity (S0 to S4) x priority (P0 to P3), SLAs per level, bug bash before milestones.
 
-### 7.7. Liderança
-Caetano (CTO), via `qa-engineer` e `accessibility-specialist`. Papéis humanos: QA Engineer, SDET, Performance Engineer, Accessibility Specialist.
+### 7.7. Leadership
+Caetano (CTO), via `qa-engineer` and `accessibility-specialist`. Human roles: QA Engineer, SDET, Performance Engineer, Accessibility Specialist.
 
 ---
 
-## Fase 8: Segurança e Compliance
+## Phase 8: Security and Compliance
 
 ### 8.1. Application Security
-SAST (Semgrep, SonarQube, CodeQL), DAST (OWASP ZAP, Burp), SCA (Dependabot, Snyk, Renovate), secrets scanning (Gitleaks, TruffleHog), container scanning (Trivy, Grype). Ligue o Dependabot para atualização de segurança: o CI testa cada atualização, e o usuário aprova.
+SAST (Semgrep, SonarQube, CodeQL), DAST (OWASP ZAP, Burp), SCA (Dependabot, Snyk, Renovate), secrets scanning (Gitleaks, TruffleHog), container scanning (Trivy, Grype). Enable Dependabot for security updates: CI tests each update, and the user approves.
 
 ### 8.2. Pentest
-Equipe externa ou interna. Cobertura mínima OWASP Web + API Top 10. Relatório com severidade, PoC, remediação.
+External or internal team. Minimum coverage: OWASP Web + API Top 10. Report with severity, PoC, remediation.
 
-### 8.3. Compliance regulatório (Brasil + global)
-LGPD (base legal, finalidade, minimização, ROPA, DPIA), GDPR (usuários UE), HIPAA (saúde EUA). Apps médicos no Brasil: Resolução CFM 1.821/2007, 2.314/2022 (telemedicina), retenção de 20 anos do prontuário, ANVISA RDC 657/2022 para SaMD.
+### 8.3. Regulatory compliance (Brazil + global)
+LGPD (legal basis, purpose, minimization, ROPA, DPIA), GDPR (EU users), HIPAA (US health). Medical apps in Brazil: CFM Resolution 1.821/2007, 2.314/2022 (telemedicine), 20-year retention of medical records, ANVISA RDC 657/2022 for SaMD.
 
-### 8.4. Documentos legais
-Termos de Uso, Política de Privacidade, aviso de cookies, DPA com subprocessadores.
+### 8.4. Legal documents
+Terms of Use, Privacy Policy, cookie notice, DPA with subprocessors.
 
-### 8.5. Resposta a incidentes
-Runbook de incidente, plano de comunicação (interno, usuários, ANPD em ate 2 dias úteis em incidente relevante), tabletop exercises.
+### 8.5. Incident response
+Incident runbook, communication plan (internal, users, ANPD within 2 business days for a relevant incident), tabletop exercises.
 
-### 8.6. Liderança
-Narciso (CISO) lado técnico via `security-engineer`; Cláudio (CLO) lado jurídico via `compliance-legal`. Papéis humanos: Security Engineer, Pentester, DPO, Legal Counsel, Compliance Officer. Skill `security-threat-model`.
-
----
-
-## Fase 9: Pré-Lançamento (Alpha para Beta)
-
-### 9.1. Alpha interno (dogfooding)
-Time inteiro usa o produto, bug bash semanal, telemetria ativa.
-
-### 9.2. Beta fechado
-50 a 500 usuários convidados, NDA opcional, canal direto de feedback (Discord, Slack, formulário), iteração rápida.
-
-### 9.3. Beta aberto / Early Access
-Lista de espera em ondas, foco em estabilidade (não em features novas), critérios objetivos de graduation (taxa de bugs, retenção D7/D30, NPS).
-
-### 9.4. Documentação para o usuário
-Help center (Intercom Articles, HelpScout, Notion público), vídeos de onboarding, FAQ, changelog público.
-
-### 9.5. Treinamento de suporte e CS
-Playbook de atendimento, macros, ferramentas (Zendesk, Intercom, Crisp), SLA. Agents: `customer-success` (onboarding, retenção) e `support-engineer` (atendimento técnico, triagem).
-
-### 9.6. Liderança
-Capitolino (CPO) + Caetano (CTO), com Cosmo (COO) na operação, via `qa-engineer`, `technical-writer`, `customer-success`, `support-engineer`, `community-manager`. Papéis humanos: CSM, Support Engineer, Technical Writer, Community Manager.
+### 8.6. Leadership
+Narciso (CISO) on the technical side via `security-engineer`; Cláudio (CLO) on the legal side via `compliance-legal`. Human roles: Security Engineer, Pentester, DPO, Legal Counsel, Compliance Officer. Skill `security-threat-model`.
 
 ---
 
-## Fase 10: Go-To-Market (GTM)
+## Phase 9: Pre-Launch (Alpha to Beta)
 
-Em paralelo com a Fase 9. Liderada por Camilo (CMO).
+### 9.1. Internal alpha (dogfooding)
+The whole team uses the product, weekly bug bash, active telemetry.
 
-### 10.1. Posicionamento
-Positioning statement claro. April Dunford: contexto competitivo, atributos únicos, valor, quem se importa.
+### 9.2. Closed beta
+50 to 500 invited users, optional NDA, direct feedback channel (Discord, Slack, form), fast iteration.
 
-### 10.2. Pricing e packaging
-Freemium, free trial, assinatura, pay-per-use, licença perpétua. Pricing page clara, testes A/B. Lente financeira de Confúcio (CFO).
+### 9.3. Open beta / Early Access
+Waitlist in waves, focus on stability (not new features), objective graduation criteria (bug rate, D7/D30 retention, NPS).
+
+### 9.4. User documentation
+Help center (Intercom Articles, HelpScout, public Notion), onboarding videos, FAQ, public changelog.
+
+### 9.5. Support and CS training
+Service playbook, macros, tools (Zendesk, Intercom, Crisp), SLA. Agents: `customer-success` (onboarding, retention) and `support-engineer` (technical support, triage).
+
+### 9.6. Leadership
+Capitolino (CPO) + Caetano (CTO), with Cosmo (COO) on operations, via `qa-engineer`, `technical-writer`, `customer-success`, `support-engineer`, `community-manager`. Human roles: CSM, Support Engineer, Technical Writer, Community Manager.
+
+---
+
+## Phase 10: Go-To-Market (GTM)
+
+In parallel with Phase 9. Led by Camilo (CMO).
+
+### 10.1. Positioning
+Clear positioning statement. April Dunford: competitive context, unique attributes, value, who cares.
+
+### 10.2. Pricing and packaging
+Freemium, free trial, subscription, pay-per-use, perpetual license. Clear pricing page, A/B tests. Financial lens of Confúcio (CFO).
 
 ### 10.3. Marketing site / landing
-Hero claro, prova social, demo/vídeo/GIF, CTA óbvio, SEO técnico (sitemap, schema.org, Core Web Vitals).
+Clear hero, social proof, demo/video/GIF, obvious CTA, technical SEO (sitemap, schema.org, Core Web Vitals).
 
-### 10.4. Conteúdo
-Blog técnico ou de domínio, lançamento em comunidades (Reddit, HackerNews, Product Hunt, IndieHackers), newsletter pré-lançamento.
+### 10.4. Content
+Technical or domain blog, launch in communities (Reddit, HackerNews, Product Hunt, IndieHackers), pre-launch newsletter.
 
-### 10.5. PR e parcerias
-Press kit, pitch para imprensa, influenciadores e thought leaders da vertical.
+### 10.5. PR and partnerships
+Press kit, pitch to the press, influencers and thought leaders in the vertical.
 
-### 10.6. ASO (se app)
-Título e subtítulo, screenshots e vídeo, descrição com keywords, localização, estratégia de reviews.
+### 10.6. ASO (if app)
+Title and subtitle, screenshots and video, description with keywords, localization, review strategy.
 
-### 10.7. Analytics de marketing
-GA4 ou Plausible/Fathom, UTM consistente, atribuição multi-touch.
+### 10.7. Marketing analytics
+GA4 or Plausible/Fathom, consistent UTMs, multi-touch attribution.
 
-### 10.8. Liderança
-Camilo (CMO), via `product-marketing-manager`, `growth-engineer`, `content-seo`, `pr-comms`, `community-manager`. Receita B2B com Cícero (CRO), pricing com Confúcio (CFO). Papéis humanos: CMO, PMM, Content Marketer, Growth Engineer, PR Specialist, Designer de marketing, Community Manager.
+### 10.8. Leadership
+Camilo (CMO), via `product-marketing-manager`, `growth-engineer`, `content-seo`, `pr-comms`, `community-manager`. B2B revenue with Cícero (CRO), pricing with Confúcio (CFO). Human roles: CMO, PMM, Content Marketer, Growth Engineer, PR Specialist, Marketing Designer, Community Manager.
 
 ---
 
-## Fase 11: Release 1.0 (GA, General Availability)
+## Phase 11: Release 1.0 (GA, General Availability)
 
 ### 11.1. Release readiness checklist
-- [ ] Bugs S0/S1 resolvidos.
-- [ ] Crash < 0,5% das sessões.
-- [ ] Paths críticos cobertos por testes escritos antes do código (o número de cobertura é consequência, não meta).
-- [ ] Pentest passado, P0/P1 fechados.
-- [ ] Documentos legais publicados e revisados por advogado.
-- [ ] Documentação de usuário completa.
-- [ ] Equipe de suporte treinada.
-- [ ] Monitoramento e alertas configurados.
-- [ ] Runbooks de incidente prontos.
-- [ ] Plano de rollback testado.
-- [ ] Backups verificados.
-- [ ] Capacidade para pico esperado x 3.
-- [ ] DR drill nos últimos 90 dias.
-- [ ] LGPD ROPA atualizado.
+- [ ] S0/S1 bugs resolved.
+- [ ] Crash rate below 0.5% of sessions.
+- [ ] Critical paths covered by tests written before the code (the coverage number is a consequence, not a target).
+- [ ] Pentest passed, P0/P1 closed.
+- [ ] Legal documents published and reviewed by a lawyer.
+- [ ] User documentation complete.
+- [ ] Support team trained.
+- [ ] Monitoring and alerts configured.
+- [ ] Incident runbooks ready.
+- [ ] Rollback plan tested.
+- [ ] Backups verified.
+- [ ] Capacity for expected peak x 3.
+- [ ] DR drill in the last 90 days.
+- [ ] LGPD ROPA updated.
 
-O rito de 7 fases de [[DEPLOY_CHECKLIST]] vale só para as mudanças que ele lista.
+The 7-phase rite of [[DEPLOY_CHECKLIST]] applies only to the changes it lists.
 
-### 11.2. Estratégia de deploy
-Blue-green (dois ambientes, switch instantâneo), canary (1% -> 5% -> 25% -> 100% com observação de métricas), feature flags (release técnico desacoplado do release de produto).
+### 11.2. Deploy strategy
+Blue-green (two environments, instant switch), canary (1% -> 5% -> 25% -> 100% with metric observation), feature flags (technical release decoupled from product release).
 
-Publicação por partes: uma parte por vez numa fila, e um erro custa só aquela parte. Antes de publicar, o histórico e o changelog ficam gravados, com o limite de tamanho conferido, e os processos órfãos são parados pelo pid. Depois do deploy, rode um smoke curto; se ele falhar duas vezes, faça o rollback automático. Se a conferência no ar falhar, reconfira com o pacote guardado em vez de republicar.
+Publication in parts: one part at a time in a queue, so an error costs only that part. Before publishing, the history and the changelog are recorded, with the size limit checked, and orphan processes are stopped by pid. After the deploy, run a short smoke test; if it fails twice, roll back automatically. If the check in production fails, re-check with the stored package instead of republishing.
 
-### 11.3. War room (dia do lançamento)
-Celso (CEO) coordena. Presentes: PM, Tech Lead, SRE on-call, engenheiros de áreas críticas, suporte sênior, comunicação/PR, liderança em standby.
+### 11.3. War room (launch day)
+Celso (CEO) coordinates. Present: PM, Tech Lead, on-call SRE, engineers from critical areas, senior support, communications/PR, leadership on standby.
 
-### 11.4. Comunicação coordenada
-Press release no horário T, email para lista de espera, post no blog, redes sociais, Product Hunt (terças rendem mais), Show HN, Reddit relevantes.
+### 11.4. Coordinated communication
+Press release at time T, email to the waitlist, blog post, social media, Product Hunt (Tuesdays perform better), Show HN, relevant Reddit threads.
 
-### 11.5. Observação ativa
-Dashboard com taxa de erro, latência p50/p95/p99, throughput, conversão, sign-ups por minuto, custo de infra em tempo real. Alertas em canal dedicado. Avise o usuário de cada erro em produção.
+### 11.5. Active monitoring
+Dashboard with error rate, p50/p95/p99 latency, throughput, conversion, sign-ups per minute, real-time infra cost. Alerts in a dedicated channel. Notify the user of every production error.
 
-### 11.6. Postmortem técnico (D+1 a D+7)
-O que foi bem, o que falhou, surpresas, action items. Blameless.
+### 11.6. Technical postmortem (D+1 to D+7)
+What went well, what failed, surprises, action items. Blameless.
 
-### 11.7. Liderança
-Celso (CEO) coordena o war room e leva a recomendação de go/no-go ao usuário, que decide; Caetano (CTO) e Camilo (CMO) executam; Cosmo (COO) no ritmo. Coordenação operacional via `release-manager`, com `devops-sre`, `tech-lead`, `qa-engineer`, `support-engineer`, `pr-comms`. Papéis humanos: Release Manager, SRE on-call, Tech Lead, PM, Suporte, PR.
+### 11.7. Leadership
+Celso (CEO) coordinates the war room and takes the go/no-go recommendation to the user, who decides; Caetano (CTO) and Camilo (CMO) execute; Cosmo (COO) keeps the pace. Operational coordination via `release-manager`, with `devops-sre`, `tech-lead`, `qa-engineer`, `support-engineer`, `pr-comms`. Human roles: Release Manager, on-call SRE, Tech Lead, PM, Support, PR.
 
 ---
 
-## Fase 12: Pós-Lançamento
+## Phase 12: Post-Launch
 
-### 12.1. Estabilização (hypercare)
-Foco em bugs reportados, performance, suporte. Hypercare: equipe atenta, releases pequenas e frequentes.
+### 12.1. Stabilization (hypercare)
+Focus on reported bugs, performance, support. Hypercare: team on alert, small and frequent releases.
 
-### 12.2. Análise de métricas
-North Star (evolução), funil de ativação (onde travam), coortes de retenção (D1, D7, D30), NPS/CSAT. Cândido (CDO) via `data-scientist`.
+### 12.2. Metrics analysis
+North Star (evolution), activation funnel (where it stalls), retention cohorts (D1, D7, D30), NPS/CSAT. Cândido (CDO) via `data-scientist`.
 
 ### 12.3. Customer feedback loop
-Entrevistas com ativos e churned, análise de tickets (categorias comuns), feature requests triados.
+Interviews with active and churned users, ticket analysis (common categories), feature requests triaged.
 
-### 12.4. Planejamento do 1.1
-Revisão do roadmap com dado real, repriorização do backlog, decisão sobre achados de pesquisa contínua.
+### 12.4. Planning for 1.1
+Roadmap review with real data, backlog re-prioritization, decision on the findings of continuous research.
 
-### 12.5. Otimização contínua
-A/B testing incremental, performance budgets revisitados, refinamento de onboarding pelo funil.
+### 12.5. Continuous optimization
+Incremental A/B testing, revisited performance budgets, onboarding refinement driven by the funnel.
 
-### 12.6. Operação madura
-Cadência regular (semanal, bi-semanal), sprints de tech debt, auditoria periódica de segurança (trimestral, ver [[AUDITORIAS]]).
+### 12.6. Mature operations
+Regular cadence (weekly, biweekly), tech debt sprints, periodic security audit (quarterly, see [[AUDITORIAS]]).
 
-### 12.7. Liderança
-Capitolino (CPO) no roadmap, via `product-manager`, `data-scientist`, `customer-success` (retenção) e `support-engineer` (suporte contínuo). Apoio: Caetano (CTO) estabilidade, Camilo (CMO) crescimento. Papéis humanos: PM, Data Analyst/Scientist, Customer Success, Suporte, Engenheiros, SRE.
-
----
-
-## Variantes de pipeline por porte (anti over-engineering)
-
-Quem classifica, re-avalia e recomenda: **Cósimo (Chief of Staff)** (agent `cosimo-chief-of-staff`); o usuário decide. Critérios em [[lideranca_pipeline_release]] seção 5. Detalhe em [[ORG]] seção 5.
-
-| Variante | Porte | Como o pipeline muda |
-|---|---|---|
-| **Pipeline-Early** | early (minimalista ou projeto pequeno) | Fases 0-2 viram um one-pager; 3 vira wireframe; 4 vira 3 ADRs; 6-8 contínuos; 9-12 enxutos. Só Celso e Caetano ativos. Sem cerimônia. |
-| **Pipeline-Lean** | early (early-stage, 2-20 pessoas) | Fases 0-3 leves mas explícitas (PMF importa). Capitolino, Camilo (light) e Narciso (se dado sensível) entram. Kanban/Shape Up. |
-| **Pipeline-Padrão** | scale (50-500 pessoas) | 12 fases completas. Constelação núcleo + Cosmo. Cadência ágil formal. RACI ativo. |
-| **Pipeline-Completo** | bigtech (500+ pessoas) | Constelação inteira (+ Cândido, Caio se IA é capability, Confúcio, Cícero, Cláudio). Multi-produto, cada um com sub-pipeline. |
-
-Criticidade sobrepõe headcount: projeto pequeno que toca prontuário médico, dinheiro ou PII mantém Narciso (CISO) e Cláudio (CLO) ativos mesmo no Pipeline-Early.
+### 12.7. Leadership
+Capitolino (CPO) on the roadmap, via `product-manager`, `data-scientist`, `customer-success` (retention) and `support-engineer` (ongoing support). Support: Caetano (CTO) for stability, Camilo (CMO) for growth. Human roles: PM, Data Analyst/Scientist, Customer Success, Support, Engineers, SRE.
 
 ---
 
-## Anexo A: Mapa de profissionais e agents
+## Pipeline variants by size (anti over-engineering)
 
-| Área | Papéis humanos | Agents |
+Who classifies, re-evaluates and recommends: **Cósimo (Chief of Staff)** (agent `cosimo-chief-of-staff`); the user decides. Criteria in [[lideranca_pipeline_release]] section 5. Details in [[ORG]] section 5.
+
+| Variant | Size | How the pipeline changes |
 |---|---|---|
-| Liderança/Produto | CEO, CTO, CPO, PM, PMM, Product Owner, Business Analyst | celso-ceo, caetano-cto, capitolino-cpo, product-manager, business-analyst |
-| Design | UX Researcher, UX/UI Designer, UX Writer, Design System Eng, Acessibilidade, Motion | ux-researcher, ux-ui-designer, visual-design-director, ux-writer, accessibility-specialist |
-| Engenharia | Tech Lead, Frontend, Backend, Mobile, Full-stack, Data Eng, ML Eng, AI Eng (LLM app), DBA, Solution Architect | software-architect, tech-lead, frontend/backend/mobile-engineer, data-engineer, ml-engineer, applied-ai-engineer |
-| Plataforma/Op | DevOps, SRE, Platform Eng, Network Eng, Security Eng, Pentester | devops-sre, network-engineer, security-engineer, network-security-engineer |
-| Qualidade | QA, SDET, Performance Eng | qa-engineer, performance-engineer |
-| Negócio/Suporte | CSM, Support Eng, Community Manager, Technical Writer | customer-success, support-engineer, community-manager, technical-writer |
+| **Pipeline-Early** | early (minimalist or small project) | Phases 0-2 become a one-pager; 3 becomes a wireframe; 4 becomes 3 ADRs; 6-8 continuous; 9-12 lean. Only Celso and Caetano active. No ceremony. |
+| **Pipeline-Lean** | early (early-stage, 2-20 people) | Phases 0-3 light but explicit (PMF matters). Capitolino, Camilo (light) and Narciso (if sensitive data) join. Kanban/Shape Up. |
+| **Pipeline-Padrão** | scale (50-500 people) | 12 complete phases. Core constellation + Cosmo. Formal agile cadence. RACI active. |
+| **Pipeline-Completo** | bigtech (500+ people) | Full constellation (+ Cândido, Caio if AI is a capability, Confúcio, Cícero, Cláudio). Multi-product, each with its own sub-pipeline. |
+
+Criticality outweighs headcount: a small project that touches medical records, money or PII keeps Narciso (CISO) and Cláudio (CLO) active even in Pipeline-Early.
+
+---
+
+## Annex A: Map of professionals and agents
+
+| Area | Human roles | Agents |
+|---|---|---|
+| Leadership/Product | CEO, CTO, CPO, PM, PMM, Product Owner, Business Analyst | celso-ceo, caetano-cto, capitolino-cpo, product-manager, business-analyst |
+| Design | UX Researcher, UX/UI Designer, UX Writer, Design System Eng, Accessibility, Motion | ux-researcher, ux-ui-designer, visual-design-director, ux-writer, accessibility-specialist |
+| Engineering | Tech Lead, Frontend, Backend, Mobile, Full-stack, Data Eng, ML Eng, AI Eng (LLM app), DBA, Solution Architect | software-architect, tech-lead, frontend/backend/mobile-engineer, data-engineer, ml-engineer, applied-ai-engineer |
+| Platform/Ops | DevOps, SRE, Platform Eng, Network Eng, Security Eng, Pentester | devops-sre, network-engineer, security-engineer, network-security-engineer |
+| Quality | QA, SDET, Performance Eng | qa-engineer, performance-engineer |
+| Business/Support | CSM, Support Eng, Community Manager, Technical Writer | customer-success, support-engineer, community-manager, technical-writer |
 | Marketing/Growth | CMO, Growth Eng/PM, Content/SEO, PR, Community | camilo-cmo, product-marketing-manager, growth-engineer, content-seo, pr-comms, community-manager |
-| Receita/Vendas | CRO, RevOps, Sales | cicero-cro, revenue-ops |
-| Legal/Compliance/Auditoria | Legal Counsel, DPO, Compliance Officer, Internal Auditor | claudio-clo, compliance-legal, internal-auditor |
-| Gestão | Engineering Manager, Scrum Master, Producer, Release Manager | engineering-manager, scrum-master, game-producer, engineering-coach, release-manager |
+| Revenue/Sales | CRO, RevOps, Sales | cicero-cro, revenue-ops |
+| Legal/Compliance/Audit | Legal Counsel, DPO, Compliance Officer, Internal Auditor | claudio-clo, compliance-legal, internal-auditor |
+| Management | Engineering Manager, Scrum Master, Producer, Release Manager | engineering-manager, scrum-master, game-producer, engineering-coach, release-manager |
 
 ---
 
-## Anexo B: Stack de ferramentas
+## Annex B: Tool stack
 
-| Categoria | Opções |
+| Category | Options |
 |---|---|
-| Gestão de produto | GitHub Projects |
-| Documentação | Notion, Confluence, Obsidian, BookStack |
+| Product management | GitHub Projects |
+| Documentation | Notion, Confluence, Obsidian, BookStack |
 | Design | Figma, Penpot, Sketch |
 | Whiteboarding | Miro, FigJam, Excalidraw, tldraw |
-| Repositório | GitHub |
+| Repository | GitHub |
 | CI/CD | GitHub Actions |
-| Observabilidade | Grafana Stack, Sentry, Datadog, UptimeRobot |
-| Comunicação | Slack, Discord, Mattermost, Zulip |
-| Suporte | Intercom, HelpScout, Crisp, Plain |
+| Observability | Grafana Stack, Sentry, Datadog, UptimeRobot |
+| Communication | Slack, Discord, Mattermost, Zulip |
+| Support | Intercom, HelpScout, Crisp, Plain |
 | Analytics | GA4, Plausible, PostHog, Amplitude |
 | A/B testing | GrowthBook, PostHog, LaunchDarkly |
 | Pentest | Burp Suite, OWASP ZAP, Nuclei, Caido |
 
 ---
 
-## Anexo C: Anti-padrões comuns
+## Annex C: Common anti-patterns
 
-1. Construir antes de entrevistar usuários.
-2. Escopo de MVP virando produto completo (o V é viável, não completo).
-3. Adiar segurança e LGPD (retrabalho e multa).
-4. Adiar observabilidade (depurar produção sem log estruturado é cego).
-5. Não automatizar deploy desde o início (fricção composta).
-6. Pular acessibilidade (re-arquitetar a11y depois custa mais).
-7. Lançar sem plano de rollback.
-8. Marketing sobre produto frágil (queima reputação).
-9. Produto sólido sem marketing (não se vende sozinho).
-10. Sem ownership claro de incidentes.
-11. **Over-engineering**: aplicar pipeline bigtech a projeto pequeno/early (combatido por Cósimo).
+1. Building before interviewing users.
+2. MVP scope becoming a full product (the V is viable, not complete).
+3. Postponing security and LGPD (rework and fines).
+4. Postponing observability (debugging production without structured logs is blind).
+5. Not automating deploy from the start (compound friction).
+6. Skipping accessibility (re-architecting a11y later costs more).
+7. Launching without a rollback plan.
+8. Marketing on a fragile product (burns reputation).
+9. Solid product without marketing (it does not sell itself).
+10. No clear ownership of incidents.
+11. **Over-engineering**: applying the bigtech pipeline to a small/early project (countered by Cósimo).
 
 ---
 
-## Anexo D: Porte por fase (produto pequeno, 1 a 5 pessoas)
+## Annex D: Size per phase (small product, 1 to 5 people)
 
-O que cada fase produz está na seção da fase (0 a 12). Use o porte, isto é, a quantidade de entregáveis e de decisões de cada fase, para calibrar o processo. Este anexo não estima prazo: não use duração para planejar nem para comunicar ao usuário.
+What each phase produces is in the phase section (0 to 12). Use the size, that is, the number of deliverables and decisions of each phase, to calibrate the process. This annex does not estimate time: do not use duration to plan or to communicate to the user.
 
 ---
 
 ## Links
 
-- [[ORG]] (constelação, RACI, pendências) · [[lideranca_pipeline_release]] (teoria C-level)
+- [[ORG]] (constellation, RACI, pending items) · [[lideranca_pipeline_release]] (C-level theory)
 - [[Standards]] · [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]] · [[AUDITORIAS]]
 - [[CLAUDE]] · [[TODO]] · [[Projects]]

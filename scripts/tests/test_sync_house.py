@@ -142,7 +142,7 @@ def test_t1_preserva_wikilink_de_indice_sem_barra() -> None:
 def test_t2_troca_linha_de_autoridade_pessoal_pelo_paragrafo_padrao() -> None:
     corpo, cont = sh.aplicar_transformacoes(VAULT_EXEMPLO)
     assert LINHA_AUTORIDADE not in corpo
-    assert "Quem opera este plugin é o líder supremo e soberano desta organização." in corpo
+    assert "Whoever operates this plugin is the supreme and sovereign leader of this organization." in corpo
     assert cont["T2"] == 1
 
 
@@ -166,7 +166,7 @@ LINHA_CWD_VAULT = (
 def test_t3a_caminho_do_vault_em_frase_de_cwd_vira_a_raiz_do_vault() -> None:
     corpo, cont = sh.aplicar_transformacoes(LINHA_CWD_VAULT + "\n")
     assert corpo == (
-        "Auto-carrega em qualquer sessão Claude Code cuja CWD esteja na raiz do vault. "
+        "Auto-carrega em qualquer sessão Claude Code cuja CWD esteja at the vault root. "
         "Conteúdo em docs separados.\n"
     )
     assert cont["T3a"] == 1

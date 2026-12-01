@@ -148,6 +148,7 @@ Trabalho novo que aparecer no meio do caminho entra aqui como bullet e só depoi
 
 - **EFI-1** · eficacia/vigia: descobrir o que o status `shell` de sessão do Claude Code significa (visto em `~/.claude/sessions/*.json`, uma sessão interativa, ao lado de `busy`) e classificá-lo em `vigia.sh`. Hoje cai em `ocupada` ou `travada`, sem base. Passos: confirmar o significado nos docs ou no comportamento da CLI, depois mapear para um estado próprio e documentar em `skills/eficacia/references/eficacia.md`. Sem documento: "sem documento" (a lacuna é do Claude Code, não do plugin).
 - **EFI-2** · eficacia/vigia: ponto cego quando `statusUpdatedAt` falta ou é zero: `waiting` e `idle` nunca alarmam, porque a idade fica 0 e o ramo cai em "recente". Avaliar usar o mtime do arquivo de sessão como fallback de idade, com teste vermelho antes. Sem documento; origem na revisão do fix OCIOSA (commits 541c10a e 00966d8).
+- **I18N-227-OPT** · githooks: portar a lógica de opt-in (`carregar_optin`, `decidir` e o bloco `excluidos`) de `~/.claude/githooks/no_mdash_staged.py` para o gêmeo do plugin `skills/tab_pendencias/tools/hooks/no_mdash_staged.py`, que hoje não a tem. Mudança de comportamento para quem instala o plugin, então precisa de teste antes. Sem documento; decisão DA-74 da onda 6.
 
 ## TABELA UNIFICADA
 

@@ -150,21 +150,21 @@ def _motivo_origem(modulo, repo_root: str, caminho: str, bruto: str):
     """None: permitido pela excecao de origem (cada classe <= a da base).
     Texto: motivo do bloqueio. Sem base, reprova como antes (fail-closed)."""
     if not hasattr(modulo, "contar_travessoes"):
-        return "modulo canonico sem contar_travessoes (versao antiga); bloqueia"
+        return "canonical module has no contar_travessoes (old version); blocking"
     try:
         base_path = _caminho_base(repo_root, caminho)
         if base_path is None:
-            return "sem base no HEAD para comparar; bloqueia"
+            return "no base in HEAD to compare against; blocking"
         base_txt = _conteudo_head(repo_root, base_path)
     except Exception as e:
-        return f"base no HEAD ilegivel ({e}); bloqueia"
+        return f"base in HEAD unreadable ({e}); blocking"
     novo = modulo.contar_travessoes(bruto)
     base = modulo.contar_travessoes(base_txt)
     for chave in modulo.CLASSES:
         if novo[chave] > base[chave]:
             return (
-                f"contagem acima da base {base_path} "
-                f"({_resumo_contagens(novo, base, modulo.CLASSES)}); bloqueia"
+                f"count above the base {base_path} "
+                f"({_resumo_contagens(novo, base, modulo.CLASSES)}); blocking"
             )
     return None
 
@@ -176,8 +176,8 @@ def main() -> int:
         if d
     ):
         print(
-            "no_mdash_staged: git nao encontrado no PATH; portao "
-            "desativado (fail-open documentado).",
+            "no_mdash_staged: git not found in PATH; gate disabled "
+            "(documented fail-open).",
             file=sys.stderr,
         )
         return 0
@@ -188,10 +188,10 @@ def main() -> int:
         # aqui deixaria passar em-dash em todo commit da maquina. Reprova e
         # diz onde procurou, para o dono corrigir o caminho.
         print(
-            f"no_mdash_staged: REPROVADO. Nao encontrei o modulo canonico "
-            f"no_mdash.py em {_NO_MDASH_PATH} (procurado relativo a "
-            f"{_AQUI}). Sem ele a varredura de travessao nao roda; "
-            f"restaure o no_mdash.py de referencia ou ajuste o caminho.",
+            f"no_mdash_staged: FAILED. Canonical module no_mdash.py was not "
+            f"found at {_NO_MDASH_PATH} (searched relative to "
+            f"{_AQUI}). Without it the dash scan does not run; "
+            f"restore the reference no_mdash.py or fix the path.",
             file=sys.stderr,
         )
         return 1
@@ -202,8 +202,8 @@ def main() -> int:
     )
     if p.returncode != 0:
         print(
-            "no_mdash_staged: nao estou dentro de um repositorio git; "
-            "portao desativado (fail-open documentado).",
+            "no_mdash_staged: not inside a git repository; "
+            "gate disabled (documented fail-open).",
             file=sys.stderr,
         )
         return 0
@@ -221,7 +221,7 @@ def main() -> int:
             conteudo = _conteudo_staged(repo_root, caminho)
         except Exception as e:
             falharam += 1
-            print(f"no_mdash_staged: falha ao analisar {caminho}: {e}", file=sys.stderr)
+            print(f"no_mdash_staged: failed to analyze {caminho}: {e}", file=sys.stderr)
             continue
         analisados += 1
         bruto = conteudo
@@ -232,9 +232,9 @@ def main() -> int:
                 print(f"no_mdash_staged: {caminho}: {aviso}", file=sys.stderr)
         else:
             print(
-                f"no_mdash_staged: {caminho}: modulo canonico sem "
-                f"strip_glyph_blocks (versao antiga em disco); contando "
-                f"sem subtrair blocos de glifos (fail-closed).",
+                f"no_mdash_staged: {caminho}: canonical module has no "
+                f"strip_glyph_blocks (old version on disk); counting "
+                f"without subtracting glyph blocks (fail-closed).",
                 file=sys.stderr,
             )
 
@@ -252,13 +252,13 @@ def main() -> int:
         # continuam lendo a linha de contagem acima, inalterada.
         print(
             f"no_mdash_staged: 0 user-facing file(s) among {len(staged)} "
-            f"staged file(s); nenhum conteudo varrido pelo portao de travessao."
+            f"staged file(s); no content scanned by the dash gate."
         )
 
     if analisados + falharam != encontrados:
         print(
-            "no_mdash_staged: divergencia de contagem (analisados+falharam != "
-            "encontrados) -- varredura quebrada, tratando como reprovacao.",
+            "no_mdash_staged: count mismatch (analisados+falharam != "
+            "encontrados) -- broken scan, treated as a failure.",
             file=sys.stderr,
         )
         return 1
@@ -267,26 +267,26 @@ def main() -> int:
         return 0
 
     if violacoes:
-        linhas = ["Commit bloqueado: texto user-facing staged contem pontuacao"]
+        linhas = ["Commit blocked: staged user-facing text contains punctuation"]
         linhas.append(
-            "tipica de IA generativa (em-dash/en-dash). Reescreva substituindo por:"
+            "typical of generative AI (em-dash/en-dash). Rewrite, replacing it with:"
         )
-        linhas.append("  - virgula em pausas curtas (ex.: 'Texto, explicacao')")
+        linhas.append("  - comma for short pauses (e.g.: 'Text, explanation')")
         linhas.append(
-            "  - ponto-e-virgula entre clausulas independentes (ex.: 'A; B')"
+            "  - semicolon between independent clauses (e.g.: 'A; B')"
         )
-        linhas.append("  - dois pontos antes de explicacao (ex.: 'Texto: explicacao')")
-        linhas.append("  - parenteses para apartes (ex.: 'Texto (aparte)')")
-        linhas.append("  - hifen simples (-) para compostos e ranges (ex.: '1990-2000')")
+        linhas.append("  - colon before an explanation (e.g.: 'Text: explanation')")
+        linhas.append("  - parentheses for asides (e.g.: 'Text (aside)')")
+        linhas.append("  - plain hyphen (-) for compounds and ranges (e.g.: '1990-2000')")
         linhas.append("")
         for caminho, n_em, n_en, motivo in violacoes:
             partes = []
             if n_em:
-                partes.append(f"em-dash (U+2014): {n_em} ocorrencia(s)")
+                partes.append(f"em-dash (U+2014): {n_em} occurrence(s)")
             if n_en:
-                partes.append(f"en-dash (U+2013): {n_en} ocorrencia(s)")
+                partes.append(f"en-dash (U+2013): {n_en} occurrence(s)")
             linhas.append(f"  {caminho}: " + " | ".join(partes))
-            linhas.append(f"    excecao de origem: {motivo}")
+            linhas.append(f"    origin exception: {motivo}")
         print("\n".join(linhas), file=sys.stderr)
 
     return 1

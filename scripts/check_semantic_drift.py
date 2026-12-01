@@ -124,6 +124,12 @@ _DEPREC_MARKERS = (
     "→ early",
     "-> early",
     "para early",
+    # Formas inglesas (DA-72): mesmos marcadores, na lingua do vault traduzido.
+    "do not write",
+    "does not exist",
+    "never write",
+    "read as",
+    "to early",
 )
 
 

@@ -147,9 +147,9 @@ Aplicado no `--create` e `--reorder`:
    Efeito anti-retrabalho: **fundação e decisões one-way-door sobem ao topo** (errar nelas é o retrabalho mais caro).
 3. **Agrupa em Ondas.** Itens no mesmo nível topológico, sem dependência mútua e com WSJF comparável = mesma Onda (`W1`, `W2`, ...). Sinaliza o que é paralelizável (igual valor).
 
-### Tabela de scoring WSJF (obrigatória em scale/bigtech, conforme [AGILE](../../docs/house/AGILE.md) §17.2)
+### Tabela de scoring WSJF (obrigatória em scale/bigtech, conforme [AGILE](../../docs/house/AGILE.md) §17.3)
 
-Em contexto SAFe (porte scale-up/bigtech, definido por Cósimo), NÃO apresentar a priorização sem a tabela de scoring que justifica cada WSJF (AGILE §17.2 é taxativo). Emitir junto:
+Em contexto SAFe (porte scale-up/bigtech, definido por Cósimo), NÃO apresentar a priorização sem a tabela de scoring que justifica cada WSJF (AGILE §17.3 é taxativo). Emitir junto:
 
 ```markdown
 | ID | Item | Valor (1,2,3,5,8,13,20) | Criticidade (1,2,3,5,8,13,20) | Redução de Risco (1,2,3,5,8,13,20) | CoD | Job Size (1,2,3,5,8,13,20) | WSJF | Rank |

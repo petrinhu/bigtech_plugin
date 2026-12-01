@@ -1,152 +1,152 @@
 <!--
   docs/house sync
   origem: vault claudebrain / TESTES.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: f5104865913bf9c3d51f0df893e0c2dd97cda9e99ada1118bdd04a11afe87b7a
+  sync_date: 2026-12-01
+  hmac_vault_sha256: dd97cea88d0a1e63be3733c1f949089ae9e100b0adc1109c62566fa099c06c9b
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# Guia Completo de Testes, Qualidade e Auditoria
+# Complete Guide to Testing, Quality and Auditing
 
-> **Cópia canônica** na raiz do vault. Versão estável espelhada em [[Resources/Standards/TESTES]].
+> **Canonical copy** at the vault root. Stable version mirrored at [[Resources/Standards/TESTES]].
 
-## Referências cruzadas
+## Cross-references
 
-- Manuais irmãos: [[CONTRACT]] · [[AGILE]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
+- Sibling manuals: [[CONTRACT]] · [[AGILE]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
 - Hub: [[Standards]] · [[CLAUDE]]
 
 ---
 
-> Catálogo de referência de testes e auditoria para qualquer agente de IA ou engenheiro,
-> em projetos **C · C++ · Python · Rust · Node.js/TypeScript**. O que de fato roda num
-> projeto segue o piso de testes abaixo.
-> As seções T1-T12 e A1-A10 cobrem C/C++/Qt. As seções T13-T15 e A11-A13 cobrem os demais stacks.
-> Adapte os caminhos e nomes de módulos conforme o projeto alvo.
+> Reference catalog of tests and auditing for any AI agent or engineer,
+> in **C · C++ · Python · Rust · Node.js/TypeScript** projects. What actually runs
+> in a project follows the testing floor below.
+> Sections T1-T12 and A1-A10 cover C/C++/Qt. Sections T13-T15 and A11-A13 cover the other stacks.
+> Adapt the paths and module names to the target project.
 
-> **Portabilidade dos comandos (agnóstico de SO).** Os comandos de instalação usam `dnf` (Fedora/RHEL) e `apt` (Debian/Ubuntu) como exemplos. Adapte ao gerenciador do sistema: `apt`, `dnf`, `pacman` ou `zypper` no Linux; `brew` no macOS; `winget`, `choco` ou `scoop` no Windows. Prefira gerenciadores cross-platform quando houver: `pip`/`uv`, `cargo` e `npm`/`pnpm` valem igual em Windows, macOS e Linux. Para detectar uma ferramenta, use `command -v <ferramenta>` no Unix ou no WSL, e `Get-Command <ferramenta>` ou `where <ferramenta>` no Windows. No Windows, rodar o Claude Code via WSL torna válidos os comandos Unix deste manual.
+> **Command portability (OS-agnostic).** The installation commands use `dnf` (Fedora/RHEL) and `apt` (Debian/Ubuntu) as examples. Adapt to the system's package manager: `apt`, `dnf`, `pacman` or `zypper` on Linux; `brew` on macOS; `winget`, `choco` or `scoop` on Windows. Prefer cross-platform managers when available: `pip`/`uv`, `cargo` and `npm`/`pnpm` work the same on Windows, macOS and Linux. To detect a tool, use `command -v <tool>` on Unix or WSL, and `Get-Command <tool>` or `where <tool>` on Windows. On Windows, running Claude Code via WSL makes the Unix commands in this manual valid.
 
-> **Ferramenta ausente.** Siga a regra de [[TOOLING]] (legenda de status): ferramenta de linha de comando de uso geral pode ser instalada com aviso; biblioteca, dependência de projeto, modelo, extensão, navegador e serviço só com permissão do usuário; nunca falhar calado.
+> **Missing tool.** Follow the rule in [[TOOLING]] (status legend): a general-purpose command-line tool may be installed with a notice; a library, project dependency, model, extension, browser and service only with the user's permission; never fail silently.
 
-> **Piso de testes (vale acima de qualquer seção deste manual).** Teste só para lógica de produto. O CI é o portão, uma vez, depois do push; sem CI na nuvem, o pré-CI seletivo (T15) é o portão. Nada de teste de mutação, sabotagem, auditoria, reauditoria, varredura de gêmeos, checklist de perguntas do revisor, script de verificação extra nem portão local novo. Exceção: segurança, privacidade e deploy irreversível. Varredura de gêmeos é caçar o mesmo defeito em outros pontos depois de achar um. As seções T e A abaixo são catálogo: entram num projeto só quando testam lógica de produto, quando caem na exceção ou quando o usuário pede. Auditoria da exceção roda uma vez, sem reauditoria; a correção de um achado se confere no portão.
+> **Testing floor (applies above any section of this manual).** Write tests only for product logic. CI is the gate, once, after the push; without cloud CI, the selective pre-CI (T15) is the gate. No mutation testing, sabotage, audits, re-audits, twin-sweeps, reviewer question checklists, extra verification scripts or new local gates. Exception: security, privacy and irreversible deploy. A twin-sweep means hunting the same defect at other points after finding one. The T and A sections below are a catalog: they enter a project only when they test product logic, when they fall under the exception, or when the user asks. An audit of the exception runs once, without a re-audit; the fix for a finding is checked by the gate.
 
 ---
 
-## Índice
+## Index
 
-1. [Pré-requisitos e Instalação](#1-pré-requisitos-e-instalação)
-2. [T1  -  Testes Unitários](#t1--testes-unitários)
-3. [T2  -  Análise Estática](#t2--análise-estática)
-4. [T3  -  Fuzzing de Inputs](#t3--fuzzing-de-inputs)
-5. [T4  -  Análise Dinâmica de Memória](#t4--análise-dinâmica-de-memória)
-6. [T5  -  Scanning de Dependências](#t5--scanning-de-dependências)
-7. [T6  -  Teste de APIs](#t6--teste-de-apis)
-8. [T7  -  Scanning de Binário](#t7--scanning-de-binário)
-9. [T8  -  Verificação de Secrets](#t8--verificação-de-secrets)
-10. [T9  -  Teste de Rede](#t9--teste-de-rede)
+1. [Prerequisites and Installation](#1-prerequisites-and-installation)
+2. [T1  -  Unit Tests](#t1--unit-tests)
+3. [T2  -  Static Analysis](#t2--static-analysis)
+4. [T3  -  Input Fuzzing](#t3--input-fuzzing)
+5. [T4  -  Dynamic Memory Analysis](#t4--dynamic-memory-analysis)
+6. [T5  -  Dependency Scanning](#t5--dependency-scanning)
+7. [T6  -  API Testing](#t6--api-testing)
+8. [T7  -  Binary Scanning](#t7--binary-scanning)
+9. [T8  -  Secrets Verification](#t8--secrets-verification)
+10. [T9  -  Network Testing](#t9--network-testing)
 11. [T10  -  SQL Injection](#t10--sql-injection)
-12. [T11  -  Fuzzing de Protocolos de Rede](#t11--fuzzing-de-protocolos-de-rede)
-13. [T12  -  Busca de CVEs nas Dependências](#t12--busca-de-cves-nas-dependências)
-14. [T14  -  Integração (Sandbox)](#t14--integração-sandbox)
-15. [T15  -  Pré-CI · Espelhar CI Localmente](#t15--pré-ci--espelhar-ci-localmente) (instalação de ferramentas em T15.0)
-16. [A1  -  Descoberta e Modelagem](#a1--descoberta-e-modelagem)
-17. [A2  -  Auditoria de Arquitetura e Camadas](#a2--auditoria-de-arquitetura-e-camadas)
-18. [A3  -  UI/UX e Acessibilidade](#a3--uiux-e-acessibilidade)
-19. [A4  -  QA Geral C++](#a4--qa-geral-c)
-20. [A5  -  Análise Estática e Dinâmica C/C++](#a5--análise-estática-e-dinâmica-cc)
-21. [A6  -  Cobertura de Testes](#a6--cobertura-de-testes)
-22. [A7  -  Dependências e Acoplamento](#a7--dependências-e-acoplamento)
-23. [A8  -  Consistência .h vs .cpp](#a8--consistência-h-vs-cpp)
-24. [A9  -  Análise Arquitetural Geral](#a9--análise-arquitetural-geral)
-25. [A10  -  Relatório Final de Auditoria](#a10--relatório-final-de-auditoria)
-26. [Classificação de Problemas](#classificação-de-problemas)
-27. [Formato de Patch](#formato-de-patch)
+12. [T11  -  Network Protocol Fuzzing](#t11--network-protocol-fuzzing)
+13. [T12  -  CVE Search in Dependencies](#t12--cve-search-in-dependencies)
+14. [T14  -  Integration (Sandbox)](#t14--integration-sandbox)
+15. [T15  -  Pre-CI · Mirror CI Locally](#t15--pre-ci--mirror-ci-locally) (tool installation in T15.0)
+16. [A1  -  Discovery and Modeling](#a1--discovery-and-modeling)
+17. [A2  -  Architecture and Layer Audit](#a2--architecture-and-layer-audit)
+18. [A3  -  UI/UX and Accessibility](#a3--uiux-and-accessibility)
+19. [A4  -  General C++ QA](#a4--general-c-qa)
+20. [A5  -  Static and Dynamic C/C++ Analysis](#a5--static-and-dynamic-cc-analysis)
+21. [A6  -  Test Coverage](#a6--test-coverage)
+22. [A7  -  Dependencies and Coupling](#a7--dependencies-and-coupling)
+23. [A8  -  .h vs .cpp Consistency](#a8--h-vs-cpp-consistency)
+24. [A9  -  General Architectural Analysis](#a9--general-architectural-analysis)
+25. [A10  -  Final Audit Report](#a10--final-audit-report)
+26. [Problem Classification](#problem-classification)
+27. [Patch Format](#patch-format)
 
 ---
 
-## T1  -  Testes Unitários
+## T1  -  Unit Tests
 
-**Objetivo:** verificar que cada módulo se comporta conforme especificado de forma isolada.
+**Objective:** verify that each module behaves as specified in isolation.
 
-**Ferramenta:** QtTest (embutido no Qt6) ou Google Test.
+**Tool:** QtTest (built into Qt6) or Google Test.
 
-**Critério de aprovação:** 0 falhas; toda lógica de produto nova nasce de um teste visto falhando antes.
-
----
-
-## T2  -  Análise Estática
-
-**Objetivo:** detectar bugs, má práticas e problemas de segurança sem executar o código.
-
-**Ferramentas:** `cppcheck` + `clang-tidy`.
+**Acceptance criterion:** 0 failures; every new piece of product logic starts from a test seen failing beforehand.
 
 ---
 
-## T4  -  Análise Dinâmica de Memória
+## T2  -  Static Analysis
 
-**Objetivo:** detectar vazamentos de memória, acessos inválidos e comportamento indefinido em runtime.
+**Objective:** detect bugs, bad practices and security problems without running the code.
 
-**Ferramentas:** AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan).
+**Tools:** `cppcheck` + `clang-tidy`.
 
 ---
 
-## T8  -  Verificação de Secrets
+## T4  -  Dynamic Memory Analysis
 
-**Objetivo:** garantir que nenhuma credencial, token ou chave privada foi commitada no repositório.
+**Objective:** detect memory leaks, invalid accesses and undefined behavior at runtime.
 
-**Ferramentas:** `gitleaks` + `trufflehog`.
+**Tools:** AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan).
+
+---
+
+## T8  -  Secrets Verification
+
+**Objective:** ensure that no credential, token or private key was committed to the repository.
+
+**Tools:** `gitleaks` + `trufflehog`.
 
 ---
 
 ## T10  -  SQL Injection
 
-**Objetivo:** verificar que as queries SQLite são seguras contra injeção de SQL.
+**Objective:** verify that the SQLite queries are safe against SQL injection.
 
-**Ferramenta:** `sqlmap` + revisão manual de prepared statements.
-
----
-
-## T12  -  Busca de CVEs nas Dependências
-
-**Objetivo:** identificar vulnerabilidades conhecidas (CVE) nas bibliotecas usadas pelo projeto.
-
-**Ferramentas:** `trivy` + `grype` + consulta a NVD/OSV.
+**Tool:** `sqlmap` + manual review of prepared statements.
 
 ---
 
-## T14  -  Integração (Sandbox)
+## T12  -  CVE Search in Dependencies
 
-**Objetivo:** Validação fim-a-fim contra fontes de verdade (Dumps binários).
+**Objective:** identify known vulnerabilities (CVE) in the libraries used by the project.
+
+**Tools:** `trivy` + `grype` + query to NVD/OSV.
 
 ---
 
-## T15  -  Pré-CI · Espelhar CI Localmente
+## T14  -  Integration (Sandbox)
 
-**Objetivo:** rodar só o que a mudança toca. Com CI na nuvem, o CI fica seletivo e o pré-CI local é opcional; sem CI na nuvem, o pré-CI seletivo é o portão, uma vez, antes de publicar. Funciona em qualquer stack porque os comandos do CI são exatamente os mesmos comandos locais.
+**Objective:** End-to-end validation against sources of truth (binary dumps).
 
-**O que roda:**
+---
 
-- o que a mudança toca desde a última versão publicada: os testes ligados aos arquivos mudados pelo grafo de imports MAIS os testes que citam em texto o caminho de um arquivo mudado;
-- segurança e privacidade, sempre;
-- tudo, quando muda ferramenta, configuração da raiz, manifesto de dependências ou o próprio seletivo.
+## T15  -  Pre-CI · Mirror CI Locally
 
-No CI na nuvem, a rodada nova cancela a antiga no mesmo ramo, nunca em deploy; dependências e ccache ficam em cache, com a chave pelo arquivo de lock; push só de docs pula os testes, mas roda a busca de segredos e o portão de privacidade.
+**Objective:** run only what the change touches. With cloud CI, CI becomes selective and local pre-CI is optional; without cloud CI, the selective pre-CI is the gate, once, before publishing. It works on any stack because the CI commands are exactly the same as the local commands.
 
-Os modelos de T15.1 a T15.4 são a bateria completa de cada stack, o que roda quando tudo roda. O pré-CI para no primeiro erro e mostra o tempo de cada passo (`set -e` e `time`). Régua: uma verificação não pode custar mais que a mudança que ela confere; o tempo de cada passo mostra onde cortar. Quando um passo falha, leia a asserção antes de escrever a causa, e reconfira duas vezes uma falha de rede antes de concluir.
+**What runs:**
 
-### T15.0  Instalar ferramentas necessárias
+- what the change touches since the last published version: the tests linked to the files changed through the import graph, PLUS the tests that cite the path of a changed file in text;
+- security and privacy, always;
+- everything, when the tool, root configuration, dependency manifest or the selective runner itself changes.
 
-Cada stack exige um conjunto de ferramentas para os testes T15.X. Instale antes do primeiro uso; depois apenas atualizar quando precisar.
+In cloud CI, a new run cancels the old one on the same branch, never on a deploy; dependencies and ccache are cached, keyed by the lock file; a push with only docs skips the tests but still runs the secret scan and the privacy gate.
 
-> **No Windows.** Os gerenciadores cross-platform já cobrem Windows: `uv`/`pip` (Python), `cargo` (Rust) e `npm`/`pnpm` (Node) instalam igual em Windows, macOS e Linux. Equivalentes nativos quando precisar: Python, instalador do `uv` (`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`) ou `pip`; Rust, `rustup-init.exe` ou `winget install Rustlang.Rustup`; Node, `winget install OpenJS.NodeJS` ou nvm-windows; ferramentas de sistema (cmake, clang, cppcheck), `winget`, `choco` ou msys2. Alternativa: rodar o Claude Code via WSL torna válidos os blocos `apt` e `dnf` deste T15.0 sem tradução.
-Se rodar o espelho em container, dimensione RAM e número de jobs (`-j`) medindo a máquina atual, nunca estimando; se o projeto precisar de outra especificação, pergunte ao usuário.
+The full battery models in T15.1 to T15.4 are the complete battery of each stack, what runs when everything runs. Pre-CI stops at the first error and shows the time of each step (`set -e` and `time`). Rule of thumb: a check cannot cost more than the change it verifies; the time of each step shows where to cut. When a step fails, read the assertion before writing down the cause, and re-check a network failure twice before concluding.
+
+### T15.0  Install required tools
+
+Each stack requires a set of tools for the T15.X tests. Install them before first use; afterwards, only update when needed.
+
+> **On Windows.** The cross-platform managers already cover Windows: `uv`/`pip` (Python), `cargo` (Rust) and `npm`/`pnpm` (Node) install the same way on Windows, macOS and Linux. Native equivalents when needed: Python, the `uv` installer (`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`) or `pip`; Rust, `rustup-init.exe` or `winget install Rustlang.Rustup`; Node, `winget install OpenJS.NodeJS` or nvm-windows; system tools (cmake, clang, cppcheck), `winget`, `choco` or msys2. Alternative: running Claude Code via WSL makes the `apt` and `dnf` blocks of this T15.0 valid without translation.
+If you run the mirror in a container, size RAM and the number of jobs (`-j`) by measuring the current machine, never by guessing; if the project needs another specification, ask the user.
 
 **Python (uv):**
 ```bash
-# uv (gerenciador único; instala todo o resto via uv sync)
+# uv (single manager; installs everything else via uv sync)
 curl -LsSf https://astral.sh/uv/install.sh | sh
-# Dentro do projeto: ruff, mypy, pytest, bandit, import-linter, coverage
-# vêm de [project.optional-dependencies].dev e instalam com:
+# Inside the project: ruff, mypy, pytest, bandit, import-linter, coverage
+# come from [project.optional-dependencies].dev and install with:
 uv sync --extra dev
 ```
 
@@ -164,7 +164,7 @@ sudo apt install cmake ninja-build clang clang-tidy clang-format cppcheck \
 ```bash
 # Toolchain
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-# Componentes
+# Components
 rustup component add rustfmt clippy
 cargo install cargo-audit
 ```
@@ -174,30 +174,30 @@ cargo install cargo-audit
 # Node 20+ (LTS)
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install nodejs
-# Gerenciador de pacotes preferido (pnpm)
+# Preferred package manager (pnpm)
 npm install -g pnpm
-# Dentro do projeto: deps vêm de devDependencies
+# Inside the project: deps come from devDependencies
 pnpm install
 ```
 
-**Container-level (qualquer stack).** Comandos com privilégio: siga as regras do usuário para elevação e mostre a transação antes de executar.
+**Container-level (any stack).** Privileged commands: follow the user's rules for elevation and show the transaction before running it.
 ```bash
 # Fedora
 sudo dnf install docker
 sudo systemctl enable --now docker
-sudo usermod -aG docker "$USER"  # relogar depois
+sudo usermod -aG docker "$USER"  # log out and back in afterwards
 # Debian/Ubuntu
 sudo apt install docker.io
 ```
 
-**Dois níveis de espelhamento:**
+**Two levels of mirroring:**
 
-1. **Host-level (rápido; o padrão para teste sem janela, inclusive teste de widget Qt com `QT_QPA_PLATFORM=offscreen`).** Executar binário a binário no host. Idêntico ao CI exceto pelo OS subjacente (libs do sistema). Cobre 90 % das falhas de CI: lint, type-check, testes, contratos, security scan, build.
-2. **Container-level (lento, idêntico; obrigatório para o que precisa de janela de verdade, que fica isolado).** Rodar a imagem Docker que o CI usa via `act` (GitHub Actions) ou `docker run` direto. Necessário também quando se suspeita de deps de SO (ex.: PySide6 + libGL).
+1. **Host-level (fast; the default for tests without a window, including Qt widget tests with `QT_QPA_PLATFORM=offscreen`).** Run binary by binary on the host. Identical to CI except for the underlying OS (system libraries). Covers 90% of CI failures: lint, type-check, tests, contracts, security scan, build.
+2. **Container-level (slow, identical; required for what needs a real window, which is isolated).** Run the Docker image that CI uses via `act` (GitHub Actions) or `docker run` directly. Also needed when OS-level dependencies are suspected (e.g., PySide6 + libGL).
 
 ### T15.1  Python (uv + pyproject)
 
-Modelo de `scripts/preci.sh` na raiz do repo, rodado com `./scripts/preci.sh`:
+Template for `scripts/preci.sh` at the repo root, run with `./scripts/preci.sh`:
 
 ```bash
 #!/usr/bin/env bash
@@ -228,7 +228,7 @@ time uv build
 echo "ALL GREEN"
 ```
 
-Replicar em container (1:1 com CI GitHub Actions):
+Replicate in a container (1:1 with the GitHub Actions CI):
 
 ```bash
 docker run --rm -v "$PWD":/work:Z -w /work -e QT_QPA_PLATFORM=offscreen \
@@ -244,18 +244,18 @@ docker run --rm -v "$PWD":/work:Z -w /work -e QT_QPA_PLATFORM=offscreen \
 '
 ```
 
-> Em Fedora/SELinux precisa do flag `:Z` no mount. Em Ubuntu/Debian basta `:rw`.
+> On Fedora/SELinux the `:Z` flag is required on the mount. On Ubuntu/Debian `:rw` is enough.
 
 ### T15.2  C++ / Qt (CMake + Ninja)
 
-No C++, o seletivo roda o ctest só dos alvos que dependem dos arquivos mudados, pelo grafo do CMake, e roda tudo quando muda CMakeLists, toolchain ou preset. Bateria completa, em `scripts/preci.sh`:
+In C++, the selective run executes ctest only for the targets that depend on the changed files, through the CMake graph, and runs everything when CMakeLists, toolchain or preset changes. Full battery, in `scripts/preci.sh`:
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 TIMEFORMAT='   %0R s'
-BUILD="${BUILD:?defina BUILD fora da árvore do repo}"
-THREADS="${THREADS:?defina THREADS conforme os limites de hardware do usuário}"
+BUILD="${BUILD:?set BUILD outside the repo tree}"
+THREADS="${THREADS:?set THREADS according to the user's hardware limits}"
 
 echo "== clang-format check =="
 time find src/ tests/ -name '*.cpp' -o -name '*.h' | xargs clang-format --dry-run -Werror
@@ -316,30 +316,30 @@ time pnpm audit --audit-level=high
 echo "ALL GREEN"
 ```
 
-### Limitação
+### Limitation
 
-Container-level só é 100 % idêntico se a imagem do CI for pública e fixada por digest. Imagens latest podem divergir entre runs. Para reprodutibilidade total, fixar digest no CI (`image: catthehacker/ubuntu:act-22.04@sha256:...`) e usar o mesmo digest local.
-
----
-
-> As seções A abaixo são auditoria fora da exceção do piso de testes: só rodam quando o usuário pede. A auditoria de segurança, privacidade e deploy irreversível segue [[AUDITORIAS]] e [[DEPLOY_CHECKLIST]].
-
-## A2  -  Auditoria de Arquitetura e Camadas
-
-**Objetivo:** validar que nenhuma camada viola as regras de dependência da arquitetura.
-
-**Critério de aprovação (quando pedida):** zero violações críticas (API em widget, SQL em domínio).
+Container-level is only 100% identical if the CI image is public and pinned by digest. latest images may diverge between runs. For full reproducibility, pin the digest in CI (`image: catthehacker/ubuntu:act-22.04@sha256:...`) and use the same digest locally.
 
 ---
 
-## A3  -  UI/UX e Acessibilidade
+> The A sections below are auditing outside the testing-floor exception: they run only when the user asks. The security, privacy and irreversible-deploy audit follows [[AUDITORIAS]] and [[DEPLOY_CHECKLIST]].
 
-**Objetivo:** verificar qualidade visual, contraste, navegação por teclado e conformidade com boas práticas.
+## A2  -  Architecture and Layer Audit
+
+**Objective:** verify that no layer violates the architecture's dependency rules.
+
+**Acceptance criterion (when requested):** zero critical violations (API in a widget, SQL in the domain).
 
 ---
 
-## A10  -  Relatório Final de Auditoria
+## A3  -  UI/UX and Accessibility
 
-**Objetivo:** consolidar todos os resultados em um único documento com score, problemas e patches.
+**Objective:** verify visual quality, contrast, keyboard navigation and conformance with good practices.
 
-**Entregável (quando pedida):** documento com score global (0-100), sumário de problemas e patches unificados.
+---
+
+## A10  -  Final Audit Report
+
+**Objective:** consolidate all results into a single document with score, problems and patches.
+
+**Deliverable (when requested):** document with an overall score (0-100), a summary of problems and unified patches.

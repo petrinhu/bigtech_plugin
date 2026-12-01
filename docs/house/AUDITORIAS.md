@@ -1,70 +1,70 @@
 <!--
   docs/house sync
   origem: vault claudebrain / AUDITORIAS.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 6782751c19f404353a43cc9e2c3db22760df2c7b4417d6c493bc9790673591b2
+  sync_date: 2026-12-01
+  hmac_vault_sha256: 93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# Auditorias Técnicas  -  Referência Completa
+# Technical Audits  -  Full Reference
 
-> **Cópia canônica** na raiz do vault. Versão estável espelhada em [[Resources/Standards/AUDITORIAS]].
+> **Canonical copy** at the vault root. Stable version mirrored at [[Resources/Standards/AUDITORIAS]].
 
-## Referências cruzadas
+## Cross-references
 
-- Manuais irmãos: [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]]
+- Sibling manuals: [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]]
 - Hub: [[Standards]] · [[CLAUDE]]
 
 ---
 
-> Checklists operacionais de auditoria para projetos C++ · Python · Web (PHP/JS/HTML).
-> Cada item tem prioridade **CRÍTICO · IMPORTANTE · COSMÉTICO**.
+> Operational audit checklists for C++ · Python · Web (PHP/JS/HTML) projects.
+> Each item has a priority **CRITICAL · IMPORTANT · COSMETIC**.
 
-> **Piso de testes.** Teste só para lógica de produto. O CI é o portão, uma vez, depois do push; sem CI na nuvem, o pré-CI seletivo ([[TESTES]] T15) é o portão. Nada de teste de mutação, sabotagem, auditoria, reauditoria, varredura de gêmeos, checklist de perguntas do revisor, script de verificação extra nem portão local novo. Exceção: segurança, privacidade e deploy irreversível.
+> **Test floor.** Tests only for product logic. CI is the gate, once, after the push; without cloud CI, the selective pre-CI ([[TESTES]] T15) is the gate. No mutation testing, sabotage, audits, re-audits, twin sweeps, reviewer question checklists, extra verification scripts or new local gates. Exception: security, privacy and irreversible deploy.
 
-> **Como usar este manual.** Este é o catálogo de referência dos temas de auditoria por stack. Pelo piso, auditoria só roda na exceção (segurança, privacidade e deploy irreversível): uma vez, depois do código que ela cobre, sem reauditoria, com a correção de cada achado conferida no portão. Os outros temas só entram quando o usuário pede; aí a skill `tab_pendencias` os poda pelo stack no `AUDITORIAS.md` da raiz do projeto (`--add_tests_audit`). Consulte aqui o escopo de cada tema.
+> **How to use this manual.** This is the reference catalog of audit topics by stack. Under the test floor, audits only run in the exception (security, privacy and irreversible deploy): once, after the code they cover, without re-audits, with each finding's fix checked at the gate. The other topics only come in when the user asks; then the skill `tab_pendencias` prunes them by stack in the `AUDITORIAS.md` at the root of the project (`--add_tests_audit`). Check here for the scope of each topic.
 
-> **Ferramenta ausente.** Siga a regra de [[TOOLING]] (legenda de status): ferramenta de linha de comando de uso geral pode ser instalada com aviso; biblioteca, dependência de projeto, modelo, extensão, navegador e serviço só com permissão do usuário; nunca falhar calado.
+> **Missing tool.** Follow the rule in [[TOOLING]] (status legend): a general-purpose command-line tool may be installed with a warning; a library, project dependency, model, extension, browser or service only with the user's permission; never fail silently.
 
 ---
 
-## Classificação de severidade
+## Severity classification
 
-| Prioridade | Significado |
+| Priority | Meaning |
 |---|---|
-| CRÍTICO | Bloqueia release: falha de segurança, vazamento de dado pessoal, perda de dado |
-| IMPORTANTE | Corrigir antes do próximo marco: dívida técnica relevante, risco médio |
-| COSMÉTICO | Melhoria incremental: estilo, consistência, baixo impacto |
+| CRITICAL | Blocks release: security failure, personal data leak, data loss |
+| IMPORTANT | Fix before the next milestone: relevant technical debt, medium risk |
+| COSMETIC | Incremental improvement: style, consistency, low impact |
 
-Os ícones 🔴 (crítico), 🟠 (importante) e 🟢 (cosmético) só entram se o projeto ou o usuário pedir. Sem esse pedido, use o nome da severidade em texto.
+The icons 🔴 (critical), 🟠 (important) and 🟢 (cosmetic) only appear if the project or the user asks. Without that request, use the severity name in text.
 
 ---
 
-## Índice
+## Index
 
-### Parte I  -  C++ / Qt6 / MySQL
-1. [Índice Mestre e Roadmap](#i1--índice-mestre-e-roadmap)
-2. [Arquitetura  -  4 Camadas, SOLID, DRY, TDD](#i2--arquitetura--4-camadas-solid-dry-tdd)
-3. [Segurança  -  Memory Safety, SQL Injection, Binário, LGPD](#i3--segurança--memory-safety-sql-injection-binário-lgpd)
-4. [C++23 Moderno  -  Tipos, Concorrência, Move Semantics](#i4--c23-moderno--tipos-concorrência-move-semantics)
-5. [Qt6 Específico  -  Signals/Slots, Model/View, QML, i18n](#i5--qt6-específico--signalsslots-modelview-qml-i18n)
+### Part I  -  C++ / Qt6 / MySQL
+1. [Master Index and Roadmap](#i1--master-index-and-roadmap)
+2. [Architecture  -  4 Layers, SOLID, DRY, TDD](#i2--architecture--4-layers-solid-dry-tdd)
+3. [Security  -  Memory Safety, SQL Injection, Binary, LGPD](#i3--security--memory-safety-sql-injection-binary-lgpd)
+4. [Modern C++23  -  Types, Concurrency, Move Semantics](#i4--modern-c23--types-concurrency-move-semantics)
+5. [Qt6 Specific  -  Signals/Slots, Model/View, QML, i18n](#i5--qt6-specific--signalsslots-modelview-qml-i18n)
 6. [MySQL  -  Schema, Queries, EXPLAIN, Migrations, LGPD](#i6--mysql--schema-queries-explain-migrations-lgpd)
-7. [Qualidade de Código  -  God Classes, Complexidade, Dead Code](#i9--qualidade-de-código--god-classes-complexidade-dead-code)
+7. [Code Quality  -  God Classes, Complexity, Dead Code](#i9--code-quality--god-classes-complexity-dead-code)
 
-### Parte II  -  Python / Qt6 / SQLite
-10. [Arquitetura Python](#ii2--arquitetura-python--4-camadas-solid-dry-tdd)
-11. [Segurança Python](#ii3--segurança-python--sql-injection-senhas-lgpd)
+### Part II  -  Python / Qt6 / SQLite
+10. [Python Architecture](#ii2--python-architecture--4-layers-solid-dry-tdd)
+11. [Python Security](#ii3--python-security--sql-injection-passwords-lgpd)
 
-### Parte III  -  Web
-12. [Arquitetura Web](#iii1--arquitetura-4-camadas-web--solid-dry-tdd-com-phpunit)
-13. [API Design REST](#iii5--api-design-rest--verbos-status-codes-auth-openapi)
-14. [Hardening PHP + LGPD](#iii7--hardening-php--lgpd--pipeline-owasp-zap-incidentes)
+### Part III  -  Web
+12. [Web Architecture](#iii1--web-architecture--4-layers-web--solid-dry-tdd-with-phpunit)
+13. [REST API Design](#iii5--rest-api-design--verbs-status-codes-auth-openapi)
+14. [PHP Hardening + LGPD](#iii7--php-hardening--lgpd--owasp-zap-pipeline-incidents)
 
 ---
 
-## Ver também
+## See also
 
-- [[TESTES]]: os procedimentos de teste (T1-T15) que precedem e alimentam a auditoria.
-- [[DEPLOY_CHECKLIST]]: gates pré-deploy que dependem das auditorias de segurança.
-- O `AUDITORIAS.md` na raiz do seu projeto traz o subconjunto que o usuário pediu, podado pelo stack.
+- [[TESTES]]: the test procedures (T1-T15) that precede and feed the audit.
+- [[DEPLOY_CHECKLIST]]: pre-deploy gates that depend on the security audits.
+- The `AUDITORIAS.md` at the root of your project carries the subset the user asked for, pruned by stack.

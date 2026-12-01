@@ -1,81 +1,81 @@
 <!--
   docs/house sync
   origem: vault claudebrain / DEPLOY_CHECKLIST.md
-  sync_date: 2026-11-24
-  hmac_vault_sha256: 51414fc76586eb2c39a92ce368b0f36687ff645b56a9ee7d42fd2d0117d30f9a
+  sync_date: 2026-12-01
+  hmac_vault_sha256: 5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b
   transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0
-  regra: As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin em qualquer conflito. Onde divergirem, siga as do usuário. Se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
+  regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
-# DEPLOY CHECKLIST  -  Alterações Irreversíveis em Produção
+# DEPLOY CHECKLIST  -  Irreversible Changes in Production
 
-> **Cópia canônica** na raiz do vault (resumo executivo das 7 fases). Versão estável espelhada em [[Resources/Standards/DEPLOY_CHECKLIST]]. Versão completa executável (sub-checklists, comandos de exemplo, tabela de status) em `~/.claude/templates/deploy-checklist.md` — diretiva normativa cross-project descrita em `~/.claude/docs/deploy-irreversivel.md`.
+> **Canonical copy** at the vault root (executive summary of the 7 phases). Stable version mirrored at [[Resources/Standards/DEPLOY_CHECKLIST]]. Full executable version (sub-checklists, example commands, status table) at `~/.claude/templates/deploy-checklist.md`: a normative cross-project directive described in `~/.claude/docs/deploy-irreversivel.md`.
 
-## Referências cruzadas
+## Cross-references
 
-- Manuais irmãos: [[CONTRACT]] · [[TESTES]] · [[AUDITORIAS]] · [[AGILE]]
+- Sibling manuals: [[CONTRACT]] · [[TESTES]] · [[AUDITORIAS]] · [[AGILE]]
 - Hub: [[Standards]] · [[CLAUDE]]
-- Pré-deploy obrigatório: rodar [[TESTES]] T8 (gitleaks/secrets) + T10 (SQL Injection) + T12 (CVEs)
+- Mandatory pre-deploy: run [[TESTES]] T8 (gitleaks/secrets) + T10 (SQL Injection) + T12 (CVEs)
 
 ---
 
-> O rito vale só para as sete classes da Fase 0. Antes de executar uma delas, percorra **todos** os itens abaixo.
+> The rite applies only to the seven classes of Phase 0. Before executing any of them, go through **all** the items below.
 >
-> Cada item recebe `[PASSOU]`, `[FALHOU]` ou `[BLOQUEADO]`. Qualquer `[FALHOU]` ou `[BLOQUEADO]` aborta o deploy imediatamente, e o deploy só é autorizado com as 7 fases `[PASSOU]`. Se as instruções do usuário definem um processo próprio de deploy irreversível, ele prevalece por inteiro.
+> Each item gets `[PASSOU]`, `[FALHOU]` or `[BLOQUEADO]`. Any `[FALHOU]` or `[BLOQUEADO]` aborts the deploy immediately, and the deploy is only authorized with all 7 phases `[PASSOU]`. If the user's instructions define their own irreversible-deploy process, it prevails in full.
 
 ---
 
-## FASE 0  -  Classificação da Mudança
-- Login: implementação ou modificação de autenticação (2FA, OAuth, SSO)
-- Permissão: alteração de RBAC/ACL
-- Token: geração, rotação ou revogação de token em produção
-- Segredo: geração ou troca de senha, credencial ou outro segredo em produção
-- Apagar dado: DROP, TRUNCATE ou ALTER TABLE sem rollback trivial
-- Schema de banco: migração ou alteração de schema de banco de dados
-- Rotação de chave: rotação ou geração de chave criptográfica em produção
+## PHASE 0 - Change Classification
+- Login: implementation or modification of authentication (2FA, OAuth, SSO)
+- Permission: change to RBAC/ACL
+- Token: generation, rotation or revocation of a token in production
+- Secret: generation or change of a password, credential or other secret in production
+- Delete data: DROP, TRUNCATE or ALTER TABLE without a trivial rollback
+- Database schema: migration or change to a database schema
+- Key rotation: rotation or generation of a cryptographic key in production
 
-Fora destas sete, a mudança não passa por este rito e segue a publicação comum ([[pipeline_release_1.0]], Fase 11.2).
-
----
-
-## FASE 1  -  Pré-Condições de Ambiente
-- Backup completo (dados + schema) realizado nas últimas 2 horas
-- Hash SHA-256 do backup registrado
-- Restauração do backup testada em ambiente isolado
+Outside these seven, the change does not go through this rite and follows the ordinary release ([[pipeline_release_1.0]], Phase 11.2).
 
 ---
 
-## FASE 2  -  Shadow Deployment (Validação de Tráfego em Sombra)
-- Mirror de tráfego ativo: requisições reais duplicadas para o ambiente Green/Shadow; respostas ao usuário só do Blue (produção atual)
-- Mínimo 30 min de tráfego espelhado; divergência de taxa de erro Blue x Green < 0,1%; latência P99 do Green não excede o Blue em mais de 15%
-- Sem Load Balancer configurável (ex.: hospedagem compartilhada): substituir por dupla validação manual em staging, documentada no `CLAUDE.md` do projeto, e avançar para a Fase 3
+## PHASE 1 - Environment Preconditions
+- Full backup (data + schema) taken within the last 2 hours
+- SHA-256 hash of the backup recorded
+- Backup restore tested in an isolated environment
 
 ---
 
-## FASE 3  -  Database Migration (Dual Writes)
-- A aplicação está configurada para escrever simultaneamente no banco legado e no novo schema
-- Backfill de dados históricos concluído
-- Validação de consistência lógica 100% (amostra mínima de 1.000 registros)
+## PHASE 2 - Shadow Deployment (Shadow Traffic Validation)
+- Active traffic mirror: real requests duplicated to the Green/Shadow environment; responses to the user only from Blue (current production)
+- Minimum 30 min of mirrored traffic; Blue vs Green error-rate divergence < 0.1%; Green P99 latency does not exceed Blue by more than 15%
+- No configurable Load Balancer (e.g., shared hosting): replace with double validation in staging, manual or by automated e2e running against the live site, documented in the project's `CLAUDE.md`, and proceed to Phase 3
 
 ---
 
-## FASE 4  -  Validação de Segurança
-- Bibliotecas criptográficas de fontes oficiais
-- Cabeçalhos de Segurança HTTP (HSTS, CSP, X-Frame)
-- Fluxo de 2FA validado (Passou)
+## PHASE 3 - Parallel Database Migration (Dual Writes)
+- The application is configured to write simultaneously to the legacy database and the new schema
+- Backfill of historical data completed
+- 100% logical consistency validation (minimum sample of 1,000 records)
 
 ---
 
-## FASE 5  -  Blue-Green Cutover
-- Rollback plan documentado e testado
-- Health check retornando 200 OK por 5 minutos consecutivos
-- Taxa de erro pós-cutover < 0,5%
-- **Sub-fase 5.3 (passo irreversível):** mínimo 48h de operação estável no novo ambiente + aprovação nominal registrada (Responsável + Data-Hora + Assinatura) + banco/estado legado desativado mas mantido offline por 30 dias adicionais antes do descarte definitivo
+## PHASE 4 - Security and Cryptography Validation
+- Cryptographic libraries from official sources
+- HTTP Security Headers (HSTS, CSP, X-Frame)
+- 2FA flow validated (Passed)
 
 ---
 
-## FASE 6  -  Pós-Deploy e Documentação
-- Incident report: o que mudou, quando, quem aprovou, métricas de validação
-- Runbook de rollback atualizado com lições aprendidas
-- Alertas de monitoramento ajustados para a nova arquitetura
-- Time notificado da conclusão bem-sucedida do deploy
+## PHASE 5 - Blue-Green Cutover
+- Rollback plan documented and tested
+- Health check returning 200 OK for 5 consecutive minutes
+- Error rate after cutover < 0.5%
+- **Sub-phase 5.3 (irreversible step):** minimum 48h of stable operation in the new environment + nominal approval recorded (Responsible + Date-Time + Signature) + legacy database/state deactivated but kept offline for an additional 30 days before definitive disposal
+
+---
+
+## PHASE 6 - Post-Deploy and Documentation
+- Incident report: what changed, when, who approved, validation metrics
+- Rollback runbook updated with lessons learned
+- Monitoring alerts adjusted for the new architecture
+- Team notified of the successful completion of the deploy
