@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / lideranca_pipeline_release.md
   sync_date: 2026-12-01
-  hmac_vault_sha256: 84c71f779b4cd20739ca99a53174b73209ecc836add85f3ffef57ea013639ada
+  hmac_vault_sha256: 5cc0c2094619f93ca840129448c63d45f229ad3c6d9b56398cd28c8ceaff021f
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -98,7 +98,7 @@ In large structures, VPs sit below the C-levels (VP of Engineering under the CTO
 
 ## 5. Real configurations by stage (project size)
 
-In practice, **Cósimo (Chief of Staff)** recommends this: he proposes the pipeline variant, and the user decides. See [[ORG]] section 5 and the final section of [[pipeline_release_1.0]].
+In practice, **Cósimo (Chief of Staff)** recommends this: he proposes the pipeline variant, and the user decides. See [[ORG]] section 5 and the section "Pipeline variants by size (anti over-engineering)" of [[pipeline_release_1.0]].
 
 ### 5.1. Early size, small project (minimalist) -> Pipeline-Early
 The project is small (low complexity, criticality and scale), regardless of how many people lead it. The constellation of agents covers all roles (CEO, CPO, CTO, CISO, CMO); the human headcount (1 or more) does not define the size. Agents active by default: Celso and Caetano; the others stay dormant, activated by criticality (health data keeps Narciso and Cláudio active) or by increasing complexity. Common among technical-domain founders (doctor-developer, lawyer-developer) and in internal projects of reduced scope.

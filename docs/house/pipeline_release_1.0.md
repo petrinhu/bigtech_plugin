@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / pipeline_release_1.0.md
   sync_date: 2026-12-01
-  hmac_vault_sha256: a24bffc115b8cc9a89f3dcb8f5f1e71fd1eb942d8a3b840fe74a1c63a5b1ebad
+  hmac_vault_sha256: 83f197c6d757380dbeb06fc1748459c1ab67a3c816839b8e40f58fc60b8c54de
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -59,7 +59,7 @@ Who leads each phase (details and full RACI in [[ORG]] section 4):
 | 11. Release 1.0 | Celso (CEO) coordinates | release-manager, devops-sre, tech-lead, qa-engineer |
 | 12. Post | Capitolino (CPO) | data-scientist, product-manager, customer-success, support-engineer |
 
-Before starting, **Cósimo (Chief of Staff)** classifies the size and recommends the pipeline variant (final section); the user confirms. In a small project, phases collapse and most agents stay dormant.
+Before starting, **Cósimo (Chief of Staff)** classifies the size and recommends the pipeline variant (see "Pipeline variants by size (anti over-engineering)" below); the user confirms. In a small project, phases collapse and most agents stay dormant.
 
 When AI is a product capability, **Caio (CAIO)** joins (Phases 2, 4, 6-8, 12) and delegates `applied-ai-engineer` (LLM feature: prompt, agent, RAG app, eval app, guardrail) and `ml-engineer` (infra/MLOps), in parallel with Cândido (CDO) on the data side. Boundary: CDO governs the data, CAIO governs the model and the use of AI. A one-off Claude integration does NOT wake CAIO (it uses only the `claude-api` skill + `applied-ai-engineer`).
 
