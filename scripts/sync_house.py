@@ -10,7 +10,7 @@ por id (T1, T2, ...) no cabecalho gerado e na tabela do README.
   T2 autoridade-pessoal: a linha que comeca com `**O usuário (<nome>)` vira o
                         paragrafo padrao do plugin (sem nome nem titulos pessoais).
   T3a caminho-do-vault: caminho em "cuja CWD esteja dentro de <caminho>" vira
-                        "na raiz do vault" (frase do CLAUDE.md do vault).
+                        "at the vault root" (frase do CLAUDE.md do vault).
   T3 caminho-local    : caminho que comeca na raiz de usuario (prefixo montado em
                         PREFIXO_HOME) vira `<caminho local removido>`.
   T4 dominio-producao : linha "- Dominio previsto em producao:" vira o placeholder
@@ -89,22 +89,26 @@ DESTINOS_HOUSE: frozenset[str] = frozenset(
     {f"{nome_destino(n)}.md" for n in MANUAIS} | {"README.md"}
 )
 
+# Saidas em ingles (DA-72): o sync grava em ingles qualquer que seja a lingua da fonte.
 FRASE_PRECEDENCIA_LONGA = (
-    "As instruções do usuário (o CLAUDE.md global e o do projeto, e as regras que "
-    "eles referenciam) prevalecem sobre os manuais, agents e lembretes deste plugin "
-    "em qualquer conflito. Onde divergirem, siga as do usuário."
+    "The user's instructions (the global CLAUDE.md and the project's, and the rules "
+    "they reference) take precedence over the manuals, agents and reminders of this "
+    "plugin in any conflict. Where they diverge, follow the user's."
 )
 
 REGRA_VAULT = (
-    "Se o usuário tiver o vault, o vault prevalece em conflito material; "
-    "senão use esta cópia."
+    "If the user has the vault, the vault prevails in a material conflict; "
+    "otherwise use this copy."
 )
 
 PARAGRAFO_AUTORIDADE = (
-    "Quem opera este plugin é o líder supremo e soberano desta organização."
+    "Whoever operates this plugin is the supreme and sovereign leader of this organization."
 )
 
-CAMINHO_REMOVIDO = "<caminho local removido>"
+CAMINHO_REMOVIDO = "<local path removed>"
+
+# Rotulo da troca de caminho do vault na frase de CWD (saida em ingles, DA-72).
+ROTULO_RAIZ_VAULT = "at the vault root"
 
 MARCA_INICIO = "<!-- sync:tabela inicio -->"
 MARCA_FIM = "<!-- sync:tabela fim -->"
@@ -116,14 +120,19 @@ DOMINIO_CORPO = b"corpo-transformado\n"
 # Prefixo montado em partes: o literal nao aparece no fonte (guarda de privacidade).
 PREFIXO_HOME = "/" + "home" + "/"
 RE_T1 = re.compile(r"\[\[(?:Projects|Areas)/")
-RE_T2 = re.compile(r"^\*\*O usuário \([^)\n]*\)[^\n]*$", re.MULTILINE)
+# Cada ancora casa a forma pt-br e a inglesa (DA-72). Lookbehind de largura fixa por ramo.
+RE_T2 = re.compile(r"^\*\*(?:O usuário|The user) \([^)\n]*\)[^\n]*$", re.MULTILINE)
 RE_T3 = re.compile(re.escape(PREFIXO_HOME) + r"[^\s`)\]]+")
-# Frase de CWD do CLAUDE do vault: o caminho inteiro vira o rotulo generico.
+# Frase de CWD do CLAUDE do vault (pt-br ou ingles): o caminho inteiro vira o rotulo generico.
 RE_T3A = re.compile(
-    r"(?<=cuja CWD esteja )dentro de `" + re.escape(PREFIXO_HOME) + r"[^`]*`"
+    r"(?:(?<=cuja CWD esteja )dentro de|(?<=whose CWD is )inside) `"
+    + re.escape(PREFIXO_HOME)
+    + r"[^`]*`"
 )
-# Linha ancorada no rotulo do dominio: o valor vira o placeholder.
-RE_T4 = re.compile(r"^(- Dominio previsto em producao:) .*$", re.MULTILINE)
+# Linha ancorada no rotulo do dominio (pt-br ou ingles): o valor vira o placeholder.
+RE_T4 = re.compile(
+    r"^(- (?:Dominio previsto em producao|Planned production domain):) .*$", re.MULTILINE
+)
 # Link markdown [texto](alvo); wikilink [[X]] fica de fora pelo lookbehind.
 RE_T5 = re.compile(r"(?<!\[)\[([^\[\]\n]*)\]\(([^)\s]+)\)")
 RE_ESQUEMA = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -149,7 +158,7 @@ def _t2(corpo: str) -> tuple[str, int]:
 
 
 def _t3a(corpo: str) -> tuple[str, int]:
-    return RE_T3A.subn("na raiz do vault", corpo)
+    return RE_T3A.subn(ROTULO_RAIZ_VAULT, corpo)
 
 
 def _t3(corpo: str) -> tuple[str, int]:
@@ -378,11 +387,11 @@ def renderizar_readme(
     if MARCA_INICIO not in readme or MARCA_FIM not in readme:
         raise ErroSync("README sem as marcas de tabela sync:tabela inicio/fim")
     linhas = [
-        "| Arquivo | hmac_vault_sha256 (chave local) | sha256_corpo_transformado | Transformações aplicadas |",
+        "| File | hmac_vault_sha256 (local key) | sha256_transformed_body | Transformations applied |",
         "|---|---|---|---|",
     ]
     for arquivo, autent, sha_c, ids in entradas:
-        aplicadas = ", ".join(ids) if ids else "nenhuma"
+        aplicadas = ", ".join(ids) if ids else "none"
         linhas.append(f"| {arquivo} | `{autent}` | `{sha_c}` | {aplicadas} |")
     tabela = "\n".join(linhas)
     antes, resto = readme.split(MARCA_INICIO, 1)
