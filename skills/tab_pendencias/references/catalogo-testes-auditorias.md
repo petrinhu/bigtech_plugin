@@ -1,21 +1,19 @@
-# Catalogo de Testes e Auditorias (embutido)
+# Test and Audit Catalog (embedded)
 
-> Catalogo GENERICO de itens de teste e auditoria da skill tab_pendencias. Por padrao
-> a skill NAO injeta nada daqui (piso de testes): so sugere teste de logica de produto
-> e, quando o projeto toca seguranca, privacidade ou deploy irreversivel, a auditoria
-> AUD-SEC. Os demais itens entram so quando o usuario pede (--add_tests_audit).
-> Derivado de guias de teste/auditoria multi-stack. NAO contem nada especifico de um
-> sistema pessoal. Quando o projeto tem ./TESTES.md ou ./AUDITORIAS.md proprios, eles
-> tem precedencia; este catalogo e a base/fallback e a fonte dos manuais que a skill
-> cria quando o usuario pede.
+> GENERIC catalog of test and audit items of the tab_pendencias skill. By default the skill does NOT inject anything from here (test floor):
+> it only suggests product-logic tests and, when the project touches security, privacy or irreversible deploy, the
+> AUD-SEC audit. The other items come in only when the user asks (--add_tests_audit).
+> Derived from multi-stack test/audit guides. It does not contain anything specific to a personal system. When the project has its own ./TESTES.md or ./AUDITORIAS.md, they
+> take precedence; this catalog is the base/fallback and the source of the manuals that the skill
+> creates when the user asks.
 
-## Deteccao de stack
+## Stack detection
 
-> Sinais marcados "(conteudo)" sao detectados lendo deps/imports dos arquivos (Grep/Read), nao apenas por nome de arquivo na raiz.
+> Signals marked "(content)" are detected by reading the deps/imports of the files (Grep/Read), not only by file name in the root.
 
-Por arquivos na raiz (via Glob):
+By files in the root (via Glob):
 
-| Stack | Sinais |
+| Stack | Signals |
 |---|---|
 | C/C++/Qt | `CMakeLists.txt`, `*.cpp`, `*.h`, `*.hpp`, `*.pro` |
 | Python | `pyproject.toml`, `setup.py`, `requirements.txt`, `*.py` |
@@ -23,68 +21,68 @@ Por arquivos na raiz (via Glob):
 | Node/TS | `package.json`, `tsconfig.json`, `*.ts`, `*.js` |
 | Web/PHP | `*.php`, `composer.json`, `public_html/`, `index.html` |
 
-Caracteristicas (habilitam tipos condicionais):
+Characteristics (enable conditional types):
 
-| Caracteristica | Sinais | Habilita |
+| Characteristic | Signals | Enables |
 |---|---|---|
-| DB SQL | `*.sql`, `migrations/`, libs sqlite/mysql/psycopg/PDO | T10, AUD-DB |
-| Rede/API | deps/imports de framework HTTP (flask, fastapi, django, express, actix-web, gin, spring) ou uso de http.server/socket listen (conteudo) | T6, T9, AUD-API |
-| Protocolo de rede custom | sockets raw (socket/bind/recv) com protocolo nao-HTTP proprio (conteudo) | T11 |
-| Binario compilado | C/C++/Rust | T3, T4, T7 |
-| UI | QML, widgets, HTML, componentes front | AUD-UI |
-| Framework de app/UI | Qt (find_package(Qt), *.pro, *.ui, *.qml) ou framework nas deps (django/flask/fastapi/react/vue/angular/express/spring) (conteudo) | AUD-FRAMEWORK |
+| SQL DB | `*.sql`, `migrations/`, sqlite/mysql/psycopg/PDO libs | T10, AUD-DB |
+| Network/API | deps/imports of an HTTP framework (flask, fastapi, django, express, actix-web, gin, spring) or use of http.server/socket listen (content) | T6, T9, AUD-API |
+| Custom network protocol | raw sockets (socket/bind/recv) with a proprietary non-HTTP protocol (content) | T11 |
+| Compiled binary | C/C++/Rust | T3, T4, T7 |
+| UI | QML, widgets, HTML, front-end components | AUD-UI |
+| App/UI framework | Qt (find_package(Qt), *.pro, *.ui, *.qml) or a framework in the deps (django/flask/fastapi/react/vue/angular/express/spring) (content) | AUD-FRAMEWORK |
 
-## Testes (T1-T15)
+## Tests (T1-T15)
 
-`Aplica`: `sempre` | condicao (caracteristica) | `a pedido`. Mesmo `sempre`, o item
-so entra na tabela quando o usuario pede. T1 e SEMPRE EXCLUIDO (coberto pelo
-hook de TDD; nunca vira item na tabela).
+`Applies`: `always` | condition (characteristic) | `on request`. Even with `always`, the item
+only enters the table when the user asks. T1 is ALWAYS EXCLUDED (covered by the
+TDD hook; it never becomes an item in the table).
 
-| ID | Tipo | Objetivo (1 linha) | Aplica | Ferramentas tipicas |
+| ID | Type | Objective (1 line) | Applies | Typical tools |
 |---|---|---|---|---|
-| (T1) | Testes Unitarios | modulo isolado conforme spec | EXCLUIDO (hook TDD) | QtTest, gtest, pytest, vitest, cargo test |
-| TST-T2 | Analise Estatica | bugs/ma pratica sem executar | sempre | cppcheck+clang-tidy, ruff+mypy, eslint+tsc, clippy, phpstan |
-| TST-T3 | Fuzzing de Inputs | parsing de input nao-confiavel | binario compilado | libFuzzer/AFL, atheris |
-| TST-T4 | Analise Dinamica de Memoria | leaks/UB em runtime | binario compilado | ASan + UBSan |
-| TST-T5 | Scanning de Dependencias | deps vulneraveis/desatualizadas | sempre | trivy/grype, pip-audit, npm audit, cargo audit, composer audit |
-| TST-T6 | Teste de APIs | contratos de endpoints | rede/API | schemathesis, postman/newman, REST client |
-| TST-T7 | Scanning de Binario | flags de hardening do binario | binario compilado | checksec, hardening-check |
-| TST-T8 | Verificacao de Secrets | credencial commitada | sempre | gitleaks, trufflehog |
-| TST-T9 | Teste de Rede | comportamento de rede | rede/API | nmap, ferramentas de socket |
-| TST-T10 | SQL Injection | queries seguras | DB SQL | sqlmap + revisao de prepared statements |
-| TST-T11 | Fuzzing de Protocolos | protocolo de rede custom | rede com protocolo proprio | boofuzz |
-| TST-T12 | Busca de CVEs | CVE nas deps | sempre | trivy, grype, OSV/NVD |
-| TST-T14 | Integracao (fim-a-fim) | sistema integrado contra fontes de verdade | sempre (quase) | harness de integracao por stack |
-| TST-T15 | Pre-CI seletivo (espelhar CI local) | rodar na maquina so o que a mudanca toca; com CI na nuvem e opcional (o CI e o portao, uma vez, depois do push); sem CI na nuvem e o portao, uma vez, antes de publicar | a pedido; sem CI na nuvem, antes de publicar | scripts/preci.sh por stack |
+| (T1) | Unit Tests | isolated module according to spec | EXCLUDED (TDD hook) | QtTest, gtest, pytest, vitest, cargo test |
+| TST-T2 | Static Analysis | bugs/bad practice without executing | always | cppcheck+clang-tidy, ruff+mypy, eslint+tsc, clippy, phpstan |
+| TST-T3 | Input Fuzzing | parsing of untrusted input | compiled binary | libFuzzer/AFL, atheris |
+| TST-T4 | Dynamic Memory Analysis | leaks/UB at runtime | compiled binary | ASan + UBSan |
+| TST-T5 | Dependency Scanning | vulnerable/outdated deps | always | trivy/grype, pip-audit, npm audit, cargo audit, composer audit |
+| TST-T6 | API Testing | endpoint contracts | network/API | schemathesis, postman/newman, REST client |
+| TST-T7 | Binary Scanning | binary hardening flags | compiled binary | checksec, hardening-check |
+| TST-T8 | Secrets Verification | committed credential | always | gitleaks, trufflehog |
+| TST-T9 | Network Testing | network behavior | network/API | nmap, socket tools |
+| TST-T10 | SQL Injection | safe queries | SQL DB | sqlmap + review of prepared statements |
+| TST-T11 | Protocol Fuzzing | custom network protocol | network with a proprietary protocol | boofuzz |
+| TST-T12 | CVE Search | CVE in the deps | always | trivy, grype, OSV/NVD |
+| TST-T14 | Integration (end-to-end) | integrated system against sources of truth | always (almost) | per-stack integration harness |
+| TST-T15 | Selective Pre-CI (mirror the CI locally) | run on the machine only what the change touches; with cloud CI it is optional (the CI is the gate, once, after the push); without cloud CI it is the gate, once, before publishing | on request; without cloud CI, before publishing | scripts/preci.sh per stack |
 
-## Auditorias (consolidadas)
+## Audits (consolidated)
 
-Funde os blocos de auditoria genericos (A1-A10) com os temas por stack, deduplicando
-por tema. ID semantico e estavel. `Aplica` igual ao das tabelas de teste.
+Merges the generic audit blocks (A1-A10) with the per-stack themes, deduplicating
+by theme. The ID is semantic and stable. `Applies` is the same as in the test tables.
 
-| ID | Tema | Objetivo (1 linha) | Aplica | Ferramentas |
+| ID | Theme | Objective (1 line) | Applies | Tools |
 |---|---|---|---|---|
-| AUD-DISC | Descoberta e Modelagem | mapear superficie, ativos, modelo de ameaca | sempre | OWASP Threat Dragon, diagramas C4/DFD, revisao manual de superficie e ativos |
-| AUD-ARCH | Arquitetura e Camadas | 4 camadas, SOLID, DRY, sem violacao de dependencia | sempre | import-linter (Py), dependency-cruiser (JS/TS), ArchUnit (JVM), deptrac (PHP), clang-tidy (C++), revisao de camadas |
-| AUD-SEC | Seguranca | memory safety, secrets, SQLi, binario, LGPD/privacidade | sempre | SAST (semgrep, CodeQL, bandit, cppcheck), gitleaks/trufflehog (secrets), trivy/grype (CVE), OWASP ZAP (DAST) |
-| AUD-DB | Banco de Dados | schema, queries, EXPLAIN, migrations, indices, LGPD | DB SQL | EXPLAIN / EXPLAIN ANALYZE, sqlfluff (lint SQL), revisao de migrations e indices, sqlmap (SQLi) |
-| AUD-API | API e Contratos | verbos REST, status codes, auth, OpenAPI | rede/API | OpenAPI/Swagger validator, Spectral (lint OpenAPI), schemathesis, Postman/newman |
-| AUD-UI | UI/UX e Acessibilidade | contraste, navegacao por teclado, WCAG | UI | axe-core, Lighthouse, pa11y, WAVE, WebAIM contrast; em Qt: revisao manual de acessibilidade |
-| AUD-QUALITY | Qualidade de Codigo | god classes, complexidade, dead code, duplicacao | sempre | linters (clang-tidy, ruff, eslint, clippy, phpstan), complexidade (lizard, radon), dead code (vulture, ts-prune), SonarQube |
-| AUD-COV | Cobertura de Testes | cobertura significativa nos modulos criticos | sempre | lcov/gcov, llvm-cov (C/C++); coverage.py / pytest-cov (Python); c8 / nyc / vitest --coverage (Node/TS); cargo-tarpaulin / llvm-cov (Rust); coverlet (.NET); phpunit --coverage com Xdebug/PCOV (PHP) |
-| AUD-DEPS | Dependencias e Acoplamento | grafo de deps, acoplamento, ciclos | sempre | dependency-cruiser (JS/TS), pydeps / import-linter (Py), cargo-tree (Rust), deptrac (PHP), license-checker; revisao do grafo de deps |
-| AUD-LANG | Idiomas Modernos da Linguagem | tipos/concorrencia/idioms do stack | sempre (Baixa) | clang-tidy (modernize, cppcoreguidelines) (C++), pyupgrade + mypy (Py), clippy (Rust), tsc strict + eslint (TS); revisao de idioms |
-| AUD-FRAMEWORK | Framework Especifico | padroes do framework (ex.: Qt signals/slots, model/view, i18n) | framework de app/UI | clazy (Qt), django checks / django-stubs (Django), eslint-plugin-react / -vue (React/Vue); revisao de padroes do framework |
-| AUD-REPORT | Relatorio Final de Auditoria | score 0-100, sumario de problemas, patches | sempre (consolida) | consolidacao manual + gerador de relatorio (markdown/HTML); agrega os achados das auditorias anteriores |
+| AUD-DISC | Discovery and Modeling | map the surface, assets, threat model | always | OWASP Threat Dragon, C4/DFD diagrams, manual review of surface and assets |
+| AUD-ARCH | Architecture and Layers | 4 layers, SOLID, DRY, no dependency violation | always | import-linter (Py), dependency-cruiser (JS/TS), ArchUnit (JVM), deptrac (PHP), clang-tidy (C++), layer review |
+| AUD-SEC | Security | memory safety, secrets, SQLi, binary, LGPD/privacy | always | SAST (semgrep, CodeQL, bandit, cppcheck), gitleaks/trufflehog (secrets), trivy/grype (CVE), OWASP ZAP (DAST) |
+| AUD-DB | Database | schema, queries, EXPLAIN, migrations, indexes, LGPD | SQL DB | EXPLAIN / EXPLAIN ANALYZE, sqlfluff (SQL lint), review of migrations and indexes, sqlmap (SQLi) |
+| AUD-API | API and Contracts | REST verbs, status codes, auth, OpenAPI | network/API | OpenAPI/Swagger validator, Spectral (OpenAPI lint), schemathesis, Postman/newman |
+| AUD-UI | UI/UX and Accessibility | contrast, keyboard navigation, WCAG | UI | axe-core, Lighthouse, pa11y, WAVE, WebAIM contrast; in Qt: manual accessibility review |
+| AUD-QUALITY | Code Quality | god classes, complexity, dead code, duplication | always | linters (clang-tidy, ruff, eslint, clippy, phpstan), complexity (lizard, radon), dead code (vulture, ts-prune), SonarQube |
+| AUD-COV | Test Coverage | meaningful coverage of critical modules | always | lcov/gcov, llvm-cov (C/C++); coverage.py / pytest-cov (Python); c8 / nyc / vitest --coverage (Node/TS); cargo-tarpaulin / llvm-cov (Rust); coverlet (.NET); phpunit --coverage with Xdebug/PCOV (PHP) |
+| AUD-DEPS | Dependencies and Coupling | dependency graph, coupling, cycles | always | dependency-cruiser (JS/TS), pydeps / import-linter (Py), cargo-tree (Rust), deptrac (PHP), license-checker; dependency graph review |
+| AUD-LANG | Modern Language Idioms | types/concurrency/idioms of the stack | always (Baixa) | clang-tidy (modernize, cppcoreguidelines) (C++), pyupgrade + mypy (Py), clippy (Rust), tsc strict + eslint (TS); idiom review |
+| AUD-FRAMEWORK | Specific Framework | patterns of the framework (e.g. Qt signals/slots, model/view, i18n) | app/UI framework | clazy (Qt), django checks / django-stubs (Django), eslint-plugin-react / -vue (React/Vue); framework pattern review |
+| AUD-REPORT | Final Audit Report | score 0-100, problem summary, patches | always (consolidates) | manual consolidation + report generator (markdown/HTML); aggregates the findings of the previous audits |
 
-## Criacao dos manuais do projeto (poda por stack)
+## Creating the project manuals (pruning by stack)
 
-Quando `./TESTES.md` ou `./AUDITORIAS.md` faltam na raiz do projeto e o usuario
-pede (`--add_tests_audit`), a skill os CRIA a partir dos templates abaixo, removendo as
-linhas cujo `Aplica` nao casa o stack/caracteristicas detectados. NUNCA sobrescreve
-um manual existente.
+When `./TESTES.md` or `./AUDITORIAS.md` are missing from the project root and the user
+asks (`--add_tests_audit`), the skill CREATES them from the templates below, removing the lines
+whose `Applies` does not match the detected stack/characteristics. It NEVER overwrites
+an existing manual.
 
-### Template ./TESTES.md
+### ./TESTES.md template
 
 ```markdown
 # Testes do Projeto
@@ -95,7 +93,7 @@ um manual existente.
 <<linhas de TST-* aplicaveis, no formato: "## TST-T<n> <Tipo>\n<objetivo>\n**Ferramentas:** ...">>
 ```
 
-### Template ./AUDITORIAS.md
+### ./AUDITORIAS.md template
 
 ```markdown
 # Auditorias do Projeto
@@ -106,4 +104,4 @@ um manual existente.
 <<linhas de AUD-* aplicaveis, no formato: "## AUD-<ID> <Tema>\n<objetivo>\n**Ferramentas:** ...">>
 ```
 
-A poda usa a coluna `Aplica` das tabelas acima contra a deteccao de stack/caracteristicas.
+The pruning uses the `Applies` column of the tables above against the stack/characteristics detection.

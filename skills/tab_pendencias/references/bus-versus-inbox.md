@@ -1,54 +1,50 @@
-# Bus versus INBOX de planejamento (TAB-BUS-003)
+# Bus versus INBOX of planning (TAB-BUS-003)
 
-> Reference do produto. Dois conceitos com nome parecido e semântica
-> **diferente**. Mistura-los reintroduz a fila unica que o redesign matou.
+> Product reference. Two concepts with similar names and **different**
+> meaning. Mixing them reintroduces the single queue that the redesign killed.
 
-## Tabela
+## Table
 
-| | Inbox do **bus** | INBOX do **TODO.md** |
+| | Inbox of the **bus** | INBOX of the **TODO.md** |
 |---|---|---|
-| O que e | Transporte de mensagens entre projetos (ex.: pasta de um protocolo de mensagem) | Exception queue de **planejamento** do proprio projeto |
-| Quem escreve | Remetente / watcher de chegada | Intake residual (triagem / leader decision) ou fallback `inbox/` entre sessoes |
-| Quem decide prioridade | **Ninguem no transporte** -- o receptor julga no proprio TODO | Ninguem: residual nao tem Onda/WSJF ate o dreno |
-| O que transporta | Fatos: necessidade, evidencia, prazo factual | Metadado `[triage ...]` + descricao curta |
-| Anti-padrao | Importar "urgente" do remetente como rank | Usar como backlog normal de descoberta |
+| What it is | Message transport between projects (e.g. a folder of a message protocol) | **Planning** exception queue of the project itself |
+| Who writes | Sender / arrival watcher | Residual intake (triage / leader decision) or `inbox/` fallback between sessions |
+| Who decides priority | **No one in the transport** -- the receiver judges in its own TODO | No one: a residual has no Onda/WSJF until drained |
+| What it carries | Facts: need, evidence, factual deadline | `[triage ...]` metadata + short description |
+| Anti-pattern | Importing "urgent" from the sender as a rank | Using it as a normal discovery backlog |
 
-## Fluxo correto
+## Correct flow
 
 ```text
-mensagem chega no bus
+message arrives on the bus
   -> extract_facts (tools/bus_contract.py)
-  -> candidate_from_bus (source=bus; claimed_priority ignorado)
-  -> todo_intake.run_intake no TODO do projeto RECEPTOR
-  -> so entao archive_allowed (rastro no TODO)
+  -> candidate_from_bus (source=bus; claimed_priority ignored)
+  -> todo_intake.run_intake on the RECEIVER's TODO
+  -> only then archive_allowed (trace in the TODO)
 ```
 
-O watcher do bus (se existir no ecossistema) observa **chegada de
-mensagem**. Isso e evento de transporte. **Nao** e monitor LLM que
-recalcula ranking do `TODO.md` por relogio (proibido pela norma de
-frescor).
+The bus watcher (if it exists in the ecosystem) observes message arrival. That is a transport event. It is **not** an LLM monitor that
+recalculates the ranking of the `TODO.md` on a clock (prohibited by the freshness norm).
 
-## Regras de score (TAB-BUS-001 / TAB-WSJF-007)
+## Score rules (TAB-BUS-001 / TAB-WSJF-007)
 
-- `claimed_priority` e prosa ("urgente", "ASAP", "alta") **nunca** pontuam.
-- `time_criticality` / BV / RR / Job Size so entram com **int Fibonacci
-  explicito** `(1,2,3,5,8,13,20)`.
-- Remetente `source=bus` no motor WSJF tambem ignora rotulos early.
+- `claimed_priority` is prose ("urgent", "ASAP", "high") and **never** scores.
+- `time_criticality` / BV / RR / Job Size only count with an explicit Fibonacci int
+  `(1,2,3,5,8,13,20)`.
+- A sender with `source=bus` in the WSJF engine also ignores early labels.
 
-## Rastreabilidade antes de arquivar (TAB-BUS-002)
+## Traceability before archiving (TAB-BUS-002)
 
-Mensagem processada **nao** arquiva como "agida" se o pedido de trabalho
-futuro nao terminou em um de:
+A processed message is **not** archived as "acted on" if the request for future work did not end in one of:
 
-1. item no `TODO.md` (L0 / SCOPED / FULL aplicado);
-2. `DUPLICATE` ligado a item existente;
-3. residual INBOX com motivo de triagem;
-4. residual `needs-leader-decision`.
+1. an item in the `TODO.md` (L0 / SCOPED / FULL applied);
+2. `DUPLICATE` linked to an existing item;
+3. a residual INBOX with a triage reason;
+4. a residual `needs-leader-decision`.
 
-Ver `archive_allowed` em `tools/bus_contract.py`.
+See `archive_allowed` in `tools/bus_contract.py`.
 
-## Excecoes de dominio
+## Domain exceptions
 
-Fluxos especiais de um remetente concreto (prioridade propria de um
-protocolo de produto) **nao** entram neste nucleo generico. O caller
-decide depois de `extract_facts`; o contrato do bus permanece agnostico.
+Special flows of a concrete sender (a priority specific to a product protocol) **do not** enter this generic core. The caller
+decides after `extract_facts`; the bus contract remains agnostic.
