@@ -1,3 +1,15 @@
+## [2.3.7] - 2026-12-01
+
+Patch: review fixes for wave 6. Nine agent body lines are corrected after the meaning review (mandatory-reading titles restored, a pt-br notice and a pt-br label fixed, a Kotlin literal back to pt-br, and three wordings made faithful). The tab_pendencias tools README and the SKILL section names it cites are in English, and the prose of the docs/house README is in English; the table between its sync markers is unchanged. Frontmatter, triggers and hooks are unchanged.
+
+Patch: correções de revisão da onda 6. Nove linhas do corpo dos agents são corrigidas após a revisão de sentido (títulos de leitura obrigatória restaurados, um aviso e um rótulo em pt-br corrigidos, um literal Kotlin de volta ao pt-br e três redações fiéis). O README de tools do tab_pendencias e os nomes de seção do SKILL que ele cita ficam em inglês, e a prosa do README do docs/house fica em inglês; a tabela entre as marcas de sync não muda. Frontmatter, gatilhos e hooks não mudam.
+
+### Changed
+
+- **Nove linhas de corpo de agents corrigidas (I18N-O6).** Títulos "Mandatory reading before deciding" de celso, capitolino e cicero; aviso "não há TODO.md" em visual-design-director; "is minimal beyond the first slide" em ux-ui-designer; "how to check" em camilo-cmo; "CERIMÔNIA" em cosimo-chief-of-staff; glosa pt-br em dr-medico-psiquiatra; literal "Erro" em mobile-engineer.
+- **tab_pendencias em inglês (I18N-O6).** `tools/README.md` traduzido e as citações de seção do SKILL ("Agentic flow", "Concurrency") acompanham os títulos atuais.
+- **docs/house README em inglês (I18N-O6).** A prosa fora das marcas de sync vai ao inglês; a tabela gerada não muda.
+
 ## [2.3.6] - 2026-12-01
 
 Patch: wave 6 is complete. The agents, skills, principles, LLM.md and house manuals have English bodies, and the README's English half is fully English. All agents and skills still report to the leader in pt-br. No change to hooks, commands or triggers.
