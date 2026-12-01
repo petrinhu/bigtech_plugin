@@ -71,5 +71,5 @@ if [ -n "$BLOCO" ]; then
   ) 9>"$STATE_DIR/.fila.lock"
 fi
 
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"lider dormindo: se e duvida tecnica, chame o C-level do dominio pela ferramenta Agent e registre a decisao com vigia.sh registrar; se e decisao so do lider (commit barrado, permissao, lei, gasto, irreversivel, merge, tag, deploy), ela ja esta na fila: troque de trabalho"}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
 exit 0

@@ -59,7 +59,7 @@ out="$(printf '%s' "$EVT_P" | bash "$PERM")"; rc=$?
 assert_eq "$rc" "0" "com bandeira: exit 0"
 assert_has "$out" '"hookEventName":"PermissionRequest"' "com bandeira: evento PermissionRequest"
 assert_has "$out" '"behavior":"deny"' "com bandeira: nega"
-assert_has "$out" "troque de trabalho" "com bandeira: manda trocar de trabalho"
+assert_has "$out" "switch work" "com bandeira: manda trocar de trabalho"
 assert_has "$(cat "$ST/fila.md" 2>/dev/null)" "PERMISSAO: Bash rm -rf pasta_x" "fila recebe 'permissao: ferramenta resumo'"
 
 echo "== 2. check com bandeira: nao avisa o celular, grava desvios da noite"
@@ -70,7 +70,7 @@ assert_has "$(cat "$ST/desvios_noite.md" 2>/dev/null)" "ESPERANDO" "desvio grava
 
 echo "== 3. Stop com bandeira: motivo pede o proximo item do TODO.md"
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"
-assert_has "$out" "item sem dependencia no TODO.md" "Stop: motivo cita o TODO.md"
+assert_has "$out" "an item with no dependency in TODO.md" "Stop: motivo cita o TODO.md"
 
 echo "== 4. bandeira automatica por tela bloqueada"
 rm -f "$ST/lider_dormindo"

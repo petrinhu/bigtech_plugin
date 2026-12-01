@@ -58,5 +58,5 @@ if [ -n "$BLOCO" ]; then
   ) 9>"$STATE_DIR/.fila.lock"
 fi
 
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"lider dormindo: o pedido de permissao ja esta na fila: troque de trabalho"}}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
 exit 0

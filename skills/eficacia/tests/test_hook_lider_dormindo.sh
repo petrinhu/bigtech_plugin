@@ -31,7 +31,7 @@ out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "com bandeira: exit 0 (a negacao vai no JSON)"
 assert_has "$out" '"permissionDecision":"deny"' "com bandeira: nega"
 assert_has "$out" '"hookEventName":"PreToolUse"' "com bandeira: evento PreToolUse"
-assert_has "$out" "lider dormindo" "com bandeira: motivo presente"
+assert_has "$out" "leader asleep" "com bandeira: motivo presente"
 if printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
   pass "saida com bandeira e JSON valido"
 else

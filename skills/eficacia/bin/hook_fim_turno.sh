@@ -24,5 +24,5 @@ if [ "$ATIVO" = "1" ]; then
   exit 0
 fi
 
-printf '%s\n' '{"decision":"block","reason":"lider dormindo: nao pare esperando o lider. Duvida tecnica vai ao C-level pela ferramenta Agent; decisao so do lider vai a fila com vigia.sh registrar ou ja esta la. Troque de trabalho: item sem dependencia no TODO.md; se depende da resposta e e reversivel, siga a recomendacao num ramo sem merge; se nada sobrar, pode parar."}'
+printf '%s\n' '{"decision":"block","reason":"leader asleep: do not stop waiting for the leader. A technical doubt goes to the C-level through the Agent tool; a decision only the leader makes goes to the queue with vigia.sh registrar or is already there. Switch work: an item with no dependency in TODO.md; if it depends on the answer and is reversible, follow the recommendation on a branch without merge; if nothing is left, you may stop."}'
 exit 0
