@@ -3,7 +3,7 @@
   origem: vault claudebrain / CLAUDE.md
   sync_date: 2026-12-01
   hmac_vault_sha256: 083f601dff7b20e1343da79460941533f38a02bc01458c0d4f32f27e78f14635
-  transformacoes: T1=0 T2=0 T3a=1 T3=0 T4=0 T5=4
+  transformacoes: T1=0 T2=0 T3a=1 T3=0 T4=0 T5=4 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
