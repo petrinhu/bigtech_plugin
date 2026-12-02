@@ -1,68 +1,75 @@
-"""Porta unica de git do tab_pendencias (SEC-CF1, plumbing).
+"""Porta unica de git do tab_pendencias (SEC-CF1, plumbing em pasta-sombra).
 
-O repo auditado e dado nao confiavel. Comandos de porcelana (status, diff,
-log, show) leem a config e rodam programas: hooks, core.fsmonitor, filtros e
-textconv declarados em .gitattributes, includeIf. Por isso NENHUM git do
-plugin passa por subprocess direto: tudo sai por `git_cru(args)`.
+O repo auditado e dado nao confiavel. O git nunca abre o diretorio `.git` do
+repo como GIT_DIR. Para cada chamada:
 
-Regras do gate:
-- So cinco subcomandos de plumbing: ls-files, ls-tree, cat-file, rev-parse,
-  rev-list. Cada um com allowlist de opcoes; o resto levanta GitCruErro.
-- Ambiente limpo: nenhum GIT_* herdado. Entram so os que o gate define.
-  GIT_INDEX_FILE do chamador e repassado apenas se resolver dentro do
-  gitdir (o pre-commit com `commit -a` aponta para um indice temporario).
-- Config global e de sistema desligadas; flags -c neutralizam fsmonitor,
-  hooks, filtros, protocolos e bare repos.
-- A descoberta do repo e feita em Python (le so texto: `.git`, `commondir`,
-  config). Config LOCAL com chave fora da allowlist recusa tudo (defesa em
-  profundidade, a segunda camada sao as flags).
-- Nunca le a pasta de trabalho pelo git. A unica leitura do disco fora do git
-  e o hash de um arquivo do TODO.md em `arquivo_sujo`, sem nenhum filtro.
+1. Cria uma pasta-sombra temporaria (modo 700 em POSIX) com um `config`
+   minimo escrito por nos e um `objects/` vazio. Ela e apagada no finally.
+2. Aponta o git para os DADOS do repo so por variaveis oficiais:
+   GIT_OBJECT_DIRECTORY (objects do commondir; o git le objects/info/alternates
+   sozinho), GIT_INDEX_FILE (indice do gitdir do worktree). Sem GIT_WORK_TREE.
+3. HEAD e refs sao resolvidos em Python (texto, limite de tamanho, sem
+   symlink, formato de hash validado). O git recebe so SHAs explicitos.
+4. Config local do repo: o git NAO a le. Python le so `extensions.*` e
+   `core.repositoryformatversion` para definir o formato do hash. Extensao
+   desconhecida (ex.: refstorage=reftable) = "nao verificavel".
+
+Subcomandos permitidos (plumbing): ls-files, ls-tree, cat-file, rev-parse,
+rev-list. Cada um com allowlist de opcoes; o resto levanta GitCruErro.
+Ambiente limpo: nenhum GIT_* herdado. Config global e de sistema desligadas.
+Ver a secao SECURITY do git(1): rodar git dentro de um .git nao confiavel nao e seguro.
+
+Nunca le a pasta de trabalho pelo git. A unica leitura do disco fora do git
+e o hash de um arquivo do TODO.md em `arquivo_sujo`, sem nenhum filtro.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
+import shutil
+import stat
 import subprocess
+import tempfile
 
 SUBCOMANDOS = frozenset({"ls-files", "ls-tree", "cat-file", "rev-parse",
                          "rev-list"})
 
 # Opcoes aceitas por subcomando. Qualquer outra iniciada por "-" recusa.
+# rev-parse sem --show-toplevel/--git-dir: a sombra nao e a pasta do repo.
 _OPCOES = {
     "ls-files": frozenset({"-s", "--stage", "-z", "--cached", "--"}),
     "ls-tree": frozenset({"-r", "-z", "--"}),
     "cat-file": frozenset(),  # formas fixas, validadas abaixo
-    "rev-parse": frozenset({"--show-toplevel", "--git-dir",
-                            "--git-common-dir", "--verify", "--quiet", "--"}),
+    "rev-parse": frozenset({"--verify", "--quiet", "--"}),
     "rev-list": frozenset({"-1", "--count", "--"}),
 }
 
-_CFG_PERMITIDAS_FIXAS = frozenset({
-    "core.repositoryformatversion", "core.filemode", "core.bare",
-    "core.logallrefupdates", "core.ignorecase", "core.precomposeunicode",
-    "core.autocrlf", "core.eol", "core.safecrlf", "core.longpaths",
-    "core.symlinks", "pull.rebase", "init.defaultbranch",
-    "user.name", "user.email", "core.hookspath",
-    "extensions.objectformat", "extensions.worktreeconfig",
-    "extensions.refstorage",
-})
-_CFG_PERMITIDAS_RE = (
-    re.compile(r"^remote\..+\.(url|fetch|pushurl|tagopt|prune|mirror)$"),
-    re.compile(r"^branch\..+\.(remote|merge|rebase|pushremote|description"
-               r"|vscode-merge-base)$"),
-    re.compile(r"^submodule\..+\.(url|path|active|branch)$"),
-)
+_EXTENSOES_OK = frozenset({"extensions.objectformat", "extensions.worktreeconfig"})
+_LIMITE_REF = 4096
+_LIMITE_PACKED = 4 * 1024 * 1024
+_HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
+_REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
+_NOME_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 
 _CFG_SECAO_RE = re.compile(
     r'^\[([A-Za-z][A-Za-z0-9-]*)(?: "((?:[^"\\\n]|\\["\\])*)")?\]\s*(?:[#;].*)?$')
-_CFG_CHAVE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=.*)?$")
+_CFG_CHAVE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$")
 
 
 class GitCruErro(RuntimeError):
     """Recusa do gate (nada foi executado) ou falha do plumbing."""
+
+
+class _Repo:
+    """Dados do repo, lidos sem executar git."""
+
+    __slots__ = ("common", "fmt", "gd", "index", "wt")
+
+    def __init__(self, gd, wt, common, index, fmt):
+        self.gd, self.wt, self.common, self.index, self.fmt = gd, wt, common, index, fmt
 
 
 def _flags_neutras():
@@ -117,6 +124,218 @@ def _validar(args):
         raise GitCruErro("git_cru: ls-files so aceita -s/-z/--cached")
 
 
+# ------------------------------- leitura segura ----------------------------
+
+def _ler_texto_seguro(caminho, limite):
+    """Texto do arquivo, ou None se nao existe. GitCruErro se for symlink,
+    nao for arquivo regular, passar do limite ou nao for UTF-8."""
+    try:
+        st = os.lstat(caminho)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise GitCruErro("nao verificavel: arquivo de ref nao regular")
+    if st.st_size > limite:
+        raise GitCruErro("nao verificavel: arquivo de ref grande demais")
+    with open(caminho, "rb") as fh:
+        dados = fh.read(limite + 1)
+    if len(dados) > limite:
+        raise GitCruErro("nao verificavel: arquivo de ref grande demais")
+    try:
+        return dados.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise GitCruErro("nao verificavel: ref nao-texto") from exc
+
+
+def _hex_ok(valor, fmt):
+    return bool(_HEX[fmt].match(valor or ""))
+
+
+def _validar_refname(nome):
+    if not _REF_RE.match(nome) or ".." in nome or "//" in nome \
+            or nome.endswith(("/", ".lock")) \
+            or any(p.startswith(".") for p in nome.split("/")):
+        raise GitCruErro(f"nao verificavel: nome de ref recusado: {nome!r}")
+
+
+def _sem_symlink_no_caminho(base, nome):
+    """Recusa se algum diretorio intermediario entre base e nome for symlink."""
+    atual = base
+    for parte in nome.split("/")[:-1]:
+        atual = os.path.join(atual, parte)
+        if os.path.islink(atual):
+            raise GitCruErro("nao verificavel: symlink no caminho de ref")
+
+
+def _packed(repo, nome):
+    texto = _ler_texto_seguro(os.path.join(repo.common, "packed-refs"),
+                              _LIMITE_PACKED)
+    if texto is None:
+        return None
+    for linha in texto.split("\n"):
+        if not linha or linha[0] in "#^":
+            continue
+        partes = linha.split(" ", 1)
+        if len(partes) != 2:
+            raise GitCruErro("nao verificavel: packed-refs malformado")
+        sha, ref = partes[0], partes[1].strip()
+        if ref == nome:
+            if not _hex_ok(sha, repo.fmt):
+                raise GitCruErro("nao verificavel: hash em packed-refs")
+            return sha
+    return None
+
+
+def _ref_resolve(repo, nome, prof=0):
+    """SHA da ref (HEAD ou refs/...), ou None se a ref nao existe (HEAD
+    nascido sem commit). Ordem: arquivo solto > packed-refs. Symref com
+    profundidade limitada."""
+    if prof > 5:
+        raise GitCruErro("nao verificavel: cadeia de symref longa")
+    if nome == "HEAD":
+        base, arq_nome = repo.gd, "HEAD"
+    else:
+        _validar_refname(nome)
+        base, arq_nome = repo.common, nome
+        _sem_symlink_no_caminho(base, arq_nome)
+    solto = _ler_texto_seguro(os.path.join(base, *arq_nome.split("/")),
+                              _LIMITE_REF)
+    if solto is not None:
+        valor = solto.strip()
+        if valor.startswith("ref: "):
+            alvo = valor[5:].strip()
+            _validar_refname(alvo)
+            return _ref_resolve(repo, alvo, prof + 1)
+        if _hex_ok(valor, repo.fmt):
+            return valor
+        raise GitCruErro("nao verificavel: ref malformada")
+    if nome == "HEAD":
+        return None
+    return _packed(repo, nome)
+
+
+def _resolver(repo, rev):
+    """Traduz um rev de consumidor em SHA explicito. Nome que nao resolve
+    levanta GitCruErro (nunca devolve a sombra nem um ref falso)."""
+    if not isinstance(rev, str) or not rev or rev.startswith("-"):
+        raise GitCruErro(f"git_cru: rev recusado: {rev!r}")
+    base = rev.removesuffix("^{commit}") or "HEAD"
+    if _hex_ok(base, repo.fmt):
+        return base
+    if base == "HEAD":
+        sha = _ref_resolve(repo, "HEAD")
+    else:
+        if not _NOME_RE.match(base) or ".." in base:
+            raise GitCruErro(f"git_cru: rev nao suportada: {rev!r}")
+        candidatos = ([base] if base.startswith("refs/") else
+                      [f"refs/{base}", f"refs/tags/{base}", f"refs/heads/{base}",
+                       f"refs/remotes/{base}", f"refs/remotes/{base}/HEAD"])
+        sha = None
+        for cand in candidatos:
+            sha = _ref_resolve(repo, cand)
+            if sha:
+                break
+    if sha is None:
+        raise GitCruErro(f"git_cru: rev sem resultado: {rev!r}")
+    return sha
+
+
+def _traduzir(repo, args):
+    """Troca revs por SHAs explicitos conforme o subcomando. Paths (depois de
+    `--`, ou o que nao e rev) passam sem tocar."""
+    sub, resto = args[0], list(args[1:])
+    if sub == "cat-file":
+        forma, alvo = resto
+        if forma == "blob":
+            if not _hex_ok(alvo, repo.fmt):
+                raise GitCruErro("git_cru: cat-file blob exige OID")
+            return [sub, forma, alvo]
+        return [sub, forma, _resolver(repo, alvo)]
+    if sub == "ls-files":
+        return list(args)
+    saida, apos_fim, ja_rev = [sub], False, False
+    for a in resto:
+        if apos_fim or a.startswith("-") or ja_rev and sub == "ls-tree":
+            if a == "--":
+                apos_fim = True
+            saida.append(a)
+            continue
+        if sub == "rev-parse":
+            saida.append(_resolver(repo, a))
+        elif sub == "rev-list" and ".." in a and not a.startswith("^"):
+            esq, _sep, dir_ = a.partition("..")
+            if "." in dir_[:1]:
+                raise GitCruErro("git_cru: range de tres pontos recusado")
+            saida.append("^" + _resolver(repo, esq or "HEAD"))
+            saida.append(_resolver(repo, dir_ or "HEAD"))
+        elif sub in ("rev-list", "ls-tree"):
+            saida.append(_resolver(repo, a))
+            ja_rev = sub == "ls-tree"
+        else:
+            saida.append(a)
+    return saida
+
+
+def _formato_e_extensoes(common):
+    """'sha1' ou 'sha256' do repo. Le so o texto de `config` do commondir.
+    Extensao fora da allowlist, reftable/ ou formato desconhecido levantam
+    GitCruErro (nao verificavel)."""
+    if os.path.isdir(os.path.join(common, "reftable")):
+        raise GitCruErro("nao verificavel: refs em reftable")
+    texto = _ler_texto_seguro(os.path.join(common, "config"), 1024 * 1024) or ""
+    fmt, versao, vistos = "sha1", "0", set()
+    for nome, valor in _nomes_chaves_config(texto):
+        if nome.startswith("extensions."):
+            if nome not in _EXTENSOES_OK:
+                raise GitCruErro(f"nao verificavel: extensao {nome}")
+            if nome in vistos:
+                raise GitCruErro(f"nao verificavel: {nome} repetida")
+            vistos.add(nome)
+            if nome == "extensions.objectformat":
+                fmt = valor.strip().lower()
+        elif nome == "core.repositoryformatversion":
+            versao = valor.strip()
+    if fmt not in _HEX:
+        raise GitCruErro("nao verificavel: objectformat desconhecido")
+    if fmt == "sha256" and versao != "1":
+        raise GitCruErro("nao verificavel: sha256 exige repositoryformatversion 1")
+    if versao not in ("0", "1"):
+        raise GitCruErro("nao verificavel: repositoryformatversion")
+    return fmt
+
+
+def _nomes_chaves_config(texto):
+    """[(nome 'secao.sub.chave', valor)] de um arquivo de config. GitCruErro
+    se a forma nao for a simples e conhecida (falha fechada)."""
+    pares, secao = [], None
+    for linha in texto.split("\n"):
+        s = linha.strip()
+        if not s or s[0] in "#;":
+            continue
+        if s.endswith("\\"):
+            raise GitCruErro("continuacao de linha na config")
+        if s.startswith("["):
+            m = _CFG_SECAO_RE.match(s)
+            if not m:
+                raise GitCruErro("cabecalho de secao na config")
+            sub = m.group(2)
+            if sub is not None:
+                sub = sub.replace('\\"', '"').replace("\\\\", "\\")
+            secao = (m.group(1).lower(), sub)
+            continue
+        if secao is None:
+            raise GitCruErro("chave fora de secao")
+        m = _CFG_CHAVE_RE.match(s)
+        if not m:
+            raise GitCruErro("linha de chave na config")
+        sec, sub = secao
+        nome = sec + ("" if sub is None else "." + sub) + "." + m.group(1).lower()
+        pares.append((nome, (m.group(2) or "").strip().strip('"')))
+    return pares
+
+
 def _achar_repo(start):
     """(gitdir, worktree) do repo que contem start, SEM executar git. Procura
     `.git` (diretorio ou arquivo gitdir:) subindo a partir de start."""
@@ -139,75 +358,22 @@ def _achar_repo(start):
         d = pai
 
 
-def _nomes_chaves_config(texto):
-    """Nomes 'secao.sub.chave' de um arquivo de config. GitCruErro se a forma
-    nao for a simples e conhecida (falha fechada)."""
-    nomes, secao = [], None
-    for linha in texto.split("\n"):
-        s = linha.strip()
-        if not s or s[0] in "#;":
-            continue
-        if s.endswith("\\"):
-            raise GitCruErro("continuacao de linha na config")
-        if s.startswith("["):
-            m = _CFG_SECAO_RE.match(s)
-            if not m:
-                raise GitCruErro("cabecalho de secao na config")
-            sub = m.group(2)
-            if sub is not None:
-                sub = sub.replace('\\"', '"').replace("\\\\", "\\")
-            secao = (m.group(1).lower(), sub)
-            continue
-        if secao is None:
-            raise GitCruErro("chave fora de secao")
-        m = _CFG_CHAVE_RE.match(s)
-        if not m:
-            raise GitCruErro("linha de chave na config")
-        sec, sub = secao
-        nomes.append(sec + ("" if sub is None else "." + sub) + "."
-                     + m.group(1).lower())
-    return nomes
-
-
-def _chave_permitida(nome):
-    return nome in _CFG_PERMITIDAS_FIXAS or any(r.match(nome) for r in _CFG_PERMITIDAS_RE)
-
-
-def _config_bloqueio(gd):
-    """None se a config LOCAL do repo so tem chaves permitidas; senao o motivo.
-    Le so texto. Ignora config global (ela nao entra no ambiente do gate)."""
-    arquivos = [os.path.join(gd, "config"), os.path.join(gd, "config.worktree")]
-    cd = os.path.join(gd, "commondir")
-    if os.path.isfile(cd):
-        with open(cd, "rb") as fh:
-            rel = fh.read().decode("utf-8", errors="replace").strip()
-        common = rel if os.path.isabs(rel) else os.path.normpath(os.path.join(gd, rel))
-        arquivos += [os.path.join(common, "config")]
-    try:
-        for arq in arquivos:
-            if not os.path.isfile(arq):
-                continue
-            with open(arq, "rb") as fh:
-                texto = fh.read().decode("utf-8", errors="replace")
-            for nome in _nomes_chaves_config(texto):
-                if not _chave_permitida(nome):
-                    return f"nao verificavel: config local com chave nao permitida {nome}"
-    except (OSError, GitCruErro) as exc:
-        return f"nao verificavel: config local ilegivel ({type(exc).__name__})"
-    return None
-
-
 def _repo(cwd):
-    """(gitdir, worktree, index_file). GitCruErro fora de repo ou recusado."""
+    """(gitdir, worktree, index_file, commondir, fmt). GitCruErro fora de repo
+    ou nao verificavel. Le so texto."""
     base = os.path.abspath(cwd or os.getcwd())
     achado = _achar_repo(base)
     if achado is None:
         raise GitCruErro("nao e repositorio git (sem .git no diretorio nem acima)")
     gd, wt = achado
-    motivo = _config_bloqueio(gd)
-    if motivo:
-        raise GitCruErro(motivo)
     gd_real = os.path.realpath(gd)
+    common = gd_real
+    cd = os.path.join(gd_real, "commondir")
+    if os.path.isfile(cd):
+        rel = _ler_texto_seguro(cd, 4096).strip()
+        common = os.path.realpath(rel if os.path.isabs(rel)
+                                  else os.path.join(gd_real, rel))
+    fmt = _formato_e_extensoes(common)
     index = os.path.join(gd_real, "index")
     alvo = os.environ.get("GIT_INDEX_FILE", "")
     if alvo:
@@ -215,15 +381,36 @@ def _repo(cwd):
                                      else os.path.join(wt, alvo))
         if os.path.commonpath([alvo_real, gd_real]) == gd_real:
             index = alvo_real
-    return gd, wt, index
+    return gd_real, wt, index, common, fmt
 
 
-def _ambiente(gd, wt, index):
+@contextlib.contextmanager
+def _sombra(fmt):
+    """Pasta-sombra: GIT_DIR temporario com config minimo escrito por nos."""
+    pasta = tempfile.mkdtemp(prefix="git-sombra-")
+    try:
+        os.chmod(pasta, 0o700)
+        os.mkdir(os.path.join(pasta, "objects"))
+        os.mkdir(os.path.join(pasta, "refs"))
+        with open(os.path.join(pasta, "HEAD"), "w", encoding="ascii") as fh:
+            fh.write("ref: refs/heads/sombra\n")
+        if fmt == "sha256":
+            cfg = ("[core]\n\trepositoryformatversion = 1\n\tbare = true\n"
+                   "[extensions]\n\tobjectformat = sha256\n")
+        else:
+            cfg = "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
+        with open(os.path.join(pasta, "config"), "w", encoding="ascii") as fh:
+            fh.write(cfg)
+        yield pasta
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def _ambiente(sombra, repo, index):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({
-        "GIT_DIR": gd,
-        "GIT_WORK_TREE": wt,
-        "GIT_CEILING_DIRECTORIES": os.path.dirname(wt),
+        "GIT_DIR": sombra,
+        "GIT_OBJECT_DIRECTORY": os.path.join(repo.common, "objects"),
         "GIT_INDEX_FILE": index,
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
@@ -243,13 +430,16 @@ def git_cru(args, cwd=None, timeout=15):
     subcomando de plumbing. Retorna stdout em bytes. GitCruErro se recusar
     (nada executado) ou se o plumbing falhar (rc != 0)."""
     _validar(args)
-    gd, wt, index = _repo(cwd)
-    argv = ["git", *_flags_neutras(), *args]
-    try:
-        r = subprocess.run(argv, cwd=wt, env=_ambiente(gd, wt, index),
-                           capture_output=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise GitCruErro(f"{type(exc).__name__}: {exc}") from exc
+    gd, wt, index, common, fmt = _repo(cwd)
+    repo = _Repo(gd, wt, common, index, fmt)
+    traduzidos = _traduzir(repo, list(args))
+    with _sombra(fmt) as sombra:
+        argv = ["git", *_flags_neutras(), *traduzidos]
+        try:
+            r = subprocess.run(argv, cwd=sombra, env=_ambiente(sombra, repo, index),
+                               capture_output=True, timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise GitCruErro(f"{type(exc).__name__}: {exc}") from exc
     if r.returncode != 0:
         msg = (r.stderr or b"").decode("utf-8", "replace").strip()
         raise GitCruErro(msg or f"git {args[0]} falhou (rc={r.returncode})")
@@ -328,7 +518,7 @@ def arquivo_sujo(root, rel):
     if rel not in idx:
         # nao rastreado: status --porcelain mostrava "??" e contava como sujo
         return True, "arquivo nao rastreado (fora do indice)"
-    modo, oid = idx[rel]
+    _modo, oid = idx[rel]
     head = entradas_head(root, rel)
     if head.get(rel, (None, None))[1] != oid:
         return True, "mudanca staged (indice differs de HEAD)"
@@ -349,15 +539,9 @@ def diretorio_comum(cwd=None):
     """Caminho absoluto do common dir (worktree ligado -> repo principal), lido
     do disco sem executar git. None fora de repo ou recusado."""
     try:
-        gd = _repo(cwd)[0]
+        return _repo(cwd)[3]
     except GitCruErro:
         return None
-    cd = os.path.join(gd, "commondir")
-    if os.path.isfile(cd):
-        with open(cd, "rb") as fh:
-            rel = fh.read().decode("utf-8", errors="replace").strip()
-        gd = rel if os.path.isabs(rel) else os.path.join(gd, rel)
-    return os.path.normpath(os.path.abspath(gd))
 
 
 def _info_commit(cwd, rev):

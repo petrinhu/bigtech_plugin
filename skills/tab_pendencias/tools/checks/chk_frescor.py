@@ -170,11 +170,14 @@ def _git(root, args, timeout):
 _REMOTE_OK_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 
 
+_SEM_REMOTO_CONHECIDO = ("nao verificavel: remoto desconhecido (a lista de remotos "
+                         "vem da config do repo, fora do gate SEC-CF1)")
+
+
 def _remote_list(root, timeout):
-    ok, out = _git(root, ["remote"], timeout)
-    if not ok:
-        return []
-    return [ln.strip() for ln in out.splitlines() if ln.strip()]
+    """SEC-CF1: a lista de remotos e lida da config do repo, que o gate nao le.
+    Sem ela nao ha remoto conhecido; _first_remote vira nao verificavel."""
+    return []
 
 
 def _first_remote(root, cfg, timeout):
@@ -188,12 +191,18 @@ def _first_remote(root, cfg, timeout):
     return remotes[0] if remotes else None
 
 
+_NOME_BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+
+
 def _ref_ok_branch(root, name, timeout):
-    """Nome de branch seguro para argv: nao comeca com '-' e passa no git."""
-    if not name or name.startswith("-"):
+    """Nome de branch seguro para argv. SEC-CF1: sem check-ref-format no gate;
+    regra conservadora (subconjunto estrito do git): so [A-Za-z0-9._/-], sem
+    '-' inicial, sem '..', '//', componente com '.' inicial ou sufixo .lock."""
+    if not name or name.startswith("-") or not _NOME_BRANCH_RE.match(name):
         return False
-    ok, _out = _git(root, ["check-ref-format", "--branch", name], timeout)
-    return ok
+    if ".." in name or "//" in name or name.endswith(("/", ".lock")):
+        return False
+    return not any(p.startswith(".") for p in name.split("/"))
 
 
 def _head_sha(root, timeout):
@@ -209,19 +218,17 @@ def _current_branch(root, timeout):
     return b if b and b != "HEAD" else None
 
 
+# SEC-CF1: `git ls-remote` precisa da URL do remoto, que mora na config do
+# repo. O gate nao le essa config (o git nunca a abre), e nao ha noção de repo
+# aprovado para liberar a leitura. Logo a checagem de remoto e "nao verificavel".
+_LS_REMOTE_FORA_DO_GATE = ("nao verificavel: ls-remote precisa da config do repo "
+                           "(URL do remoto), que o gate SEC-CF1 nao le")
+
+
 def _ls_remote_refs(root, remote, timeout):
-    """{ref: sha} do remoto via `git ls-remote` -- nunca `fetch` (ver
-    docstring do modulo). (refs_ou_None, erro_ou_None)."""
-    ok, out = _git(root, ["ls-remote", "--", remote], timeout)
-    if not ok:
-        return None, out
-    refs = {}
-    for line in out.splitlines():
-        parts = line.split("\t", 1)
-        if len(parts) == 2:
-            sha, ref = parts
-            refs[ref.strip()] = sha.strip()
-    return refs, None
+    """{ref: sha} do remoto. SEC-CF1: sempre nao verificavel (nada executado).
+    (refs_ou_None, erro_ou_None)."""
+    return None, _LS_REMOTE_FORA_DO_GATE
 
 
 def _object_exists(root, obj, timeout):
@@ -230,9 +237,9 @@ def _object_exists(root, obj, timeout):
 
 
 def _is_ancestor(root, ancestor, descendant, timeout):
-    ok, _out = _git(root, ["merge-base", "--is-ancestor", ancestor,
-                           descendant], timeout)
-    return ok
+    """SEC-CF1: merge-base nao passa pelo gate. Ancestralidade nao e decidivel
+    aqui, entao responde False e o veredito cai em 'desconhecido'."""
+    return False
 
 
 def _main_branch(root, cfg, timeout):
@@ -257,13 +264,13 @@ def _main_branch(root, cfg, timeout):
 def _verify_push_claim(root, cfg, timeout):
     remote = _first_remote(root, cfg, timeout)
     if not remote:
-        return "desconhecido", "sem remoto git configurado neste repositório"
+        return "desconhecido", _SEM_REMOTO_CONHECIDO
     head = _head_sha(root, timeout)
     if not head:
         return "desconhecido", "não foi possível obter HEAD (git rev-parse HEAD falhou)"
     refs, err = _ls_remote_refs(root, remote, timeout)
     if refs is None:
-        return "desconhecido", f"git ls-remote {remote} falhou ou expirou: {err}"
+        return "desconhecido", err
     remote_shas = set(refs.values())
     if head in remote_shas:
         matched = next(ref for ref, sha in refs.items() if sha == head)
@@ -313,33 +320,37 @@ def _verify_via_main_local(root, cfg, timeout, path):
     main = _main_branch(root, cfg, timeout)
     if not main:
         return None
-    if not _object_exists(root, f"{main}:{path}", timeout):
-        return None
-    ok, out = _git(root, ["diff", main, "HEAD", "--", path], timeout)
-    if ok and out.strip() == "":
+    oid_main = _oid_em_rev(root, main, path, timeout)
+    if oid_main and oid_main == _oid_em_rev(root, "HEAD", path, timeout):
         return f"arquivo `{path}` já está idêntico a '{main}' localmente"
+    return None
+
+
+def _oid_em_rev(root, rev, path, timeout):
+    """OID do blob de `path` em `rev` (ls-tree pelo gate), ou None."""
+    ok, out = _git(root, ["ls-tree", "-r", "-z", rev, "--", path], timeout)
+    if not ok:
+        return None
+    for item in out.split("\x00"):
+        meta, _tab, cam = item.partition("\t")
+        if cam == path and meta:
+            return meta.split(" ")[2]
     return None
 
 
 def _verify_branch_claim(root, cfg, timeout, branch_name):
     remote = _first_remote(root, cfg, timeout)
     if not remote:
-        return "desconhecido", "sem remoto git configurado neste repositório"
+        return "desconhecido", _SEM_REMOTO_CONHECIDO
     if not branch_name:
         return "desconhecido", (
             "não foi possível extrair o nome da branch citada na descrição")
     if not _ref_ok_branch(root, branch_name, timeout):
         return "desconhecido", (
             f"nome de branch recusado (inválido ou com '-' inicial): {branch_name!r}")
-    ok, out = _git(root, ["ls-remote", "--heads", "--", remote, branch_name], timeout)
-    if not ok:
-        return "desconhecido", (
-            f"git ls-remote --heads {remote} {branch_name} falhou ou expirou: {out}")
-    if out.strip():
-        return "sustentada", f"branch '{branch_name}' ainda existe no remoto '{remote}'"
-    return "obsoleta", (
-        f"branch '{branch_name}' não existe mais no remoto '{remote}' -- "
-        "possivelmente já mesclada/removida")
+    # SEC-CF1: existencia da branch no remoto exige ls-remote (fora do gate)
+    return "desconhecido", (
+        f"{_LS_REMOTE_FORA_DO_GATE} (remoto '{remote}', branch '{branch_name}')")
 
 
 def _kind_of(pattern):

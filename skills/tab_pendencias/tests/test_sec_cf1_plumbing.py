@@ -5,8 +5,10 @@ executar o programa, o arquivo sentinela aparece e o teste reprova.
 """
 
 import os
+import stat
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -18,11 +20,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
 import git_cru  # noqa: E402
 import todo_lib as L  # noqa: E402
 
-pytestmark = pytest.mark.skipif(os.name == "nt",
-                                reason="vetores usam scripts sh")
-
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "tools")
+HOOKS = os.path.normpath(os.path.join(TOOLS, "..", "..", "..", "hooks"))
 
 
 def _git(cwd, *args, env=None):
@@ -90,6 +90,7 @@ def _vetores(tmp_path, repo):
     "filter_info_attributes", "filter_so_no_indice", "textconv_global",
     "includeif_gitdir_global", "hook_pre_commit_local", "worktree_ligado",
 ])
+@pytest.mark.skipif(os.name == "nt", reason="vetores usam scripts sh")
 def test_vetor_nao_executa_programa(tmp_path, monkeypatch, vetor):
     repo = _repo_base(tmp_path)
     sentinela = tmp_path / f"SENTINELA_{vetor}"
@@ -190,33 +191,190 @@ def test_arquivo_sujo_detecta_edicao_nao_staged(tmp_path):
     assert sujo and "nao staged" in motivo
 
 
+def _spy_run(monkeypatch):
+    """Registra cada chamada de subprocess.run feita pelo gate: env, cwd e o
+    conteudo de GIT_DIR/config no momento da chamada (antes da sombra sumir)."""
+    chamadas = []
+    original = subprocess.run
+
+    def spy(argv, *a, **kw):
+        if argv and argv[0] == "git":
+            env = kw.get("env") or {}
+            gd = env.get("GIT_DIR", "")
+            cfg = ""
+            if gd and os.path.isfile(os.path.join(gd, "config")):
+                with open(os.path.join(gd, "config"), encoding="utf-8") as fh:
+                    cfg = fh.read()
+            chamadas.append({"gd": gd, "cwd": kw.get("cwd", ""),
+                             "cfg": cfg, "argv": list(argv)})
+        return original(argv, *a, **kw)
+
+    monkeypatch.setattr(git_cru.subprocess, "run", spy)
+    return chamadas
+
+
+def _repo_hostil(tmp_path, sentinela):
+    """Repo com config LOCAL e atributos hostis. Os arquivos sao staged ANTES
+    de a config hostil existir: o setup usa git real e nao pode disparar o
+    vetor que o teste quer provar que o gate nao dispara."""
+    repo = _repo_base(tmp_path)
+    (repo / ".gitattributes").write_text("*.zz filter=x diff=x\n", encoding="utf-8")
+    _git(repo, "add", ".gitattributes")
+    (repo / "NEW.md").write_text("texto\n", encoding="utf-8")
+    _git(repo, "add", "NEW.md")
+    pwn = _sentinela_sh(str(tmp_path / "bin"), str(sentinela))
+    _git(repo, "config", "core.fsmonitor", pwn)
+    _git(repo, "config", "hook.sec.command", pwn)
+    _git(repo, "config", "filter.x.clean", pwn)
+    _git(repo, "config", "diff.x.textconv", pwn)
+    hooks = tmp_path / "hooks_hostil"
+    hooks.mkdir()
+    (hooks / "pre-commit").write_text(f"#!/bin/sh\necho ran > '{sentinela}'\n",
+                                      encoding="utf-8")
+    os.chmod(hooks / "pre-commit", 0o755)
+    _git(repo, "config", "core.hooksPath", str(hooks))
+    inc = tmp_path / "inc.cfg"
+    inc.write_text(f"[core]\n\tfsmonitor = {pwn}\n", encoding="utf-8")
+    _git(repo, "config", "includeIf.gitdir:" + str(repo / ".git") + ".path", str(inc))
+    return repo
+
+
+def test_repo_hostil_resultado_correto_e_nenhum_programa_roda(tmp_path, monkeypatch):
+    """Vetor hostil completo na config LOCAL: o gate responde o resultado certo
+    (NEW.md staged) e nenhum programa do repo executa."""
+    sentinela = tmp_path / "SENTINELA_hostil"
+    repo = _repo_hostil(tmp_path, sentinela)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "vazio.cfg"))
+    (tmp_path / "vazio.cfg").write_text("", encoding="utf-8")
+    assert sorted(git_cru.staged_vs_head(str(repo))) == [".gitattributes", "NEW.md"]
+    assert L.repo_root(str(repo)) is not None
+    _consumidores(repo)
+    assert not sentinela.exists()
+
+
+def test_git_nunca_abre_o_gitdir_do_repo(tmp_path, monkeypatch):
+    """O GIT_DIR de cada chamada e uma sombra fora do repo, sem a config do
+    repo copiada. Antes da sombra, o gate passava o .git real."""
+    repo = _repo_hostil(tmp_path, tmp_path / "SENT_gd")
+    chamadas = _spy_run(monkeypatch)
+    git_cru.staged_vs_head(str(repo))
+    assert chamadas, "o gate deveria ter executado git"
+    gitdir_real = os.path.realpath(str(repo / ".git"))
+    for c in chamadas:
+        gd = os.path.realpath(c["gd"])
+        assert gd != gitdir_real
+        assert not gd.startswith(gitdir_real + os.sep)
+        assert not os.path.realpath(c["cwd"]).startswith(os.path.realpath(str(repo)))
+        assert "fsmonitor" not in c["cfg"] and "hook" not in c["cfg"]
+        assert "filter" not in c["cfg"] and "includeIf" not in c["cfg"]
+        assert c["argv"][0] == "git"
+
+
+@pytest.mark.skipif(os.name == "nt",
+                    reason="no Windows o rmtree pode falhar em silencio (ignore_errors)")
+def test_sombra_e_apagada_no_finally(tmp_path, monkeypatch):
+    repo = _repo_base(tmp_path)
+    chamadas = _spy_run(monkeypatch)
+    git_cru.staged_vs_head(str(repo))
+    for c in chamadas:
+        assert not os.path.exists(c["gd"]), "pasta-sombra sobrou"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="modo POSIX 700")
+def test_sombra_tem_modo_700(tmp_path, monkeypatch):
+    repo = _repo_base(tmp_path)
+    real_mkdtemp = tempfile.mkdtemp
+    criados = []
+
+    def mk(*a, **kw):
+        d = real_mkdtemp(*a, **kw)
+        criados.append((d, stat.S_IMODE(os.stat(d).st_mode)))
+        return d
+
+    monkeypatch.setattr(git_cru.tempfile, "mkdtemp", mk)
+    git_cru.staged_vs_head(str(repo))
+    assert criados and all(modo == 0o700 for _d, modo in criados)
+
+
+def test_repo_sha256_funciona(tmp_path):
+    repo = tmp_path / "r256"
+    subprocess.run(["git", "init", "-q", "--object-format=sha256", str(repo)],
+                   check=True, env=ENV_GIT_TESTE)
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
+    (repo / "TODO.md").write_text("| ID | Status |\n|---|---|\n", encoding="utf-8")
+    _git(repo, "add", "TODO.md")
+    _git(repo, "commit", "-qm", "feat: base sha256")
+    assert git_cru.staged_vs_head(str(repo)) == []
+    (repo / "NEW.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "NEW.md")
+    assert git_cru.staged_vs_head(str(repo)) == ["NEW.md"]
+    assert "sha256" in git_cru._formato_e_extensoes(str(repo / ".git"))
+
+
+def test_repo_com_packed_refs_funciona(tmp_path):
+    repo = _repo_base(tmp_path)
+    _git(repo, "pack-refs", "--all")
+    assert not (repo / ".git" / "refs" / "heads" / "main").exists()
+    assert "feat: base A" in git_cru.mensagem_commit(str(repo))
+    assert git_cru.arquivos_do_commit(str(repo)) == ["TODO.md"]
+    assert git_cru.staged_vs_head(str(repo)) == []
+
+
+def test_extensao_desconhecida_e_nao_verificavel(tmp_path):
+    repo = _repo_base(tmp_path)
+    _git(repo, "config", "extensions.refstorage", "reftable")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.staged_vs_head(str(repo))
+
+
+def test_ref_symlink_e_recusada(tmp_path):
+    repo = _repo_base(tmp_path)
+    alvo = tmp_path / "fora"
+    alvo.write_text("0" * 40 + "\n", encoding="utf-8")
+    ref = repo / ".git" / "refs" / "heads" / "evil"
+    os.symlink(str(alvo), str(ref))
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.git_cru(["rev-parse", "--verify", "--quiet", "evil"], cwd=str(repo))
+
+
+def test_ls_remote_e_nao_verificavel_sem_executar_git(tmp_path, monkeypatch):
+    """SEC-CF1: ls-remote fica fora do gate (precisa da config do repo)."""
+    import importlib.util
+    chk = os.path.join(TOOLS, "checks", "chk_frescor.py")
+    spec = importlib.util.spec_from_file_location("chk_frescor_t", chk)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    repo = _repo_base(tmp_path)
+    chamadas = _spy_run(monkeypatch)
+    refs, err = mod._ls_remote_refs(str(repo), "origin", 5)
+    assert refs is None and "nao verificavel" in err
+    assert not [c for c in chamadas if "ls-remote" in c["argv"]]
+
+
 def test_guarda_nenhum_git_direto_fora_do_gate():
-    """Nenhum .py do tab_pendencias (tools e hooks) roda git fora do gate, e
-    nenhum usa subcomando de porcelana. PENDENTES: arquivos ainda nao migrados.
-    A lista PENDENTES deve estar vazia no commit final."""
-    PENDENTES = set()  # deve ficar vazia no commit final
+    """Nenhum .py do tab_pendencias (tools) ou do hooks/ roda git fora do gate,
+    e nenhum usa subcomando de porcelana, inclusive em chamada com a lista
+    depois do primeiro argumento (ex.: _git(root, ["ls-remote", ...]))."""
     import re
     proibido = re.compile(r"(subprocess\.(run|Popen|call|check_output)|os\.system)"
                           r"\(\s*\[?\s*[\"']git[\"']")
     porcelana = re.compile(
-        r"(git|_git|_run_git|L\.git|git_gate)\(\s*\[\s*[\"'](status|diff|diff-tree|"
+        r"(git|_git|_run_git|L\.git|git_gate)\([^\n]*\[\s*[\"'](status|diff|diff-tree|"
         r"diff-files|log|show|config|ls-remote|merge-base|remote|check-ref-format|"
-        r"stash|checkout|reset|clean|commit|add|worktree|hash-object)[\"']")
+        r"stash|checkout|reset|clean|commit|add|worktree|hash-object|fetch|push)[\"']")
     achados = []
-    for dirpath, _dirs, files in os.walk(TOOLS):
-        if "__pycache__" in dirpath:
-            continue
-        for nome in files:
-            if not nome.endswith(".py") or nome == "git_cru.py":
+    for raiz in (TOOLS, HOOKS):
+        for dirpath, _dirs, files in os.walk(raiz):
+            if "__pycache__" in dirpath or "tests" in dirpath.split(os.sep):
                 continue
-            caminho = os.path.join(dirpath, nome)
-            rel = os.path.relpath(caminho, TOOLS).replace(os.sep, "/")
-            if rel in PENDENTES:
-                continue
-            with open(caminho, encoding="utf-8") as fh:
-                texto = fh.read()
-            if proibido.search(texto):
-                achados.append(f"{rel}: git fora do gate")
-            if porcelana.search(texto):
-                achados.append(f"{rel}: subcomando de porcelana")
+            for nome in files:
+                if not nome.endswith(".py") or nome == "git_cru.py":
+                    continue
+                caminho = os.path.join(dirpath, nome)
+                with open(caminho, encoding="utf-8") as fh:
+                    texto = fh.read()
+                if proibido.search(texto):
+                    achados.append(f"{caminho}: git fora do gate")
+                if porcelana.search(texto):
+                    achados.append(f"{caminho}: subcomando de porcelana")
     assert not achados, "\n".join(achados)

@@ -78,6 +78,18 @@ def test_chk09_severity_default_nao_e_critico():
 
 # ---------------------------- CHK-09: agnostico a idioma -------------------
 
+def _nao_verificavel(achados):
+    """SEC-CF1 (i): sem ls-remote no gate, a claim de remoto e 'nao verificavel'.
+    Vira achado COSMETICO com a evidencia dizendo isso. Nunca IMPORTANTE e nunca
+    afirma obsoleta."""
+    assert achados, "claim sem veredito deve virar achado COSMETICO"
+    for f in achados:
+        assert f.severity == "COSMÉTICO", f
+        assert "não verificável" in f.message, f
+        assert "já está no remoto" not in f.message
+        assert "não existe mais no remoto" not in f.message
+
+
 def test_chk09_dispara_em_corpus_ingles(tmp_path, tmp_path_factory):
     """AC-0/ADR-0001(d): nenhum check pode assumir portugues no conteudo
     livre. Corpus so em ingles, remoto local (bare) ja com HEAD -- prova
@@ -93,7 +105,7 @@ def test_chk09_dispara_em_corpus_ingles(tmp_path, tmp_path_factory):
     res = A.run_audit(str(root))
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
     assert achados, "CHK-09 nao disparou em descricao 100% em ingles"
-    assert achados[0].severity == "IMPORTANTE"
+    _nao_verificavel(achados)
     assert "not pushed" in achados[0].message
 
 
@@ -126,10 +138,9 @@ def test_chk09_acha_claim_obsoleta_quando_ja_esta_no_remoto(tmp_path, tmp_path_f
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
     assert len(achados) == 1
     f = achados[0]
-    assert f.severity == "IMPORTANTE"
+    _nao_verificavel(achados)
     assert f.fixable is False
     assert "V-1" in f.message
-    assert "já está no remoto" in f.message or "ja esta no remoto" in f.message.lower()
     assert f.line_no == 2  # 0-based: 3a linha do arquivo
 
 
@@ -152,8 +163,9 @@ def test_chk09_nao_acha_nada_quando_claim_ainda_e_verdadeira(tmp_path, tmp_path_
 
     res = A.run_audit(str(root))
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
-    assert achados == [], (
-        f"claim genuinamente valida nao deveria gerar achado: {achados}")
+    # SEC-CF1: a claim seria sustentada, mas sem ls-remote ela e nao verificavel;
+    # o achado e COSMETICO e nunca afirma obsoleta
+    _nao_verificavel(achados)
 
 
 def test_chk09_sem_remote_vira_achado_cosmetico_nao_verificavel(tmp_path):
@@ -166,7 +178,7 @@ def test_chk09_sem_remote_vira_achado_cosmetico_nao_verificavel(tmp_path):
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
     assert len(achados) == 1
     assert achados[0].severity == "COSMÉTICO"
-    assert "sem remoto" in achados[0].message.lower()
+    assert "remoto desconhecido" in achados[0].message.lower()
 
 
 def test_chk09_branch_ausente_no_remoto_e_obsoleta(tmp_path, tmp_path_factory):
@@ -182,8 +194,8 @@ def test_chk09_branch_ausente_no_remoto_e_obsoleta(tmp_path, tmp_path_factory):
     res = A.run_audit(str(root))
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
     assert achados
-    assert any("feature-x" in f.message for f in achados)
-    assert achados[0].severity == "IMPORTANTE"
+    assert any("BR-1" in f.message for f in achados)
+    _nao_verificavel(achados)
 
 
 def test_chk09_branch_presente_no_remoto_nao_acha_nada(tmp_path, tmp_path_factory):
@@ -198,7 +210,7 @@ def test_chk09_branch_presente_no_remoto_nao_acha_nada(tmp_path, tmp_path_factor
 
     res = A.run_audit(str(root))
     achados = [f for f in res.findings if f.check_id == "CHK-09"]
-    assert achados == []
+    _nao_verificavel(achados)
 
 
 # ---------------------------- CHK-09: falsos-positivos medidos ao vivo -----

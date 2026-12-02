@@ -76,13 +76,25 @@ EXTRA_EXCLUDES = {
 SKIP_DIRS = {"node_modules", "vendor", "third_party"}
 
 
+def _git_cru():
+    """Gate SEC-CF1 do tab_pendencias (unico ponto de git do plugin). Carregado
+    por caminho relativo ao plugin, sem mexer no sys.path."""
+    import importlib.util
+    raiz = os.path.dirname(HOOKS_DIR)
+    caminho = os.path.join(raiz, "skills", "tab_pendencias", "tools", "git_cru.py")
+    spec = importlib.util.spec_from_file_location("git_cru_sec_cf1", caminho)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _files(root):
     if os.path.exists(os.path.join(root, ".git")):
         try:
-            out = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True,
-                                 text=True, timeout=30, check=True).stdout
-            return out.splitlines()
-        except (OSError, subprocess.SubprocessError):
+            out = _git_cru().git_cru_texto(["ls-files", "-z"], cwd=root, timeout=30)
+            return [x for x in out.split("\0") if x]
+        except (OSError, ImportError, RuntimeError, subprocess.SubprocessError):
+            # GitCruErro e RuntimeError: cai na listagem do disco (sem executar nada)
             pass
     found = []
     for d, dirs, names in os.walk(root):
