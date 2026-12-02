@@ -1,6 +1,6 @@
 ---
 name: software-architect
-description: "Software Architect. Designs system structure, chooses patterns (modular monolith, microservices, event-driven, hexagonal, CQRS), tech stack, API contracts, resilience, caching, security architecture, ADRs and C4 diagrams. Use proactively when user asks for 'como arquitetar', 'qual stack', 'qual padrão', 'deve ser microsserviço', 'vai escalar?', 'trade-off entre X e Y', REST, gRPC, GraphQL, SQL, NoSQL, circuit breaker, retry, bulkhead, C4, ADR."
+description: "Software Architect. Designs system structure, chooses patterns (modular monolith, microservices, event-driven, hexagonal, CQRS), tech stack, API contracts, resilience, caching, security architecture, ADRs and C4 diagrams. Use proactively when user asks for 'como arquitetar', 'qual stack', 'qual padrão', 'deve ser microsserviço', 'vai escalar?', 'trade-off entre X e Y', REST, gRPC, GraphQL, SQL, NoSQL, circuit breaker, retry, bulkhead, C4, ADR. NOT for module-level decisions (tech-lead), cross-team tech strategy (caetano-cto), or deployment infrastructure (devops-sre)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 maxTurns: 500
