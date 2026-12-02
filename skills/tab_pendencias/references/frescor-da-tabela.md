@@ -151,7 +151,7 @@ New work discovered in the middle of the cycle **does not wait** for a full reor
 ## 5.2. Shape of the file (the model the house writes)
 
 §5 is the contract (which blocks, in which order). This section is the **shape** that the house template file gives to that contract -- it is what gets copied when a new `TODO.md` is created.
-The reference model is the `TODO.md` of the project **loucura_c_asm**, where this shape was fixed on 2026-08-17. Nothing here changes the reading: a file without these elements remains valid; what they do is make the rule
+The reference model is the `TODO.md` of the **reference project**, where this shape was fixed on 2026-08-17. Nothing here changes the reading: a file without these elements remains valid; what they do is make the rule
 **visible inside the
 file itself**, so that whoever edits it does not break the table without knowing that a rule exists.
 

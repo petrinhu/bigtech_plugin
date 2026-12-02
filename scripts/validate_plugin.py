@@ -117,10 +117,8 @@ PERSONAL_TERMS = (
     r"kaiser",
     r"petrinhu@yahoo\.com\.br",
     r"yahoo\.com\.br",
-    # Projetos e pessoas privados (CONS-03, incluido em 20/11/2026).
-    r"gusworld",
-    r"glintfx",
-    r"drpetrus",
+    # Projetos e pessoas privados nao ficam aqui: vem do arquivo local
+    # (ver `termos_privados_path`), para o nome nao sair versionado.
     r"justi[cç]a federal",
 )
 

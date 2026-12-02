@@ -23,6 +23,14 @@ if str(SCRIPTS) not in sys.path:
 
 import validate_plugin as vp
 
+
+@pytest.fixture(autouse=True)
+def _termos_privados_sinteticos(tmp_path_factory, monkeypatch):
+    """Termos privados de teste vem de arquivo temporario, nunca do ~/.config real."""
+    arq = tmp_path_factory.mktemp("termos") / "termos_privados.txt"
+    arq.write_text("termo-exemplo-a\ntermo-exemplo-b\ntermo-exemplo-c\n", encoding="utf-8")
+    monkeypatch.setenv(vp.TERMOS_PRIVADOS_ENV, str(arq))
+
 VALIDATOR = SCRIPTS / "validate_plugin.py"
 
 SKILL_LIMPA = "---\nname: demo\n---\n\nSkill de exemplo sem referencias pessoais.\n"
@@ -38,17 +46,21 @@ def _base(root: Path) -> None:
     _write(root / "skills/demo/SKILL.md", SKILL_LIMPA)
 
 
+def _termos_extra() -> tuple[str, ...]:
+    return vp.carregar_termos_privados(vp.termos_privados_path()) or ()
+
+
 def _exit_code(root: Path) -> int:
-    return vp.run(root)[1]
+    return vp.run(root, _termos_extra())[1]
 
 
 def _violacoes(root: Path) -> set[tuple[str, str]]:
-    results, _code, _n = vp.run(root)
+    results, _code, _n = vp.run(root, _termos_extra())
     return {(d.name, v.path) for d in results for v in d.violations}
 
 
 def _relatorio(root: Path) -> str:
-    results, _code, _n = vp.run(root)
+    results, _code, _n = vp.run(root, _termos_extra())
     return "\n".join(
         f"[{d.status()}] {d.name}: " + "; ".join(str(v) for v in d.violations)
         for d in results
@@ -92,11 +104,11 @@ def test_aceita_mencao_a_agent_que_agora_entra_no_plugin(tmp_path, rel, content)
 @pytest.mark.parametrize(
     "termo",
     [
-        "gusworld",
-        "GusWorld",
-        "glintfx",
-        "GlintFx",
-        "drpetrus",
+        "termo-exemplo-a",
+        "Termo-Exemplo-A",
+        "termo-exemplo-b",
+        "Termo-Exemplo-B",
+        "termo-exemplo-c",
         "Justiça Federal",
         "justica federal",
         "JUSTIÇA FEDERAL",
@@ -118,7 +130,7 @@ def test_reprova_termo_pessoal_novo_em_markdown(tmp_path, termo):
 )
 @pytest.mark.parametrize(
     "termo,dimensao",
-    [("/home/petrus/projetos", "local_paths"), ("GusWorld", "personal")],
+    [("/home/petrus/projetos", "local_paths"), ("Termo-Exemplo-A", "personal")],
 )
 def test_reprova_caminho_local_ou_termo_pessoal_em_codigo_de_skill(
     tmp_path, arquivo, termo, dimensao
@@ -174,7 +186,7 @@ def test_cli_reprova_raiz_inexistente(tmp_path):
 
 def test_cli_reprova_termo_pessoal_com_exit_1(tmp_path):
     _base(tmp_path)
-    _write(tmp_path / "agents/x.md", "Autor: GusWorld\n")
+    _write(tmp_path / "agents/x.md", "Autor: Termo-Exemplo-A\n")
 
     proc = subprocess.run(
         [sys.executable, str(VALIDATOR), "--root", str(tmp_path)],
@@ -214,7 +226,7 @@ def test_reprova_termo_pessoal_na_mesma_lista_de_fornecedores(tmp_path):
     _base(tmp_path)
     _write(
         tmp_path / "docs/guias/infra.md",
-        "Cloud (AWS/GCP/Azure) ou VPS (Hetzner, GusWorld) ou shared hosting.\n",
+        "Cloud (AWS/GCP/Azure) ou VPS (Hetzner, Termo-Exemplo-A) ou shared hosting.\n",
     )
 
     assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
@@ -237,7 +249,7 @@ def test_ignora_termo_pessoal_em_node_modules_nao_versionado(tmp_path):
     _git_init(tmp_path)
     _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
     _git_add(tmp_path, "skills/demo/SKILL.md")
-    _write(tmp_path / "skills/demo/node_modules/x.json", '{"autor": "GusWorld"}\n')
+    _write(tmp_path / "skills/demo/node_modules/x.json", '{"autor": "Termo-Exemplo-A"}\n')
 
     assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
 
@@ -245,7 +257,7 @@ def test_ignora_termo_pessoal_em_node_modules_nao_versionado(tmp_path):
 def test_reprova_mesmo_termo_pessoal_em_arquivo_versionado(tmp_path):
     _git_init(tmp_path)
     _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
-    _write(tmp_path / "skills/demo/config.json", '{"autor": "GusWorld"}\n')
+    _write(tmp_path / "skills/demo/config.json", '{"autor": "Termo-Exemplo-A"}\n')
     _git_add(tmp_path, "skills/demo/SKILL.md", "skills/demo/config.json")
 
     assert ("personal", "skills/demo/config.json") in _violacoes(tmp_path), _relatorio(

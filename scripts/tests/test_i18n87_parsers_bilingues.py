@@ -63,7 +63,7 @@ def test_en_vault_inteiro_em_ingles_sai_sem_dado_pessoal() -> None:
         [
             "# ORG",
             LINHA_AUTORIDADE_EN,
-            "- [[Projects/" + "site_" + "consultorio]] · [[Areas]]",
+            "- [[Projects/proj_exemplo_b]] · [[Areas]]",
             LINHA_CWD_VAULT_EN,
             LINHA_DOMINIO_EN,
             "Caminho: /home/" + "pet" + "rus/IDrive/arquivo.md",

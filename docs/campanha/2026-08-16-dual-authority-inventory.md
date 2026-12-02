@@ -182,7 +182,7 @@ Classificação de superfície (não ficheiro a ficheiro de hook):
 - Skills `bigtech` / `proj_software` / `visual-design-director`: `CORE-GENERIC` → plugin wins; vault vira wrapper D4 ou some.
 - Skill `tab_pendencias` embutida no plugin: `STALE` (D5). Owner = produto standalone.
 - Hooks `bigtech_*` + `tdd_*`: `CORE-GENERIC` → um registro ativo (plugin) após canário.
-- Hooks `no_mdash`, `trash-guard`, `token_alert_*`, `pubmed_fda_crosslink`, `regua_glintfx`, `session_models_apply`: `PERSONAL-OVERLAY`.
+- Hooks `no_mdash`, `trash-guard`, `token_alert_*`, `pubmed_fda_crosslink`, `regua_exemplo`, `session_models_apply`: `PERSONAL-OVERLAY`.
 
 ## 8. O que este inventário **não** faz
 

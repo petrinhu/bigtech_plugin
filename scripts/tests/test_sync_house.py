@@ -34,8 +34,8 @@ LINHA_AUTORIDADE = (
     "desta máquina.** Títulos: " + "Kai" + "ser, Presidente, Rei."
 )
 
-LINHA_WIKI_PROJETO = "- Alvos Web: [[Projects/" + "site_" + "consultorio]] · [[Projects/my_comp]]"
-LINHA_WIKI_AREA = "- Áreas: [[Areas/" + "clinica]] · [[Areas/financas]]"
+LINHA_WIKI_PROJETO = "- Alvos Web: [[Projects/proj_exemplo_a]] · [[Projects/proj_exemplo_b]]"
+LINHA_WIKI_AREA = "- Áreas: [[Areas/area_exemplo_a]] · [[Areas/area_exemplo_b]]"
 
 VAULT_EXEMPLO = (
     "# ORG — exemplo\n"
@@ -457,18 +457,25 @@ def test_readme_tabela_entre_marcadores_e_regenerada() -> None:
 TERMOS_PROIBIDOS_NO_CODIGO = (
     "pet" + "rus",
     "kai" + "ser",
-    "cl" + "inica",
-    "site_" + "consultorio",
-    "gus" + "world",
-    "glint" + "fx",
-    "drpet" + "rus",
     "/" + "home" + "/",
 )
 
 
+def _termos_privados_locais() -> tuple[str, ...]:
+    """Termos privados vem do arquivo local (nunca versionado). Sem arquivo, o teste pula."""
+    import os
+
+    env = os.environ.get("BIGTECH_TERMOS_PRIVADOS")
+    arq = Path(env).expanduser() if env else Path.home() / ".config/bigtech/termos_privados.txt"
+    if not arq.is_file():
+        pytest.skip("sem arquivo local de termos privados")
+    linhas = [x.strip().lower() for x in arq.read_text(encoding="utf-8").splitlines()]
+    return tuple(x for x in linhas if x and not x.startswith("#"))
+
+
 def test_codigo_do_sync_nao_tem_termo_privado_literal() -> None:
     fonte = (SCRIPTS / "sync_house.py").read_text(encoding="utf-8").lower()
-    achados = [t for t in TERMOS_PROIBIDOS_NO_CODIGO if t in fonte]
+    achados = [t for t in TERMOS_PROIBIDOS_NO_CODIGO + _termos_privados_locais() if t in fonte]
     assert achados == []
 
 
