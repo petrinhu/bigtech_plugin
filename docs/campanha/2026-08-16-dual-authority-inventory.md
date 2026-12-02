@@ -8,6 +8,8 @@
 **CSV desta fatia:** [`2026-08-16-dual-authority-inventory.csv`](2026-08-16-dual-authority-inventory.csv).  
 **Plano (sem execução):** [`2026-08-16-dual-authority-cutover-plan.md`](2026-08-16-dual-authority-cutover-plan.md).
 
+> **Nota de estado (2026-12-01):** o segundo host foi removido na versão 2.0.0 (ver `CHANGELOG.md`). As menções a segundo host neste documento descrevem o estado de 2026-08-16 e são históricas, não instrução atual. O host git canônico é somente GitHub (D10).
+
 ## 0. Decisão autônoma (confirmar retroativamente)
 
 **Não apagar, mover, renomear nem desativar arquivo em `~/.claude/` (nem `segundo host (removido na 2.0.0)`) nesta fatia.**  
@@ -22,7 +24,7 @@ Parser: `name:` no frontmatter YAML de `*.md` (não o filename). Árvores lidas:
 | Superfície | Path | SHA / estado |
 |---|---|---|
 | Plugin (owner do núcleo) | `agents/` deste repo | `77c1f9e426ead89384f5997cd7c8bccc3e16f8a0` (HEAD na medição) |
-| Vault Claude (instalação viva) | `~/.claude/agents/` | `claude-memory` `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` (agents limpos; working tree só tem memória de projeto) |
+| Vault Claude (instalação viva) | `~/.claude/agents/` | `claude-memory` (SHA do vault removido do repo público, CONS-R8; agents limpos; working tree só tem memória de projeto) |
 | PHASE 0 freeze (prova histórica) | mesmo CSV | plugin `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
 | Produto `tab_pendencias` | (D5; não é agent) | `0546c53ef5f97dc03975832842c8a73ef3c99e1f` |
 | Segundo host (removido na 2.0.0) (overlay de host, **não** 3ª SoT) | `segundo host (removido na 2.0.0)` | 71 ficheiros; **0** idênticos ao plugin e **0** idênticos ao vault |
