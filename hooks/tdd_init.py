@@ -15,7 +15,7 @@ import sys
 HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
-import tdd_common  # noqa: E402
+import tdd_common
 
 CMD_CPP = 'B=/var/tmp/builds/tdd/$(pwd | sha1sum | cut -c1-12); flock -w 60 -E 126 /var/tmp/pesado.lock nice -n 19 sh -c "{ [ -f $B/build.ninja ] || cmake -S . -B $B -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache >/dev/null; } && cmake --build $B && QT_QPA_PLATFORM=offscreen ctest --test-dir $B --output-on-failure --no-tests=error"'
 
@@ -67,7 +67,7 @@ def _read_json(path):
 
 def _detect(root):
     """Return (kind, notes) or (None, reason). First match wins."""
-    has = lambda n: os.path.isfile(os.path.join(root, n))  # noqa: E731
+    has = lambda n: os.path.isfile(os.path.join(root, n))
     names = os.listdir(root)
     found = []
     if has("CMakeLists.txt"):
