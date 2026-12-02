@@ -6,10 +6,15 @@ Uso (num terminal interativo, pelo usuario, nunca pelo modelo):
   tdd_trust.py revoke [raiz]    remove a aprovacao da raiz
   tdd_trust.py list             lista as raizes aprovadas
 
-approve exige TTY (stdin e stdout) e que o usuario digite a raiz exibida. Sem
-TTY sai 1 e nao grava nada. A aprovacao vale para o hash da config lida; mudou
-qualquer campo, o hook pede de novo. O trust store fica fora de qualquer repo,
-em ~/.claude/state/tdd-guard/trust/trust.json (0600).
+A aprovacao e consentimento, nao controle de acesso: impede que um repo
+clonado execute algo sozinho, mas nao impede o proprio Claude, que com a
+ferramenta Bash pode aprovar (e ja poderia rodar qualquer comando); quem limita
+isso e o sistema de permissoes do Claude Code. Ela cobre a config, nao os
+scripts que o comando roda (conftest.py, Makefile, package.json).
+approve pede TTY e a raiz digitada, contra aprovacao acidental ou por script.
+Vale para o hash da config lida; mudou qualquer campo, o hook pede de novo. O
+trust store fica fora de qualquer repo, em
+~/.claude/state/tdd-guard/trust/trust.json (0600).
 """
 import os
 import sys

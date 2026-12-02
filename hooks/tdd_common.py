@@ -133,19 +133,20 @@ def _is_str_list(v) -> bool:
 
 
 def _is_timeout(v) -> bool:
-    # null = sem limite (o main ja tratava assim). Negativo, NaN e inf nao sao
-    # timeout valido: NaN/inf quebrariam subprocess.run no runner.
+    # null = sem limite pedido (o runner limita ao teto). Zero, negativo, NaN e
+    # inf nao sao timeout valido: NaN/inf quebrariam subprocess.run no runner, e
+    # 0 faria toda execucao estourar o prazo sem rodar nada (OT-C2).
     if v is None:
         return True
     return (isinstance(v, (int, float)) and not isinstance(v, bool)
-            and math.isfinite(v) and v >= 0)
+            and math.isfinite(v) and v > 0)
 
 
 # Tipo esperado de cada campo LIDO pelo guard/runner (enabled e lido so como
 # `is False` em load_config, strict nao e lido: ambos ficam fora de proposito).
 # Campo com tipo errado vira motivo de config invalida (aviso ao usuario).
 _TIPOS = {
-    "timeout_sec": (_is_timeout, "number >= 0 or null"),
+    "timeout_sec": (_is_timeout, "number > 0 or null"),
     "fast_command": (_is_str_or_none, "string or null"),
     "test_command": (_is_str_or_none, "string or null"),
     "exclude_globs": (_is_str_list, "list of strings"),

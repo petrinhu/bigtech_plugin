@@ -315,7 +315,6 @@ def test_classify_linux_separator_still_correct():
     {"timeout_sec": None},
     {"timeout_sec": 60},
     {"timeout_sec": 60.5},
-    {"timeout_sec": 0},
     {"enabled": None},
     {"enabled": 0},
     {"enabled": "false"},
@@ -343,7 +342,7 @@ def test_load_config_timeout_null_mantem_sem_limite(tmp_path):
     assert cfg["timeout_sec"] is None
 
 
-@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, -5, "30", True])
+@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, -5, "30", True, 0, 0.0])
 def test_load_config_timeout_invalido_avisa(tmp_path, valor):
     root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": valor},
                          aprovar=False)
@@ -413,12 +412,24 @@ def test_busca_para_no_git_arquivo_worktree(tmp_path):
     assert c.find_project_root(str(wt / "src")) is None
 
 
-def test_config_entre_o_arquivo_e_o_git_e_achada(tmp_path):
-    (tmp_path / ".git").mkdir()
-    sub = tmp_path / "pkg"
-    (sub / ".claude").mkdir(parents=True)
+@pytest.mark.parametrize("git_como", ["diretorio", "arquivo"])
+def test_config_entre_o_arquivo_e_o_git_e_achada(_home, git_como):
+    """Positivo: config entre o arquivo e o .git e achada. Negativo (OT-C2): sem
+    ela, a config ACIMA da raiz git (abaixo do HOME) nunca e achada; .git como
+    pasta ou como arquivo (worktree)."""
+    pai = _home / "pai"
+    (pai / ".claude").mkdir(parents=True)
+    (pai / ".claude" / "tdd-guard.json").write_text("{}")
+    repo = pai / "repo"
+    (repo / "pkg" / "a" / "b").mkdir(parents=True)
+    if git_como == "diretorio":
+        (repo / ".git").mkdir()
+    else:
+        (repo / ".git").write_text("gitdir: /algum/lugar\n")
+    assert c.find_project_root(str(repo / "pkg" / "a" / "b")) is None
+    sub = repo / "pkg"
+    (sub / ".claude").mkdir()
     (sub / ".claude" / "tdd-guard.json").write_text("{}")
-    (sub / "a" / "b").mkdir(parents=True)
     assert c.find_project_root(str(sub / "a" / "b")) == os.path.realpath(str(sub))
 
 
@@ -428,6 +439,13 @@ def test_sem_git_dentro_do_home_sobe_ate_abaixo_do_home(tmp_path, _home):
     (proj / ".claude" / "tdd-guard.json").write_text("{}")
     (proj / "src" / "a").mkdir(parents=True)
     assert c.find_project_root(str(proj / "src" / "a")) == os.path.realpath(str(proj))
+    # Negativo (OT-C2): config no proprio $HOME nunca vira raiz, a partir de
+    # $HOME/a/b/c sem .git.
+    (_home / ".claude").mkdir()
+    (_home / ".claude" / "tdd-guard.json").write_text("{}")
+    (_home / "a" / "b" / "c").mkdir(parents=True)
+    assert c.find_project_root(str(_home / "a" / "b" / "c")) is None
+
 
 
 def test_home_nunca_e_raiz(tmp_path, _home):

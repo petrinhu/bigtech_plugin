@@ -46,7 +46,7 @@ nada acima dele é lido.
 | `production_globs` | array de strings | depende do preset | Padrões glob para arquivos de produção |
 | `test_globs` | array de strings | depende do preset | Padrões glob para arquivos de teste |
 | `exclude_globs` | array de strings | `[]` | Padrões glob isentos de qualquer verificação |
-| `timeout_sec` | número ou `null` | `120` | Tempo máximo (segundos) para a suíte rodar antes de timeout. Teto de 170 s: `null` e valores acima de 170 rodam com 170 s, com um aviso único |
+| `timeout_sec` | número maior que 0, ou `null` | `120` | Tempo máximo (segundos) para a suíte rodar antes de timeout. Teto de 170 s: `null` e valores acima de 170 rodam com 170 s, com um aviso único. `0` é config inválida |
 | `enabled` | bool | `true` | `false` desativa o hook para o projeto sem remover o arquivo |
 
 Qualquer campo listado acima sobrescreve o valor herdado do preset. O preset é aplicado primeiro; os campos explícitos do arquivo vêm depois e ganham.
@@ -82,6 +82,19 @@ achada a partir do diretório atual.
 O `approve` mostra a raiz, a config, o `test_command`, o `fast_command` e o timeout
 efetivo, e pede que você **digite a raiz** exatamente como aparece. Só então grava.
 
+### O que a confiança protege e o que não protege
+
+- **Protege:** um repositório clonado não executa nada sozinho. Nenhum comando de
+  teste roda sem uma aprovação sua.
+- **Não protege contra o próprio Claude:** com a ferramenta Bash, ele consegue aprovar
+  (abrindo um pseudo-terminal ou chamando o módulo direto). Mas, com esse mesmo Bash, ele
+  já poderia rodar qualquer comando. Quem limita isso é o sistema de permissões do Claude
+  Code (o modo de permissão e as regras `deny` e `ask`), não este plugin. A aprovação é
+  consentimento, não controle de acesso.
+- **Cobre a config, não os scripts:** a aprovação vale para o `.claude/tdd-guard.json`,
+  não para os arquivos que o comando executa (`conftest.py`, `Makefile`,
+  `package.json`). Quem edita um repositório aprovado muda o que vai rodar.
+
 ### Revogar e listar
 
 ```bash
@@ -94,10 +107,9 @@ python3 <raiz-do-plugin>/hooks/tdd_trust.py list
 - **Qualquer mudança na config pede nova aprovação**: a aprovação vale para o hash da
   config inteira (todos os campos, a raiz e os comandos resolvidos). Mudou
   `test_command`, `timeout_sec`, um glob ou o preset, o aviso volta.
-- **Só com TTY:** sem terminal interativo, `approve` sai com código 1 e não grava nada.
-  É atrito para o modelo, não barreira absoluta: o modelo ainda poderia alocar um
-  terminal ou escrever o arquivo de confiança, mas esses caminhos passam pelo sistema
-  de permissões do Claude Code.
+- **Terminal e raiz digitada:** sem terminal interativo, `approve` sai com código 1 e
+  não grava nada, e com terminal ele só grava depois que você digita a raiz. Isso evita
+  aprovação por acidente ou por script. Não é uma barreira contra o Claude (ver abaixo).
 - **Sem bypass:** nenhuma variável de ambiente nem arquivo dentro do repositório libera a
   execução. `TDD_GUARD=off` continua desligando o hook (o lado seguro).
 - **Onde fica:** `$HOME/.claude/state/tdd-guard/trust/trust.json` (pasta `0700`,
