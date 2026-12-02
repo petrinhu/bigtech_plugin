@@ -168,4 +168,4 @@ Besides the C-levels, this skill knows the plugin's domain agents and skills. Th
 - Canonical docs: `ORG` (`${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md`), `pipeline_release_1.0` (`${CLAUDE_PLUGIN_ROOT}/docs/house/pipeline_release_1.0.md`), `lideranca_pipeline_release` (`${CLAUDE_PLUGIN_ROOT}/docs/house/lideranca_pipeline_release.md`), and the 5 manuals in `${CLAUDE_PLUGIN_ROOT}/docs/house/`: `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`), `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`), `AGILE` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AGILE.md`), `DEPLOY_CHECKLIST` (`${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md`), `AUDITORIAS` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AUDITORIAS.md`).
 - Default language: pt-br.
 
-The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) prevail over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.

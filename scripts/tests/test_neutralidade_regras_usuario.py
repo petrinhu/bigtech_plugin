@@ -106,3 +106,25 @@ def test_sem_meta_numerica_de_cobertura():
 
     # assert
     assert achados == []
+
+
+# Skills usam tres formulacoes da mesma frase (escopo "desta skill" ou "deste plugin");
+# o nucleo comum e a precedencia das instrucoes do usuario sobre o texto do plugin.
+NUCLEO_PRECEDENCIA_SKILL = re.compile(
+    r"The user's instructions \(the global CLAUDE\.md and the project's?[^)]*\) "
+    r"take precedence over [^.]+ in any conflict\. Where they diverge, follow the user's\."
+)
+
+
+def test_toda_skill_traz_frase_de_precedencia():
+    # arrange
+    skills = sorted((RAIZ / "skills").glob("*/SKILL.md"))
+
+    # act
+    sem_frase = [
+        _relativo(s) for s in skills if not NUCLEO_PRECEDENCIA_SKILL.search(_texto(s))
+    ]
+
+    # assert
+    assert len(skills) == 15, f"esperava 15 skills, achei {len(skills)}"
+    assert sem_frase == []
