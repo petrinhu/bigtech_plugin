@@ -42,7 +42,8 @@ vigia_notify() {
 }
 
 # Leitura unica: python3 -I le config e sessoes e devolve TSV. Nunca abre os .key.
-# Linhas: C<esp><trav><auto><ociosa> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo>
+# Linhas: C<esp><trav><auto><ociosa><shell> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo><mtime_sessao_s>
+# statusUpdatedAt ausente ou zero: a idade de waiting/idle vem do mtime do arquivo de sessao (EFI-2).
 # updatedAt NAO e usado como batimento (nao confiavel).
 PY_READ='
 import glob, json, os, re, sys
@@ -62,6 +63,7 @@ try:
     trav = int(cfg.get("limiar_travada_min", 15))
     auto = int(cfg.get("bandeira_auto_min", 30))
     ocio = int(cfg.get("limiar_ociosa_min", 10))
+    shel = int(cfg.get("limiar_shell_min", 60))
     nomes = cfg.get("esperadas", [])
     if not isinstance(nomes, list):
         raise ValueError("esperadas deve ser lista")
@@ -69,7 +71,7 @@ except (OSError, ValueError, TypeError) as e:
     sys.stderr.write("vigia: config invalida em %s (%s)\n" % (cfg_path, e))
     sys.exit(2)
 
-print("C\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio))
+print("C\t%d\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio, shel))
 for n in nomes:
     print("E\t%s" % clean(n))
 
@@ -86,6 +88,10 @@ for p in sorted(glob.glob(os.path.join(sess_dir, "*.json"))):
         sua = int(float(d.get("statusUpdatedAt") or 0)) // 1000
     except (ValueError, TypeError):
         sua = 0
+    try:
+        smt = int(os.path.getmtime(p))
+    except OSError:
+        smt = 0
     cwd = str(d.get("cwd") or "")
     tm = 0
     if cwd:
@@ -97,7 +103,7 @@ for p in sorted(glob.glob(os.path.join(sess_dir, "*.json"))):
         except OSError:
             tm = 0
     vivo = 1 if os.path.exists("/proc/%d" % pid) else 0
-    print("S\t%d\t%s\t%s\t%d\t%d\t%d" % (pid, name, status, sua, tm, vivo))
+    print("S\t%d\t%s\t%s\t%d\t%d\t%d\t%d" % (pid, name, status, sua, tm, vivo, smt))
 '
 
 vigia_read() {
@@ -136,6 +142,32 @@ bandeira_auto() {
   fi
 }
 
+# desde_visto <nome> <token> <dry>: primeira vez que o vigia viu este token (status e statusUpdatedAt
+# brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE
+# (epoca do primeiro registro, vazio sem registro) e VISTO_FALHA=1 quando o estado nao pode ser usado
+# com seguranca: link simbolico, ou gravacao falhou. Quem chama alarma ESTADO nesse caso; nunca silencia.
+desde_visto() {
+  local f="$STATE_DIR/vistos/s_$1" tok="$2" dry="$3" cur="" v=""
+  VISTO_DESDE=""; VISTO_FALHA=0
+  if [ -L "$f" ]; then VISTO_FALHA=1; return 0; fi
+  cur="$(cat "$f" 2>/dev/null || true)"
+  if [ -n "$cur" ] && [ "${cur%%$'\t'*}" = "$tok" ]; then
+    v="${cur#*$'\t'}"
+    # So digitos, > 0 e nao no futuro passam para a aritmetica. Qualquer outra coisa = nao visto.
+    case "$v" in ''|*[!0-9]*) v="" ;; esac
+    if [ -n "$v" ] && [ "$v" -gt 0 ] && [ "$v" -le "$EPOCHSECONDS" ]; then VISTO_DESDE="$v"; return 0; fi
+  fi
+  [ "$dry" = 1 ] && return 0
+  if [ -L "$f.tmp" ]; then VISTO_FALHA=1; return 0; fi
+  if ( umask 077; mkdir -p "$STATE_DIR/vistos" ) 2>/dev/null \
+     && printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f.tmp" 2>/dev/null \
+     && mv -f "$f.tmp" "$f" 2>/dev/null; then
+    VISTO_DESDE="$EPOCHSECONDS"
+  else
+    VISTO_FALHA=1
+  fi
+}
+
 cmd_check() {
   local dry=0
   while [ $# -gt 0 ]; do
@@ -147,19 +179,19 @@ cmd_check() {
   done
 
   vigia_read
-  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 kind a b c d e f
-  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=()
+  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 shel=60 kind a b c d e f g
+  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=()
   local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
   declare -A alive=()
 
-  while IFS=$'\t' read -r kind a b c d e f; do
+  while IFS=$'\t' read -r kind a b c d e f g; do
     case "$kind" in
-      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio ;;
+      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; shel="$e"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio; fixnum shel ;;
       E) E_NAMES+=("$a") ;;
       S)
-        fixnum a; fixnum d; fixnum e; fixnum f
+        fixnum a; fixnum d; fixnum e; fixnum f; fixnum g
         S_PID+=("$a"); S_NAME+=("$b"); S_STATUS+=("$c")
-        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f")
+        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f"); S_SMT+=("$g")
         ;;
     esac
   done <<< "$PYOUT"
@@ -168,28 +200,57 @@ cmd_check() {
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
   add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
 
-  local i n p st sua tm key age
+  local i n p st sua tm smt key age base lim skew ref desde
   for ((i = 0; i < ${#S_NAME[@]}; i++)); do
     [ "${S_VIVO[i]}" = 1 ] || continue
     n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"
-    sua="${S_SUA[i]}"; tm="${S_TM[i]}"; key="$n@$p"
+    sua="${S_SUA[i]}"; tm="${S_TM[i]}"; smt="${S_SMT[i]}"; key="$n@$p"
+    # Relogio: data mais de 60 s no futuro e descartada (vira "desconhecida") e sinalizada como RELOGIO.
+    lim=$(( now + 60 )); skew=0
+    if [ "$sua" -gt "$lim" ] || [ "$smt" -gt "$lim" ] || [ "$tm" -gt "$lim" ]; then skew=1; fi
+    [ "$sua" -le "$lim" ] || sua=0
+    [ "$smt" -le "$lim" ] || smt=0
+    [ "$tm" -le "$lim" ] || tm=0
+    # Base da idade de waiting/idle: statusUpdatedAt; sem ele (ausente, zero ou futuro), o mtime da sessao.
+    base=$(( sua > 0 ? sua : smt ))
     alive["$n"]=1
     if [ -e "$STATE_DIR/parada/$n" ]; then
       add_row "$n" parada "pid $p, parada ordenada"; continue
     fi
+    if [ "$skew" = 1 ]; then
+      add_des "RELOGIO $key" "RELOGIO: $n (pid $p) tem data no futuro (relogio desajustado); usada a outra fonte, se houver"
+    fi
+    # Sem data confiavel (base 0: ambas no futuro ou zeradas), a idade conta da primeira vez vista
+    # com este status e statusUpdatedAt bruto (desde_visto). Futuro nunca vira idade zero.
+    if [ "$st" = waiting ] || [ "$st" = idle ]; then
+      if [ "$base" -gt 0 ]; then desde=$base
+      else
+        desde_visto "$n" "$st:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE
+        if [ "$VISTO_FALHA" = 1 ]; then
+          add_des "ESTADO $key" "ESTADO: vigia sem estado utilizavel para $n (pid $p); idade indisponivel, revisar $STATE_DIR/vistos"
+          if [ "$st" = waiting ]; then add_row "$n" esperando "pid $p, estado do vigia indisponivel"
+          else add_row "$n" ociosa "pid $p, estado do vigia indisponivel"; fi
+          continue
+        fi
+      fi
+      if [ -z "$desde" ]; then
+        if [ "$st" = waiting ]; then add_row "$n" esperando "pid $p, sem data confiavel"
+        else add_row "$n" ociosa "pid $p, sem data confiavel"; fi
+        continue
+      fi
+      age=$(( now - desde )); [ "$age" -lt 0 ] && age=0
+    fi
     if [ "$st" = waiting ]; then
-      age=$(( sua > 0 ? now - sua : 0 ))
-      if [ "$sua" -gt 0 ] && [ "$age" -gt $(( esp * 60 )) ]; then
+      if [ "$age" -gt $(( esp * 60 )) ]; then
         add_row "$n" esperando "pid $p, aguarda ha $(( age / 60 )) min"
         add_des "ESPERANDO $key" "ESPERANDO: $n (pid $p) aguarda resposta ha $(( age / 60 )) min"
       else
-        add_row "$n" esperando "pid $p, waiting recente"
+        add_row "$n" esperando "pid $p, aguardando recente"
       fi
       continue
     fi
     if [ "$st" = idle ]; then
-      age=$(( sua > 0 ? now - sua : 0 ))
-      if [ "$sua" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
+      if [ "$age" -gt $(( ocio * 60 )) ]; then
         add_row "$n" ociosa_longa "pid $p, ociosa ha $(( age / 60 )) min"
         add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
       else
@@ -197,13 +258,51 @@ cmd_check() {
       fi
       continue
     fi
-    # A VERIFICAR (fora desta fatia): falta de delta de CPU da arvore do pid; por ora so o transcript.
-    if [ "$tm" -gt 0 ] && [ $(( now - tm )) -gt $(( trav * 60 )) ]; then
-      add_row "$n" travada "pid $p, transcript parado ha $(( (now - tm) / 60 )) min"
-      add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - tm) / 60 )) min"
+    # shell = comando (Bash em foreground ou modo "!") em execucao: estado proprio, nao e ocupada.
+    # Transcript parado e normal enquanto o comando roda; so alarma acima do limiar proprio (limiar_shell_min).
+    # Sem transcript, a idade vem do statusUpdatedAt (ou do mtime da sessao): sem nenhuma data, fica executando.
+    # O limiar e finito: um estado mal lido custa um alarme tardio, nunca silencio.
+    if [ "$st" = shell ]; then
+      if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
+      # Sem transcript e sem data confiavel (base 0): conta da primeira vez vista, como waiting e idle.
+      if [ "$tm" -eq 0 ] && [ "$base" -eq 0 ]; then
+        desde_visto "$n" "shell:${S_SUA[i]}" "$dry"; ref=${VISTO_DESDE:-0}
+        if [ "$VISTO_FALHA" = 1 ]; then
+          add_des "ESTADO $key" "ESTADO: vigia sem estado utilizavel para $n (pid $p); idade indisponivel, revisar $STATE_DIR/vistos"
+          add_row "$n" desconhecida "pid $p, estado do vigia indisponivel"
+          continue
+        fi
+      fi
+      if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( shel * 60 )) ]; then
+        if [ "$tm" -gt 0 ]; then
+          add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min"
+          add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - ref) / 60 )) min, transcript sem gravar"
+        else
+          add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min, sem transcript"
+          add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - ref) / 60 )) min, sem transcript nem gravacao de status"
+        fi
+      else
+        add_row "$n" executando "pid $p, comando em execucao"
+      fi
       continue
     fi
-    add_row "$n" ocupada "pid $p"
+    # A VERIFICAR (fora desta fatia): falta de delta de CPU da arvore do pid; por ora so o transcript.
+    if [ "$tm" -gt 0 ]; then
+      if [ $(( now - tm )) -gt $(( trav * 60 )) ]; then
+        add_row "$n" travada "pid $p, transcript parado ha $(( (now - tm) / 60 )) min"
+        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - tm) / 60 )) min"
+      else
+        add_row "$n" ocupada "pid $p"
+      fi
+      continue
+    fi
+    # Busy sem transcript: statusUpdatedAt nao anda durante o turno. Recente = evidencia de ocupada.
+    # Antigo = desconhecida, sem alarme: um turno longo sem transcript e indistinguivel de um travamento.
+    if [ "$base" -gt 0 ] && [ $(( now - base )) -le $(( trav * 60 )) ]; then
+      add_row "$n" ocupada "pid $p, sem transcript (status recente)"
+    else
+      add_row "$n" desconhecida "pid $p, sem transcript (estado desconhecido)"
+    fi
   done
 
   # Morta: esperada sem nenhum processo vivo (precedencia: parada > morta).
@@ -271,8 +370,9 @@ cmd_status() {
     $1 < lim { next }
     {
       s = $2; e = $3
-      # Disponivel = ocupada ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
-      if (e != "parada") { tot[s]++; if (e == "ocupada" || e == "ociosa") oc[s]++ }
+      # Disponivel = ocupada, executando ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
+      # desconhecida (sem transcript, sem prova de travamento) nao entra na conta: nao e nem disponivel nem parada.
+      if (e != "parada" && e != "desconhecida") { tot[s]++; if (e == "ocupada" || e == "executando" || e == "ociosa") oc[s]++ }
       # Tempo em esperando = soma dos intervalos entre passadas consecutivas da mesma sessao
       # cuja passada anterior estava em "esperando" (o log nao guarda o intervalo).
       if ((s in pe) && pe[s] == "esperando") esp[s] += $1 - pt[s]
