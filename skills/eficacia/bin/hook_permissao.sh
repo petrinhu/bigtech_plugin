@@ -9,7 +9,10 @@
 #   Bash: "<wrapper> <programa> <subcomando> (+N args[, composto])"
 #     - atribuicoes iniciais NOME=valor e flags do wrapper sao descartadas, sem gravar nada;
 #     - wrapper gravado so se for sudo, env, nohup, time, command, exec ou nice (sem os args);
-#     - programa = basename do primeiro token; so minusculas, hifen, ate 20 caracteres; senao "?";
+#     - programa = basename do primeiro token; ^[a-z][a-z0-9+.-]{0,23}$, sem prefixo de token
+#       (sk-, sk_, ghp, gho, glpat-, xox[abpr]-, github, akia, asia, npm_, pypi-, slack, aws; sem
+#       caixa), e sem digito quando passa de 12 caracteres; senao "?". Flags de wrapper com valor
+#       (sudo -p/-u/..., env -u, nice -n, time -f/-o, exec -a) consomem o valor, que nao e gravado;
 #     - subcomando = proximo token, so se casar ^[a-z][a-z-]{0,19}$; senao omitido;
 #     - N = tokens restantes; "composto" se o comando tem &&, ||, ;, |, crase, $( ou quebra de linha.
 #   Ferramenta com file_path: grava o caminho, limitado a 200 caracteres.
@@ -35,12 +38,44 @@ PY_PERM='
 import glob, json, os, re, shlex, sys, time
 WRAP = ("sudo", "env", "nohup", "time", "command", "exec", "nice")
 ATRIB = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-PROG = re.compile(r"^[a-z][a-z-]{0,19}$")
 SUB = re.compile(r"^[a-z][a-z-]{0,19}$")
 CHAVE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,29}$")
 FERR = re.compile(r"^[A-Za-z0-9_.:-]{1,60}$")
+PROG_FORMA = re.compile(r"^[a-z][a-z0-9+.\-]{0,23}$")
+PROG_PREF = re.compile(r"^(?:sk[-_]|ghp|gho|glpat-|xox[abpr]-|github|akia|asia|npm_|pypi-|slack|aws)", re.I)
+# Flags de wrapper que recebem valor no token seguinte (o valor nunca e gravado).
+WRAP_VAL = {
+    "sudo": {"-C", "-D", "-g", "-h", "-p", "-R", "-r", "-t", "-T", "-U", "-u",
+             "--close-from", "--command-timeout", "--chdir", "--group", "--host",
+             "--other-user", "--prompt", "--role", "--type", "--user", "--chroot"},
+    "env": {"-u", "-C", "-S"},
+    "nice": {"-n"},
+    "time": {"-f", "-o"},
+    "exec": {"-a"},
+}
+def prog_ok(p):
+    if not PROG_FORMA.fullmatch(p):
+        return False
+    if PROG_PREF.match(p):
+        return False
+    if len(p) > 12 and re.search(r"[0-9]", p):
+        return False
+    return True
 def lim(v):
     return " ".join(str(v).split())
+def pula_wrapper(w, toks):
+    vals = WRAP_VAL.get(w, set())
+    while toks:
+        t = toks[0]
+        if ATRIB.match(t):
+            toks = toks[1:]
+            continue
+        if not t.startswith("-"):
+            break
+        toks = toks[1:]
+        if t in vals and toks:
+            toks = toks[1:]
+    return toks
 def resumo_bash(cmd):
     composto = any(s in cmd for s in ("&&", "||", ";", "|", "`", "$(", "\n", "\r"))
     try:
@@ -53,15 +88,13 @@ def resumo_bash(cmd):
             toks = toks[1:]
         elif os.path.basename(toks[0]) in WRAP and not wrapper:
             wrapper = os.path.basename(toks[0])
-            toks = toks[1:]
-            while toks and (toks[0].startswith("-") or ATRIB.match(toks[0])):
-                toks = toks[1:]
+            toks = pula_wrapper(wrapper, toks[1:])
         else:
             break
     prog, sub, rest = "?", "", []
     if toks:
         p = os.path.basename(toks[0])
-        prog = p if PROG.match(p) else "?"
+        prog = p if prog_ok(p) else "?"
         rest = toks[1:]
         if rest and SUB.match(rest[0]):
             sub = rest[0]
