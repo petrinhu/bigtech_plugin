@@ -1,3 +1,18 @@
+## [2.3.9] - 2026-12-02
+
+Patch: CI is green on every job (ruff, gitleaks, Windows), the local pre-CI gate matches the CI, and several hook, tab_pendencias and agent fixes are in. The ruff gate in preci is required and ruff is pinned; gitleaks is pinned to 8.30.1 with a narrow exception for two prose lines; the no_mdash opt-in test and git detection work on Windows. The drain post-check and the intake keep valid same-id residuals. tdd-guard.json warns on wrongly typed fields and keeps previously valid values accepted. caio-caio and software-architect gain NOT-for boundaries. The ANPD incident deadline is 3 business days (Res. CD/ANPD 15/2024, art. 6). Stale pointers are fixed. No hook events, commands or triggers change.
+
+Patch: a CI fica verde em todos os jobs (ruff, gitleaks, Windows), o gate de pre-CI local bate com a CI, e entram várias correções de hooks, tab_pendencias e agents. O gate ruff do preci passa a ser obrigatório e o ruff é fixado; o gitleaks é fixado em 8.30.1 com uma exceção estreita para duas linhas de prosa; o teste do opt-in no_mdash e a detecção do git funcionam no Windows. O drain pós-checagem e o intake mantêm resíduos válidos de mesmo id. O tdd-guard.json avisa campos com tipo errado e mantém aceitos os valores que já eram válidos. caio-caio e software-architect ganham limites de NÃO-É. O prazo de incidente à ANPD é de 3 dias úteis (Res. CD/ANPD 15/2024, art. 6). Ponteiros desatualizados foram corrigidos. Nenhum evento, comando ou gatilho de hook muda.
+
+### Changed
+
+- **CI verde (ruff, gitleaks, Windows).** `preci.sh` exige o ruff, com versão fixada em `requirements-dev.txt` (0.17.6). O gitleaks fica em 8.30.1 e ignora duas fingerprints de prosa de checklist de senha (`.gitleaksignore`). A detecção do git no `no_mdash_staged.py` usa `shutil.which`, que acha `git.exe` no Windows (I18N-O6).
+- **Drain e intake com mesmo id.** A pós-checagem do drain confere o resíduo que acabou de gravar; o intake mantém resíduos válidos de mesmo id e recusa os inválidos (fail-closed) (I18N-O6).
+- **tdd-guard.json.** Avisa campos com tipo errado; valores que já eram válidos seguem aceitos (CONS-R10).
+- **Limites de NÃO-É.** `caio-caio` e `software-architect` ganham limites de escopo alinhados ao CTO (CONS-08).
+- **Prazo ANPD.** Incidente: 3 dias úteis, conforme a Res. CD/ANPD 15/2024, art. 6 (CONS-12B).
+- **Ponteiros.** Links quebrados e referências de inventário corrigidos (CONS-R8).
+
 ## [2.3.8] - 2026-12-01
 
 Patch: the plugin's no_mdash hook now honors the per-project opt-in (`.no_mdash.json` at the repo root) and ships its own copy of `no_mdash.py`, so the staged-files gate no longer fails closed on a machine without `~/.claude`. The shipped copy has no personal paths or names; its code matches the canon. Hook events, commands and triggers are unchanged.
