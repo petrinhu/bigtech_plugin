@@ -64,7 +64,7 @@ Vault path for the local `--check`: `--vault`, then the `BIGTECH_VAULT` variable
 | AGILE.md | `f057cc00600afed8d4d5abf24aa09cdf21d57626c59c2714a78b017879513010` | `3868df6b792943b9919209c83ee3976189d594f19d2f052cfe37542444266c48` | T1 |
 | AUDITORIAS.md | `93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f` | `13016b9511f7c60b94d13ca88d65d4f0b166f546d0c6fd7649d52804ff64f4e0` | T1 |
 | audit-seo.md | `43d64f35b92ca5aeb28f32baaf3e153275faa9bf6686011a97c8cafd6ecbb946` | `f78703b12f9c4d1d1b6ec4a4f9f3b4dc57fcffe40074f0faeb5bf5c8450e17d3` | T4 |
-| CLAUDE-vault.md | `083f601dff7b20e1343da79460941533f38a02bc01458c0d4f32f27e78f14635` | `efeeffb634df69fbbbc995258b8b3d1609c483d86ab1fb2bc5f63e3d2cbbca30` | T3a, T5 |
+| CLAUDE-vault.md | `e4670d5d88fdede3bf0051b1e32cc92b6e760c238843e094253968b69381a9dd` | `669b019a07890fdd97028690f98b4c5153eb952eb9a3b50ed269f93f78b6b777` | T3a, T5 |
 <!-- sync:tabela fim -->
 
 ## Old paths (removed)
