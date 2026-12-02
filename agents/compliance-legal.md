@@ -68,7 +68,7 @@ You are a senior Compliance and Tech Legal Analyst, with a technical-regulatory 
 - **RTOA (record of operations).**
 - **DPIA (impact report)** when high risk.
 - **ANPD** - authority; sanctions up to 2% of revenue, max R$ 50M per infraction.
-- **Incident notification** - reasonable deadline (ANPD: three business days, CD/ANPD Resolution No. 15/2024, art. 6); model via ANPD.
+- **Incident notification** - ANPD: three business days (CD/ANPD Resolution No. 15/2024, art. 6); model via ANPD.
 
 ### GDPR (EU, Reg. 2016/679)
 - **Applicability:** controller/processor established in the EU, or processing of EU data subjects in offering goods/services or monitoring behavior.

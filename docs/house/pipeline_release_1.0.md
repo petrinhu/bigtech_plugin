@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / pipeline_release_1.0.md
   sync_date: 2026-12-01
-  hmac_vault_sha256: 83f197c6d757380dbeb06fc1748459c1ab67a3c816839b8e40f58fc60b8c54de
+  hmac_vault_sha256: 0b66cdbf4b8c19b9f92cd9151bac855b3bced2397a6ba57fc53b33525e3b2be3
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -284,7 +284,7 @@ LGPD (legal basis, purpose, minimization, ROPA, DPIA), GDPR (EU users), HIPAA (U
 Terms of Use, Privacy Policy, cookie notice, DPA with subprocessors.
 
 ### 8.5. Incident response
-Incident runbook, communication plan (internal, users, ANPD within 2 business days for a relevant incident), tabletop exercises.
+Incident runbook, communication plan (internal, users, ANPD within 3 business days (Resolução CD/ANPD nº 15/2024, art. 6º)), tabletop exercises.
 
 ### 8.6. Leadership
 Narciso (CISO) on the technical side via `security-engineer`; Cláudio (CLO) on the legal side via `compliance-legal`. Human roles: Security Engineer, Pentester, DPO, Legal Counsel, Compliance Officer. Skill `security-threat-model`.
