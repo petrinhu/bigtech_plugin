@@ -19,3 +19,4 @@ ignore = [
 [lint.per-file-ignores]
 # Suite de testes: fixtures e unpacks parciais sao comuns.
 "hooks/tests/**" = ["RUF059", "SIM115"]
+"skills/tab_pendencias/tests/**" = ["RUF059", "SIM115"]
