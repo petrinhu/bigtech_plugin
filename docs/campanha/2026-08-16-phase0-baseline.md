@@ -17,11 +17,11 @@ Artefatos machine-readable:
 
 ## 0.1 Freeze / backup baseline
 
-### plugin_bigtech
+### proj_exemplo
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/plugin_bigtech` |
+| Path | `/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo` |
 | HEAD | `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
 | Branch | `main` |
 | Dirty | `?? PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md` + artefatos `docs/campanha/` desta fase |
@@ -35,7 +35,7 @@ Artefatos machine-readable:
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/.claude` |
+| Path | `/home/usuario/.claude` |
 | HEAD | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
 | Branch | `main...github/main` (limpo no momento da medição) |
 | Remote | `github` → `git@github.com:petrinhu/claude-memory.git` |
@@ -46,7 +46,7 @@ Artefatos machine-readable:
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias` |
+| Path | `/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias` |
 | HEAD | `0546c53ef5f97dc03975832842c8a73ef3c99e1f` |
 | Branch | `main` (limpo) |
 | `origin` | `git@github.com:petrinhu/tab_pendencias.git` |
@@ -58,7 +58,7 @@ Artefatos machine-readable:
 
 | Repo | Path local | OK? |
 |---|---|:---:|
-| plugin_bigtech | cwd acima | ✅ |
+| proj_exemplo | cwd acima | ✅ |
 | claude-memory | `~/.claude` | ✅ |
 | tab_pendencias product | `Projects/tab_pendencias` | ✅ |
 
@@ -220,7 +220,7 @@ Hooks flagged bigtech/TDD/tab (6):
 | UserPromptSubmit | `python3 ~/.claude/hooks/bigtech_reinforce.py` |
 | UserPromptSubmit | `python3 …/tab_pendencias_reminder.py` |
 
-Outros hooks globais (não bigtech): `no_mdash.py`, `trash-guard.py`, `play_den_den_alert.sh` (vários eventos), `pubmed_fda_crosslink.py`, `session_models_apply.py`, `regua_glintfx.py`.
+Outros hooks globais (não bigtech): `no_mdash.py`, `trash-guard.py`, `play_den_den_alert.sh` (vários eventos), `pubmed_fda_crosslink.py`, `session_models_apply.py`, `regua_exemplo.py`.
 
 ### Diff plugin × vault (hooks)
 
@@ -297,7 +297,7 @@ Rodado contra o TODO do **produto** tab_pendencias no ambiente de invocação:
 
 ### `todo_audit.py --profile casa`
 
-**plugin_bigtech/TODO.md:**
+**proj_exemplo/TODO.md:**
 
 - Achados: **38** (1 CRÍTICO, 36 IMPORTANTE, 1 COSMÉTICO)  
 - **CHK-11 CRÍTICO:** health conta 69 vs contagem independente 88 (delta 19)  

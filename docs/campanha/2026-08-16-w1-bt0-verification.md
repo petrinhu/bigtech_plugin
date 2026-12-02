@@ -45,8 +45,8 @@ Fonte: `docs/campanha/2026-08-16-phase0-baseline.md` (blob HEAD `d45f8d7…`) e 
 
 | Repo | Path | SHA documentado no freeze |
 |---|---|---|
-| plugin_bigtech | `…/Projects/plugin_bigtech` | `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
-| claude-memory (`~/.claude`) | `/home/petrus/.claude` | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
+| proj_exemplo | `…/Projects/proj_exemplo` | `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
+| claude-memory (`~/.claude`) | `~/.claude` | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
 | tab_pendencias (produto) | `…/Projects/tab_pendencias` | `0546c53ef5f97dc03975832842c8a73ef3c99e1f` |
 
 ### Re-medição (comandos)
@@ -253,7 +253,7 @@ git -C ~/.claude status --porcelain
 | `settings.json` | ~21346 B, gitignored | 21346 B | não |
 | Deleções tracked | — | 0 | não |
 
-Sujeira no vault = **memórias do projeto plugin_bigtech** (2 modificadas + 2 untracked). Não é agent/skill/hook/settings. Não constitui destruição de arquivo vivo da constelação.
+Sujeira no vault = **memórias do projeto proj_exemplo** (2 modificadas + 2 untracked). Não é agent/skill/hook/settings. Não constitui destruição de arquivo vivo da constelação.
 
 **PASS.** Se no futuro alguém apagar `~/.claude/agents` ou hooks, esta afirmação caduca — re-medir.
 

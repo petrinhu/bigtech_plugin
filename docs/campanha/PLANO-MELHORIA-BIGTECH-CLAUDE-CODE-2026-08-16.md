@@ -41,7 +41,7 @@ Sinônimos legados neste arquivo (“[sonnet][mais recente]”, etc.) leem-se pe
 
 | Manual | Path canônico no vault do líder |
 |---|---|
-| Contrato / DoD | `/home/petrus/IDrive/Documentos/projetos_claudebrain/CONTRACT.md` |
+| Contrato / DoD | `/home/usuario/IDrive/Documentos/projetos_claudebrain/CONTRACT.md` |
 | Testes | `.../TESTES.md` |
 | Tooling por papel | `.../TOOLING.md` |
 | Pipeline de release | `.../pipeline_release_1.0.md` |

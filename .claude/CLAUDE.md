@@ -1,4 +1,4 @@
-# CLAUDE.md - plugin_bigtech (sessão local)
+# CLAUDE.md - proj_exemplo (sessão local)
 
 > Preferências e contexto **deste repositório**. Preferências universais da casa vivem em `~/.claude/CLAUDE.md`.  
 > **Não** reescreve o [LLM.md](../LLM.md) (roteiro de instalação do plugin).

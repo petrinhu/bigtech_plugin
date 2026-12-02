@@ -126,7 +126,7 @@ Push de `claude-memory` só com autorização do líder nesse contexto.
    - `bigtech_session_init`, `bigtech_porte_reminder`, `bigtech_reinforce`
    - `tdd_guard`, `tdd_runner` (+ `tdd_common` se só existir para eles)
    - shim `tab_pendencias_reminder` se o produto já registrar o reminder
-2. **Manter** overlay: `no_mdash`, `trash-guard`, `token_alert_*`, `pubmed_fda_crosslink`, `regua_glintfx`, `session_models_apply`, den-den / som, etc.
+2. **Manter** overlay: `no_mdash`, `trash-guard`, `token_alert_*`, `pubmed_fda_crosslink`, `regua_exemplo`, `session_models_apply`, den-den / som, etc.
 3. Prova: um `SessionStart` no perfil isolado **e** (depois) no vivo gera **uma** linha de hook core, não duas.
 4. Backup do `settings.json` **não** vai para o repo do plugin (segredos).
 

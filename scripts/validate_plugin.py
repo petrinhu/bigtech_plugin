@@ -8,7 +8,7 @@ aceitacao da secao 4.1 da spec:
   1. ZERO wikilinks `[[ ]]` fora de blocos/trechos de codigo. A unica excecao
      legitima sao atributos C++ ([[nodiscard]], [[likely]], [[maybe_unused]], ...)
      dentro de uma fence de codigo (``` ... ```) ou de inline-code (`...`).
-  2. ZERO paths locais (`/home/petrus`, `~/.claude`). Vale para `.md` e, dentro
+  2. ZERO paths locais (`/home/<usuario>`, `~/.claude`). Vale para `.md` e, dentro
      de `skills/`, tambem para `.py`, `.sh` e `.json`.
   3. ZERO termos pessoais do autor e de projetos privados (ver PERSONAL_TERMS).
      Vale para `.md` e, dentro de `skills/`, tambem para `.py`, `.sh` e `.json`.
@@ -111,22 +111,13 @@ CPP_ATTRIBUTES = {
 # Termos pessoais do autor-soberano. Determinístico e conservador: so o que prende
 # o produto a IDENTIDADE/INFRA do autor. "soberano/lider supremo" isolado NAO entra
 # (é a transferencia de titulo ao usuario, spec 4.2 — feature, nao vazamento).
-PERSONAL_TERMS = (
-    r"petrus",
-    r"petrinhu",
-    r"kaiser",
-    r"petrinhu@yahoo\.com\.br",
-    r"yahoo\.com\.br",
-    # Projetos e pessoas privados (CONS-03, incluido em 20/11/2026).
-    r"gusworld",
-    r"glintfx",
-    r"drpetrus",
-    r"justi[cç]a federal",
-)
+PERSONAL_TERMS: tuple[str, ...] = ()
+# Identidade do autor, dominio pessoal e nomes de pessoas/orgaos NAO ficam no codigo:
+# todos vem do arquivo local (ver `termos_privados_path`), para nao sair versionado.
 
 # Paths locais proibidos.
 LOCAL_PATHS = (
-    r"/home/petrus",
+    r"/home/[A-Za-z0-9_-]+/",
     r"~/\.claude",
 )
 
@@ -158,8 +149,13 @@ RE_HOUSE_LOCAL_PATH = re.compile("|".join(HOUSE_LOCAL_PATHS), re.IGNORECASE)
 
 def padrao_pessoal(termos_extra: tuple[str, ...] = ()) -> re.Pattern[str]:
     """Regex dos termos pessoais: lista publica + termos locais (com fronteira de palavra)."""
-    extras = tuple(r"(?<!\w)" + re.escape(t) + r"(?!\w)" for t in termos_extra)
-    return re.compile("|".join(PERSONAL_TERMS + extras), re.IGNORECASE)
+    # Fronteira: so letra e digito colam; "_", "-" e qualquer outro caractere separam.
+    extras = tuple(
+        r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])" for t in termos_extra
+    )
+    alternativas = PERSONAL_TERMS + extras
+    # Sem nenhum termo, alternativa vazia casaria tudo: padrao que nunca casa.
+    return re.compile("|".join(alternativas) if alternativas else r"(?!)", re.IGNORECASE)
 
 
 def termos_privados_path() -> Path:
@@ -199,12 +195,15 @@ class DimensionResult:
     name: str
     description: str
     violations: list[Violation] = field(default_factory=list)
+    skipped: bool = False
 
     @property
     def ok(self) -> bool:
         return not self.violations
 
     def status(self) -> str:
+        if self.skipped:
+            return "SKIPPED"
         return "PASS" if self.ok else "FAIL"
 
 
@@ -274,6 +273,26 @@ def _candidatos_disco(root: Path) -> list[str]:
                 if path.is_file()
             )
     return out
+
+
+def collect_personal_files(root: Path) -> list[Path]:
+    """Termo pessoal: todo arquivo versionado fora de docs/house (sem filtro de pasta)."""
+    if repo_git_raiz(root):
+        candidatos = _candidatos_git(root)
+    else:
+        candidatos = [
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.is_file() and ".git" not in p.relative_to(root).parts
+        ]
+    files: list[Path] = []
+    for rel in sorted(set(candidatos)):
+        if is_house_path(rel):
+            continue
+        path = root / rel
+        if path.is_file():
+            files.append(path)
+    return files
 
 
 def collect_files(root: Path) -> list[Path]:
@@ -448,11 +467,12 @@ def is_house_path(rel: str) -> bool:
 
 
 def run(
-    root: Path, termos_extra: tuple[str, ...] = ()
+    root: Path, termos_extra: tuple[str, ...] | None = ()
 ) -> tuple[list[DimensionResult], int, int]:
+    """termos_extra None = arquivo local ausente: a dimensao pessoal fica SKIPPED."""
     files = collect_files(root)
     md_count = 0
-    re_pessoal = padrao_pessoal(termos_extra)
+    re_pessoal = None if termos_extra is None else padrao_pessoal(termos_extra)
 
     dims = {
         "wikilinks": DimensionResult(
@@ -460,7 +480,7 @@ def run(
             "ZERO `[[ ]]` fora de codigo (excecao: atributos C++ em fence)",
         ),
         "local_paths": DimensionResult(
-            "local_paths", "ZERO paths locais (/home/petrus, ~/.claude)"
+            "local_paths", "ZERO paths locais (/home/<usuario>, ~/.claude)"
         ),
         "personal": DimensionResult(
             "personal", "ZERO termos pessoais do autor e de projetos privados (PERSONAL_TERMS)"
@@ -487,7 +507,6 @@ def run(
         dims["local_paths"].violations.extend(
             check_regex_dim(rel, lines, RE_HOUSE_LOCAL_PATH if house else RE_LOCAL_PATH)
         )
-        dims["personal"].violations.extend(check_regex_dim(rel, lines, re_pessoal))
         if path.suffix == ".md":
             # Dimensao 5 (links orfaos) vale tambem para docs/house (CONS-13): sem excecao.
             dims["orphan_links"].violations.extend(
@@ -497,6 +516,19 @@ def run(
             md_count += 1
             dims["wikilinks"].violations.extend(
                 check_wikilinks(rel, lines, code_flags)
+            )
+
+    if re_pessoal is None:
+        dims["personal"].skipped = True
+    else:
+        for path in collect_personal_files(root):
+            rel = path.relative_to(root).as_posix()
+            bruto = path.read_bytes()
+            if b"\x00" in bruto[:8192]:  # binario (PNG, PDF, ...): nao e texto para varrer
+                continue
+            text = bruto.decode("utf-8", errors="replace")
+            dims["personal"].violations.extend(
+                check_regex_dim(rel, text.splitlines(), re_pessoal)
             )
 
     if md_count == 0:
@@ -538,7 +570,7 @@ def main() -> int:
         return 1
     caminho_termos = termos_privados_path()
     termos_extra = carregar_termos_privados(caminho_termos)
-    results, exit_code, n_files = run(root, termos_extra or ())
+    results, exit_code, n_files = run(root, termos_extra)
 
     print("== Gate ZERO-ORFAOS (spec 4.1) -- plugin bigtech ==")
     print(f"raiz: {root}")
@@ -569,7 +601,13 @@ def main() -> int:
     print("-" * 72)
     overall = "PASS" if exit_code == 0 else "FAIL"
     failed = [d.name for d in results if not d.ok]
-    if exit_code == 0:
+    skipped = [d.name for d in results if d.skipped]
+    if exit_code == 0 and skipped:
+        print(
+            "RESULTADO: SKIPPED: sem termos privados locais; dimensao(oes) "
+            f"nao verificada(s): {', '.join(skipped)}"
+        )
+    elif exit_code == 0:
         print(f"RESULTADO: {overall}: todas as 5 dimensoes do gate 4.1 limpas.")
     else:
         print(f"RESULTADO: {overall}: dimensoes com violacao: {', '.join(failed)}")

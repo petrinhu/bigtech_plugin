@@ -71,7 +71,7 @@ Nenhum FAIL material. Residuais abaixo **não** impedem ✅.
 
 ```
 == Gate ZERO-ORFAOS (spec 4.1) -- plugin bigtech ==
-raiz: …/plugin_bigtech
+raiz: …/proj_exemplo
 escopo: agents, skills, docs (exceto docs/superpowers, docs/auditoria, docs/submission, docs/campanha, docs/house)
 arquivos .md validados: 74
 [PASS] wikilinks     ZERO `[[ ]]` fora de codigo  (0)

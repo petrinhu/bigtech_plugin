@@ -72,7 +72,7 @@ Cada um dos **10** manuais começa com o bloco HTML:
 <!--
   docs/house sync
   origem: vault claudebrain / <NOME>
-  path_vault: /home/petrus/IDrive/Documentos/projetos_claudebrain/<NOME>
+  path_vault: /home/usuario/IDrive/Documentos/projetos_claudebrain/<NOME>
   sync_date: 2026-08-16
   regra: se o usuário tiver o vault, o vault prevalece em conflito material; senão use esta cópia.
   sem segredos: não incluir tokens/credenciais
@@ -202,7 +202,7 @@ TODO BT-2 estava em 🔍 desde o intake; esta verificação promove só esse ID.
 
 1. **Cutover de paths** ainda pendente: `docs/manuals/` e manuais soltos em `docs/{TOOLING,ORG,pipeline_*,lideranca_*}.md` continuam. House-plan § Residual; fora do escopo de BT-2.
 2. **Wikilinks `[[…]]`** do vault nos corpos: no plugin são texto. Plano já declara opt-in posterior.
-3. **`path_vault` é path de máquina** (`/home/petrus/IDrive/...`). Origem da cópia, não segredo; quem clona o produto usa o body, não o path.
+3. **`path_vault` é path de máquina** (`/home/usuario/IDrive/...`). Origem da cópia, não segredo; quem clona o produto usa o body, não o path.
 4. **Re-sync futuro** se o vault andar. Hoje body ainda == vault (provado).
 5. Nota WSJF em `TODO.md` (~L185) ainda diz “Itens 🔍 (BT-0/2/3/4)” — prosa velha após BT-0 ✅; **não** editada aqui (não tocar outros BT / não alargar escopo).
 

@@ -59,16 +59,13 @@ def test_en_t4_dominio_pessoal_vira_placeholder_ancorado_no_rotulo_ingles() -> N
 
 
 def test_en_vault_inteiro_em_ingles_sai_sem_dado_pessoal() -> None:
-    vault_en = "\n".join(
-        [
-            "# ORG",
-            LINHA_AUTORIDADE_EN,
-            "- [[Projects/" + "site_" + "consultorio]] · [[Areas]]",
-            LINHA_CWD_VAULT_EN,
-            LINHA_DOMINIO_EN,
-            "Caminho: /home/" + "pet" + "rus/IDrive/arquivo.md",
-            "",
-        ]
+    vault_en = (
+        "# ORG\n"
+        f"{LINHA_AUTORIDADE_EN}\n"
+        "- [[Projects/proj_exemplo_b]] · [[Areas]]\n"
+        f"{LINHA_CWD_VAULT_EN}\n"
+        f"{LINHA_DOMINIO_EN}\n"
+        "Caminho: /home/usuario/IDrive/arquivo.md\n"
     )
     corpo, cont = sh.aplicar_transformacoes(vault_en)
     assert "pet" + "rus" not in corpo

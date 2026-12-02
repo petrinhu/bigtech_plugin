@@ -4,8 +4,8 @@
   "slice": "BT-3",
   "status": "implemented_pending_verification",
   "repos": {
-    "plugin_bigtech": {
-      "path": "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/plugin_bigtech",
+    "proj_exemplo": {
+      "path": "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo",
       "head_at_measurement_base": "1bfc8008b35103dea29ae0688f6ba961ca4218de",
       "note": "head may advance when this metrics file is committed",
       "branch": "main",

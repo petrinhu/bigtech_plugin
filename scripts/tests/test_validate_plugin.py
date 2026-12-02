@@ -23,6 +23,14 @@ if str(SCRIPTS) not in sys.path:
 
 import validate_plugin as vp
 
+
+@pytest.fixture(autouse=True)
+def _termos_privados_sinteticos(tmp_path_factory, monkeypatch):
+    """Termos privados de teste vem de arquivo temporario, nunca do ~/.config real."""
+    arq = tmp_path_factory.mktemp("termos") / "termos_privados.txt"
+    arq.write_text("termo-exemplo-a\ntermo-exemplo-b\ntermo-exemplo-c\ntermo exemplo d\n", encoding="utf-8")
+    monkeypatch.setenv(vp.TERMOS_PRIVADOS_ENV, str(arq))
+
 VALIDATOR = SCRIPTS / "validate_plugin.py"
 
 SKILL_LIMPA = "---\nname: demo\n---\n\nSkill de exemplo sem referencias pessoais.\n"
@@ -38,17 +46,21 @@ def _base(root: Path) -> None:
     _write(root / "skills/demo/SKILL.md", SKILL_LIMPA)
 
 
+def _termos_extra() -> tuple[str, ...]:
+    return vp.carregar_termos_privados(vp.termos_privados_path()) or ()
+
+
 def _exit_code(root: Path) -> int:
-    return vp.run(root)[1]
+    return vp.run(root, _termos_extra())[1]
 
 
 def _violacoes(root: Path) -> set[tuple[str, str]]:
-    results, _code, _n = vp.run(root)
+    results, _code, _n = vp.run(root, _termos_extra())
     return {(d.name, v.path) for d in results for v in d.violations}
 
 
 def _relatorio(root: Path) -> str:
-    results, _code, _n = vp.run(root)
+    results, _code, _n = vp.run(root, _termos_extra())
     return "\n".join(
         f"[{d.status()}] {d.name}: " + "; ".join(str(v) for v in d.violations)
         for d in results
@@ -92,14 +104,14 @@ def test_aceita_mencao_a_agent_que_agora_entra_no_plugin(tmp_path, rel, content)
 @pytest.mark.parametrize(
     "termo",
     [
-        "gusworld",
-        "GusWorld",
-        "glintfx",
-        "GlintFx",
-        "drpetrus",
-        "Justiça Federal",
-        "justica federal",
-        "JUSTIÇA FEDERAL",
+        "termo-exemplo-a",
+        "Termo-Exemplo-A",
+        "termo-exemplo-b",
+        "Termo-Exemplo-B",
+        "termo-exemplo-c",
+        "Termo Exemplo D",
+        "termo exemplo d",
+        "TERMO EXEMPLO D",
     ],
 )
 def test_reprova_termo_pessoal_novo_em_markdown(tmp_path, termo):
@@ -118,7 +130,7 @@ def test_reprova_termo_pessoal_novo_em_markdown(tmp_path, termo):
 )
 @pytest.mark.parametrize(
     "termo,dimensao",
-    [("/home/petrus/projetos", "local_paths"), ("GusWorld", "personal")],
+    [("/home/usuario/projetos", "local_paths"), ("Termo-Exemplo-A", "personal")],
 )
 def test_reprova_caminho_local_ou_termo_pessoal_em_codigo_de_skill(
     tmp_path, arquivo, termo, dimensao
@@ -174,7 +186,7 @@ def test_cli_reprova_raiz_inexistente(tmp_path):
 
 def test_cli_reprova_termo_pessoal_com_exit_1(tmp_path):
     _base(tmp_path)
-    _write(tmp_path / "agents/x.md", "Autor: GusWorld\n")
+    _write(tmp_path / "agents/x.md", "Autor: Termo-Exemplo-A\n")
 
     proc = subprocess.run(
         [sys.executable, str(VALIDATOR), "--root", str(tmp_path)],
@@ -214,7 +226,7 @@ def test_reprova_termo_pessoal_na_mesma_lista_de_fornecedores(tmp_path):
     _base(tmp_path)
     _write(
         tmp_path / "docs/guias/infra.md",
-        "Cloud (AWS/GCP/Azure) ou VPS (Hetzner, GusWorld) ou shared hosting.\n",
+        "Cloud (AWS/GCP/Azure) ou VPS (Hetzner, Termo-Exemplo-A) ou shared hosting.\n",
     )
 
     assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
@@ -237,7 +249,7 @@ def test_ignora_termo_pessoal_em_node_modules_nao_versionado(tmp_path):
     _git_init(tmp_path)
     _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
     _git_add(tmp_path, "skills/demo/SKILL.md")
-    _write(tmp_path / "skills/demo/node_modules/x.json", '{"autor": "GusWorld"}\n')
+    _write(tmp_path / "skills/demo/node_modules/x.json", '{"autor": "Termo-Exemplo-A"}\n')
 
     assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
 
@@ -245,7 +257,7 @@ def test_ignora_termo_pessoal_em_node_modules_nao_versionado(tmp_path):
 def test_reprova_mesmo_termo_pessoal_em_arquivo_versionado(tmp_path):
     _git_init(tmp_path)
     _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
-    _write(tmp_path / "skills/demo/config.json", '{"autor": "GusWorld"}\n')
+    _write(tmp_path / "skills/demo/config.json", '{"autor": "Termo-Exemplo-A"}\n')
     _git_add(tmp_path, "skills/demo/SKILL.md", "skills/demo/config.json")
 
     assert ("personal", "skills/demo/config.json") in _violacoes(tmp_path), _relatorio(
@@ -325,3 +337,83 @@ def test_reprova_claude_plugin_root_apontando_para_alvo_inexistente(tmp_path):
         "Manual: [sumiu](${CLAUDE_PLUGIN_ROOT}/docs/house/MANUAL_QUE_NAO_EXISTE.md).\n",
     )
     assert ("orphan_links", "agents/demo-agent.md") in _violacoes(tmp_path), _relatorio(tmp_path)
+
+
+# --- Fronteira de palavra: "_" tambem separa (mesma regra do sync_house, DA-87) ---
+
+
+def test_reprova_termo_pessoal_colado_por_underscore(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "docs/guia.md", "Arquivo nome_termo-exemplo-a_final.md\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_nao_reprova_termo_pessoal_como_prefixo_de_palavra_maior(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "docs/guia.md", "Texto termo-exemplo-ab sem marca.\n")
+
+    assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
+
+
+# --- Escopo do termo pessoal: todo arquivo versionado fora de docs/house -----
+
+
+def test_reprova_termo_pessoal_em_arquivo_fora_do_escopo_de_skills(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "README.md", "Projeto termo-exemplo-a de teste.\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_reprova_termo_pessoal_em_changelog_sem_pasta_de_escopo(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "CHANGELOG.md", "## 1.0.0\n- termo-exemplo-b\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+# --- Sem arquivo local: a dimensao pessoal aparece como SKIPPED, nunca PASS ----
+
+
+def test_sem_arquivo_de_termos_dimensao_pessoal_fica_skipped(tmp_path):
+    _base(tmp_path)
+
+    results, code, _n = vp.run(tmp_path, None)
+    pessoal = next(d for d in results if d.name == "personal")
+
+    assert pessoal.status() == "SKIPPED", _relatorio(tmp_path)
+    assert code == 0
+
+
+# --- Termo pessoal em arquivo versionado fora de docs/house; binario fica fora ---
+
+
+def test_reprova_termo_pessoal_em_readme_versionado(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    _write(tmp_path / "README.md", "Projeto termo-exemplo-a de teste.\n")
+    _git_add(tmp_path, "skills/demo/SKILL.md", "README.md")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_reprova_termo_pessoal_em_docs_campanha_versionado(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    _write(tmp_path / "docs/campanha/relatorio.md", "Medido em termo-exemplo-b.\n")
+    _git_add(tmp_path, "skills/demo/SKILL.md", "docs/campanha/relatorio.md")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_binario_versionado_com_termo_nao_e_varrido(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    (tmp_path / "docs/campanha").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "docs/campanha/captura.bin").write_bytes(
+        b"\x89PNG\x00\x00termo-exemplo-c\x00\x01"
+    )
+    _git_add(tmp_path, "skills/demo/SKILL.md", "docs/campanha/captura.bin")
+
+    assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)

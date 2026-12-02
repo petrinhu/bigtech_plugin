@@ -41,12 +41,12 @@ assert_eq "$(ls "$(wc_sessions_dir)")" "sid-B" "reap preserva sid vivo"
 # cada assert de deteccao de antes existe aqui um equivalente que roda a
 # MESMA entrada e cobra o MESMO veredicto (secao 9.2 da spec).
 : > "$(wc_findings_file)"
-line_cd1='{"__CURSOR":"c1","MESSAGE_ID":"fc2e22bc6ee647b6b90729ab34a250b1","COREDUMP_SIGNAL":"6","COREDUMP_EXE":"/opt/exemplo/Projects/loucura_c_asm/build/bin/libcore_consumer","COREDUMP_TIMESTAMP":"1784454486651229"}'
+line_cd1='{"__CURSOR":"c1","MESSAGE_ID":"fc2e22bc6ee647b6b90729ab34a250b1","COREDUMP_SIGNAL":"6","COREDUMP_EXE":"/opt/exemplo/Projects/proj_exemplo/build/bin/libcore_consumer","COREDUMP_TIMESTAMP":"1784454486651229"}'
 line_cd2='{"__CURSOR":"c2","MESSAGE_ID":"fc2e22bc6ee647b6b90729ab34a250b1","COREDUMP_SIGNAL":"11","COREDUMP_EXE":"/var/tmp/aud_sec_probes/probe_alloc","COREDUMP_TIMESTAMP":"1784454635763262"}'
 wc_parse_coredump "$line_cd1"
 wc_parse_coredump "$line_cd2"
 got_cd="$(jq -c 'select(.kind=="coredump")' "$(wc_findings_file)" | jq -s -c .)"
-exp_cd='[{"kind":"coredump","ts":1784454486,"sig":6,"exe":"/opt/exemplo/Projects/loucura_c_asm/build/bin/libcore_consumer"},{"kind":"coredump","ts":1784454635,"sig":11,"exe":"/var/tmp/aud_sec_probes/probe_alloc"}]'
+exp_cd='[{"kind":"coredump","ts":1784454486,"sig":6,"exe":"/opt/exemplo/Projects/proj_exemplo/build/bin/libcore_consumer"},{"kind":"coredump","ts":1784454635,"sig":11,"exe":"/var/tmp/aud_sec_probes/probe_alloc"}]'
 assert_eq "$got_cd" "$exp_cd" "wc_parse_coredump: paridade com wc_detect_coredumps de antes (ts/sig/exe)"
 
 : > "$(wc_findings_file)"
@@ -104,7 +104,7 @@ cat > "$WATCHCODE_BASELINE_FILE" <<'BL'
 BL
 wc_baseline_match "/var/tmp/aud_sec_probes/probe_alloc" && r=sim || r=nao
 assert_eq "$r" "sim" "baseline casa sonda de sanitizer"
-wc_baseline_match "/opt/exemplo/Projects/loucura_c_asm/build/bin/libcore_consumer" && r=sim || r=nao
+wc_baseline_match "/opt/exemplo/Projects/proj_exemplo/build/bin/libcore_consumer" && r=sim || r=nao
 assert_eq "$r" "nao" "baseline NAO casa binario de produto"
 
 SCOPE="/opt/exemplo/Projects/appatual"; PROOT="/opt/exemplo/Projects"
