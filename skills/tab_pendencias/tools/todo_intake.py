@@ -1916,8 +1916,9 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
     if route == ROUTE_LOCAL_INTEGRATION:
         _write_journal(candidate, journal_dir)
         novo = _build_l0_text(text, table, candidate)
-        # TAB-ADD-007: apos montar a linha, limpa residual com o mesmo id
-        novo = _strip_inbox_id(novo, (candidate.item_id or "").strip())
+        # TAB-ADD-007: apos montar a linha, limpa residual com o mesmo id.
+        # So linhas sem [triage] valido: residual valido de mesmo id sobrevive.
+        novo = _strip_inbox_id_classifiable(novo, (candidate.item_id or "").strip())
         ok, motivo = _provar_invariantes(
             novo, old_table=table, route=route,
             expected_item_delta=1, preserve_raw_ids=True,
@@ -1987,8 +1988,9 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
             preserve_except = None
             use_preserve_raw = False
 
-        # TAB-ADD-007: strip residual com o mesmo id antes da prova/escrita
-        novo = _strip_inbox_id(novo, (candidate.item_id or "").strip())
+        # TAB-ADD-007: strip residual com o mesmo id antes da prova/escrita;
+        # so linhas sem [triage] valido (residual valido de mesmo id sobrevive).
+        novo = _strip_inbox_id_classifiable(novo, (candidate.item_id or "").strip())
 
         ok, motivo = _provar_invariantes(
             novo, old_table=table, route=effective_route,
