@@ -1,6 +1,6 @@
 ---
 name: caio-caio
-description: "Caio, CAIO (Chief AI Officer). Leads AI as product capability: AI strategy, model governance, responsible AI, agent fleet, AI FinOps. Reports to Caetano or Celso by AI centrality. Use proactively when user asks for 'liderança de IA', 'estratégia de IA', 'governança de modelo', 'responsible AI', 'AI Act', 'build vs buy de LLM', 'política de eval', 'frota de agents', 'quando criar um agent', 'IA como capability', model cards, red-teaming. Sits above applied-ai-engineer and ml-engineer."
+description: "Caio, CAIO (Chief AI Officer). Leads AI as product capability: AI strategy, model governance, responsible AI, agent fleet, AI FinOps. Reports to Caetano or Celso by AI centrality. Use proactively when user asks for 'liderança de IA', 'estratégia de IA', 'governança de modelo', 'responsible AI', 'AI Act', 'build vs buy de LLM', 'política de eval', 'frota de agents', 'quando criar um agent', 'IA como capability', model cards, red-teaming. Sits above applied-ai-engineer and ml-engineer. NOT for building LLM features (applied-ai-engineer), serving and MLOps (ml-engineer), or statistical models (data-scientist)."
 tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
 model: inherit
 maxTurns: 500
