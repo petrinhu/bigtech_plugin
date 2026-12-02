@@ -12,6 +12,7 @@ teste importa o modulo: a fronteira testada e o stdout do processo.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -97,3 +98,46 @@ def test_sem_sinal_devolve_so_continue(tmp_path):
     repo.mkdir()  # nao e git e nao tem TODO.md: nenhum sinal
     saida = _rodar("SessionStart", repo, tmp_path)
     assert saida == {"continue": True}
+
+
+# Texto de SessionStart/UserPromptSubmit e lido pelo MODELO (additionalContext),
+# nunca pelo lider: deve sair em ingles (I18N-O6). Ancora em ingles por sinal e
+# lista de palavras pt-br que nao podem sobrar. Os IDs TAB_* continuam pt-br-free.
+_ANCORAS_EN = {
+    "TAB_TODO_CREATE_REQUIRED": "no TODO.md",
+    "TAB_STATUS_SYNC_RECOMMENDED": "has not been touched",
+    "TAB_TRIAGE_REQUIRED": "needs triage",
+    "TAB_CONCURRENT_INBOX_PRESENT": "must drain",
+    "TAB_LEADER_DECISION_AGED": "leader decision",
+    "TAB_VERIFICATION_AGING": "Pendente verificação",
+    "TAB_INTAKE_RECOVERY_REQUIRED": "orphans",
+}
+_PALAVRAS_PTBR = re.compile(
+    r"\b(Repositorio|Ha|nao|deve|Decisao|envelheceu|Apresentar|Rode|Acao|barata|"
+    r"orfaos|recuperacao|descobertas|triagem|drenar|sessao|principal|Itens|"
+    r"tocada|idempotente|seguro|proximo|reordena|Considere|envelhecido|"
+    r"concorrente|verdes|feche|confira|acumulam)\b"
+)
+
+
+def test_texto_ao_modelo_sai_em_ingles_para_todo_sinal(tmp_path):
+    tools = os.path.join(ROOT, "skills", "tab_pendencias", "tools")
+    codigo = (
+        "import json, sys\n"
+        f"sys.path.insert(0, {tools!r})\n"
+        "import session_signals as SS\n"
+        "rep = SS.SignalReport(signals=[SS.Signal(id=s, active=True, reasons=[])\n"
+        "                               for s in SS.SIGNAL_IDS])\n"
+        "print(json.dumps(SS.format_human(rep)))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", codigo], capture_output=True, text=True,
+        env=_env(tmp_path), cwd=str(tmp_path), timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    linhas = json.loads(proc.stdout.strip()).splitlines()
+    assert len(linhas) == len(_ANCORAS_EN), linhas
+    for sinal, ancora in _ANCORAS_EN.items():
+        linha = next(ln for ln in linhas if ln.startswith(sinal + ":"))
+        assert ancora in linha, linha
+        assert not _PALAVRAS_PTBR.search(linha), f"pt-br no texto ao modelo: {linha}"
