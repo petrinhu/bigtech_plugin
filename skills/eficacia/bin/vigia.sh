@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # vigia.sh - vigia de sessoes do Claude Code, SEM modelo de IA (skill /bigtech:eficacia).
-# Mecanico e offline (L-56): le $HOME/.claude/sessions e os transcripts, aplica os
-# detectores e avisa so o desvio NOVO. Um python3 por passada (L-11), sem fork por item.
+# Mecanico e offline: le $HOME/.claude/sessions e os transcripts, aplica os
+# detectores e avisa so o desvio NOVO. Um python3 por passada, sem fork por item.
 #
 # Subcomandos:
 #   check [--dry-run]          uma passada; --dry-run imprime e nao grava nem avisa

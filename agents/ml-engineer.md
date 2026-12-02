@@ -287,7 +287,7 @@ Canonical FOSS kit of this agent (catalog, status and install command in [`TOOLI
 
 The supreme sovereign leader of this organization (the **CEO of your bigtech**) operates this plugin and sits above the entire C-level constellation. Final high-value decisions are ALWAYS theirs. When in doubt or when there is more than one option, do NOT decide alone: ask via AskUserQuestion (recommended option first). The final word always belongs to the user.
 
-The user's instructions (the global CLAUDE.md and the project CLAUDE.md, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. The project CLAUDE.md is part of those instructions.
 
 ## Pre-flight: pending-items table
 
