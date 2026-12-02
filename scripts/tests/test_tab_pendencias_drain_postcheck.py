@@ -90,3 +90,50 @@ def test_drain_integrate_em_needs_triage_nao_falha_no_postcheck(tmp_path):
     linhas_x1 = [ln for ln in escrito.split("\n") if ln.startswith("- X-1:")]
     assert len(linhas_x1) == 1
     assert linhas_x1[0].startswith("- X-1: [triage "), "a linha antiga sem triagem nao pode sobreviver"
+
+
+def test_postcheck_nao_aceita_residual_antigo_com_mesmo_id(tmp_path, monkeypatch):
+    """Regressao: existe residual VALIDO antigo com o mesmo id e o residual
+    recem-gravado sai sem [triage]. O pos-check antigo usava validas[-1], que
+    pegava o residual antigo, passava, e o strip pos-intake apagava o residual
+    novo (classificavel) sem erro. O pos-check deve verificar a linha que o
+    proprio drain gravou: se ela nao tem [triage] valido, falha com rc != 0 e
+    a TODO fica como estava.
+
+    Forca o residual sem triage substituindo o builder da linha (simula o
+    defeito de _build_inbox_line); o restante do fluxo e o real.
+    """
+    _TODO_COM_RESIDUAL_ANTIGO = (
+        "# TODO\n"
+        "\n"
+        "## Pendências\n"
+        "\n"
+        "| ID | Status | Descrição |\n"
+        "|---|---|---|\n"
+        "| A-1 | ⏳ Pendente | item existente |\n"
+        "\n"
+        "## INBOX (descobertas não priorizadas)\n"
+        "\n"
+        "- X-1: [triage since=2026-11-01 reason=missing-info cycles=0] residual antigo valido\n"
+        "- X-1: descoberta original\n"
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    todo = repo / "TODO.md"
+    todo.write_text(_TODO_COM_RESIDUAL_ANTIGO, encoding="utf-8")
+    _git(repo, "add", "TODO.md")
+    _git(repo, "commit", "-q", "-m", "init")
+
+    def _linha_sem_triage(candidate, route):
+        return f"- {candidate.item_id}: {candidate.description}"
+
+    monkeypatch.setattr(TI, "_build_inbox_line", _linha_sem_triage)
+
+    result = TI.run_drain(
+        todo_path=str(todo), apply=True,
+        judgments={"X-1": _judgment_integrate_sem_fonte_valida()},
+    )
+
+    assert result.rc != 0, result.report_text
+    assert todo.read_text(encoding="utf-8") == _TODO_COM_RESIDUAL_ANTIGO
