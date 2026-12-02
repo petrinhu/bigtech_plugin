@@ -36,9 +36,9 @@ Monorepo layout (D-4): Python scripts here; POSIX shims + `_chain.sh` in
 
 **Residual INBOX** is an **exception queue**, not the normal discovery queue. The normal
 path for new work is `todo_intake.py` (via the `--add` skill or the CLI). See
-`docs/adr/0002-maquina-de-estados-de-intake-e-inbox-como-fila-de-excecao.md` (repository
-ADR of the standalone project, outside this package)
-and [`../references/frescor-da-tabela.md`](../references/frescor-da-tabela.md).
+ADR 0002 (intake state machine and INBOX as an exception queue), which belongs to the
+standalone project and is not shipped in this package, and
+[`../references/frescor-da-tabela.md`](../references/frescor-da-tabela.md).
 
 **Canonical file order (LAYOUT-1, since 2026-08-19):** title -> preamble ->
 `## INBOX` -> optional prose -> **table** -> **EOF right after the table**. The INBOX
