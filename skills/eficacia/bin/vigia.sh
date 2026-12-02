@@ -42,7 +42,8 @@ vigia_notify() {
 }
 
 # Leitura unica: python3 -I le config e sessoes e devolve TSV. Nunca abre os .key.
-# Linhas: C<esp><trav><auto><ociosa> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo>
+# Linhas: C<esp><trav><auto><ociosa><shell> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo><mtime_sessao_s>
+# statusUpdatedAt ausente ou zero: a idade de waiting/idle vem do mtime do arquivo de sessao (EFI-2).
 # updatedAt NAO e usado como batimento (nao confiavel).
 PY_READ='
 import glob, json, os, re, sys
@@ -62,6 +63,7 @@ try:
     trav = int(cfg.get("limiar_travada_min", 15))
     auto = int(cfg.get("bandeira_auto_min", 30))
     ocio = int(cfg.get("limiar_ociosa_min", 10))
+    shel = int(cfg.get("limiar_shell_min", 60))
     nomes = cfg.get("esperadas", [])
     if not isinstance(nomes, list):
         raise ValueError("esperadas deve ser lista")
@@ -69,7 +71,7 @@ except (OSError, ValueError, TypeError) as e:
     sys.stderr.write("vigia: config invalida em %s (%s)\n" % (cfg_path, e))
     sys.exit(2)
 
-print("C\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio))
+print("C\t%d\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio, shel))
 for n in nomes:
     print("E\t%s" % clean(n))
 
@@ -86,6 +88,10 @@ for p in sorted(glob.glob(os.path.join(sess_dir, "*.json"))):
         sua = int(float(d.get("statusUpdatedAt") or 0)) // 1000
     except (ValueError, TypeError):
         sua = 0
+    try:
+        smt = int(os.path.getmtime(p))
+    except OSError:
+        smt = 0
     cwd = str(d.get("cwd") or "")
     tm = 0
     if cwd:
@@ -97,7 +103,7 @@ for p in sorted(glob.glob(os.path.join(sess_dir, "*.json"))):
         except OSError:
             tm = 0
     vivo = 1 if os.path.exists("/proc/%d" % pid) else 0
-    print("S\t%d\t%s\t%s\t%d\t%d\t%d" % (pid, name, status, sua, tm, vivo))
+    print("S\t%d\t%s\t%s\t%d\t%d\t%d\t%d" % (pid, name, status, sua, tm, vivo, smt))
 '
 
 vigia_read() {
@@ -147,19 +153,19 @@ cmd_check() {
   done
 
   vigia_read
-  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 kind a b c d e f
-  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=()
+  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 shel=60 kind a b c d e f g
+  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=()
   local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
   declare -A alive=()
 
-  while IFS=$'\t' read -r kind a b c d e f; do
+  while IFS=$'\t' read -r kind a b c d e f g; do
     case "$kind" in
-      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio ;;
+      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; shel="$e"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio; fixnum shel ;;
       E) E_NAMES+=("$a") ;;
       S)
-        fixnum a; fixnum d; fixnum e; fixnum f
+        fixnum a; fixnum d; fixnum e; fixnum f; fixnum g
         S_PID+=("$a"); S_NAME+=("$b"); S_STATUS+=("$c")
-        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f")
+        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f"); S_SMT+=("$g")
         ;;
     esac
   done <<< "$PYOUT"
@@ -168,18 +174,20 @@ cmd_check() {
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
   add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
 
-  local i n p st sua tm key age
+  local i n p st sua tm smt key age base
   for ((i = 0; i < ${#S_NAME[@]}; i++)); do
     [ "${S_VIVO[i]}" = 1 ] || continue
     n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"
-    sua="${S_SUA[i]}"; tm="${S_TM[i]}"; key="$n@$p"
+    sua="${S_SUA[i]}"; tm="${S_TM[i]}"; smt="${S_SMT[i]}"; key="$n@$p"
+    # Base da idade de waiting/idle: statusUpdatedAt; sem ele (ausente ou zero), o mtime da sessao.
+    base=$(( sua > 0 ? sua : smt ))
     alive["$n"]=1
     if [ -e "$STATE_DIR/parada/$n" ]; then
       add_row "$n" parada "pid $p, parada ordenada"; continue
     fi
     if [ "$st" = waiting ]; then
-      age=$(( sua > 0 ? now - sua : 0 ))
-      if [ "$sua" -gt 0 ] && [ "$age" -gt $(( esp * 60 )) ]; then
+      age=$(( base > 0 ? now - base : 0 ))
+      if [ "$base" -gt 0 ] && [ "$age" -gt $(( esp * 60 )) ]; then
         add_row "$n" esperando "pid $p, aguarda ha $(( age / 60 )) min"
         add_des "ESPERANDO $key" "ESPERANDO: $n (pid $p) aguarda resposta ha $(( age / 60 )) min"
       else
@@ -188,12 +196,23 @@ cmd_check() {
       continue
     fi
     if [ "$st" = idle ]; then
-      age=$(( sua > 0 ? now - sua : 0 ))
-      if [ "$sua" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
+      age=$(( base > 0 ? now - base : 0 ))
+      if [ "$base" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
         add_row "$n" ociosa_longa "pid $p, ociosa ha $(( age / 60 )) min"
         add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
       else
         add_row "$n" ociosa "pid $p, ociosa recente"
+      fi
+      continue
+    fi
+    # shell = comando (Bash em foreground ou modo "!") em execucao: estado proprio, nao e ocupada.
+    # Transcript parado e normal enquanto o comando roda; so alarma acima do limiar proprio (limiar_shell_min).
+    if [ "$st" = shell ]; then
+      if [ "$tm" -gt 0 ] && [ $(( now - tm )) -gt $(( shel * 60 )) ]; then
+        add_row "$n" travada "pid $p, comando parado ha $(( (now - tm) / 60 )) min"
+        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - tm) / 60 )) min, transcript sem gravar"
+      else
+        add_row "$n" executando "pid $p, comando em execucao"
       fi
       continue
     fi
@@ -271,8 +290,8 @@ cmd_status() {
     $1 < lim { next }
     {
       s = $2; e = $3
-      # Disponivel = ocupada ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
-      if (e != "parada") { tot[s]++; if (e == "ocupada" || e == "ociosa") oc[s]++ }
+      # Disponivel = ocupada, executando ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
+      if (e != "parada") { tot[s]++; if (e == "ocupada" || e == "executando" || e == "ociosa") oc[s]++ }
       # Tempo em esperando = soma dos intervalos entre passadas consecutivas da mesma sessao
       # cuja passada anterior estava em "esperando" (o log nao guarda o intervalo).
       if ((s in pe) && pe[s] == "esperando") esp[s] += $1 - pt[s]

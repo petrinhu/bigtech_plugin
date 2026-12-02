@@ -19,7 +19,7 @@ One night of autonomous work, with two project sessions and one management sessi
 
 Efficacy does not grow without limit. What tends to zero is waiting and management overhead; the ceiling is the production cost of each delivery. Baseline of the origin night: availability close to zero, with two sessions stopped for more than five hours and the management spending about 130 turns without any action.
 
-Where to measure: `vigia.sh status` gives availability (fraction of the timer's passes in which the session was busy or recently idle, excluding ordered stops; an idle session past the threshold, logged as `ociosa_longa`, counts as not available) and the minutes waiting. The spend comes from the account's usage %, which only the leader sees and reports.
+Where to measure: `vigia.sh status` gives availability (fraction of the timer's passes in which the session was busy, running a command (`executando`) or recently idle, excluding ordered stops; an idle session past the threshold, logged as `ociosa_longa`, counts as not available) and the minutes waiting. The spend comes from the account's usage %, which only the leader sees and reports.
 
 ## Vocabulary
 
@@ -47,13 +47,13 @@ Where to measure: `vigia.sh status` gives availability (fraction of the timer's 
 
 ## Detectors
 
-**V** = verified (measured on the origin day or covered by the `vigia.sh` tests); **A** = to verify. The thresholds come from the config; the defaults are 10 min of waiting, 15 min of a stalled transcript and 10 min of idle. The idle default equals the waiting default (`limiar_ociosa_min`): an idle session with no work for longer than the waiting threshold is worth a look, and the value can be raised in the config if the leader's answers normally take longer.
+**V** = verified (measured on the origin day or covered by the `vigia.sh` tests); **A** = to verify. The thresholds come from the config; the defaults are 10 min of waiting, 15 min of a stalled transcript, 10 min of idle and 60 min of a stalled command (`limiar_shell_min`). The idle default equals the waiting default (`limiar_ociosa_min`): an idle session with no work for longer than the waiting threshold is worth a look, and the value can be raised in the config if the leader's answers normally take longer.
 
 | Situation | How to detect | State |
 |---|---|---|
 | Waiting for an answer | `status` equal to `waiting` in the session JSON and `now − statusUpdatedAt` above `limiar_espera_min` | V |
-| Busy but stuck | the project's `.jsonl` transcript stalled above `limiar_travada_min`; still missing: add the CPU of the pid's tree without progress and the absence of a ticket in the heavy-job queue | V (transcript), A (CPU and threshold) |
-| Idle (`OCIOSA`) | `status` equal to `idle` in the session JSON and `now − statusUpdatedAt` above `limiar_ociosa_min` becomes the deviation `OCIOSA`; a recent idle is a row `ociosa` with no deviation; an idle session never falls into `ocupada` or `travada`; an ordered stop (`parada/<nome>`) takes precedence | V |
+| Busy but stuck | `status` equal to `busy` and the project's `.jsonl` transcript stalled above `limiar_travada_min`; still missing: add the CPU of the pid's tree without progress and the absence of a ticket in the heavy-job queue | V (transcript), A (CPU and threshold) |
+| Idle (`OCIOSA`) | `status` equal to `idle` in the session JSON and `now − statusUpdatedAt` above `limiar_ociosa_min` becomes the deviation `OCIOSA`; when `statusUpdatedAt` is missing or zero, the age comes from the mtime of the session file (EFI-2), so waiting and idle still alarm; a recent idle is a row `ociosa` with no deviation; an idle session never falls into `ocupada` or `travada`; an ordered stop (`parada/<nome>`) takes precedence | V |
 | Dead | session in the `esperadas` list with no live process | V |
 | Ordered stop | file `parada/<nome>` in the state directory; never a deviation | V |
 | Permission prompt | blocks like a question; still to see whether it shows up as `waiting` | A |
@@ -63,7 +63,8 @@ Where to measure: `vigia.sh status` gives availability (fraction of the timer's 
 | Context full | outside the watchman: autocompact covers it | (outside) |
 | The session itself waiting | the `Notification` hook (matchers such as `permission_prompt` and `idle_prompt`) runs a command with no model and can alert the phone; not confirmed that `idle_prompt` fires on an AskUserQuestion (test writing to a file), and there is no "waiting for X s" event | A |
 | Another session ended | the `notify_when_idle` of SendMessage alerts once when another local session goes idle or exits (no token cost to subscribe, expires in 12 h, only the main conversation subscribes); serves for "finished", not for "waiting for the leader"; still to confirm whether it is the `notify_idle` of `peerFeatures` | A |
-| `status` values | `busy` and `waiting` are not documented; watch the file during an AskUserQuestion and a permission prompt. The JSON also carries `waitingFor`, which the watchman does not read yet | A |
+| Running a command (`executando`) | `status` equal to `shell` means a command is running (a foreground Bash tool or the `!` mode); the CLI UI shows it as "working". The transcript stays still while the command runs, so `shell` has its own state with no `TRAVADA` alarm until the transcript has stalled above `limiar_shell_min` (default 60 min, a larger threshold than `limiar_travada_min` so a truly hung command still alerts). Confidence: medium (about 70% that it is command execution, about 30% on the exact trigger); the Claude Code documentation does not define the `shell` status, so this is a gap of the CLI, not of the plugin | A |
+| `status` values | `busy`, `shell`, `idle` and `waiting` are not documented by Claude Code (the CHANGELOG only names busy, waiting and idle); watch the file during an AskUserQuestion, a permission prompt and a foreground command. The JSON also carries `waitingFor`, which the watchman does not read yet | A |
 | Leader presence | explicit flag (`vigia.sh dormir` and `vigia.sh acordar`); `IdleHint` and `LockedHint` from logind; never `UserPromptSubmit`, which also fires on cron ticks | V (flag), A (logind) |
 
 ## The 3 decision classes
@@ -102,7 +103,8 @@ Session loops die with `/compact`, restart and closing; the system timer survive
   "esperadas": ["projeto-a", "projeto-b"],
   "limiar_espera_min": 10,
   "limiar_travada_min": 15,
-  "limiar_ociosa_min": 10
+  "limiar_ociosa_min": 10,
+  "limiar_shell_min": 60
 }
 ```
 

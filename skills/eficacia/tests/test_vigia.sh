@@ -143,6 +143,69 @@ mkdir -p "$ISO/conf/bigtech"; printf '{"limiar_ociosa_min":25}\n' > "$ISO/conf/b
 out="$(env $IDLE_ENV bash "$VIGIA" check --dry-run 2>&1)"
 assert_not "$out" "OCIOSA: kappa" "i: limiar_ociosa_min na config e respeitado"
 
+echo "== shell (EFI-1): comando em execucao e estado proprio, sem TRAVADA no limiar de ocupada"
+# Sandbox proprio, fixtures com JSON escrito a mao (sem statusUpdatedAt de proposito nos casos de mtime).
+ESH="$SANDBOX/shell"
+mkdir -p "$ESH/home/.claude/sessions" "$ESH/home/.claude/projects"
+ESH_ENV="HOME=$ESH/home XDG_STATE_HOME=$ESH/state XDG_CONFIG_HOME=$ESH/conf"
+# mk_sh <nome> <idade_transcript_min|-> : status shell, statusUpdatedAt fresco; "-" = sem transcript
+mk_sh() {
+  local dir="$ESH/work/$1" slug
+  slug="$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
+  printf '{"pid":%s,"name":"%s","cwd":"%s","status":"shell","statusUpdatedAt":%s}\n' \
+    "$PID_VIVO" "$1" "$dir" "$NOW_MS" > "$ESH/home/.claude/sessions/$1.json"
+  if [ "$2" != - ]; then
+    mkdir -p "$ESH/home/.claude/projects/$slug"
+    : > "$ESH/home/.claude/projects/$slug/$1.jsonl"
+    touch -d "$2 minutes ago" "$ESH/home/.claude/projects/$slug/$1.jsonl"
+  fi
+}
+mk_sh shcurto 40   # shell, transcript parado ha 40 min: comando normal, nao e travada
+mk_sh shlongo 90   # shell, transcript parado ha 90 min: acima do limiar proprio (60)
+mk_sh shsemtr -    # shell sem transcript: nao alarma
+
+out="$(env $ESH_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_not "$out" "TRAVADA: shcurto" "a: shell com 40 min de transcript nao vira TRAVADA"
+assert_has "$out" "TRAVADA: shlongo" "b: shell com 90 min de transcript (acima de 60) ainda alarma TRAVADA"
+assert_not "$out" "TRAVADA: shsemtr" "c: shell sem transcript nao alarma"
+env $ESH_ENV bash "$VIGIA" check >/dev/null 2>&1
+env $ESH_ENV bash "$VIGIA" check >/dev/null 2>&1
+st_sh() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ESH/state/bigtech-eficacia/log.tsv"; }
+assert_eq "$(st_sh shcurto)" "executando" "d: log: shell recente registra executando"
+assert_eq "$(st_sh shsemtr)" "executando" "e: log: shell sem transcript registra executando"
+assert_eq "$(st_sh shlongo)" "travada" "f: log: shell acima do limiar registra travada"
+st_sh_out="$(env $ESH_ENV bash "$VIGIA" status 2>&1)"
+pct_sh() { printf '%s\n' "$st_sh_out" | awk -v s="$1" '$1==s{print $2; exit}'; }
+assert_eq "$(pct_sh shcurto)" "100.0%" "g: status: executando conta como disponivel"
+
+mkdir -p "$ESH/conf/bigtech"; printf '{"limiar_shell_min":120}\n' > "$ESH/conf/bigtech/eficacia.json"
+out="$(env $ESH_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_not "$out" "TRAVADA: shlongo" "h: limiar_shell_min na config e respeitado (90 min < 120)"
+
+echo "== mtime (EFI-2): sem statusUpdatedAt, a idade vem do mtime do arquivo de sessao"
+ETM="$SANDBOX/mtime"
+mkdir -p "$ETM/home/.claude/sessions" "$ETM/home/.claude/projects"
+ETM_ENV="HOME=$ETM/home XDG_STATE_HOME=$ETM/state XDG_CONFIG_HOME=$ETM/conf"
+# mk_ses <nome> <status> <campo_json|-> <idade_arquivo_min> : campo_json e o trecho extra (ou vazio)
+mk_ses() {
+  local f="$ETM/home/.claude/sessions/$1.json" extra=""
+  [ "$3" = - ] || extra=",\"statusUpdatedAt\":$3"
+  printf '{"pid":%s,"name":"%s","cwd":"%s","status":"%s"%s}\n' \
+    "$PID_VIVO" "$1" "$ETM/work/$1" "$2" "$extra" > "$f"
+  touch -d "$4 minutes ago" "$f"
+}
+mk_ses zeta  waiting -  20   # waiting sem statusUpdatedAt, arquivo de 20 min: ESPERANDO
+mk_ses eta   idle    0  20   # idle com statusUpdatedAt zero, arquivo de 20 min: OCIOSA
+mk_ses theta idle    -  0    # idle sem campo, arquivo agora: recente, sem desvio
+mk_ses iota  waiting "$NOW_MS" 60  # campo recente vence o mtime antigo: nao alarma
+
+out="$(env $ETM_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "ESPERANDO: zeta" "i: waiting sem statusUpdatedAt usa mtime e alarma ESPERANDO"
+assert_has "$out" "OCIOSA: eta" "j: idle com statusUpdatedAt 0 usa mtime e alarma OCIOSA"
+assert_not "$out" "OCIOSA: theta" "k: idle com mtime recente nao alarma"
+assert_not "$out" "ESPERANDO: iota" "l: statusUpdatedAt recente vence o mtime antigo"
+assert_not "$out" "OCIOSA: iota" "m: statusUpdatedAt recente vence o mtime antigo (idle)"
+
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 bash "$VIGIA" check --dry-run >/dev/null 2>&1; rc=$?

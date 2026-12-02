@@ -37,7 +37,7 @@ Use when there is no timer (a machine without systemd --user, or the timer not i
 
 Run `vigia.sh status` and show, per session and in total for the last 24 h:
 
-- **Availability:** the `disponibilidade` column (fraction of the passes in which the session was busy or recently idle, excluding ordered stops; an `OCIOSA` deviation, idle past `limiar_ociosa_min`, counts as not available).
+- **Availability:** the `disponibilidade` column (fraction of the passes in which the session was busy, running a command (`executando`, status `shell`) or recently idle, excluding ordered stops; an `OCIOSA` deviation, idle past `limiar_ociosa_min`, counts as not available).
 - **Cost of delay:** the measured part is the `esperando_min` column.
 - **Productivity** (accepted deliveries ÷ total spend) and **management overhead** (management spend ÷ production spend, target close to zero): the script does not measure them; build them with the accepted deliveries in the period and with the usage % the leader reports.
 - **Efficacy = Availability × Productivity.**
