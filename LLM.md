@@ -37,7 +37,7 @@ Package identity (confirmed in `.claude-plugin/plugin.json` and `.claude-plugin/
 
 Run these commands in a terminal, in order. Each step is a terminal command, not a slash command.
 
-**Warning: without the recommended dependencies, bigtech is heavily compromised.** Install the full bundle, `bigtech-completo`, which brings everything at once. If you decline the dependencies, know what stops working:
+**The recommended dependencies are not required:** bigtech works without them, but with fewer features. To get them all, install the full bundle, `bigtech-completo`, which brings everything at once. If you decline the dependencies, know what stops working:
 
 - **Without `superpowers`:** `/bigtech:proj_software` and `visual-design-director`, when they run in the main conversation (not inside an agent), lose the brainstorming (a conversation to settle an unclear request), the written plan, and the test-first cycle (TDD). Engineering agents keep working, just without that reference.
 - **Without `playwright`:** the session cannot control a browser (open a page, click, take a screenshot). `accessibility-specialist` loses browser checks. `playwright` downloads the `@playwright/mcp` package from the internet every time its server starts.
