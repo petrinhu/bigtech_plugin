@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / AGILE.md
   sync_date: 2026-12-01
-  hmac_vault_sha256: 90dcdf912582575561e4292c1b3277adc5bf5214921e89e8785bd129f92bfeab
+  hmac_vault_sha256: f057cc00600afed8d4d5abf24aa09cdf21d57626c59c2714a78b017879513010
   transformacoes: T1=2 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -285,7 +285,7 @@ The LLM must, when requested or when pertinent, calculate and present the follow
 
 2. **When planning:** Always structure into epics → stories → tasks. Never propose undecomposed work.
 
-3. **When estimating:** use story points (Fibonacci) only to order the backlog; to the leader, give the size in items, files and decisions, never in points or time (L-06). Never estimate in hours without an explicit request.
+3. **When estimating:** use story points (Fibonacci) only to order the backlog; to the leader, give the size in items, files and decisions, never in points or time. Never estimate in hours without an explicit request.
 
 4. **When proposing architecture:** Prioritize simplicity and modularity. Question any unnecessary complexity.
 

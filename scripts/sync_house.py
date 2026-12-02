@@ -293,6 +293,12 @@ def carregar_termos(vault: Path) -> Termos:
     return Termos(_pastas_de_primeiro_nivel(vault), privados, publicos)
 
 
+# Fronteira de nome em prosa: letra ou digito colam; "_" e "-" e qualquer outro
+# caractere separam (DA-87, correcao do revisor: "_" nao pode colar o nome).
+_BORDA_ANTES = r"(?<![^\W_])"
+_BORDA_DEPOIS = r"(?![^\W_])"
+
+
 def _alternativas(nomes: frozenset[str]) -> str:
     """Alternativa regex escapada; o nome mais longo vem primeiro."""
     ordenados = sorted(nomes, key=lambda n: (-len(n), n))
@@ -316,11 +322,11 @@ def _r1(corpo: str, termos: Termos) -> tuple[str, int]:
 
 
 def _r2(corpo: str, termos: Termos) -> tuple[str, int]:
-    """Prosa solta: so termos da lista local. Mesma fronteira do validate_plugin."""
+    """Prosa solta: so termos da lista local, com fronteira de palavra (ver _BORDA_ANTES)."""
     nomes = termos.privados
     if not nomes:
         return corpo, 0
-    rx = re.compile(r"(?<!\w)(?:" + _alternativas(nomes) + r")(?!\w)", re.IGNORECASE)
+    rx = re.compile(_BORDA_ANTES + "(?:" + _alternativas(nomes) + ")" + _BORDA_DEPOIS, re.IGNORECASE)
     return rx.subn(MARCA_NOME_PRIVADO, corpo)
 
 
@@ -339,7 +345,7 @@ def portao_nomes(corpo: str, termos: Termos) -> list[tuple[int, str]]:
     nomes = termos.gate()
     if not nomes:
         return []
-    rx = re.compile(r"(?<!\w)(?:" + _alternativas(nomes) + r")(?!\w)", re.IGNORECASE)
+    rx = re.compile(_BORDA_ANTES + "(?:" + _alternativas(nomes) + ")" + _BORDA_DEPOIS, re.IGNORECASE)
     achados: list[tuple[int, str]] = []
     for numero, linha in enumerate(corpo.splitlines(), start=1):
         achados.extend((numero, m.group(0)) for m in rx.finditer(linha))

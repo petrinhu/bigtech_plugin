@@ -128,14 +128,25 @@ def test_projeto_novo_em_caminho_sai_sozinho(tmp_path: Path, monkeypatch: pytest
 def test_r2_troca_termo_da_lista_em_prosa_com_fronteira() -> None:
     termos = sh.Termos(privados=frozenset({"gamma"}))
     novo, _ = sh.aplicar_nomes("O gamma e o gamma-x, mas nao gamma_y.", termos)
-    assert novo == f"O {MARCA} e o {MARCA}-x, mas nao gamma_y."
+    assert novo == f"O {MARCA} e o {MARCA}-x, mas nao {MARCA}_y."
 
 
 def test_r2_nao_troca_termo_que_e_parte_de_palavra_maior() -> None:
     termos = sh.Termos(privados=frozenset({"gam"}))
-    texto = "gamma gam_x xgam"
-    novo, _ = sh.aplicar_nomes(texto, termos)
-    assert novo == texto
+    novo, _ = sh.aplicar_nomes("gamma xgam gamx", termos)
+    assert novo == "gamma xgam gamx"
+
+
+def test_r2_trata_underscore_como_separador_nos_dois_lados() -> None:
+    termos = sh.Termos(privados=frozenset({"gamma"}))
+    novo, _ = sh.aplicar_nomes("gamma_x e x_gamma e x_gamma_y.", termos)
+    assert novo == f"{MARCA}_x e x_{MARCA} e x_{MARCA}_y."
+
+
+def test_portao_trata_underscore_como_separador_nos_dois_lados() -> None:
+    termos = sh.Termos(automaticos=frozenset({"beta"}))
+    achados = sh.portao_nomes("Veja beta_x e x_beta.\nSem nome aqui: betamax.\n", termos)
+    assert achados == [(1, "beta"), (1, "beta")]
 
 
 # ---------------------------------------------------------------------------
