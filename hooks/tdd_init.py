@@ -17,7 +17,20 @@ if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
 import tdd_common
 
-CMD_CPP = 'B=/var/tmp/builds/tdd/$(pwd | sha1sum | cut -c1-12); flock -w 60 -E 126 /var/tmp/pesado.lock nice -n 19 sh -c "{ [ -f $B/build.ninja ] || cmake -S . -B $B -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache >/dev/null; } && cmake --build $B && QT_QPA_PLATFORM=offscreen ctest --test-dir $B --output-on-failure --no-tests=error"'
+# Invariant: 60 x 2-min pesado cap (120 s) <= outer timeout 135 s;
+# outer timeout + pesado cleanup (~25 s) + runner slack <= timeout_sec 165 <= runner cap 170.
+# Queue busy or pesado missing -> 126 (not run, guard warns). A cap hit (124) -> 126, never red.
+CMD_CPP = (
+    'P="$HOME/.claude/bin/pesado"; '
+    '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
+    '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
+    'B=/var/tmp/builds/tdd/$(pwd | sha1sum | cut -c1-12); '
+    'timeout 135 "$P" --teto 2 -- sh -c "{ [ -f $B/build.ninja ] || cmake -S . -B $B -G Ninja '
+    '-DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '
+    '-DCMAKE_C_COMPILER_LAUNCHER=ccache >/dev/null; } && cmake --build $B && QT_QPA_PLATFORM=offscreen '
+    'ctest --test-dir $B --output-on-failure --no-tests=error"; '
+    'r=$?; [ "$r" -eq 124 ] && exit 126; exit "$r"'
+)
 
 COMMON_EXCLUDES = [
     "docs/**", "build/**", "build-*/**", "cmake-build-*/**", "third_party/**",
@@ -116,7 +129,7 @@ def propose(root):
         }
         excl = COMMON_EXCLUDES + EXTRA_EXCLUDES["python"]
     elif kind in ("cpp", "c"):
-        cfg = {"preset": "cpp-ctest", "test_command": CMD_CPP, "timeout_sec": 150}
+        cfg = {"preset": "cpp-ctest", "test_command": CMD_CPP, "timeout_sec": 165}
         if kind == "c":
             cfg["production_globs"] = ["**/*.c", "**/*.h"]
             cfg["test_globs"] = ["tests/**", "**/test_*.c", "**/*_test.c"]

@@ -84,3 +84,46 @@ def test_write_creates_file(tmp_path):
     cfg = json.loads((tmp_path / ".claude/tdd-guard.json").read_text())
     assert cfg["preset"] == "go-test"
     assert cfg["test_command"] == "go test ./..."
+
+
+FAKE_PESADO = (
+    '#!/bin/sh\n'
+    'if [ "$1" = "--fila" ]; then echo "$FAKE_FILA"; exit 0; fi\n'
+    'echo "$*" >> "$HOME/log"\n'
+    'exit ${FAKE_RC:-0}\n'
+)
+
+
+def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
+    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "src/a.cpp")
+    cfg = _propose(tmp_path)
+    tdd_init_cmd = cfg["test_command"]
+    assert "flock" not in tdd_init_cmd and "pesado.lock" not in tdd_init_cmd
+    assert cfg["timeout_sec"] == 165
+    if os.name == "nt":
+        pytest.skip("POSIX shell command")
+
+    pesado = _home / ".claude" / "bin" / "pesado"
+    pesado.parent.mkdir(parents=True)
+    pesado.write_text(FAKE_PESADO)
+    pesado.chmod(0o755)
+    log = _home / "log"
+
+    def run(fila, rc=None):
+        env = os.environ | {"HOME": str(_home), "FAKE_FILA": fila}
+        env.pop("FAKE_RC", None)
+        if rc is not None:
+            env["FAKE_RC"] = str(rc)
+        return subprocess.run(["sh", "-c", tdd_init_cmd], cwd=tmp_path, env=env,
+                              capture_output=True, text=True).returncode
+
+    assert run("TICKET x") == 126
+    assert not log.exists()
+    assert run("fila vazia", 8) == 8
+    assert run("fila vazia", 124) == 126
+    assert run("fila vazia", 0) == 0
+    assert "--teto 2 -- sh -c" in log.read_text()
+
+    pesado.unlink()
+    assert run("fila vazia") == 126
