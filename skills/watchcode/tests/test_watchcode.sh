@@ -720,9 +720,14 @@ assert_eq "$(pids_last_level)" "err" "D6: ultimo achado apos recuperacao continu
 assert_eq "$(cat "$PIDS_DIR/case7b_disabled")" "sim" "pids: fonte ausente no arranque -> sensor nasce inativo (disabled)"
 assert_eq "$(cat "$PIDS_DIR/case7b_count")" "0" "pids: sensor inativo nao grava nada em wc_pids_sense (estado explicito, nao silencio)"
 
-# caso extra: fallback de limite = MENOR valor numerico entre ulimit real e pids.max (secao 0.2)
+# caso extra: fallback de limite = MENOR valor numerico entre ulimit e pids.max (secao 0.2)
+# Hermetico: o ulimit do host varia (runner do CI tem 58121, a maquina local 4000).
+# Fixa-se o ulimit -u do bloco em 5000, ENTRE os dois pids.max usados (2000 e 8000),
+# para que o menor valor seja determinado pelo teste e nao pelo host. So a subshell
+# enxerga a funcao; lib.sh le o ulimit por "ulimit -u" e recebe o valor simulado.
 (
   unset WATCHCODE_PIDS_LIMIT
+  ulimit() { if [ "$#" -eq 1 ] && [ "$1" = "-u" ]; then echo 5000; else builtin ulimit "$@"; fi; }
   export WATCHCODE_PIDS_CURRENT_FILE="$PIDS_DIR/pids.cur.fb"
   printf '2000\n' > "$WATCHCODE_PIDS_CURRENT_FILE"
   real_ulimit="$(ulimit -u)"
@@ -985,6 +990,39 @@ r_local="$(env -u WATCHCODE_BASELINE_FILE HOME="$FAKE_HOME" bash -c '. "'"$DIR"'
 assert_eq "$r_local" "$FAKE_HOME/.config/bigtech/watchcode_baseline.txt" "sem env, com local: usa o local nao versionado"
 r_env="$(HOME="$FAKE_HOME" WATCHCODE_BASELINE_FILE=/opt/outra.txt bash -c '. "'"$DIR"'/bin/lib.sh"; wc_baseline_path')"
 assert_eq "$r_env" "/opt/outra.txt" "env WATCHCODE_BASELINE_FILE vence o local"
+
+# --- Regressao: corte do texto livre (_wc_safe_text) nunca quebra o JSON da linha ---
+# Bug: o corte era por caractere DEPOIS do escape JSON; se caia no meio de um
+# escape (\" partido, \uXXXX incompleto, \\ partido), a linha gravada saia JSON
+# invalido. Varre a fronteira de 300 chars com aspa, barra, controle e
+# barra dupla: para cada posicao, cada linha gravada precisa ser JSON valido.
+RG_DIR="$SANDBOX/rg"; mkdir -p "$RG_DIR"
+rg_casos=0
+for rg_n in $(seq 270 305); do
+  for rg_kind in aspa barra ctrl barra2; do
+    case "$rg_kind" in
+      aspa)  rg_tail='"tail' ;;
+      barra) rg_tail='\tail' ;;
+      ctrl)  rg_tail="$(printf '\001')tail" ;;
+      barra2) rg_tail='\\tail' ;;
+    esac
+    rg_msg="No space left on device $(printf 'x%.0s' $(seq "$rg_n"))$rg_tail"
+    rg_line="$(jq -cn --arg m "$rg_msg" '{_TRANSPORT:"kernel",MESSAGE:$m}')"
+    : > "$(wc_findings_file)"
+    wc_parse_disk "$rg_line"
+    rg_casos=$((rg_casos+1))
+    if ! python3 -c 'import json,sys
+for l in open(sys.argv[1], encoding="utf-8"):
+    json.loads(l)
+' "$(wc_findings_file)" 2>/dev/null; then
+      rg_ruim="$rg_n/$rg_kind"
+      break 2
+    fi
+    [ -s "$(wc_findings_file)" ] || { rg_ruim="$rg_n/$rg_kind (sem achado)"; break 2; }
+  done
+done
+if [ -z "${rg_ruim:-}" ]; then r=json_valido; else r="json_invalido em $rg_ruim"; fi
+assert_eq "$r" "json_valido" "Regressao corte: cada linha gravada e JSON valido com corte na fronteira de 300 (varreu $rg_casos casos: aspa/barra/controle/barra dupla, 270..305 chars)"
 
 echo "---"
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; else echo "$FAILS FALHA(S)"; exit 1; fi

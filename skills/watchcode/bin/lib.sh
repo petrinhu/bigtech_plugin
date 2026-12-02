@@ -530,7 +530,20 @@ _wc_safe() {
 # _wc_safe_text: linha de texto livre do kernel. O parser (wc_json_str) ja entrega
 # o valor com os escapes JSON do journal (passthrough, teste 2); aqui so se limita
 # o tamanho. Resultado em WC_SAFE. Nunca vai para comando.
-_wc_safe_text() { WC_SAFE="${1:0:300}"; }
+# O corte e FEITO POR TOKEN JSON (escape-aware): o valor ja esta escapado, entao
+# cortar por caractere pode partir um escape (barra pendente, \uXXXX incompleto)
+# e quebrar o JSON da linha gravada. Token = \uXXXX (6 chars), \X (2 chars) ou um
+# caractere. Um token que nao cabe inteiro nos 300 e descartado por inteiro.
+_wc_safe_text() {
+  local rest="$1" out="" tok re_tok='^(\\u[0-9a-fA-F]{4}|\\.|.)'
+  while [[ $rest =~ $re_tok ]]; do
+    tok="${BASH_REMATCH[1]}"
+    [ $(( ${#out} + ${#tok} )) -gt 300 ] && break
+    out+="$tok"
+    rest="${rest:${#tok}}"
+  done
+  WC_SAFE="$out"
+}
 
 wc_append_coredump() {
   _wc_safe "$3"

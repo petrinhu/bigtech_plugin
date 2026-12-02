@@ -192,6 +192,12 @@ jobs:
         if: runner.os == 'Linux'
         run: bash scripts/preci.sh
 
+      # Suite shell do watchcode (harness proprio, fora do preci.sh). So Linux:
+      # o teste usa bash, jq e python3 do runner ubuntu; nao roda no Windows.
+      - name: test_watchcode.sh (Ubuntu only)
+        if: runner.os == 'Linux'
+        run: bash skills/watchcode/tests/test_watchcode.sh
+
   # ---------------------------------------------------------------------
   # Containers: Debian 12, Fedora 41, Arch (sobre ubuntu-latest), so na tag.
   # Digests e padrao install reutilizados do tab_pendencias CI-2.
