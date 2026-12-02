@@ -128,9 +128,9 @@ jobs:
       - name: Instalar dependencias de teste
         run: pip install -r requirements-dev.txt
 
-      - name: pytest hooks/tests scripts/tests
+      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests
         if: runner.os == 'Windows'
-        run: python -m pytest hooks/tests scripts/tests -q
+        run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
 
       - name: validate_plugin (ZERO-ORFAOS)
         if: runner.os == 'Windows'
@@ -240,8 +240,8 @@ jobs:
       - name: PATH do venv
         run: echo "/tmp/venv/bin" >> "$GITHUB_PATH"
 
-      - name: pytest hooks/tests scripts/tests
-        run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests -q
+      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests
+        run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
 
       - name: validate_plugin (ZERO-ORFAOS)
         run: /tmp/venv/bin/python scripts/validate_plugin.py

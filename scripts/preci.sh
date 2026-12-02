@@ -9,7 +9,7 @@
 #
 # Gates (em ordem), sao 9 no total:
 #   1. Gate ZERO-ORFAOS (spec 4.1)   -> python3 scripts/validate_plugin.py
-#   2. Testes (hooks + scripts)      -> python3 -m pytest hooks/tests scripts/tests -q
+#   2. Testes (hooks + scripts + tab_pendencias) -> python3 -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
 #   3. JSON valido (4 manifestos)    -> python3 -m json.tool em cada um
 #   4. Paridade de versao            -> plugin.json == marketplace.json (plugins[0].version)
 #   5. Lint Python (ruff, obrigatorio) -> ruff check hooks/ scripts/  [ruff fixado em requirements-dev.txt]
@@ -101,14 +101,14 @@ else
 fi
 
 # =================================================================================
-# Gate 2 — Testes (hooks + scripts/gates)
+# Gate 2 — Testes (hooks + scripts/gates + skills/tab_pendencias/tests)
 # =================================================================================
-gate "Testes: pytest hooks/tests scripts/tests"
+gate "Testes: pytest hooks/tests scripts/tests skills/tab_pendencias/tests"
 if ! ${PY} -c 'import pytest' >/dev/null 2>&1; then
   fail "pytest nao instalado localmente. Instale com: ${PY} -m pip install pytest"
 fi
-if ${PY} -m pytest hooks/tests scripts/tests -q; then
-  pass "suite de testes (hooks + scripts) verde."
+if ${PY} -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q; then
+  pass "suite de testes (hooks + scripts + tab_pendencias) verde."
 else
   fail "pytest reprovou — veja a saida acima."
 fi

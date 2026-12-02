@@ -33,7 +33,7 @@ An opening without a matching closing is fail-closed: nothing is removed
 from there on, and the text keeps being counted normally.
 
 Specific exceptions (even in user-facing files):
-- content inside literal URLs (http://...)
+- content inside literal URLs (http and https forms)
 - content inside matched GLYPH_BLOCK_START/GLYPH_BLOCK_END pairs
 - files whose name contains "no_mdash" or "no-mdash" (rule tests)
 - binary files
