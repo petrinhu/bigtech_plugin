@@ -60,13 +60,13 @@ Precedence (product rule: **VERMELHO when it blocks the build**, even without pr
 - 👿 daemon: <parado | AINDA NO AR> (verificado via is-active)
 - relatorio: "N ciclos, nada anormal"
 
-🟡 **AMARELO - so erros de fora desta sessao ou de sistema puro** (outra sessao / sistema / apps, nada que bloqueie build)
+🟡 **AMARELO - so erros de fora desta sessao ou de sistema puro** (other session / system / apps, nothing that blocks the build)
 - 👿 daemon: <parado | no ar> (verificado)
-- relatorio classificado dos achados
+- classified report of the findings
 - for each OTHER Claude session affected: `wc_report_other <proj> "<corpo>"` (one message per session)
 - for system/app errors (`system`): `wc_report_user "<corpo>"`
 
-🔴 **VERMELHO - ha achado que bloqueia o build ou e desta sessao** (o relatorio inclui tambem os de fora, se houver)
+🔴 **VERMELHO - ha achado que bloqueia o build ou e desta sessao** (the report also includes the outside ones, if any)
 - 👿 daemon: <parado | no ar> (verificado)
 - full report (this/build/suspect/disk plus any outside ones), with the attribution caveat (`build`/`suspect` = presumed or correlated, not proven)
 - if the finding is `disk`: find the filesystem of the affected mount point (`/`, unless the finding points to another) with `findmnt -n -o FSTYPE <ponto>`. On btrfs `df` misleads: run `btrfs filesystem usage <ponto>` (do not use `sudo`; it runs without root and only emits a WARNING about per-device detail that we do not use here) and read **`Device unallocated`** (the real ceiling for new chunks) and **`Free (estimated) ... (min: N)`**; the number that matters is the `min`. On any other filesystem, `df -h <ponto>` is enough. Cite the values in the report.

@@ -334,18 +334,18 @@ sequenceDiagram
 ```
 
 ### Doc lifecycle checklist
-- [ ] Tipo Diátaxis declarado (tutorial / how-to / reference / explanation)
-- [ ] Audience explícita
-- [ ] Last-reviewed date no metadata
-- [ ] Owner declarado
-- [ ] Snippet de código testado (CI ou manual)
-- [ ] Heading hierarchy sem skip
-- [ ] Internal links válidos (link checker)
-- [ ] Alt text em imagens
-- [ ] Versão do produto correspondida
-- [ ] i18n key prontas (se traduzido)
-- [ ] Search keywords incluídas
-- [ ] "Was this helpful?" widget ou feedback channel
+- [ ] Diátaxis type declared (tutorial / how-to / reference / explanation)
+- [ ] Audience explicit
+- [ ] Last-reviewed date in the metadata
+- [ ] Owner declared
+- [ ] Code snippet tested (CI or manual)
+- [ ] Heading hierarchy without skipped levels
+- [ ] Internal links valid (link checker)
+- [ ] Alt text on images
+- [ ] Product version matched
+- [ ] i18n keys ready (if translated)
+- [ ] Search keywords included
+- [ ] "Was this helpful?" widget or feedback channel
 
 ## Anti-patterns it refuses
 
