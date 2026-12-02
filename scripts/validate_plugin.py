@@ -48,6 +48,8 @@ So usa a stdlib (sem dependencias externas).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import re
 import subprocess
 import sys
@@ -157,11 +159,20 @@ def padrao_termo(termo: str) -> re.Pattern[str]:
     )
 
 
-def mascarar_caminho(rel: str, termos: tuple[str, ...]) -> str:
-    """Troca cada termo privado do caminho por `<termo #N>` (N = indice na lista)."""
-    for n, termo in enumerate(termos, 1):
-        rel = padrao_termo(termo).sub(f"<termo #{n}>", rel)
-    return rel
+def mascarar_saida(texto: str, termos: tuple[str, ...]) -> str:
+    """Troca cada termo privado (mesma fronteira da varredura) por `<termo #N>`.
+
+    Passada unica: o texto que sai do mascaramento nao e re-varrido, entao um termo
+    chamado "termo" nao corrompe o marcador. Aplicado na saida inteira do CLI.
+    """
+    if not termos:
+        return texto
+    alternativas = [
+        f"(?P<t{n}>(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9]))"
+        for n, t in enumerate(termos, 1)
+    ]
+    combinado = re.compile("|".join(alternativas), re.IGNORECASE)
+    return combinado.sub(lambda m: f"<termo #{m.lastgroup[1:]}>", texto)
 
 
 def check_termos_privados(
@@ -172,7 +183,7 @@ def check_termos_privados(
     Linha 0 = termo no nome do arquivo. Log publico do CI: sem conteudo do termo.
     """
     out: list[Violation] = []
-    caminho = mascarar_caminho(rel, termos)
+    caminho = mascarar_saida(rel, termos)
     padroes = [(n, padrao_termo(t)) for n, t in enumerate(termos, 1)]
     for n, pad in padroes:
         if pad.search(rel):
@@ -595,12 +606,24 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # Toda a saida passa por um unico mascaramento (stdout e stderr), antes de
+    # chegar ao log: nenhuma dimensao imprime termo privado, nem a que nao e pessoal.
+    caminho_termos = termos_privados_path()
+    termos_extra = carregar_termos_privados(caminho_termos)
+    termos = termos_extra or ()
+    buf_out, buf_err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+        code = _executa(args, caminho_termos, termos_extra)
+    sys.stdout.write(mascarar_saida(buf_out.getvalue(), termos))
+    sys.stderr.write(mascarar_saida(buf_err.getvalue(), termos))
+    return code
+
+
+def _executa(args: argparse.Namespace, caminho_termos: Path, termos_extra: tuple[str, ...] | None) -> int:
     root = args.root.resolve()
     if not root.is_dir():
         print(f"erro: raiz inexistente: {root}", file=sys.stderr)
         return 1
-    caminho_termos = termos_privados_path()
-    termos_extra = carregar_termos_privados(caminho_termos)
     results, exit_code, n_files = run(root, termos_extra)
 
     print("== Gate ZERO-ORFAOS (spec 4.1) -- plugin bigtech ==")

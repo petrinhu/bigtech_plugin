@@ -468,3 +468,27 @@ def test_saida_sem_termo_privado_mantem_snippet_das_dimensoes_publicas(tmp_path)
     assert code == 1, saida
     assert "agents/x.md:1" in saida, saida
     assert "[[quebrado]]" in saida, saida
+
+
+TERMO_LINHA = "zq-termo-linha-teste"
+
+
+def test_linha_com_termo_wikilink_quebrado_caminho_e_orfao_mascara_termo_e_mantem_violacoes(tmp_path):
+    termo_file = tmp_path / "termos.txt"
+    termo_file.write_text(TERMO_LINHA + "\n", encoding="utf-8")
+    root = tmp_path / "arvore"
+    _base(root)
+    _write(
+        root / "agents/linha.md",
+        f"Autor {TERMO_LINHA} em /home/fulano/.claude/x [[quebrado]] e [orfao](nao-existe.md)\n",
+    )
+
+    code, saida = _cli_com_termo(root, termo_file)
+
+    assert code == 1, saida
+    assert saida.lower().count(TERMO_LINHA.lower()) == 0, saida
+    assert "termo #1" in saida, saida
+    assert "agents/linha.md:1" in saida, saida
+    assert "[[quebrado]]" in saida, saida
+    assert "/home/fulano/" in saida, saida
+    assert "nao-existe.md" in saida, saida
