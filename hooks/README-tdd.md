@@ -20,7 +20,7 @@ Crie o arquivo `.claude/tdd-guard.json` na **raiz do projeto** (o mesmo nível o
 }
 ```
 
-Sem esse arquivo o hook fica completamente inerte. Nenhum projeto é afetado por padrão.
+Sem esse arquivo o hook fica completamente inerte. As skills proj_software e proj_jogo criam o arquivo ao iniciar um projeto de código (`hooks/tdd_init.py`), e ele só passa a agir depois da sua aprovação.
 
 Depois de criar (ou mudar) o arquivo, **aprove a config uma vez** num terminal (ver
 [Confiança por repositório](#confiança-por-repositório)). Até a aprovação, os testes não
@@ -124,7 +124,7 @@ python3 <raiz-do-plugin>/hooks/tdd_trust.py list
 
 ## Presets disponíveis
 
-São 7 presets prontos para uso:
+São 7 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_command` que faça o build antes do `ctest`, a suíte fica verde para sempre e o guard trava a produção. O `tdd_init.py` gera o comando com build.
 
 | Preset | Comando padrão | Extensões de produção | Extensões de teste |
 |---|---|---|---|
