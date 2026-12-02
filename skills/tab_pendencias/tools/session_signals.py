@@ -23,6 +23,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+import git_cru
 import todo_lib as L
 
 try:
@@ -251,7 +252,11 @@ def todo_touch_stats(root, now_ts=None):
             return None, None
         return None, max(0.0, (now_ts - m) / 86400.0)
 
-    h = L.git(["log", "-1", "--format=%H", "--", "TODO.md"], cwd=root).strip()
+    try:
+        h = (git_cru.git_cru_texto(["rev-list", "-1", "HEAD", "--", "TODO.md"],
+                                   cwd=root).strip())
+    except git_cru.GitCruErro:
+        h = ""
     if not h:
         try:
             m = os.path.getmtime(todo)
@@ -265,9 +270,12 @@ def todo_touch_stats(root, now_ts=None):
         commits = int(c)
 
     days = None
-    ct = L.git(["log", "-1", "--format=%ct", "--", "TODO.md"], cwd=root).strip()
-    if ct.isdigit():
-        days = max(0.0, (now_ts - int(ct)) / 86400.0)
+    try:
+        ct = git_cru.timestamp_commit(root, h)
+    except git_cru.GitCruErro:
+        ct = None
+    if ct is not None:
+        days = max(0.0, (now_ts - ct) / 86400.0)
     else:
         try:
             m = os.path.getmtime(todo)

@@ -115,6 +115,8 @@ import random
 import re
 import secrets
 import subprocess
+
+import git_cru
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -150,16 +152,6 @@ class IntakeJournalError(Exception):
 # localizacao do journal (git common dir)
 # ---------------------------------------------------------------------------
 
-def _run_git(args, cwd):
-    try:
-        r = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None,
-                           capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip()
 
 
 def resolve_git_common_dir(cwd=None):
@@ -174,14 +166,7 @@ def resolve_git_common_dir(cwd=None):
     ARQUIVO apontando para o repo principal. Por isso resolvemos relativo
     ao MESMO `cwd` passado ao subprocesso, nunca ao toplevel."""
     base = cwd if cwd is not None else os.getcwd()
-    out = _run_git(["rev-parse", "--git-common-dir"], cwd=base)
-    if not out:
-        return None
-    if os.path.isabs(out):
-        resolved = out
-    else:
-        resolved = os.path.join(str(base), out)
-    return os.path.normpath(os.path.abspath(resolved))
+    return git_cru.diretorio_comum(base)
 
 
 def journal_dir_for(cwd=None):

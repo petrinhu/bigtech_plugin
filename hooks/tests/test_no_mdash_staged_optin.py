@@ -130,6 +130,9 @@ class TestOptInStaged(unittest.TestCase):
         os.makedirs(os.path.join(base, "hooks"))
         script = os.path.join(base, "hooks", "no_mdash_staged.py")
         shutil.copy(STAGED, script)
+        # SEC-CF1: o hook importa o gate git_cru, que vive um nivel acima
+        shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), "git_cru.py"),
+                    os.path.join(base, "git_cru.py"))
         with open(os.path.join(base, "hooks", "no_mdash.py"), "w", encoding="utf-8") as f:
             f.write(CANON_ANTIGO)
         self.novo_repo(None)
@@ -145,6 +148,9 @@ class TestOptInStaged(unittest.TestCase):
         os.makedirs(os.path.join(base, "hooks"))
         script = os.path.join(base, "hooks", "no_mdash_staged.py")
         shutil.copy(STAGED, script)
+        # SEC-CF1: o hook importa o gate git_cru, que vive um nivel acima
+        shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), "git_cru.py"),
+                    os.path.join(base, "git_cru.py"))
         with open(os.path.join(base, "hooks", "no_mdash.py"), "w", encoding="utf-8") as f:
             f.write(CANON_ANTIGO)
         self.novo_repo('{"publico": ["docs/nota.md"]}')

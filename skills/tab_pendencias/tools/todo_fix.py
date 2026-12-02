@@ -86,6 +86,7 @@ import traceback
 from dataclasses import dataclass, field
 
 import todo_audit as A
+import git_cru
 import todo_lib as L
 import todo_lock as TL
 from checks import chk_core
@@ -354,19 +355,13 @@ def _working_tree_status(root, todo_path):
     # arbitrário do chamador), aqui não há superfície de ataque a fechar.
     rel = os.path.relpath(os.path.abspath(todo_path), rr)
     try:
-        r = subprocess.run(["git", "status", "--porcelain", "--", rel],
-                           cwd=rr, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=15)
+        sujo, motivo = git_cru.arquivo_sujo(rr, rel)
     except Exception as exc:
-        return True, f"git status falhou ao executar ({type(exc).__name__}: {exc})"
-    if r.returncode != 0:
+        return True, f"git (plumbing) falhou ({type(exc).__name__}: {exc})"
+    if sujo:
         return True, (
-            f"git status --porcelain falhou (rc={r.returncode}): "
-            f"{(r.stderr or '').strip()}")
-    if r.stdout.strip():
-        return True, (
-            "working tree do TODO.md tem mudança(s) não commitada(s):\n"
-            f"{r.stdout.strip()}")
+            "working tree do TODO.md tem mudança(s) não commitada(s): "
+            f"{motivo}")
     return False, None
 
 

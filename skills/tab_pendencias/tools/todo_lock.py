@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+
+import git_cru
 import threading
 import time
 from datetime import datetime, timezone
@@ -46,35 +48,12 @@ class TodoLockError(Exception):
     """Nao conseguiu adquirir o lock a tempo (ou erro de SO)."""
 
 
-def _run_git(args, cwd):
-    try:
-        r = subprocess.run(
-            ["git", *args],
-            cwd=str(cwd) if cwd else None,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip()
 
 
 def resolve_git_common_dir(cwd=None):
     """Caminho absoluto do git common dir, ou None."""
     base = cwd if cwd is not None else os.getcwd()
-    out = _run_git(["rev-parse", "--git-common-dir"], cwd=base)
-    if not out:
-        return None
-    if os.path.isabs(out):
-        resolved = out
-    else:
-        resolved = os.path.join(str(base), out)
-    return os.path.normpath(os.path.abspath(resolved))
+    return git_cru.diretorio_comum(base)
 
 
 def default_lock_path(todo_path: str) -> str:

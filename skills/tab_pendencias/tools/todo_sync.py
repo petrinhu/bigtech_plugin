@@ -35,6 +35,7 @@ import sys
 import tempfile
 import traceback
 
+import git_cru
 import todo_lib as L
 from diretorio_seguro import DiretorioInseguro, garantir_diretorio_proprio
 
@@ -180,8 +181,22 @@ def _commits_since(root, since):
               "raso?); varrendo todo o historico.", file=sys.stderr)
         since = None
     rng = f"{since}..HEAD" if since else "HEAD"
-    raw = L.git(["log", rng, "--format=%x1e%B%x1f", "--name-only"], cwd=root)
-    return _parse_log(raw)
+    # SEC-CF1: sem `git log` (porcelana). rev-list pelo gate, mensagem por
+    # cat-file commit, arquivos por arquivos_do_commit (mesma ordem e mesmo
+    # formato de _parse_log).
+    try:
+        shas = git_cru.git_cru_texto(["rev-list", rng], cwd=root).split()
+    except git_cru.GitCruErro:
+        return []
+    partes = []
+    for sha in shas:
+        try:
+            msg = git_cru.mensagem_commit(root, sha)
+            arquivos = git_cru.arquivos_do_commit(root, sha)
+        except git_cru.GitCruErro:
+            continue
+        partes.append("\x1e" + msg + "\x1f\n" + "\n".join(arquivos) + "\n")
+    return _parse_log("".join(partes))
 
 
 def run(argv, root=None):

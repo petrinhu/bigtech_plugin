@@ -43,10 +43,13 @@ import os
 import posixpath
 import re
 import shutil
-import subprocess
 import sys
 
 _AQUI = os.path.dirname(os.path.abspath(__file__))
+# Gate unico de git (SEC-CF1): tools/git_cru.py, um nivel acima deste hook.
+sys.path.insert(0, os.path.normpath(os.path.join(_AQUI, "..")))
+import git_cru  # noqa: E402
+
 _NO_MDASH_PATH = os.path.normpath(
     os.path.join(_AQUI, "..", "hooks", "no_mdash.py")
 )
@@ -69,30 +72,20 @@ def _carregar_no_mdash():
 
 
 def _arquivos_staged(repo_root: str) -> list[str]:
-    """Lista arquivos staged do commit (Added/Copied/Modified/Renamed),
-    -z para tolerar nome com espaco ou caractere especial."""
-    p = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
-        cwd=repo_root, capture_output=True, timeout=30,
-    )
-    saida = p.stdout
-    if not saida:
-        return []
-    return [os.fsdecode(b) for b in saida.split(b"\x00") if b]
+    """Arquivos staged do commit (indice differs de HEAD, ou novos), via
+    plumbing pelo gate (SEC-CF1). Sem diff --cached: porcelana roda programas
+    do repo auditado."""
+    return git_cru.staged_vs_head(repo_root)
 
 
 def _conteudo_staged(repo_root: str, caminho: str) -> str:
-    """Le o conteudo STAGED (index), nao a working tree."""
-    p = subprocess.run(
-        ["git", "show", f":{caminho}"],
-        cwd=repo_root, capture_output=True, timeout=30,
-    )
-    if p.returncode != 0:
-        raise RuntimeError(
-            f"git show :{caminho} saiu {p.returncode}: "
-            f"{p.stderr.decode('utf-8', 'replace').strip()}"
-        )
-    return p.stdout.decode("utf-8", "replace")
+    """Le o conteudo STAGED (blob do indice), cru, sem filtro."""
+    entradas = git_cru.entradas_indice(repo_root, caminho)
+    if caminho not in entradas:
+        raise RuntimeError(f"{caminho} nao esta no indice")
+    dados = git_cru.git_cru(["cat-file", "blob", entradas[caminho][1]],
+                            cwd=repo_root)
+    return dados.decode("utf-8", "replace")
 
 
 # Excecao de origem (F3c, HUM-08; secao 1.4 do PLANO-humanizar.md). A base e
@@ -105,24 +98,16 @@ _ORIGEM_RE = re.compile(
 
 
 def _existe_no_head(repo_root: str, caminho: str) -> bool:
-    p = subprocess.run(
-        ["git", "cat-file", "-e", f"HEAD:{caminho}"],
-        cwd=repo_root, capture_output=True, timeout=30,
-    )
-    return p.returncode == 0
+    return caminho in git_cru.entradas_head(repo_root, caminho)
 
 
 def _conteudo_head(repo_root: str, caminho: str) -> str:
-    p = subprocess.run(
-        ["git", "show", f"HEAD:{caminho}"],
-        cwd=repo_root, capture_output=True, timeout=30,
-    )
-    if p.returncode != 0:
-        raise RuntimeError(
-            f"git show HEAD:{caminho} saiu {p.returncode}: "
-            f"{p.stderr.decode('utf-8', 'replace').strip()}"
-        )
-    return p.stdout.decode("utf-8", "replace")
+    entradas = git_cru.entradas_head(repo_root, caminho)
+    if caminho not in entradas:
+        raise RuntimeError(f"{caminho} nao esta no HEAD")
+    dados = git_cru.git_cru(["cat-file", "blob", entradas[caminho][1]],
+                            cwd=repo_root)
+    return dados.decode("utf-8", "replace")
 
 
 def _caminho_base(repo_root: str, caminho: str):
@@ -213,18 +198,14 @@ def main() -> int:
         )
         return 1
 
-    p = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True, timeout=30,
-    )
-    if p.returncode != 0:
+    repo_root = git_cru.raiz_do_repo()
+    if not repo_root:
         print(
             "no_mdash_staged: not inside a git repository; "
             "gate disabled (documented fail-open).",
             file=sys.stderr,
         )
         return 0
-    repo_root = p.stdout.decode("utf-8", "replace").strip()
 
     staged = _arquivos_staged(repo_root)
     if hasattr(modulo, "carregar_optin"):

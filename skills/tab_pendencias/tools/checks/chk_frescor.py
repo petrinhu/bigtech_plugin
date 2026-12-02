@@ -82,6 +82,7 @@ import re
 import subprocess
 import sys
 
+import git_cru
 import todo_lib as L
 
 DEFAULT_PATTERNS = (
@@ -155,22 +156,12 @@ def _cfg_patterns(cfg):
 # ------------------------------- git helpers (read-only) ------------------
 
 def _git(root, args, timeout):
-    """(ok, saida_ou_erro) -- nunca lanca excecao (ADR-0001 c: um check de
-    terceiro nao pode derrubar o motor; aqui o isolamento e feito na
-    PROPRIA ferramenta, nao so confiando no catch generico de
-    `run_audit`), e nunca chama subcomando que muta estado local (sem
-    commit/checkout/branch/reset/fetch -- `ls-remote` consulta o remoto
-    SEM gravar nada local, ao contrario de `fetch`)."""
+    """(ok, saida_ou_erro) pelo gate SEC-CF1 (git_cru). Subcomando ou opcao
+    fora do plumbing e recusado: vira "nao verificavel", nunca executa."""
     try:
-        r = subprocess.run(["git", *args], cwd=root, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout)
-    except Exception as exc:
-        return False, f"{type(exc).__name__}: {exc}"
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or "").strip()
-        return False, msg or f"git {' '.join(args)} falhou (rc={r.returncode})"
-    return True, r.stdout
+        return True, git_cru.git_cru_texto(args, cwd=root, timeout=timeout)
+    except git_cru.GitCruErro as exc:
+        return False, f"nao verificavel: {exc}"
 
 
 # Valor vindo do .tab_pendencias.ini (ou de qualquer dado de terceiro) nunca

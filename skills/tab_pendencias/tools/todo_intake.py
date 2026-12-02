@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import intake_journal as J
+import git_cru
 import todo_lib as L
 import todo_lock as TL
 import wsjf as W
@@ -452,22 +453,13 @@ def _working_tree_dirty(todo_path: str) -> tuple[bool, str | None]:
         )
     rel = os.path.relpath(abs_todo, root)
     try:
-        r = subprocess.run(
-            ["git", "status", "--porcelain", "--", rel],
-            cwd=root, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=15,
-        )
+        sujo, motivo = git_cru.arquivo_sujo(root, rel)
     except Exception as exc:
-        return True, f"git status falhou ({type(exc).__name__}: {exc})"
-    if r.returncode != 0:
+        return True, f"git (plumbing) falhou ({type(exc).__name__}: {exc})"
+    if sujo:
         return True, (
-            f"git status --porcelain falhou (rc={r.returncode}): "
-            f"{(r.stderr or '').strip()}"
-        )
-    if r.stdout.strip():
-        return True, (
-            "working tree do TODO.md tem mudanca(s) nao commitada(s):\n"
-            f"{r.stdout.strip()}"
+            "working tree do TODO.md tem mudanca(s) nao commitada(s): "
+            f"{motivo}"
         )
     return False, None
 

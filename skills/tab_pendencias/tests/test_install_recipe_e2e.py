@@ -77,9 +77,11 @@ def test_receita_por_projeto_do_readme_dispara_o_hook_de_verdade(tmp_path):
     shutil.copy(os.path.join(HOOKS_SRC, "post-commit"), hooks_dir / "post-commit")
     shutil.copy(os.path.join(HOOKS_SRC, "_chain.sh"), hooks_dir / "_chain.sh")
 
-    # cp tools/todo_freshness.py tools/todo_lib.py .githooks/
+    # cp tools/todo_freshness.py tools/todo_lib.py tools/git_cru.py .githooks/
     shutil.copy(os.path.join(TOOLS_DIR, "todo_freshness.py"), root / ".githooks" / "todo_freshness.py")
     shutil.copy(os.path.join(TOOLS_DIR, "todo_lib.py"), root / ".githooks" / "todo_lib.py")
+    # SEC-CF1: o gate de git (todo_lib importa git_cru) vai junto
+    shutil.copy(os.path.join(TOOLS_DIR, "git_cru.py"), root / ".githooks" / "git_cru.py")
 
     # chmod +x .githooks/hooks/post-commit
     _exec_bit(hooks_dir / "post-commit")

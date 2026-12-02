@@ -29,7 +29,8 @@ import configparser
 import datetime
 import os
 import re
-import subprocess
+
+import git_cru
 
 BOM = "﻿"
 
@@ -46,24 +47,20 @@ SIGNALS_DEFAULTS = {
 
 
 def git(args, cwd=None):
+    """Saida do gate (git_cru) como texto, ou "" se recusado/falhou.
+    SEC-CF1: so plumbing; porcelana e recusada pelo gate."""
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace",
-                           timeout=15)
-    except Exception:
+        return git_cru.git_cru_texto(args, cwd=cwd)
+    except git_cru.GitCruErro:
         return ""
-    return r.stdout if r.returncode == 0 else ""
 
 
 def repo_root(cwd=None):
-    return (git(["rev-parse", "--show-toplevel"], cwd).strip() or None)
+    return git_cru.raiz_do_repo(cwd)
 
 
 def git_dir(root):
-    gd = git(["rev-parse", "--git-dir"], cwd=root).strip()
-    if not gd:
-        return None
-    return gd if os.path.isabs(gd) else os.path.join(root, gd)
+    return git_cru.diretorio_git(root)
 
 
 def touched_code(files):
