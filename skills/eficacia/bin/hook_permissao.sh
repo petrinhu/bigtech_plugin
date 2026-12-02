@@ -141,6 +141,34 @@ print("## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), nome))
 print("- PERMISSAO: %s: %s" % (ferr, resumo))
 '
 
+# Escrita atomica quanto ao caminho: open(O_NOFOLLOW) no proprio arquivo, fstat (regular, dono =
+# uid), fchmod 600 e write pelo mesmo fd. Nao ha janela entre checar e abrir, porque nao ha checagem
+# separada: symlink e recusado pelo kernel na abertura (ELOOP) e nada e criado no alvo.
+PY_ESCRITA='
+import os, stat, sys
+caminho = sys.argv[1]
+dados = sys.stdin.buffer.read()
+try:
+    fd = os.open(caminho, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+except OSError as e:
+    sys.stderr.write("eficacia: fila.md e symlink ou nao abre (%s); entrada da permissao nao gravada\n" % e.strerror)
+    sys.exit(1)
+try:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+        sys.stderr.write("eficacia: fila.md nao e arquivo regular do dono; entrada da permissao nao gravada\n")
+        sys.exit(1)
+    os.fchmod(fd, 0o600)
+    v = memoryview(dados)
+    while v:
+        v = v[os.write(fd, v):]
+except OSError as e:
+    sys.stderr.write("eficacia: fila.md: %s; entrada da permissao nao gravada\n" % e.strerror)
+    sys.exit(1)
+finally:
+    os.close(fd)
+'
+
 BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_PERM" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || true)"
 
 falha() { printf 'eficacia: %s; entrada da permissao nao gravada\n' "$1" >&2; }
@@ -151,10 +179,7 @@ if [ -n "$BLOCO" ]; then
     mkdir -p "$STATE_DIR" || { falha "nao consegui criar a pasta de estado"; exit 1; }
     exec 9>"$STATE_DIR/.fila.lock" || { falha "nao consegui abrir o lock"; exit 1; }
     flock 9 || { falha "flock falhou"; exit 1; }
-    if [ -L "$STATE_DIR/fila.md" ]; then falha "fila.md e um symlink"; exit 1; fi
-    : >> "$STATE_DIR/fila.md" || { falha "nao consegui abrir fila.md"; exit 1; }
-    chmod 600 "$STATE_DIR/fila.md" || { falha "chmod 600 em fila.md falhou"; exit 1; }
-    printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md" || { falha "escrita em fila.md falhou"; exit 1; }
+    printf '%s\n\n' "$BLOCO" | python3 -I -c "$PY_ESCRITA" "$STATE_DIR/fila.md" || { falha "escrita em fila.md recusada"; exit 1; }
   ); then
     :
   fi

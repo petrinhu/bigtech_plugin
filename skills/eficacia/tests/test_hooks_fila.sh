@@ -108,14 +108,29 @@ if [ -L "$FILA" ]; then pass "permissao: symlink da fila nao foi trocado"; else 
 assert_has "$(cat "$SANDBOX/err")" "symlink" "permissao: aviso de symlink em stderr"
 rm -f "$FILA"
 
-echo "== permissao: chmod que falha nao grava e avisa em stderr"
-mkdir -p "$SANDBOX/stub"; printf '#!/bin/sh\nexit 1\n' > "$SANDBOX/stub/chmod"; chmod +x "$SANDBOX/stub/chmod"
-printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-out="$(printf '%s' "$EVT" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_PERM" 2>"$SANDBOX/err")"; rc=$?
-assert_eq "$rc" "0" "chmod falha: exit 0"
-assert_eq "$out" "$DENY_PERM" "chmod falha: saida deny identica"
-assert_eq "$(cat "$FILA")" "antigo" "chmod falha: nada gravado na fila"
-assert_has "$(cat "$SANDBOX/err")" "chmod" "chmod falha: aviso em stderr"
+EVT_SEG='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"/tmp"}'
+
+echo "== permissao: fila que nao e arquivo regular (diretorio) nao grava e avisa em stderr"
+rm -f "$FILA"; mkdir "$FILA"
+out="$(printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" 2>"$SANDBOX/err")"; rc=$?
+assert_eq "$rc" "0" "fila nao regular: exit 0"
+assert_eq "$out" "$DENY_PERM" "fila nao regular: saida deny identica"
+assert_has "$(cat "$SANDBOX/err")" "fila.md" "fila nao regular: aviso em stderr"
+rmdir "$FILA"
+
+echo "== permissao: symlink para alvo NAO vazio nao e alterado (nem anexado)"
+rm -f "$FILA"; printf 'ALVO-ORIGINAL\n' > "$SANDBOX/alvo_nv"; chmod 640 "$SANDBOX/alvo_nv"; ln -s "$SANDBOX/alvo_nv" "$FILA"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "symlink nao vazio: caminho exercitado (aviso emitido)"
+assert_eq "$(cat "$SANDBOX/alvo_nv")" "ALVO-ORIGINAL" "symlink nao vazio: alvo intacto"
+assert_eq "$(stat -c %a "$SANDBOX/alvo_nv")" "640" "symlink nao vazio: modo do alvo intacto"
+rm -f "$FILA"
+
+echo "== permissao: symlink pendurado (alvo inexistente) nao cria o alvo"
+rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo" "$FILA"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "symlink pendurado: caminho exercitado (aviso emitido)"
+if [ ! -e "$SANDBOX/novo_alvo" ]; then pass "symlink pendurado: alvo nao criado"; else fail "symlink pendurado: criou o alvo"; fi
 rm -f "$FILA"
 
 echo "== OT-B2 rev2: programa legivel e formatos de token rejeitados"
@@ -156,6 +171,7 @@ f="$(run_cmd 'env -u HOME mycli run')"
 assert_has "$f" "env mycli run (+0 args)" "env -u HOME mycli run: -u consome HOME, grava env mycli run"
 
 echo "== lider_dormindo: modo, symlink e chmod"
+mkdir -p "$SANDBOX/stub"; printf '#!/bin/sh\nexit 1\n' > "$SANDBOX/stub/chmod"; chmod +x "$SANDBOX/stub/chmod"
 EVQ='{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Seguir?","options":[{"label":"Sim"}]}]},"cwd":"/tmp"}'
 rm -f "$FILA"
 out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM" 2>/dev/null)"; rc=$?
