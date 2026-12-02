@@ -108,8 +108,8 @@ def executa(cmd, cwd, timeout, popen=subprocess.Popen):
     """Roda `cmd` no shell com `timeout`; no estouro mata a arvore e relanca
     TimeoutExpired. Um neto que fez setsid escapa do killpg: a leitura apos o
     kill e limitada a _FOLGA_POS_KILL para nao segurar o hook ate o host mata-lo."""
-    kw = dict(shell=True, cwd=cwd, stdout=subprocess.PIPE,
-              stderr=subprocess.PIPE, text=True)
+    kw = {"shell": True, "cwd": cwd, "stdout": subprocess.PIPE,
+          "stderr": subprocess.PIPE, "text": True}
     if os.name != "nt":
         kw["start_new_session"] = True
     proc = popen(cmd, **kw)
