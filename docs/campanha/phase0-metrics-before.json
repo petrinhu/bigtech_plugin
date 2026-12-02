@@ -3,7 +3,7 @@
   "phase": "0",
   "repos": {
     "proj_exemplo": {
-      "path": "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo",
+      "path": "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo",
       "head": "61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6",
       "branch": "main",
       "dirty": [
@@ -16,7 +16,7 @@
       "version_plugin_json": "0.2.0"
     },
     "claude_memory": {
-      "path": "/home/petrus/.claude",
+      "path": "/home/usuario/.claude",
       "head": "5b19b524a7409d5b60ea3a3912b2761877c6c7b8",
       "branch": "main",
       "remote": "git@github.com:petrinhu/claude-memory.git",
@@ -24,7 +24,7 @@
       "settings_json_gitignore_rule": ".gitignore:52"
     },
     "tab_pendencias": {
-      "path": "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias",
+      "path": "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias",
       "head": "0546c53ef5f97dc03975832842c8a73ef3c99e1f",
       "branch": "main",
       "origin": "git@github.com:petrinhu/tab_pendencias.git",
@@ -55,12 +55,12 @@
       "value": true,
       "files_with_solo": 6,
       "files": [
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_reinforce.py",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_porte_reminder.py",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/bigtech/SKILL.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/tab_pendencias/SKILL.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/proj_software/SKILL.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/cosimo-chief-of-staff.md"
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_reinforce.py",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_porte_reminder.py",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/bigtech/SKILL.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/tab_pendencias/SKILL.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/proj_software/SKILL.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/cosimo-chief-of-staff.md"
       ],
       "target": 0
     },
@@ -68,31 +68,31 @@
       "value": true,
       "files_with_headcount": 6,
       "files": [
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/pipeline_release_1.0.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_porte_reminder.py",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_reinforce.py",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/narciso-ciso.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/bigtech/SKILL.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/cosimo-chief-of-staff.md"
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/pipeline_release_1.0.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_porte_reminder.py",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/hooks/bigtech_reinforce.py",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/narciso-ciso.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/skills/bigtech/SKILL.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/cosimo-chief-of-staff.md"
       ],
       "target": 0
     },
     "refs_codeberg_forgejo_operacionais": {
       "value": 13,
       "files": [
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/CLAUDE.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/AGENTS.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/CHANGELOG.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/README.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/SECURITY.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/PRIVACY.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/DEVELOPMENT.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/scripts/preci.sh",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/security-engineer.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/qa-engineer.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/devops-sre.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/pipeline_release_1.0.md",
-        "/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/manuals/CONTRACT.md"
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/CLAUDE.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/AGENTS.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/CHANGELOG.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/README.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/SECURITY.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/PRIVACY.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/DEVELOPMENT.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/scripts/preci.sh",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/security-engineer.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/qa-engineer.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/agents/devops-sre.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/pipeline_release_1.0.md",
+        "/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo/docs/manuals/CONTRACT.md"
       ],
       "origin_is_codeberg": true,
       "has_forgejo_workflows": true,

@@ -455,8 +455,6 @@ def test_readme_tabela_entre_marcadores_e_regenerada() -> None:
 # ---------------------------------------------------------------------------
 
 TERMOS_PROIBIDOS_NO_CODIGO = (
-    "pet" + "rus",
-    "kai" + "ser",
     "/" + "home" + "/",
 )
 

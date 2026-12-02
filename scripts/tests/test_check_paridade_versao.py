@@ -43,7 +43,7 @@ def _monta(
     _grava(
         raiz / ".claude-plugin" / "marketplace.json",
         {
-            "name": "petrinhu",
+            "name": "autor-exemplo",
             "plugins": [
                 {"name": "bigtech", "source": "./", "version": entrada_nucleo},
                 {
@@ -107,7 +107,7 @@ def test_entrada_bigtech_completo_ausente_da_erro(tmp_path: Path) -> None:
     raiz = _monta(tmp_path)
     _grava(
         raiz / ".claude-plugin" / "marketplace.json",
-        {"name": "petrinhu", "plugins": [{"name": "bigtech", "version": "2.0.0"}]},
+        {"name": "autor-exemplo", "plugins": [{"name": "bigtech", "version": "2.0.0"}]},
     )
     proc = _roda(raiz)
     assert proc.returncode == 2, _saida(proc)

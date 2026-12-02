@@ -51,7 +51,7 @@ def _proj(tmp_path):
 def test_nome_curto_e_so_os_habilitados(tmp_path):
     cfg = _cfg(tmp_path)
     _settings(cfg / "settings.json", {
-        "caveman@petrinhu": True,
+        "caveman@autor-exemplo": True,
         "playwright@claude-plugins-official": True,
         "superpowers@obra": False,
     })

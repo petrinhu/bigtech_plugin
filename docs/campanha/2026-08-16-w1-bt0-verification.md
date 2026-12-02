@@ -46,7 +46,7 @@ Fonte: `docs/campanha/2026-08-16-phase0-baseline.md` (blob HEAD `d45f8d7…`) e 
 | Repo | Path | SHA documentado no freeze |
 |---|---|---|
 | proj_exemplo | `…/Projects/proj_exemplo` | `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
-| claude-memory (`~/.claude`) | `/home/petrus/.claude` | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
+| claude-memory (`~/.claude`) | `~/.claude` | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
 | tab_pendencias (produto) | `…/Projects/tab_pendencias` | `0546c53ef5f97dc03975832842c8a73ef3c99e1f` |
 
 ### Re-medição (comandos)

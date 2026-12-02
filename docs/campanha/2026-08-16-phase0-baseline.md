@@ -21,7 +21,7 @@ Artefatos machine-readable:
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo` |
+| Path | `/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/proj_exemplo` |
 | HEAD | `61c3ea4d9b5fcd75fb4feb9af7bbb020399d1eb6` |
 | Branch | `main` |
 | Dirty | `?? PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md` + artefatos `docs/campanha/` desta fase |
@@ -35,7 +35,7 @@ Artefatos machine-readable:
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/.claude` |
+| Path | `/home/usuario/.claude` |
 | HEAD | `5b19b524a7409d5b60ea3a3912b2761877c6c7b8` |
 | Branch | `main...github/main` (limpo no momento da medição) |
 | Remote | `github` → `git@github.com:petrinhu/claude-memory.git` |
@@ -46,7 +46,7 @@ Artefatos machine-readable:
 
 | Campo | Valor medido |
 |---|---|
-| Path | `/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias` |
+| Path | `/home/usuario/IDrive/Documentos/projetos_claudebrain/Projects/tab_pendencias` |
 | HEAD | `0546c53ef5f97dc03975832842c8a73ef3c99e1f` |
 | Branch | `main` (limpo) |
 | `origin` | `git@github.com:petrinhu/tab_pendencias.git` |

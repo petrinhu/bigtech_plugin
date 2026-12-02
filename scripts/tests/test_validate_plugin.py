@@ -28,7 +28,7 @@ import validate_plugin as vp
 def _termos_privados_sinteticos(tmp_path_factory, monkeypatch):
     """Termos privados de teste vem de arquivo temporario, nunca do ~/.config real."""
     arq = tmp_path_factory.mktemp("termos") / "termos_privados.txt"
-    arq.write_text("termo-exemplo-a\ntermo-exemplo-b\ntermo-exemplo-c\n", encoding="utf-8")
+    arq.write_text("termo-exemplo-a\ntermo-exemplo-b\ntermo-exemplo-c\ntermo exemplo d\n", encoding="utf-8")
     monkeypatch.setenv(vp.TERMOS_PRIVADOS_ENV, str(arq))
 
 VALIDATOR = SCRIPTS / "validate_plugin.py"
@@ -109,9 +109,9 @@ def test_aceita_mencao_a_agent_que_agora_entra_no_plugin(tmp_path, rel, content)
         "termo-exemplo-b",
         "Termo-Exemplo-B",
         "termo-exemplo-c",
-        "Justiça Federal",
-        "justica federal",
-        "JUSTIÇA FEDERAL",
+        "Termo Exemplo D",
+        "termo exemplo d",
+        "TERMO EXEMPLO D",
     ],
 )
 def test_reprova_termo_pessoal_novo_em_markdown(tmp_path, termo):
@@ -130,7 +130,7 @@ def test_reprova_termo_pessoal_novo_em_markdown(tmp_path, termo):
 )
 @pytest.mark.parametrize(
     "termo,dimensao",
-    [("/home/petrus/projetos", "local_paths"), ("Termo-Exemplo-A", "personal")],
+    [("/home/usuario/projetos", "local_paths"), ("Termo-Exemplo-A", "personal")],
 )
 def test_reprova_caminho_local_ou_termo_pessoal_em_codigo_de_skill(
     tmp_path, arquivo, termo, dimensao
@@ -337,3 +337,50 @@ def test_reprova_claude_plugin_root_apontando_para_alvo_inexistente(tmp_path):
         "Manual: [sumiu](${CLAUDE_PLUGIN_ROOT}/docs/house/MANUAL_QUE_NAO_EXISTE.md).\n",
     )
     assert ("orphan_links", "agents/demo-agent.md") in _violacoes(tmp_path), _relatorio(tmp_path)
+
+
+# --- Fronteira de palavra: "_" tambem separa (mesma regra do sync_house, DA-87) ---
+
+
+def test_reprova_termo_pessoal_colado_por_underscore(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "docs/guia.md", "Arquivo nome_termo-exemplo-a_final.md\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_nao_reprova_termo_pessoal_como_prefixo_de_palavra_maior(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "docs/guia.md", "Texto termo-exemplo-ab sem marca.\n")
+
+    assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
+
+
+# --- Escopo do termo pessoal: todo arquivo versionado fora de docs/house -----
+
+
+def test_reprova_termo_pessoal_em_arquivo_fora_do_escopo_de_skills(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "README.md", "Projeto termo-exemplo-a de teste.\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_reprova_termo_pessoal_em_changelog_sem_pasta_de_escopo(tmp_path):
+    _base(tmp_path)
+    _write(tmp_path / "CHANGELOG.md", "## 1.0.0\n- termo-exemplo-b\n")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+# --- Sem arquivo local: a dimensao pessoal aparece como SKIPPED, nunca PASS ----
+
+
+def test_sem_arquivo_de_termos_dimensao_pessoal_fica_skipped(tmp_path):
+    _base(tmp_path)
+
+    results, code, _n = vp.run(tmp_path, None)
+    pessoal = next(d for d in results if d.name == "personal")
+
+    assert pessoal.status() == "SKIPPED", _relatorio(tmp_path)
+    assert code == 0

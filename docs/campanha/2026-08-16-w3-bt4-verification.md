@@ -175,7 +175,7 @@ arquivos .md validados: 74
 [FAIL] local_paths  1 violação
        docs/adr/ADR-source-of-truth.md:349  `~/.claude` / `segundo host (removido na 2.0.0)`
 [FAIL] personal     5 violações
-       :5   "petrus (líder)"
+       :5   "usuario (líder)"
        :69  github.com/petrinhu/bigtech_plugin
        :70  marketplace `petrinhu`
        :144 github.com/petrinhu/tab_pendencias
@@ -237,7 +237,7 @@ Jobs remotos do run #8: passo `pytest hooks/tests` **success** em todos os jobs 
 
 Caminhos possíveis *depois* (não feitos aqui):
 
-- higienizar o ADR (tirar `petrus`, `~/.claude`, ou citar `petrinhu` só em fence/excepção do gate);
+- higienizar o ADR (tirar `usuario`, `~/.claude`, ou citar `petrinhu` só em fence/excepção do gate);
 - **ou** acrescentar `docs/adr` a `EXCLUDED_SUBTREES` (ADR é processo, irmão de `docs/campanha`) — decisão de desenho, precisa de implementer + aprovação;
 - re-correr Actions / `preci` no HEAD limpo;
 - só então TST/AUD promovem BT-4.
