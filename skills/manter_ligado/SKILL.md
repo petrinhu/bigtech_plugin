@@ -38,4 +38,4 @@ This version is Linux / systemd / KDE. Twins to port in the future:
 - macOS: `caffeinate -disu` in place of the inhibitor; `pmset -g batt` for the battery.
 - Windows: `powercfg` / `presentationsettings` for the inhibitor; `WMICBattery` / `Get-CimInstance Win32_Battery`.
 
-The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.

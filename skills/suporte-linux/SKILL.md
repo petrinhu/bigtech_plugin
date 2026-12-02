@@ -64,4 +64,4 @@ Full transparency (show the real command, never hide it). Reversibility first (b
 
 The user is the supreme and sovereign leader of this organization (the CEO of your bigtech). Facing doubt or more than one option, ask via **AskUserQuestion** (recommended first), never decide alone.
 
-The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.

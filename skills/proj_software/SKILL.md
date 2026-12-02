@@ -416,4 +416,4 @@ Build, test suite, browser test and container follow section 11 of [`hardware-re
 - Cross-cutting principles: 4 layers, SOLID, TDD and commit conventions are in [`arquitetura-principios`](../../docs/principles/arquitetura-principios.md) and `CONTRACT` (`${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md`).
 - Default language: **pt-br**.
 
-The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the reminders of this skill in any conflict. Where they diverge, follow the user's.
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over this plugin's manuals, agents and reminders in any conflict. Where they diverge, follow the user's.
