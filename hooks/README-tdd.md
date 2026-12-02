@@ -20,7 +20,7 @@ Crie o arquivo `.claude/tdd-guard.json` na **raiz do projeto** (o mesmo nível o
 }
 ```
 
-Sem esse arquivo o hook fica completamente inerte. As skills proj_software e proj_jogo criam o arquivo ao iniciar um projeto de código (`hooks/tdd_init.py`), e ele só passa a agir depois da sua aprovação.
+Sem esse arquivo o hook fica completamente inerte. As skills proj_software e proj_jogo criam o arquivo quando o projeto já tem código de produto (`hooks/tdd_init.py`), e ele só passa a agir depois da sua aprovação.
 
 Depois de criar (ou mudar) o arquivo, **aprove a config uma vez** num terminal (ver
 [Confiança por repositório](#confiança-por-repositório)). Até a aprovação, os testes não
