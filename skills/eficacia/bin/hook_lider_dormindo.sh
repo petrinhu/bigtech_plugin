@@ -3,6 +3,10 @@
 # Com a bandeira lider_dormindo (criada por `vigia.sh dormir`): nega a pergunta, grava
 # a pergunta barrada em <estado>/fila.md (flock, varias sessoes ao mesmo tempo) e manda
 # o agente seguir sem o lider. Sem a bandeira: silencio, saida 0.
+# Le <config do Claude>/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
+# fila.md fica em modo 600 (umask 077 e chmod 600 sob o flock). Symlink ou chmod que falha:
+# a entrada nao e gravada e ha aviso de uma linha em stderr (fail-closed). Texto das
+# perguntas e gravado como esta (fora do escopo de OT-B2).
 set -euo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
@@ -63,12 +67,22 @@ print("\n".join(out))
 '
 
 BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_FILA" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || true)"
+
+falha() { printf 'eficacia: %s; entrada da pergunta nao gravada\n' "$1" >&2; }
+
 if [ -n "$BLOCO" ]; then
-  ( umask 077; mkdir -p "$STATE_DIR" )
-  (
-    flock 9
-    printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md"
-  ) 9>"$STATE_DIR/.fila.lock"
+  if ! (
+    umask 077
+    mkdir -p "$STATE_DIR" || { falha "nao consegui criar a pasta de estado"; exit 1; }
+    exec 9>"$STATE_DIR/.fila.lock" || { falha "nao consegui abrir o lock"; exit 1; }
+    flock 9 || { falha "flock falhou"; exit 1; }
+    if [ -L "$STATE_DIR/fila.md" ]; then falha "fila.md e um symlink"; exit 1; fi
+    : >> "$STATE_DIR/fila.md" || { falha "nao consegui abrir fila.md"; exit 1; }
+    chmod 600 "$STATE_DIR/fila.md" || { falha "chmod 600 em fila.md falhou"; exit 1; }
+    printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md" || { falha "escrita em fila.md falhou"; exit 1; }
+  ); then
+    :
+  fi
 fi
 
 printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'

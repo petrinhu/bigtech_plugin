@@ -195,3 +195,75 @@ def test_subprocess_json_valido_nao_dict_exit_0(raw):
         input=raw, text=True, capture_output=True,
     )
     assert proc.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# TIPOS DE PAYLOAD INVALIDOS (F2, OT-A): mesmo contrato do reinforce. Antes do
+# fix, cwd=5 ou cwd=["x"] levantavam AttributeError; getcwd apagado levantava
+# FileNotFoundError. Esperado: exit 0, stdout vazio ou JSON valido.
+# ---------------------------------------------------------------------------
+PAYLOADS_TIPO_INVALIDO = (
+    {"prompt": 5, "cwd": "/tmp"},
+    {"cwd": 5},
+    {"cwd": ["x"]},
+    {"prompt": None},
+    {"cwd": {"a": 1}},
+)
+
+
+def _assert_silencioso_ou_json(rc, out):
+    assert rc == 0
+    if out:
+        json.loads(out)
+
+
+@pytest.mark.parametrize("payload", PAYLOADS_TIPO_INVALIDO)
+def test_main_tipo_invalido_nao_quebra(tmp_path, monkeypatch, payload):
+    monkeypatch.chdir(tmp_path)
+    rc, out = _run_main(monkeypatch, payload)
+    _assert_silencioso_ou_json(rc, out)
+
+
+def test_main_cwd_do_processo_apagado_exit_0(tmp_path, monkeypatch):
+    def _getcwd_apagado():
+        raise FileNotFoundError("cwd apagado")
+    monkeypatch.setattr(os, "getcwd", _getcwd_apagado)
+    rc, out = _run_main(monkeypatch, {})
+    _assert_silencioso_ou_json(rc, out)
+
+
+@pytest.mark.parametrize("payload", PAYLOADS_TIPO_INVALIDO)
+def test_subprocess_tipo_invalido_exit_0(tmp_path, payload):
+    proc = subprocess.run(
+        [sys.executable, p.__file__],
+        input=json.dumps(payload), text=True, capture_output=True,
+        cwd=str(tmp_path),
+    )
+    assert proc.returncode == 0, proc.stderr
+    _assert_silencioso_ou_json(proc.returncode, proc.stdout)
+
+
+# Windows nao remove diretorio que e o cwd de um processo vivo (WinError 32):
+# o cenario nao existe ali. Pular com motivo, sem enfraquecer a asercao no POSIX.
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows nao apaga diretorio que e o cwd de processo vivo; cenario impossivel la",
+)
+def test_subprocess_cwd_apagado_exit_0(tmp_path):
+    # Processo filho herda um cwd ja removido do disco (caso real de F2).
+    alvo = tmp_path / "apagado"
+    alvo.mkdir()
+    driver = (
+        "import os, subprocess, sys\n"
+        "os.chdir(sys.argv[1]); os.rmdir(sys.argv[1])\n"
+        "proc = subprocess.run([sys.executable, sys.argv[2]], input='{}', "
+        "text=True, capture_output=True)\n"
+        "sys.stdout.write(str(proc.returncode) + '|' + proc.stdout)\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", driver, str(alvo), p.__file__],
+        text=True, capture_output=True, cwd=str(tmp_path),
+    )
+    rc_str, _, out = proc.stdout.partition("|")
+    assert rc_str == "0", proc.stderr
+    _assert_silencioso_ou_json(0, out)

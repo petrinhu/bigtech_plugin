@@ -36,9 +36,9 @@ Monorepo layout (D-4): Python scripts here; POSIX shims + `_chain.sh` in
 
 **Residual INBOX** is an **exception queue**, not the normal discovery queue. The normal
 path for new work is `todo_intake.py` (via the `--add` skill or the CLI). See
-`docs/adr/0002-maquina-de-estados-de-intake-e-inbox-como-fila-de-excecao.md` (repository
-ADR of the standalone project, outside this package)
-and [`../references/frescor-da-tabela.md`](../references/frescor-da-tabela.md).
+ADR 0002 (intake state machine and INBOX as an exception queue), which belongs to the
+standalone project and is not shipped in this package, and
+[`../references/frescor-da-tabela.md`](../references/frescor-da-tabela.md).
 
 **Canonical file order (LAYOUT-1, since 2026-08-19):** title -> preamble ->
 `## INBOX` -> optional prose -> **table** -> **EOF right after the table**. The INBOX
@@ -242,6 +242,32 @@ the marker [`.tab_pendencias.allow_emdash`](../.tab_pendencias.allow_emdash) at 
 **Checklist for the consumer of the `no_mdash` hook (the user's global hook):** exempt paths
 whose repository basename is `tab_pendencias`, or that contain this marker at the root. The
 protection stays in all other projects.
+
+## Per-repository opt-in of the dash gate (`no_mdash_staged.py`)
+
+The pre-commit gate `hooks/no_mdash_staged.py` scans only user-facing staged files. A
+repository can declare more of its public documents with an opt-in file:
+
+- **Name and location:** `.no_mdash.json` at the root of the repository (the top folder
+  that holds `.git`). It is not read from the home folder or from any shared place.
+- **Format:** `{"publico": ["docs/api-conventions.md", "docs/guia/"]}`. Each entry is a path
+  relative to the root.
+- **Folder rule:** an entry ending in `/` covers the whole folder; without the trailing
+  slash it covers only that exact file. `docs/guia/` does not match `docs/guia.md` or
+  `docs/guiaextra/`.
+- **Scope limit:** the opt-in applies only to documents (`.md`, `.txt`, `.html`, `.htm`,
+  `.xhtml`). Code never becomes public through it.
+- **Entries with `..`** are refused. The file is then ignored and the warning names it.
+- **Missing file (the default):** nothing changes. The default rule applies, as before the
+  opt-in existed: the same files are scanned, the same exit code is returned, and the same
+  counter line is printed. No warning is printed. The opt-in is an addition, never a
+  requirement.
+- **Invalid JSON or wrong format:** the default rule applies and stderr names the file.
+- **Listing of excluded files:** when no staged file was scanned, the gate prints on stdout,
+  after the counter line, the staged files it left outside the gate with the reason (up to
+  20 lines, then `+N`). Control characters in a path (a newline, for example) are shown
+  escaped, and the listing prints only paths and reasons, never file content. This output is
+  additive: the exit code and the counter line do not change.
 
 ## Cross-platform
 

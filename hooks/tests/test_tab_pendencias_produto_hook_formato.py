@@ -12,6 +12,7 @@ teste importa o modulo: a fronteira testada e o stdout do processo.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -97,3 +98,68 @@ def test_sem_sinal_devolve_so_continue(tmp_path):
     repo.mkdir()  # nao e git e nao tem TODO.md: nenhum sinal
     saida = _rodar("SessionStart", repo, tmp_path)
     assert saida == {"continue": True}
+
+
+# Texto de SessionStart/UserPromptSubmit e lido pelo MODELO (additionalContext),
+# nunca pelo lider: sai em ingles (I18N-O6) e cada sinal declara a ACAO OBRIGATORIA
+# do referencia references/sinais-de-frescor.md ("Expected action"), no imperativo.
+# Teste de texto exato: qualquer mutilacao da frase falha.
+_TEXTO_EXATO = {
+    "TAB_TODO_CREATE_REQUIRED": (
+        "Git repository has no TODO.md at the root. Run "
+        "/bigtech:tab_pendencias --create."
+    ),
+    "TAB_STATUS_SYNC_RECOMMENDED": (
+        "There are ⏳/🔄 items and the table has not been touched for several "
+        "commits/days. Run python3 tools/todo_sync.py (cheap; never reorders)."
+    ),
+    "TAB_TRIAGE_REQUIRED": (
+        "INBOX needs triage: classifiable, aged residual and/or concurrent "
+        "inbox/. Run --drain at the next safe point (not a full reorder by clock)."
+    ),
+    "TAB_CONCURRENT_INBOX_PRESENT": (
+        "There are findings in inbox/ (fallback between sessions). "
+        "Drain them in the main session."
+    ),
+    "TAB_LEADER_DECISION_AGED": (
+        "A leader decision in the residual INBOX has aged (cycles or age). "
+        "Present 2-3 options with trade-offs (AskUserQuestion), then run the "
+        "intake again after the decision."
+    ),
+    "TAB_VERIFICATION_AGING": (
+        "Items in 🔍 Pendente verificação accumulate without the table being "
+        "touched. Check the branch CI and close with ✅ those that turned green."
+    ),
+    "TAB_INTAKE_RECOVERY_REQUIRED": (
+        "The intake journal has orphans (state != DONE). Run idempotent "
+        "recovery before a new intake."
+    ),
+}
+_PALAVRAS_PTBR = re.compile(
+    r"\b(Repositorio|Ha|nao|deve|Decisao|envelheceu|Apresentar|Rode|Acao|barata|"
+    r"orfaos|recuperacao|descobertas|triagem|drenar|sessao|principal|Itens|"
+    r"tocada|idempotente|seguro|proximo|reordena|Considere|envelhecido|"
+    r"concorrente|verdes|feche|confira|acumulam)\b"
+)
+
+
+def test_texto_ao_modelo_e_exato_e_em_ingles_para_todo_sinal(tmp_path):
+    tools = os.path.join(ROOT, "skills", "tab_pendencias", "tools")
+    codigo = (
+        "import json, sys\n"
+        f"sys.path.insert(0, {tools!r})\n"
+        "import session_signals as SS\n"
+        "rep = SS.SignalReport(signals=[SS.Signal(id=s, active=True, reasons=[])\n"
+        "                               for s in SS.SIGNAL_IDS])\n"
+        "print(json.dumps(SS.format_human(rep)))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", codigo], capture_output=True, text=True,
+        env=_env(tmp_path), cwd=str(tmp_path), timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    linhas = json.loads(proc.stdout.strip()).splitlines()
+    esperadas = [f"{sinal}: {texto}" for sinal, texto in _TEXTO_EXATO.items()]
+    assert linhas == esperadas
+    for linha in linhas:
+        assert not _PALAVRAS_PTBR.search(linha), f"pt-br no texto ao modelo: {linha}"

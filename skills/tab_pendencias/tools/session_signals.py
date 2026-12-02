@@ -46,36 +46,39 @@ SIGNAL_IDS = (
     "TAB_INTAKE_RECOVERY_REQUIRED",
 )
 
-# Mensagens humanas curtas (pt-br). Sem reordenar por relogio (TAB-HOOK-003).
+# Textos ao MODELO (additionalContext do hook), em ingles (I18N-O6). Nenhum
+# leitor de tela: format_human so alimenta o hook. Tokens que outro codigo le
+# (TAB_*, nomes de comando, status "🔍 Pendente verificação", INBOX, --drain,
+# state != DONE) ficam literais. Sem reordenar por relogio (TAB-HOOK-003).
 _HUMAN = {
     "TAB_TODO_CREATE_REQUIRED": (
-        "Repositorio git sem TODO.md na raiz. Considere "
+        "Git repository has no TODO.md at the root. Run "
         "/bigtech:tab_pendencias --create."
     ),
     "TAB_STATUS_SYNC_RECOMMENDED": (
-        "Ha itens ⏳/🔄 e a tabela nao e tocada ha varios commits/dias. "
-        "Acao barata: python3 tools/todo_sync.py (nunca reordena)."
+        "There are ⏳/🔄 items and the table has not been touched for several "
+        "commits/days. Run python3 tools/todo_sync.py (cheap; never reorders)."
     ),
     "TAB_TRIAGE_REQUIRED": (
-        "INBOX exige triagem: classifiable, residual envelhecido e/ou "
-        "inbox/ concorrente. Rode --drain no proximo ponto seguro "
-        "(nao e full reorder por relogio)."
+        "INBOX needs triage: classifiable, aged residual and/or concurrent "
+        "inbox/. Run --drain at the next safe point (not a full reorder by clock)."
     ),
     "TAB_CONCURRENT_INBOX_PRESENT": (
-        "Ha descobertas em inbox/ (fallback entre sessoes). A sessao "
-        "principal deve drenar."
+        "There are findings in inbox/ (fallback between sessions). "
+        "Drain them in the main session."
     ),
     "TAB_LEADER_DECISION_AGED": (
-        "Decisao do lider na INBOX residual envelheceu (cycles ou idade). "
-        "Apresentar 2-3 opcoes com trade-offs."
+        "A leader decision in the residual INBOX has aged (cycles or age). "
+        "Present 2-3 options with trade-offs (AskUserQuestion), then run the "
+        "intake again after the decision."
     ),
     "TAB_VERIFICATION_AGING": (
-        "Itens em 🔍 Pendente verificacao acumulam sem a tabela ser "
-        "tocada -- confira o CI do ramo e feche os que ficaram verdes."
+        "Items in 🔍 Pendente verificação accumulate without the table being "
+        "touched. Check the branch CI and close with ✅ those that turned green."
     ),
     "TAB_INTAKE_RECOVERY_REQUIRED": (
-        "Journal de intake tem orfaos (state != DONE). Rode recuperacao "
-        "idempotente antes de novo intake."
+        "The intake journal has orphans (state != DONE). Run idempotent "
+        "recovery before a new intake."
     ),
 }
 
@@ -160,11 +163,8 @@ _SESSION_START_SIGNALS = (
     # contagem de 🔍 + dias sem tocar a tabela: planejamento de onda.
     "TAB_VERIFICATION_AGING",
     # orfao de journal de intake. Decisao de produto em 19/08/2026: alinhar com
-    # a letra do plano de campanha, que atribui a deteccao de orfaos ao
-    # SessionStart (docs/campanha/PLANO-MELHORIA-...-2026-08-16.md, tick 3 da
-    # revisao; o journal write-ahead e descrito em
-    # skills/tab_pendencias/references/intake-e-inbox.md, secao "--add", e em
-    # tools/intake_journal.py). A escolha foi ZERO
+    # a letra do plano de campanha (docs/campanha/PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md)
+    # e o journal write-ahead de tools/intake_journal.py. A escolha foi ZERO
     # repeticao; trade-off aceito e explicito: orfao que NASCE no meio da
     # sessao so aparece na sessao seguinte.
     "TAB_INTAKE_RECOVERY_REQUIRED",

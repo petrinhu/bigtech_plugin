@@ -90,7 +90,21 @@ def read_porte(marker_path: str) -> str:
     return "classificado"
 
 
-def main() -> int:
+def _campo_str(data: dict, chave: str) -> str:
+    """Valor string do campo, ou "" se ausente ou de outro tipo (tratado como ausente)."""
+    valor = data.get(chave)
+    return valor if isinstance(valor, str) else ""
+
+
+def _cwd_do_processo() -> str:
+    """os.getcwd() protegido: diretorio corrente apagado levanta OSError."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return ""
+
+
+def _main() -> int:
     try:
         data = json.load(sys.stdin)
     except Exception:
@@ -101,7 +115,7 @@ def main() -> int:
         data = {}
 
     evento = nome_evento(data, "SessionStart")
-    cwd = (data.get("cwd") or os.getcwd() or "").strip()
+    cwd = (_campo_str(data, "cwd") or _cwd_do_processo()).strip()
     if not cwd or not os.path.isdir(cwd):
         return 0
 
@@ -162,6 +176,14 @@ def main() -> int:
     }
     print(json.dumps(out))
     return 0
+
+
+def main() -> int:
+    """Fail-silent: qualquer erro inesperado vira exit 0 sem stdout (lembrete nunca bloqueia)."""
+    try:
+        return _main()
+    except Exception:
+        return 0
 
 
 if __name__ == "__main__":

@@ -229,7 +229,7 @@ def test_corpo_sem_transformacao_e_byte_identico_ao_vault() -> None:
     limpo = "# Titulo\n\nParagrafo com [[Projects]] e `[[nodiscard]]`.\n"
     corpo, cont = sh.aplicar_transformacoes(limpo)
     assert corpo == limpo
-    assert cont == {"T1": 0, "T2": 0, "T3a": 0, "T3": 0, "T4": 0, "T5": 0}
+    assert cont == {"T1": 0, "T2": 0, "T3a": 0, "T3": 0, "T4": 0, "T5": 0, "R1": 0, "R2": 0}
 
 
 def test_gerar_manual_e_deterministico() -> None:
