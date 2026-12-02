@@ -265,8 +265,9 @@ repository can declare more of its public documents with an opt-in file:
 - **Invalid JSON or wrong format:** the default rule applies and stderr names the file.
 - **Listing of excluded files:** when no staged file was scanned, the gate prints on stdout,
   after the counter line, the staged files it left outside the gate with the reason (up to
-  20 lines, then `+N`). This output is additive: the exit code and the counter line do not
-  change.
+  20 lines, then `+N`). Control characters in a path (a newline, for example) are shown
+  escaped, and the listing prints only paths and reasons, never file content. This output is
+  additive: the exit code and the counter line do not change.
 
 ## Cross-platform
 

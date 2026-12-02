@@ -170,6 +170,25 @@ def _motivo_origem(modulo, repo_root: str, caminho: str, bruto: str):
     return None
 
 
+def _escapar_caminho(caminho: str) -> str:
+    """Shows a path on one line: control characters (newline included) become
+    escapes, so a file name cannot forge lines of the listing. Printable text,
+    accents included, is kept as it is."""
+    saida = []
+    for c in caminho:
+        if c == "\n":
+            saida.append("\\n")
+        elif c == "\r":
+            saida.append("\\r")
+        elif c == "\t":
+            saida.append("\\t")
+        elif c.isprintable():
+            saida.append(c)
+        else:
+            saida.append(f"\\x{ord(c):02x}")
+    return "".join(saida)
+
+
 def main() -> int:
     # shutil.which acha git.exe no Windows; os.access(".../git") nao acha.
     if shutil.which("git") is None:
@@ -283,12 +302,12 @@ def main() -> int:
         )
 
     # Com nada analisado, diz quem ficou de fora e por que (no maximo 20 linhas;
-    # o resto vira "+N"). So stdout, depois da linha de contagem. Aditivo: nao muda
-    # codigo de saida nem a linha de contagem.
+    # o resto vira "+N"). Só stdout, depois da linha de contagem. Aditivo: não muda
+    # código de saída nem a linha de contagem. Só caminho e motivo; nunca conteúdo.
     if analisados == 0 and excluidos:
         print("no_mdash_staged: files outside the gate (not scanned):")
         for caminho, motivo in excluidos[:20]:
-            print(f"  {caminho}: {motivo}")
+            print(f"  {_escapar_caminho(caminho)}: {motivo}")
         if len(excluidos) > 20:
             print(f"  +{len(excluidos) - 20} file(s) outside the list")
 

@@ -77,12 +77,58 @@ def test_arquivo_fora_da_lista_fica_fora_do_gate(tmp_path, ambiente):
     raiz = _repo(tmp_path, ambiente, '{"publico": ["docs/api.md"]}')
     rc, saida, erro = _staged(raiz, ambiente, {"docs/outro.md": "Regra " + EM + " explicada.\n"})
     assert rc == 0
-    assert "analisados=0" in saida, "a file outside the list is not scanned"
+    assert "encontrados=0 analisados=0 falharam=0" in saida, "a file outside the list is not scanned"
     assert "files outside the gate (not scanned):" in saida
     linhas = [linha for linha in saida.splitlines() if linha.startswith("  docs/outro.md: ")]
     assert linhas, "the file outside the list is reported with a reason"
     assert linhas[0].split(": ", 1)[1].strip(), "the reason is not empty"
     assert "Commit blocked" not in erro
+    assert EM not in saida, "the listing never prints file content"
+    assert EM not in erro, "nothing is printed from the file on stderr either"
+
+
+def test_listagem_nao_imprime_conteudo_de_arquivo_excluido(tmp_path, ambiente):
+    # The excluded file carries a dash and a secret-like token: neither may reach stdout.
+    raiz = _repo(tmp_path, ambiente, None)
+    rc, saida, erro = _staged(
+        raiz, ambiente, {"src/app.py": "TOKEN = 'abc123' # regra " + EM + "\n"})
+    assert rc == 0
+    assert EM not in saida and "abc123" not in saida
+    assert EM not in erro and "abc123" not in erro
+
+
+def test_listagem_trunca_em_20_linhas_com_mais_n(tmp_path, ambiente):
+    raiz = _repo(tmp_path, ambiente, None)
+    arquivos = {f"docs/nota-{i:02d}.md": "texto\n" for i in range(21)}
+    rc, saida, _ = _staged(raiz, ambiente, arquivos)
+    assert rc == 0
+    linhas = [linha for linha in saida.splitlines() if linha.startswith("  docs/nota-")]
+    assert len(linhas) == 20, "exactly 20 excluded files are listed"
+    assert "  +1 file(s) outside the list" in saida, "the rest is summarized as +N"
+    assert "encontrados=0 analisados=0 falharam=0" in saida
+
+
+def test_listagem_oculta_quando_algum_arquivo_e_analisado(tmp_path, ambiente):
+    # Documented choice: the listing shows only when nothing was scanned.
+    raiz = _repo(tmp_path, ambiente, '{"publico": ["docs/api.md"]}')
+    rc, saida, _ = _staged(raiz, ambiente, {
+        "docs/api.md": "Regra " + EM + " explicada.\n",
+        "src/app.py": "x = 1\n",
+    })
+    assert rc == 1
+    assert "encontrados=1 analisados=1 falharam=0" in saida
+    assert "outside the gate" not in saida, "with a scanned file the excluded list is hidden"
+
+
+def test_caminho_com_quebra_de_linha_e_escapado(tmp_path, ambiente):
+    # A newline in a file name must not forge a line of the listing.
+    raiz = _repo(tmp_path, ambiente, None)
+    rel = "docs/ruim\nFORJADO.md"
+    rc, saida, _ = _staged(raiz, ambiente, {rel: "texto\n"})
+    assert rc == 0
+    assert not any(linha.startswith("FORJADO.md") for linha in saida.splitlines()), \
+        "a newline in the path cannot start a forged line"
+    assert "docs/ruim\\nFORJADO.md: " in saida, "the newline is shown escaped as \\n"
 
 
 def test_arquivo_excluido_e_pulado_e_listado(tmp_path, ambiente):
