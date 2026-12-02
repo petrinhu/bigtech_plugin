@@ -124,7 +124,7 @@ def test_chk09_dispara_em_corpus_pt(tmp_path, tmp_path_factory):
 
 # ---------------------------- CHK-09: motivador real ------------------------
 
-def test_chk09_acha_claim_obsoleta_quando_ja_esta_no_remoto(tmp_path, tmp_path_factory):
+def test_chk09_claim_de_remoto_fica_nao_verificavel_sem_ls_remote(tmp_path, tmp_path_factory):
     """Caso real que motivou o check: item diz 'commit local, nao pushado'
     mas o trabalho ja esta em origin ha dias (aqui: mesmo HEAD)."""
     bare = _bare_remote(tmp_path_factory)
@@ -144,7 +144,7 @@ def test_chk09_acha_claim_obsoleta_quando_ja_esta_no_remoto(tmp_path, tmp_path_f
     assert f.line_no == 2  # 0-based: 3a linha do arquivo
 
 
-def test_chk09_nao_acha_nada_quando_claim_ainda_e_verdadeira(tmp_path, tmp_path_factory):
+def test_chk09_claim_verdadeira_fica_nao_verificavel_sem_ls_remote(tmp_path, tmp_path_factory):
     """Commit local genuino, nunca pushado -- claim se sustenta, sem achado."""
     bare = _bare_remote(tmp_path_factory)
     root = _repo(tmp_path, _todo([
@@ -181,7 +181,7 @@ def test_chk09_sem_remote_vira_achado_cosmetico_nao_verificavel(tmp_path):
     assert "remoto desconhecido" in achados[0].message.lower()
 
 
-def test_chk09_branch_ausente_no_remoto_e_obsoleta(tmp_path, tmp_path_factory):
+def test_chk09_branch_ausente_fica_nao_verificavel_sem_ls_remote(tmp_path, tmp_path_factory):
     bare = _bare_remote(tmp_path_factory)
     root = _repo(tmp_path, _todo([
         _row("BR-1", "Está na branch `feature-x`, aguardando merge."),
@@ -198,7 +198,7 @@ def test_chk09_branch_ausente_no_remoto_e_obsoleta(tmp_path, tmp_path_factory):
     _nao_verificavel(achados)
 
 
-def test_chk09_branch_presente_no_remoto_nao_acha_nada(tmp_path, tmp_path_factory):
+def test_chk09_branch_presente_fica_nao_verificavel_sem_ls_remote(tmp_path, tmp_path_factory):
     bare = _bare_remote(tmp_path_factory)
     root = _repo(tmp_path, _todo([
         _row("BR-2", "Está na branch `feature-y`, aguardando merge."),

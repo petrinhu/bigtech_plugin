@@ -8,6 +8,7 @@ repo como GIT_DIR. Para cada chamada:
 2. Aponta o git para os DADOS do repo so por variaveis oficiais:
    GIT_OBJECT_DIRECTORY (objects do commondir; o git le objects/info/alternates
    sozinho), GIT_INDEX_FILE (indice do gitdir do worktree). Sem GIT_WORK_TREE.
+   O arquivo `shallow` (clone raso) e copiado, validado, para a sombra.
 3. HEAD e refs sao resolvidos em Python (texto, limite de tamanho, sem
    symlink, formato de hash validado). O git recebe so SHAs explicitos.
 4. Config local do repo: o git NAO a le. Python le so `extensions.*` e
@@ -384,8 +385,23 @@ def _repo(cwd):
     return gd_real, wt, index, common, fmt
 
 
+def _ler_shallow(repo):
+    """Conteudo de `shallow` (limite de clone raso) validado, ou None. O git le
+    esse arquivo do GIT_DIR, entao a sombra recebe uma copia validada. Grafts
+    (info/grafts) mudam a historia e nao sao suportados: nao verificavel."""
+    if os.path.lexists(os.path.join(repo.common, "info", "grafts")):
+        raise GitCruErro("nao verificavel: info/grafts (historia reescrita)")
+    texto = _ler_texto_seguro(os.path.join(repo.common, "shallow"), _LIMITE_PACKED)
+    if texto is None:
+        return None
+    linhas = [ln for ln in texto.split("\n") if ln]
+    if not all(_hex_ok(ln, repo.fmt) for ln in linhas):
+        raise GitCruErro("nao verificavel: linha de shallow malformada")
+    return "".join(ln + "\n" for ln in linhas)
+
+
 @contextlib.contextmanager
-def _sombra(fmt):
+def _sombra(fmt, shallow=None):
     """Pasta-sombra: GIT_DIR temporario com config minimo escrito por nos."""
     pasta = tempfile.mkdtemp(prefix="git-sombra-")
     try:
@@ -394,6 +410,9 @@ def _sombra(fmt):
         os.mkdir(os.path.join(pasta, "refs"))
         with open(os.path.join(pasta, "HEAD"), "w", encoding="ascii") as fh:
             fh.write("ref: refs/heads/sombra\n")
+        if shallow is not None:
+            with open(os.path.join(pasta, "shallow"), "w", encoding="ascii") as fh:
+                fh.write(shallow)
         if fmt == "sha256":
             cfg = ("[core]\n\trepositoryformatversion = 1\n\tbare = true\n"
                    "[extensions]\n\tobjectformat = sha256\n")
@@ -433,7 +452,8 @@ def git_cru(args, cwd=None, timeout=15):
     gd, wt, index, common, fmt = _repo(cwd)
     repo = _Repo(gd, wt, common, index, fmt)
     traduzidos = _traduzir(repo, list(args))
-    with _sombra(fmt) as sombra:
+    shallow = _ler_shallow(repo)
+    with _sombra(fmt, shallow) as sombra:
         argv = ["git", *_flags_neutras(), *traduzidos]
         try:
             r = subprocess.run(argv, cwd=sombra, env=_ambiente(sombra, repo, index),
@@ -547,7 +567,9 @@ def diretorio_comum(cwd=None):
 def _info_commit(cwd, rev):
     """(pais, codificacao, corpo_bytes, linha_committer) de um commit, lido pelo
     `cat-file commit` (objeto cru, sem reescrita de encoding)."""
-    raw = git_cru(["cat-file", "commit", rev], cwd=cwd)
+    repo = _repo_obj(cwd)
+    sha = _resolver(repo, rev)
+    raw = git_cru(["cat-file", "commit", sha], cwd=cwd)
     cabecalho, _sep, corpo = raw.partition(b"\n\n")
     pais, enc, committer = [], None, b""
     for linha in cabecalho.split(b"\n"):
@@ -557,7 +579,16 @@ def _info_commit(cwd, rev):
             enc = linha[9:].decode("ascii", "replace")
         elif linha.startswith(b"committer "):
             committer = linha
+    # Commit na borda de clone raso: os pais nao existem localmente (o git
+    # trata a borda como raiz; a sombra precisa do mesmo tratamento).
+    if sha in (_ler_shallow(repo) or "").split():
+        pais = []
     return pais, enc, corpo, committer
+
+
+def _repo_obj(cwd):
+    gd, wt, index, common, fmt = _repo(cwd)
+    return _Repo(gd, wt, common, index, fmt)
 
 
 def mensagem_commit(cwd=None, rev="HEAD"):

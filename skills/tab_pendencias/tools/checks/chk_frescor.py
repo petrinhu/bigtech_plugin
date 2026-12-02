@@ -10,8 +10,10 @@ REALIDADE do git -- os dois pontos onde uma `TODO.md` pode "mentir com ar
 de verdade" mesmo com a estrutura (ID/Status/grafo) perfeita:
 
   CHK-09 -- claims obsoletas na Descrição ("não pushado", "commit local",
-            "branch X"...) verificadas contra o git real (`git ls-remote`,
-            `git cat-file -e`, `git diff <main> --`). Severidade default
+            "branch X"...) verificadas contra o git pelo gate SEC-CF1
+            (`git cat-file -e`, `ls-tree`). `ls-remote` e merge-base ficam FORA
+            do gate: sem eles, claims de remoto viram COSMÉTICO "não verificável".
+            Severidade default
             IMPORTANTE, mas cada achado tem severidade PRÓPRIA: IMPORTANTE
             quando a evidência aponta a claim como possivelmente obsoleta,
             COSMÉTICO quando não foi possível confirmar NEM refutar (no
@@ -41,11 +43,12 @@ como TOML). `tests/test_chk_frescor.py` prova isso com um corpus em INGLÊS.
 
 `--audit` é sempre read-only quanto ao ESTADO local (nunca commit/checkout/
 branch/reset, nunca `git fetch` -- que grava refs remote-tracking em
-`.git/`). `git ls-remote <remote>` é a ferramenta certa aqui porque consulta
-o remoto DIRETAMENTE, sem tocar em nada local -- é por isso que o
-team-lead o recomendou como a forma canônica de verificar "isto já foi
-pushado?" sem um fetch. Ausência de remoto, falha de rede, ou timeout viram
-achado COSMÉTICO "não verificável" (nunca um `True`/`False` silencioso).
+`.git/`). `git ls-remote <remote>` seria a forma de verificar "isto já foi
+pushado?" sem fetch, mas a URL do remoto mora na config do repo, e o gate
+SEC-CF1 nao le essa config (o git nunca a abre). Por isso a checagem de
+remoto e HOJE sempre "não verificável" (COSMÉTICO), para qualquer repo,
+inclusive o do proprio plugin. Ausência de remoto, falha ou timeout tambem
+viram achado COSMÉTICO "não verificável" (nunca um `True`/`False` silencioso).
 
 --- CHK-09: as duas famílias de claim reconhecidas --------------------------
 
@@ -55,21 +58,20 @@ conter ou não a palavra "branch" (a mesma palavra em pt e en, convenientemente
 
   "push"   -- claims sobre o trabalho ainda não ter chegado ao remoto
               ("não pushado", "commit local"...). Veredito via
-              `git ls-remote` (sha exato) ou, quando o objeto do remoto já
-              está disponível localmente, `git merge-base --is-ancestor`.
-              Quando o veredito via remoto fica "desconhecido" (sem remoto,
-              rede falhou), uma evidência AUXILIAR opcional e 100% offline
-              é tentada: se a Descrição cita um arquivo entre crases
+              `git ls-remote` (sha exato) ou merge-base: ambos FORA do gate
+              SEC-CF1, logo hoje o veredito via remoto e sempre "desconhecido".
+              Quando isso acontece, uma evidência AUXILIAR opcional e 100%
+              offline é tentada: se a Descrição cita um arquivo entre crases
               (` `arquivo.ext` `) e esse arquivo já está idêntico ao branch
-              principal LOCAL (`git cat-file -e <main>:<path>` +
-              `git diff <main> HEAD -- <path>` vazio), isso upgrada o
+              principal LOCAL (oid do blob igual em <main> e HEAD, via
+              `ls-tree` pelo gate), isso upgrada o
               veredito para "obsoleta" -- é uma pergunta ligeiramente
               diferente ("já chegou no tronco local") mas reforça o mesmo
               sinal sem precisar de rede.
   "branch" -- claims que citam uma branch específica ("está na branch X").
-              Veredito via `git ls-remote --heads <remote> <nome>`: branch
-              ausente no remoto = evidência de merge/remoção (obsoleta);
-              presente = claim ainda sustentada (sem achado).
+              Veredito via `git ls-remote --heads <remote> <nome>` (fora do
+              gate SEC-CF1): hoje sempre "desconhecido". Sem ls-remote, nunca
+              sai "obsoleta" nem "sustentada" para essa família.
 
 Em QUALQUER família, veredito "sustentada" (evidência mostra que a claim
 segue válida) não produz achado -- não é defeito reportar o que já é

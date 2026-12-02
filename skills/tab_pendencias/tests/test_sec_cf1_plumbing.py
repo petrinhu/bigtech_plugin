@@ -224,6 +224,8 @@ def _repo_hostil(tmp_path, sentinela):
     _git(repo, "add", "NEW.md")
     pwn = _sentinela_sh(str(tmp_path / "bin"), str(sentinela))
     _git(repo, "config", "core.fsmonitor", pwn)
+    # hook.<nome>.command so dispara com hook.<nome>.event (verificado no git 2.56)
+    _git(repo, "config", "hook.sec.event", "pre-commit")
     _git(repo, "config", "hook.sec.command", pwn)
     _git(repo, "config", "filter.x.clean", pwn)
     _git(repo, "config", "diff.x.textconv", pwn)
@@ -270,9 +272,8 @@ def test_git_nunca_abre_o_gitdir_do_repo(tmp_path, monkeypatch):
         assert c["argv"][0] == "git"
 
 
-@pytest.mark.skipif(os.name == "nt",
-                    reason="no Windows o rmtree pode falhar em silencio (ignore_errors)")
 def test_sombra_e_apagada_no_finally(tmp_path, monkeypatch):
+    """Sem skip no Windows: se o rmtree deixar a sombra la, o CI acusa o vazamento."""
     repo = _repo_base(tmp_path)
     chamadas = _spy_run(monkeypatch)
     git_cru.staged_vs_head(str(repo))
@@ -378,3 +379,87 @@ def test_guarda_nenhum_git_direto_fora_do_gate():
                 if porcelana.search(texto):
                     achados.append(f"{caminho}: subcomando de porcelana")
     assert not achados, "\n".join(achados)
+
+
+class _StatComDonoEstranho:
+    """Proxy de os.stat_result que informa outro st_uid (dono alheio)."""
+
+    def __init__(self, st):
+        self._st = st
+
+    def __getattr__(self, nome):
+        if nome == "st_uid":
+            return 4242424
+        return getattr(self._st, nome)
+
+
+def test_repo_de_outro_dono_git_nao_abre_config(tmp_path, monkeypatch):
+    """Simula repo de outro dono (stat do .git e da worktree com st_uid alheio).
+    O gate nao checa dono; o que importa aqui: o git nao abre a config do repo
+    e o resultado continua correto."""
+    repo = _repo_hostil(tmp_path, tmp_path / "SENT_dono")
+    real_stat, real_lstat = os.stat, os.lstat
+    raiz = str(repo)
+
+    def stat_falso(caminho, *a, **kw):
+        st = real_stat(caminho, *a, **kw)
+        return _StatComDonoEstranho(st) if str(caminho).startswith(raiz) else st
+
+    def lstat_falso(caminho, *a, **kw):
+        st = real_lstat(caminho, *a, **kw)
+        return _StatComDonoEstranho(st) if str(caminho).startswith(raiz) else st
+
+    monkeypatch.setattr(git_cru.os, "stat", stat_falso)
+    monkeypatch.setattr(git_cru.os, "lstat", lstat_falso)
+    chamadas = _spy_run(monkeypatch)
+    resultado = git_cru.staged_vs_head(raiz)
+    assert sorted(resultado) == [".gitattributes", "NEW.md"]
+    assert chamadas, "o gate deveria ter executado git"
+    gitdir_real = os.path.realpath(str(repo / ".git"))
+    for c in chamadas:
+        assert not os.path.realpath(c["gd"]).startswith(gitdir_real)
+        assert "fsmonitor" not in c["cfg"] and "includeIf" not in c["cfg"]
+
+
+def test_clone_raso_funciona(tmp_path):
+    """Clone com --depth 1: o arquivo `shallow` tem de chegar a sombra."""
+    origem = _repo_base(tmp_path)
+    (origem / "NEW.md").write_text("n\n", encoding="utf-8")
+    _git(origem, "add", "NEW.md")
+    _git(origem, "commit", "-qm", "feat: segundo V-9")
+    clone = tmp_path / "raso"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + str(origem),
+                    str(clone)], check=True, env=ENV_GIT_TESTE)
+    assert (clone / ".git" / "shallow").exists()
+    assert "feat: segundo V-9" in git_cru.mensagem_commit(str(clone))
+    assert sorted(git_cru.arquivos_do_commit(str(clone))) == ["NEW.md", "TODO.md"]
+    assert git_cru.git_cru_texto(["rev-list", "HEAD"], cwd=str(clone)).split() \
+        == [_git(clone, "rev-parse", "HEAD").strip()]
+
+
+def test_worktree_ligado_resultado_correto(tmp_path):
+    repo = _repo_base(tmp_path)
+    wt = tmp_path / "wt"
+    _git(repo, "worktree", "add", "-q", "-b", "ramo-w", str(wt))
+    (wt / "NEW.md").write_text("n\n", encoding="utf-8")
+    _git(wt, "add", "NEW.md")
+    assert git_cru.staged_vs_head(str(wt)) == ["NEW.md"]
+    assert git_cru.entradas_indice(str(wt)).keys() >= {"TODO.md", "NEW.md"}
+    assert git_cru.diretorio_comum(str(wt)) == os.path.realpath(str(repo / ".git"))
+
+
+def test_repo_com_alternates_funciona(tmp_path):
+    """Objetos do commit vivem so no repo A; B os acessa por objects/info/alternates."""
+    (tmp_path / "a").mkdir()
+    a = _repo_base(tmp_path / "a")
+    sha = _git(a, "rev-parse", "HEAD").strip()
+    b = tmp_path / "b"
+    b.mkdir()
+    _git(b, "init", "-q")
+    _git(b, "symbolic-ref", "HEAD", "refs/heads/main")
+    (b / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
+    (b / ".git" / "objects" / "info" / "alternates").write_text(
+        str(a / ".git" / "objects") + "\n", encoding="utf-8")
+    (b / ".git" / "refs" / "heads" / "main").write_text(sha + "\n", encoding="utf-8")
+    assert git_cru.mensagem_commit(str(b)).startswith("feat: base A")
+    assert git_cru.arquivos_do_commit(str(b)) == ["TODO.md"]
