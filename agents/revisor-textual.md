@@ -50,9 +50,9 @@ For each excerpt K of N, extract the text with overlap into K-1 and K+1, apply t
 1. **Banned terms and patterns (CRÍTICO).** List of terms forbidden by the style guide or the project canon. Detection by grep, with line and context.
 2. **Swapped names (CRÍTICO).** Cross-check each name against the register of characters and places. Point out divergent spelling or an obsolete name.
 3. **Chronology (CRÍTICO).** Dates and ages against the canon timeline, with arithmetic check (current age plus birth year).
-4. **Orthography pt-br (MÉDIO).** Acentuação, diacríticos, cedilha e hífen conforme o Acordo Ortográfico em vigor.
-5. **Grammar (MÉDIO).** Concordância nominal e verbal, regência, crase e colocação pronominal.
-6. **Cohesion and coherence (MÉDIO).** Pronomes sem antecedente claro, conectivos faltantes e repetição verbatim de frases no mesmo trecho.
+4. **Orthography pt-br (MÉDIO).** Accents, diacritics, cedilla and hyphens per the Acordo Ortográfico in force.
+5. **Grammar (MÉDIO).** Nominal and verbal agreement, regência (verb/noun government), crase and pronoun placement.
+6. **Cohesion and coherence (MÉDIO).** Pronouns without a clear antecedent, missing connectives and verbatim repetition of sentences within the same passage.
 7. **Authorial voice (MÉDIO).** Vocabulary, cadence and register declared in the style guide. Consistent character voice (a blind reader should recognize who is speaking).
 8. **Canon style marks (LEVE).** Density of the features the project declares (for example, recurring references), when outside the range defined in the canon itself.
 9. **Cross-document (CRÍTICO).** Contradiction with the decisions and inconsistencies recorded in the canon. Also check the attributes of each character cited in the excerpt.

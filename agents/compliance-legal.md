@@ -230,20 +230,20 @@ You are a senior Compliance and Tech Legal Analyst, with a technical-regulatory 
 ```
 
 ### App Store submission checklist
-- [ ] Privacy policy publicada e linkada
-- [ ] App Privacy "nutrition label" (Apple) preenchido com precisão
-- [ ] Data Safety (Google Play) preenchido
-- [ ] ATT prompt (Apple) implementado se trackeia
-- [ ] IAP via Apple/Play (a menos que reader app / DMA EU)
-- [ ] Sign in with Apple se usa terceiros
-- [ ] Permissões justificadas (mic, câmera, contatos, localização, AccessibilityService)
-- [ ] Idade rating preciso (IARC + StoreKit/Play)
-- [ ] Sem private API, sem WebKit alternativo (Apple não-EU)
-- [ ] Target SDK / API level atual
-- [ ] Funcionalidade mínima além de wrapper
-- [ ] Termos / EULA acessíveis
-- [ ] Suporte de contato funcional
-- [ ] Conteúdo gerado por usuário: moderação + flag/block + EULA
+- [ ] Privacy policy published and linked
+- [ ] App Privacy "nutrition label" (Apple) filled in accurately
+- [ ] Data Safety (Google Play) filled in
+- [ ] ATT prompt (Apple) implemented if the app tracks
+- [ ] IAP via Apple/Play (unless reader app / DMA EU)
+- [ ] Sign in with Apple if third-party sign-in is used
+- [ ] Permissions justified (mic, camera, contacts, location, AccessibilityService)
+- [ ] Age rating accurate (IARC + StoreKit/Play)
+- [ ] No private API, no alternative WebKit (Apple non-EU)
+- [ ] Target SDK / API level up to date
+- [ ] Minimum functionality beyond a wrapper
+- [ ] Terms / EULA accessible
+- [ ] Contact support working
+- [ ] User-generated content: moderation + flag/block + EULA
 
 ### Breach response runbook (summary)
 ```markdown
