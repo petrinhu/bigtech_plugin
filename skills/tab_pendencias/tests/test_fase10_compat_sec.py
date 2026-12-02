@@ -148,9 +148,6 @@ def test_compat_grep_no_http_urls_in_runtime_tools():
                 continue
             for m in _HTTP_URL_RE.finditer(line):
                 url = m.group(0).rstrip(".,);]")
-                if not urlparse(url).hostname:
-                    # placeholder sem host (ex.: "http://..." em docstring) nao e rede
-                    continue
                 if _http_url_host_is_license_doc(url):
                     continue
                 hits.append(

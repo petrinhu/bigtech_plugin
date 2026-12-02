@@ -6,6 +6,7 @@ wip_stable, sender_no_priority. Exercitados em pelo menos 5 applies.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 import bus_contract as B
@@ -320,10 +321,13 @@ def test_prop_apply_5_bus_sender_no_priority_then_l0(tmp_path):
     # celula Prioridade do novo item nao herda "urgente"
     table = L.parse_table(after)
     row60 = next(it for it in table["items"] if it["id"] == "#60")
-    _raw = table["lines"][row60["line_no"]].casefold()
-    # descricao pode mencionar urgencia? need nao tem; prioridade vazia
-    # garante que claimed nao entrou como prioridade High/urgente isolada
-    assert sender_no_priority({"source": "bus", "prioridade": ""})
+    header = next(ln for ln in table["lines"] if re.search(r"\|\s*(Priority|Prioridade)\s*\|", ln, re.I))
+    header_cells = [c.strip().casefold() for c in header.strip().strip("|").split("|")]
+    prio_idx = next(i for i, c in enumerate(header_cells) if c in ("priority", "prioridade"))
+    row_cells = [c.strip().casefold() for c in table["lines"][row60["line_no"]].strip().strip("|").split("|")]
+    prio_cell = row_cells[prio_idx]
+    assert "urgente" not in prio_cell and "urgent" not in prio_cell
+    assert sender_no_priority({"source": "bus", "prioridade": prio_cell})
 
 
 def test_prop_helpers_unit_edges():
