@@ -243,6 +243,32 @@ the marker [`.tab_pendencias.allow_emdash`](../.tab_pendencias.allow_emdash) at 
 whose repository basename is `tab_pendencias`, or that contain this marker at the root. The
 protection stays in all other projects.
 
+## Per-repository opt-in of the dash gate (`no_mdash_staged.py`)
+
+The pre-commit gate `hooks/no_mdash_staged.py` scans only user-facing staged files. A
+repository can declare more of its public documents with an opt-in file:
+
+- **Name and location:** `.no_mdash.json` at the root of the repository (the top folder
+  that holds `.git`). It is not read from the home folder or from any shared place.
+- **Format:** `{"publico": ["docs/api-conventions.md", "docs/guia/"]}`. Each entry is a path
+  relative to the root.
+- **Folder rule:** an entry ending in `/` covers the whole folder; without the trailing
+  slash it covers only that exact file. `docs/guia/` does not match `docs/guia.md` or
+  `docs/guiaextra/`.
+- **Scope limit:** the opt-in applies only to documents (`.md`, `.txt`, `.html`, `.htm`,
+  `.xhtml`). Code never becomes public through it.
+- **Entries with `..`** are refused. The file is then ignored and the warning names it.
+- **Missing file (the default):** nothing changes. The default rule applies, as before the
+  opt-in existed: the same files are scanned, the same exit code is returned, and the same
+  counter line is printed. No warning is printed. The opt-in is an addition, never a
+  requirement.
+- **Invalid JSON or wrong format:** the default rule applies and stderr names the file.
+- **Listing of excluded files:** when no staged file was scanned, the gate prints on stdout,
+  after the counter line, the staged files it left outside the gate with the reason (up to
+  20 lines, then `+N`). Control characters in a path (a newline, for example) are shown
+  escaped, and the listing prints only paths and reasons, never file content. This output is
+  additive: the exit code and the counter line do not change.
+
 ## Cross-platform
 
 - **Python >= 3.11** (official floor, `pyproject.toml` / PYFLOOR-2).
