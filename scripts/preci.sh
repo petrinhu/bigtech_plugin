@@ -12,7 +12,7 @@
 #   2. Testes (hooks + scripts)      -> python3 -m pytest hooks/tests scripts/tests -q
 #   3. JSON valido (4 manifestos)    -> python3 -m json.tool em cada um
 #   4. Paridade de versao            -> plugin.json == marketplace.json (plugins[0].version)
-#   5. Lint Python (se ruff existir) -> ruff check hooks/ scripts/   [degrada gracioso]
+#   5. Lint Python (ruff, obrigatorio) -> ruff check hooks/ scripts/  [ruff fixado em requirements-dev.txt]
 #   6. Smoke offline                 -> python3 scripts/smoke_offline.py (frontmatter + hooks)
 #   7. Drift semântico (BT-7)        -> python3 scripts/check_semantic_drift.py [obrigatório]
 #   8. Evals roteamento /bigtech     -> python3 evals/bigtech_routing/run_evals.py (BT-8)
@@ -27,9 +27,9 @@
 # isolamento mais forte, rode o preci dentro de um container; a opcao fica
 # aberta para quando as regras do usuario exigirem.
 #
-# Ferramenta opcional (ruff): se AUSENTE localmente, o gate avisa que "rodara no
-# CI" e segue (nao falha); o CI a instala. Os gates 1-4 e 6-8 sao obrigatorios e
-# usam so a stdlib do Python.
+# Ferramenta (ruff): obrigatoria, como no CI, que sempre a roda. Ausente = FAIL,
+# nao SKIP: antes, sem ruff o gate pulava e o preci saia 0 enquanto o CI reprovava
+# por RUF100 (6 releases). Versao fixada em requirements-dev.txt (pip install -r).
 #
 # Uso:
 #   bash scripts/preci.sh        # da raiz do repo ou de qualquer lugar
@@ -164,14 +164,13 @@ fi
 # Gate 5 - Lint Python (ruff): opcional, degrada gracioso
 # =================================================================================
 gate "Lint Python: ruff check hooks/ scripts/"
-if command -v ruff >/dev/null 2>&1; then
-  if ruff check hooks/ scripts/; then
-    pass "ruff sem reclamacoes."
-  else
-    fail "ruff encontrou problemas — veja acima."
-  fi
+if ! command -v ruff >/dev/null 2>&1; then
+  fail "ruff ausente: o CI o roda. Instale a versao fixada: ${PY} -m pip install -r requirements-dev.txt"
+fi
+if ruff check hooks/ scripts/; then
+  pass "ruff sem reclamacoes."
 else
-  skip "ruff ausente localmente — rodara no CI (pip install ruff)."
+  fail "ruff encontrou problemas — veja acima."
 fi
 
 # =================================================================================
