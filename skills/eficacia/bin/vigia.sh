@@ -200,7 +200,7 @@ cmd_check() {
         add_row "$n" esperando "pid $p, aguarda ha $(( age / 60 )) min"
         add_des "ESPERANDO $key" "ESPERANDO: $n (pid $p) aguarda resposta ha $(( age / 60 )) min"
       else
-        add_row "$n" esperando "pid $p, waiting recente"
+        add_row "$n" esperando "pid $p, aguardando recente"
       fi
       continue
     fi
@@ -234,9 +234,16 @@ cmd_check() {
       continue
     fi
     # A VERIFICAR (fora desta fatia): falta de delta de CPU da arvore do pid; por ora so o transcript.
-    if [ "$tm" -gt 0 ] && [ $(( now - tm )) -gt $(( trav * 60 )) ]; then
-      add_row "$n" travada "pid $p, transcript parado ha $(( (now - tm) / 60 )) min"
-      add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - tm) / 60 )) min"
+    # Sem transcript, busy envelhece pelo statusUpdatedAt (ou mtime da sessao), como waiting e idle.
+    if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
+    if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( trav * 60 )) ]; then
+      if [ "$tm" -gt 0 ]; then
+        add_row "$n" travada "pid $p, transcript parado ha $(( (now - ref) / 60 )) min"
+        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - ref) / 60 )) min"
+      else
+        add_row "$n" travada "pid $p, sem transcript ha $(( (now - ref) / 60 )) min"
+        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) sem transcript nem gravacao de status ha $(( (now - ref) / 60 )) min"
+      fi
       continue
     fi
     add_row "$n" ocupada "pid $p"

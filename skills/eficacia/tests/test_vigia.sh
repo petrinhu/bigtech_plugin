@@ -220,6 +220,36 @@ assert_has "$out" "OCIOSA: fut1" "n: statusUpdatedAt futuro cai no mtime antigo 
 assert_has "$out" "RELOGIO: fut2" "o: mtime futuro vira desvio RELOGIO (relogio desajustado)"
 assert_not "$out" "ESPERANDO: fut2" "p: mtime futuro nao produz idade negativa nem alarme falso"
 
+echo "== busy sem transcript (F3): envelhece pelo statusUpdatedAt, depois mtime, com guarda de relogio"
+EBU="$SANDBOX/busy"
+mkdir -p "$EBU/home/.claude/sessions" "$EBU/home/.claude/projects"
+EBU_ENV="HOME=$EBU/home XDG_STATE_HOME=$EBU/state XDG_CONFIG_HOME=$EBU/conf"
+# busy sem transcript e statusUpdatedAt de 40 min: passa do limiar de travada (15) -> TRAVADA
+printf '{"pid":%s,"name":"bfora","cwd":"%s","status":"busy","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EBU/work/bfora" $(( NOW_MS - 40*60*1000 )) > "$EBU/home/.claude/sessions/bfora.json"
+# busy sem transcript e statusUpdatedAt recente: ocupada, sem alarme
+printf '{"pid":%s,"name":"bdentro","cwd":"%s","status":"busy","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EBU/work/bdentro" "$NOW_MS" > "$EBU/home/.claude/sessions/bdentro.json"
+# busy sem transcript e sem statusUpdatedAt, arquivo de 40 min: envelhece pelo mtime -> TRAVADA
+printf '{"pid":%s,"name":"bmtime","cwd":"%s","status":"busy"}\n' \
+  "$PID_VIVO" "$EBU/work/bmtime" > "$EBU/home/.claude/sessions/bmtime.json"
+touch -d "40 minutes ago" "$EBU/home/.claude/sessions/bmtime.json"
+# waiting recente: so para conferir o rotulo pt-br (sem alarme)
+printf '{"pid":%s,"name":"wrec","cwd":"%s","status":"waiting","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EBU/work/wrec" "$NOW_MS" > "$EBU/home/.claude/sessions/wrec.json"
+out="$(env $EBU_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "TRAVADA: bfora" "q: busy sem transcript e status de 40 min alarma TRAVADA"
+assert_has "$out" "TRAVADA: bmtime" "r: busy sem transcript e sem status envelhece pelo mtime e alarma"
+assert_not "$out" "TRAVADA: bdentro" "s: busy sem transcript e status recente nao alarma"
+env $EBU_ENV bash "$VIGIA" check >/dev/null 2>&1
+st_bu() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$EBU/state/bigtech-eficacia/log.tsv"; }
+assert_eq "$(st_bu bfora)" "travada" "t: log: busy sem transcript acima do limiar registra travada"
+assert_eq "$(st_bu bdentro)" "ocupada" "u: log: busy sem transcript recente segue ocupada"
+
+echo "== rotulo pt-br: espera recente (DA-89)"
+assert_has "$out" "aguardando recente" "v: rotulo de waiting recente em pt-br"
+assert_not "$out" "waiting recente" "w: sem o rotulo em ingles"
+
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 bash "$VIGIA" check --dry-run >/dev/null 2>&1; rc=$?
