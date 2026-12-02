@@ -85,7 +85,9 @@ def test_t1_config_nao_aprovada_nao_roda_e_avisa(tmp_path, _home):
     assert "tdd_trust.py" in tela and " approve " in tela
     assert str(sentinela) in tela, "a tela nao mostra o comando que sera executado"
     assert "not approved by the user" in modelo
-    assert "tdd_trust" not in modelo and "approve " not in modelo
+    assert "tdd_trust" not in modelo
+    linha = tela.rsplit("rode num terminal: ", 1)[1]
+    assert " approve " in linha and linha not in modelo, "comando de aprovacao vazou ao modelo"
     assert not os.path.exists(c.state_path(root)), "estado gravado sem aprovacao"
 
 
@@ -178,6 +180,15 @@ def test_t4b_config_acima_de_home_nunca_e_lida(tmp_path, _home):
     assert c.find_project_root(str(proj)) is None
 
 
+def test_t4b_raiz_acima_do_home_nunca_e_lida(tmp_path, _home):
+    """Arquivo fora do $HOME num repo cuja raiz CONTEM o $HOME: nunca e raiz."""
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "tdd-guard.json").write_text(json.dumps({"preset": "python-pytest"}))
+    (tmp_path / "src").mkdir()
+    assert c.find_project_root(str(tmp_path / "src")) is None
+
+
 def test_t4b_home_nunca_vira_raiz(tmp_path, _home):
     (_home / ".claude").mkdir()
     (_home / ".claude" / "tdd-guard.json").write_text(json.dumps({"preset": "python-pytest"}))
@@ -214,19 +225,17 @@ def test_t10_env_nao_libera_execucao(tmp_path, _home, extra):
     assert not sentinela.exists(), f"env {extra} liberou execucao sem confianca"
 
 
-def test_t10_home_dentro_do_repo_nao_vale(tmp_path):
+def test_t10_home_dentro_do_repo_nao_vale(tmp_path, monkeypatch):
     """O repo controla o env (.claude/settings.json): HOME apontando para dentro
     do repo, com trust store plantado, nao pode valer como aprovacao."""
     root, raw, sentinela = _repo(tmp_path)
     falso = os.path.join(root, "fakehome")
     os.makedirs(falso)
-    antigo = os.environ.get("HOME")
-    os.environ["HOME"] = falso
-    try:
-        c.aprova(root, raw)            # store plantado sob o proprio repo
-        assert not c.confiavel(root, c.config_hash(root, raw))
-    finally:
-        os.environ["HOME"] = antigo
+    monkeypatch.setenv("HOME", falso)          # Windows: expanduser le USERPROFILE
+    monkeypatch.setenv("USERPROFILE", falso)
+    c.aprova(root, raw)                        # store plantado sob o proprio repo
+    assert os.path.exists(c.trust_path())
+    assert not c.confiavel(root, c.config_hash(root, raw))
     proc = _run("tdd_runner.py", _edit(root), falso)
     assert not sentinela.exists(), "trust store dentro do repo foi aceito"
 

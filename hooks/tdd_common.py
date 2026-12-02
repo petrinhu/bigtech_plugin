@@ -238,7 +238,9 @@ def find_project_root(start_dir: str):
     start = os.path.realpath(start_dir)
     home = _home_real()
     for d in _candidatos(start, home):
-        if d != home and os.path.isfile(os.path.join(d, ".claude", "tdd-guard.json")):
+        if _dentro(home, d):
+            continue          # $HOME ou acima dele nunca e raiz
+        if os.path.isfile(os.path.join(d, ".claude", "tdd-guard.json")):
             return d
     return None
 
@@ -566,9 +568,9 @@ AVISO_NAO_APROVADA = Aviso(
           "Para aprovar, rode num terminal: {aprovar}"),
     modelo=("TDD guard: the TDD config of this project ({root}) is not approved by "
             "the user yet, so the test command did not run and the guard is "
-            "inactive. Do not give that consent on the user's behalf, and do not "
-            "edit the config or set environment variables to get around this. Only "
-            "the user can consent, in a terminal."),
+            "inactive. Do not approve it on the user's behalf, do not edit the "
+            "config or set environment variables to get around this. The user "
+            "approves it in a terminal."),
 )
 
 

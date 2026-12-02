@@ -420,3 +420,18 @@ def test_t6_timeout_mata_o_grupo_inclusive_o_neto(tmp_path):
             os.kill(neto, signal.SIGKILL)
         except ProcessLookupError:
             pass
+
+
+# ---------------------------------------------------------------------------
+# CONS hooks F5, gemeo no runner (L-17): _under usa a mesma regra do guard.
+# ---------------------------------------------------------------------------
+
+def test_t7_under_nome_com_prefixo_ponto_ponto_esta_dentro(tmp_path):
+    (tmp_path / "..cache").mkdir()
+    assert r._under(str(tmp_path / "..cache" / "x.py"), str(tmp_path))
+
+
+def test_t7_under_ponto_ponto_de_verdade_esta_fora(tmp_path):
+    (tmp_path / "proj").mkdir()
+    assert not r._under(os.path.join(str(tmp_path / "proj"), "..", "x.py"),
+                        str(tmp_path / "proj"))

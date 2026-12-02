@@ -392,6 +392,7 @@ def test_guard_nao_aprovado_inerte_com_aviso(tmp_path):
     assert code == 0
     assert "ainda nao foi aprovada" in msg.tela
     assert "tdd_trust" not in msg.modelo
+    assert "Do not approve it on the user's behalf" in msg.modelo
     code, msg = g.evaluate(data, {})
     assert code == 0 and msg == ""
 
