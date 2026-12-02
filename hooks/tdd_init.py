@@ -9,6 +9,7 @@ Never approves the config and never writes to the Claude config directory's stat
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -40,6 +41,17 @@ CMD_CPP = (
     'r=$?; [ "$r" -eq 124 ] && exit 126; exit "$r"'
 )
 
+# Rust (cargo) compila: mesma regra de fila do C++ (pesado, teto 2 min, outer 135 s, 124 -> 126).
+CMD_RUST = (
+    'P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"; '
+    '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
+    '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
+    'timeout 135 "$P" --teto 2 -- cargo test --quiet; '
+    'r=$?; [ "$r" -eq 124 ] && exit 126; exit "$r"'
+)
+# Marcador que o `npm init` grava como script "test" quando ninguem declarou um runner.
+NPM_PLACEHOLDER = "no test specified"
+
 COMMON_EXCLUDES = [
     "docs/**", "build/**", "build-*/**", "cmake-build-*/**", "third_party/**",
     "vendor/**", "assets/**", "resources/**", "scripts/**", "tools/**",
@@ -57,6 +69,8 @@ EXTRA_EXCLUDES = {
     "node-jest": ["dist/**", "public/**", "**/*.config.js", "**/*.config.ts"],
     "php": ["src/**/templates/**", "public_html/**/*.php"],
     "go": ["cmd/**/main.go"],
+    "rust": ["target/**", "src/main.rs", "build.rs"],
+    "node-npm": ["dist/**", "public/**", "**/*.config.js", "**/*.config.ts"],
     "dotnet": ["**/Program.cs", "**/Migrations/**"],
 }
 SKIP_DIRS = {"node_modules", "vendor", "third_party"}
@@ -81,9 +95,83 @@ def _files(root):
 def _read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _npm_test_real(pkg):
+    """True quando package.json declara scripts.test de verdade (nao o placeholder do npm init)."""
+    scripts = pkg.get("scripts")
+    if not isinstance(scripts, dict):
+        return False
+    script = scripts.get("test")
+    return isinstance(script, str) and script.strip() != "" and NPM_PLACEHOLDER not in script
+
+
+# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), gtest/catch/doctest
+# discover_tests e qt_add_test/ecm_add_tests (que chamam add_test por dentro). Comentarios
+# ja sao descartados antes do regex (split em '#').
+CTEST_REG = re.compile(
+    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|doctest_discover_tests"
+    r"|qt_add_test|ecm_add_tests)\s*\("
+    r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
+
+
+def _ctest_registrado(root):
+    """True se algum CMakeLists.txt ou *.cmake do projeto registra testes no CTest."""
+    for rel in _files(root):
+        rel = rel.replace("\\", "/")
+        partes = rel.split("/")
+        if any(p in SKIP_DIRS or p.startswith(("build", ".")) for p in partes[:-1]):
+            continue
+        if partes[-1] != "CMakeLists.txt" and not rel.endswith(".cmake"):
+            continue
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+                texto = f.read()
+        except OSError:
+            continue
+        for linha in texto.splitlines():
+            # Literal de string sai antes do comentario: add_test( dentro de "..." nao conta.
+            if CTEST_REG.search(re.sub(r'"[^"]*"', '""', linha).split("#", 1)[0]):
+                return True
+    return False
+
+
+def _fora_de_vendor(rel):
+    partes = rel.split("/")
+    return not any(p in SKIP_DIRS or p.startswith(("build", ".")) for p in partes[:-1])
+
+
+def _ha_testes_python(root):
+    """True se o repo tem arquivo de teste Python (test_*.py, *_test.py ou sob tests/)."""
+    for rel in _files(root):
+        rel = rel.replace("\\", "/")
+        if not rel.endswith(".py") or not _fora_de_vendor(rel):
+            continue
+        nome = rel.rsplit("/", 1)[-1]
+        if nome.startswith("test_") or nome.endswith("_test.py") or "/tests/" in "/" + rel:
+            return True
+    return False
+
+
+def _python_de_teste(root, arquivos):
+    """pyproject.toml, setup.py ou requirements*.txt so vira stack de teste se declarar pytest
+    (fora de comentario) ou se houver testes Python no repo.
+
+    Um arquivo de ferramentas ou de biblioteca (ruff, maturin, black, requests) nao e stack de teste.
+    Quando nao ha outra stack, o marcador Python basta: ver _detect."""
+    for n in arquivos:
+        try:
+            with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
+                for linha in f:
+                    if re.search(r"\bpytest\b", linha.split("#", 1)[0], re.IGNORECASE):
+                        return True
+        except OSError:
+            continue
+    return bool(arquivos) and _ha_testes_python(root)
 
 
 def _detect(root):
@@ -96,9 +184,6 @@ def _detect(root):
         c = sum(f.endswith(".c") for f in files)
         cpp = sum(f.endswith((".cpp", ".cc", ".cxx")) for f in files)
         found.append("c" if c > cpp else "cpp")
-    if any(has(n) for n in ("pyproject.toml", "setup.py", "pytest.ini")) or any(
-            n.startswith("requirements") and n.endswith(".txt") for n in names):
-        found.append("python")
     if has("package.json"):
         pkg = _read_json(os.path.join(root, "package.json"))
         deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
@@ -106,6 +191,8 @@ def _detect(root):
             found.append("node-vitest")
         elif "jest" in deps:
             found.append("node-jest")
+        elif _npm_test_real(pkg):
+            found.append("node-npm")
         else:
             found.append("node-sem-runner")
     if has("composer.json"):
@@ -113,19 +200,42 @@ def _detect(root):
                      else "php-sem-phpunit")
     if has("go.mod"):
         found.append("go")
+    if has("Cargo.toml"):
+        found.append("rust")
     if any(n.endswith((".sln", ".csproj")) for n in names):
         found.append("dotnet")
+    # Python: pytest.ini ou pyproject/setup/requirements que declare pytest ou tenha testes.
+    # Sem outra stack, um marcador Python basta (projeto novo, antes do primeiro teste).
+    sem_runner = ("node-sem-runner", "php-sem-phpunit")
+    arquivos_py = [n for n in ("pyproject.toml", "setup.py") if has(n)]
+    arquivos_py += [n for n in names if n.startswith("requirements") and n.endswith(".txt")
+                    and has(n)]
+    if has("pytest.ini") or _python_de_teste(root, arquivos_py) or (
+            arquivos_py and not any(k not in sem_runner for k in found)):
+        found.append("python")
     if not found:
         return None, "no recognized stack marker at the root"
-    if found[0] in ("node-sem-runner", "php-sem-phpunit"):
+    # Marcadores sem runner (npm init placeholder, composer sem phpunit) nao contam como stack.
+    prontos = [k for k in found if k not in sem_runner]
+    if not prontos:
         return None, f"{found[0]}: no test runner declared"
-    return found[0], found[1:]
+    if len(prontos) > 1:
+        # Nao escolhemos por ordem: runner errado daria verde falso. A skill pergunta ao usuario.
+        return None, ("ambiguo: mais de uma stack com preset na raiz ("
+                      + ", ".join(prontos) + "); escolha qual roda os testes")
+    return prontos[0], [k for k in found if k != prontos[0]]
 
 
 def propose(root):
     kind, extra = _detect(root)
     if kind is None:
         return None, extra
+    if kind in ("cpp", "c") and not _ctest_registrado(root):
+        # Sem nenhum registro, ctest roda com zero testes e fica verde sempre: o guarda recusa.
+        return None, ("projeto CMake sem testes registrados no CTest: acrescente enable_testing() "
+                      "e add_test() (ou gtest_discover_tests(), catch_discover_tests() ou "
+                      "doctest_discover_tests() para o seu framework de teste) e rode de novo "
+                      "o tdd_init")
     if kind == "python":
         venv = os.path.isfile(os.path.join(root, ".venv", "bin", "python"))
         cfg = {
@@ -136,6 +246,9 @@ def propose(root):
             "test_globs": ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
         }
         excl = COMMON_EXCLUDES + EXTRA_EXCLUDES["python"]
+    elif kind == "rust":
+        cfg = {"preset": "rust-cargo", "test_command": CMD_RUST, "timeout_sec": 165}
+        excl = COMMON_EXCLUDES + EXTRA_EXCLUDES["rust"]
     elif kind in ("cpp", "c"):
         cfg = {"preset": "cpp-ctest", "test_command": CMD_CPP, "timeout_sec": 165}
         if kind == "c":

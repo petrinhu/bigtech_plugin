@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 import tdd_common as c
 
+# CMake com teste registrado no CTest (o preset C/C++ exige isso).
+CTEST_OK = "enable_testing()\nadd_test(NAME unit COMMAND unit)\n"
+
 INIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tdd_init.py")
 
 
@@ -36,7 +39,7 @@ def _propose(root):
 
 
 def test_t1_python_with_venv(tmp_path):
-    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
     _touch(tmp_path, ".venv/bin/python")
     cfg = _propose(tmp_path)
     assert cfg["preset"] == "python-pytest"
@@ -45,14 +48,14 @@ def test_t1_python_with_venv(tmp_path):
 
 
 def test_t2_c_only_is_production(tmp_path):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.c")
     cfg = c.resolve_config(_propose(tmp_path))
     assert c.classify("src/a.c", cfg) == "production"
 
 
 def test_t3_cpp_builds_before_ctest_and_excludes(tmp_path):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.cpp")
     cfg = c.resolve_config(_propose(tmp_path))
     cmd = cfg["test_command"]
@@ -71,7 +74,7 @@ def test_t4_empty_root_exits_3_and_writes_nothing(tmp_path):
 
 
 def test_t5_write_never_overwrites(tmp_path):
-    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
     _touch(tmp_path, ".claude/tdd-guard.json", '{"preset": "go-test"}')
     before = (tmp_path / ".claude/tdd-guard.json").read_bytes()
     r = _run("write", str(tmp_path))
@@ -108,7 +111,7 @@ def _with_base(cmd, base):
 
 def _proj(tmp_path):
     root = tmp_path / "proj"
-    _touch(root, "CMakeLists.txt")
+    _touch(root, "CMakeLists.txt", CTEST_OK)
     _touch(root, "src/a.cpp")
     return root
 
@@ -237,7 +240,7 @@ def test_cpp_honors_claude_config_dir(tmp_path, _home):
 
 @POSIX_ONLY
 def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.cpp")
     cfg = _propose(tmp_path)
     tdd_init_cmd = _with_base(cfg["test_command"], str(_home / "builds"))
@@ -270,3 +273,295 @@ def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
 
     pesado.unlink()
     assert run("fila vazia") == 126
+
+
+# --- TDS-5: presets Rust / Go / Node e C++ sem CTest (escritos antes do codigo) ---
+
+def test_rust_cargo_preset_detected_and_generated(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "src/lib.rs", "pub fn f() {}\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "rust-cargo"
+    cfg = c.resolve_config(raw)
+    assert "cargo test --quiet" in cfg["test_command"]
+    assert "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado" in cfg["test_command"]
+    assert cfg["timeout_sec"] == 165
+    assert c.classify("tests/integra.rs", cfg) == "test"
+    assert c.classify("src/lib.rs", cfg) == "production"
+
+
+@POSIX_ONLY
+def test_rust_command_goes_through_pesado_queue(tmp_path, _home):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "src/lib.rs", "pub fn f() {}\n")
+    _fake_pesado(_home)
+    cmd = _propose(tmp_path)["test_command"]
+    r = _exec(cmd, tmp_path, _home, fila="TICKET x")
+    assert r.returncode == 126, r.stderr
+    assert not (_home / "log").exists()
+    r = _exec(cmd, tmp_path, _home, fila="fila vazia", rc=124)
+    assert r.returncode == 126, r.stderr
+    r = _exec(cmd, tmp_path, _home, fila="fila vazia", rc=0)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- cargo test --quiet" in (_home / "log").read_text()
+
+
+def test_go_preset_detected_and_generated(tmp_path):
+    # Ja existia antes do TDS-5; fica como regressao (verde desde o inicio).
+    _touch(tmp_path, "go.mod", "module x\n")
+    _touch(tmp_path, "main.go", "package main\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "go-test"
+    cfg = c.resolve_config(raw)
+    assert cfg["test_command"] == "go test ./..."
+    assert c.classify("pkg/x_test.go", cfg) == "test"
+
+
+def test_node_npm_preset_detected_and_generated(tmp_path):
+    _touch(tmp_path, "package.json", json.dumps({"scripts": {"test": "node --test"}}))
+    _touch(tmp_path, "src/index.js", "module.exports = {};\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "node-npm"
+    cfg = c.resolve_config(raw)
+    assert cfg["test_command"] == "npm test --silent"
+    assert c.classify("src/index.js", cfg) == "production"
+    assert c.classify("test/index.test.js", cfg) == "test"
+
+
+@pytest.mark.parametrize("pkg", [
+    {"scripts": {"test": 'echo "Error: no test specified" && exit 1'}},
+    {"scripts": "nao-e-objeto"},
+    {},
+])
+def test_node_without_real_test_script_exits_3(tmp_path, pkg):
+    _touch(tmp_path, "package.json", json.dumps(pkg))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "sem preset" in r.stderr
+
+
+def test_cpp_without_ctest_registration_exits_3(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_executable(x src/a.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3
+    assert "CTest" in r.stderr
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 3
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_cpp_ctest_registered_in_subdirectory_counts(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_subdirectory(tests)\n")
+    _touch(tmp_path, "tests/CMakeLists.txt", "add_test(NAME u COMMAND u)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+# --- revisao TDS-5: ambiguidade entre stacks (vermelhos antes do codigo) e registros CTest ---
+
+def test_cargo_plus_real_npm_test_is_ambiguous_exits_3(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "package.json", json.dumps({"scripts": {"test": "node --test"}}))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "rust" in r.stderr and "node-npm" in r.stderr, r.stderr
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 3
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_cargo_plus_placeholder_npm_is_rust_not_refused(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "package.json",
+           json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}))
+    assert _propose(tmp_path)["preset"] == "rust-cargo"
+
+
+@pytest.mark.parametrize("marcadores", [
+    ("pyproject.toml", "go.mod"),
+    ("go.mod", "Cargo.toml"),
+])
+def test_two_stacks_with_presets_is_ambiguous_exits_3(tmp_path, marcadores):
+    for m in marcadores:
+        _touch(tmp_path, m, "[tool.pytest.ini_options]\n" if m == "pyproject.toml" else "x\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "sem preset" in r.stderr and "ambiguo" in r.stderr.lower(), r.stderr
+
+
+# Caracterizacao (passa na base): guarda de regex, nao e red-first.
+def test_qt_add_test_counts_as_ctest_registration(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "qt_add_test(janela_test janela_test.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+# Caracterizacao (passa na base): guarda de regex, nao e red-first.
+def test_ecm_add_tests_counts_as_ctest_registration(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "ecm_add_tests(tests/a_test.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+# --- revisao 2 TDS-5: pyproject so de ferramentas nao e stack de teste ---
+
+def test_cmake_with_tool_only_pyproject_is_cpp_ctest(tmp_path):
+    # Vermelho antes: o pyproject de ferramentas (ruff) contava como python e recusava o par.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_tool_only_pyproject_with_jest_is_node_jest(tmp_path):
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    _touch(tmp_path, "package.json", json.dumps({"devDependencies": {"jest": "^29"}}))
+    assert _propose(tmp_path)["preset"] == "node-jest"
+
+
+def test_cargo_plus_maturin_pyproject_is_rust(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "pyproject.toml",
+           '[build-system]\nrequires = ["maturin"]\n\n[tool.maturin]\nfeatures = ["pyo3"]\n')
+    assert _propose(tmp_path)["preset"] == "rust-cargo"
+
+
+def test_cmake_with_pytest_pyproject_is_ambiguous_exits_3(tmp_path):
+    # Vermelho contra origin/main (6bc760c, que escolhia cpp-ctest); guarda da recusa de ambiguidade.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "ambiguo" in r.stderr and "cpp" in r.stderr and "python" in r.stderr, r.stderr
+
+
+def test_python_tests_folder_counts_even_without_pytest_in_pyproject(tmp_path):
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\n")
+    _touch(tmp_path, "tests/test_x.py", "def test_x():\n    pass\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_cmake_plus_jest_is_ambiguous_exits_3(tmp_path):
+    # Decisao documentada: CMake + jest na mesma raiz recusa (antes escolhia cpp pela ordem).
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "package.json", json.dumps({"devDependencies": {"jest": "^29"}}))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "cpp" in r.stderr and "node-jest" in r.stderr, r.stderr
+
+
+def test_go_with_placeholder_npm_is_go_test(tmp_path):
+    # Caracterizacao (passa na base desde a melhoria): placeholder nao conta como stack.
+    _touch(tmp_path, "go.mod", "module x\n")
+    _touch(tmp_path, "package.json",
+           json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}))
+    assert _propose(tmp_path)["preset"] == "go-test"
+
+
+# --- revisao 3 TDS-5: requirements*.txt pelo mesmo gate do pyproject; CTEST_REG restrito ---
+
+def test_cmake_with_tool_only_requirements_is_cpp_ctest(tmp_path):
+    # Vermelho antes: requirements.txt marcava python sem gate e recusava o par.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements.txt", "ruff==0.4.4\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_with_pytest_requirements_is_ambiguous_exits_3(tmp_path):
+    # Guarda: a recusa ja existe; requirements com pytest continua sendo stack de teste.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements-dev.txt", "pytest==8.0\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "ambiguo" in r.stderr and "python" in r.stderr, r.stderr
+
+
+def test_ctest_marker_project_function_is_not_registration(tmp_path):
+    # Vermelho antes: o regex casava qualquer <nome>_discover_tests(.
+    _touch(tmp_path, "CMakeLists.txt", "my_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
+
+
+def test_ctest_marker_gtest_discover_tests_counts(tmp_path):
+    # Guarda: gtest_discover_tests( continua registro no CTest.
+    _touch(tmp_path, "CMakeLists.txt", "gtest_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_ctest_marker_commented_add_test_is_not_registration(tmp_path):
+    # Guarda: linha comentada nao registra teste.
+    _touch(tmp_path, "CMakeLists.txt", "# add_test(NAME u COMMAND u)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
+
+
+# --- revisao 4 TDS-5: comentarios no gate Python, marcador Python solo, add_test em string ---
+
+def test_cmake_with_requirements_pytest_in_comment_is_cpp_ctest(tmp_path):
+    # Vermelho antes: "# pytest" em comentario contava como declaracao de pytest.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements.txt", "ruff\n# pytest\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_with_pyproject_pytest_in_comment_is_cpp_ctest(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\n# [tool.pytest.ini_options]\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_solo_pyproject_tool_only_is_python_pytest(tmp_path):
+    # Vermelho antes: sem outra stack, o marcador Python basta (como na 2.3.11).
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_solo_setup_py_is_python_pytest(tmp_path):
+    _touch(tmp_path, "setup.py", "from setuptools import setup\nsetup(name='x')\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_solo_requirements_tool_only_is_python_pytest(tmp_path):
+    _touch(tmp_path, "requirements.txt", "ruff==0.4.4\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_cmake_with_add_test_inside_string_is_not_registration(tmp_path):
+    # Vermelho antes: o regex casava add_test( dentro de literal de string.
+    _touch(tmp_path, "CMakeLists.txt", 'string(APPEND msg "add_test(")\n')
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
+
+
+# --- rodada 6 TDS-5: doctest_discover_tests e mensagem de recusa do CMake sem registro ---
+
+def test_cmake_with_doctest_discover_tests_is_cpp_ctest(tmp_path):
+    # Vermelho antes: doctest_discover_tests nao estava no CTEST_REG.
+    _touch(tmp_path, "CMakeLists.txt", "doctest_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_without_ctest_message_names_the_fix(tmp_path):
+    # Vermelho antes: a mensagem nao dizia o que acrescentar nem para rodar de novo.
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_executable(x src/a.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3
+    for trecho in ("enable_testing()", "add_test()", "gtest_discover_tests()", "rode de novo"):
+        assert trecho in r.stderr, r.stderr

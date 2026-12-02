@@ -124,7 +124,7 @@ python3 <raiz-do-plugin>/hooks/tdd_trust.py list
 
 ## Presets disponíveis
 
-São 7 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_command` que faça o build antes do `ctest`, a suíte fica verde para sempre e o guard trava a produção. O `tdd_init.py` gera o comando com build. Esse comando roda pela fila ~/.claude/bin/pesado. Sem o pesado ou com a fila ocupada, sai com 126 (rodada não feita, o guard só avisa).
+São 9 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_command` que faça o build antes do `ctest`, a suíte fica verde para sempre e o guard trava a produção. O `tdd_init.py` gera o comando com build. Esse comando roda pela fila ~/.claude/bin/pesado. Sem o pesado ou com a fila ocupada, sai com 126 (rodada não feita, o guard só avisa).
 
 | Preset | Comando padrão | Extensões de produção | Extensões de teste |
 |---|---|---|---|
@@ -133,8 +133,23 @@ São 7 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_comman
 | `node-vitest` | `npx vitest run` | `**/*.js`, `**/*.ts`, `**/*.jsx`, `**/*.tsx` | `**/*.test.*`, `**/*.spec.js`, `**/*.spec.ts` |
 | `node-jest` | `npx jest` | `**/*.js`, `**/*.ts`, `**/*.jsx`, `**/*.tsx` | `__tests__/**`, `**/*.test.js`, `**/*.test.ts` |
 | `go-test` | `go test ./...` | `**/*.go` | `**/*_test.go` |
+| `rust-cargo` | `cargo test --quiet` (pelo pesado, teto 2 min, `timeout_sec` 165) | `**/*.rs` | `tests/**`, `**/*_test.rs` |
+| `node-npm` | `npm test --silent` (só com `scripts.test` real, não o placeholder do `npm init`) | `**/*.js`, `**/*.ts`, `**/*.jsx`, `**/*.tsx` | `__tests__/**`, `test/**`, `tests/**`, `**/*.test.js`, `**/*.test.ts`, `**/*.spec.js`, `**/*.spec.ts` |
 | `cpp-ctest` | `ctest --output-on-failure` | `**/*.cpp`, `**/*.cc`, `**/*.cxx`, `**/*.h`, `**/*.hpp` | `tests/**`, `**/test_*.cpp`, `**/*_test.cpp` |
 | `dotnet-test` | `dotnet test` | `**/*.cs` | `**/*Tests.cs`, `**/*Test.cs` |
+
+### Regras de detecção do `tdd_init.py`
+
+- **Uma stack por raiz.** Se a raiz tiver marcadores de mais de uma stack com preset (por exemplo `Cargo.toml` + `package.json` com teste real, ou `pyproject.toml` + `go.mod`), o `tdd_init.py` sai com 3 e diz quais stacks achou. Não escolhe pela ordem: um runner errado daria verde falso. A skill pergunta ao usuário qual stack roda os testes e escreve o `test_command` à mão, ou fica sem o guarda.
+- **pyproject.toml, setup.py e requirements*.txt só contam como Python de teste** se declararem `pytest` (dependência ou `[tool.pytest*]`) ou se o repo tiver `test_*.py`, `*_test.py` ou arquivos sob `tests/`. Um arquivo só de ferramentas (ruff, maturin, black, requests) não faz do projeto uma stack de teste Python: `cmake` + `pyproject.toml` ou `requirements.txt` de ferramentas vira `cpp-ctest`. Sem nenhuma outra stack na raiz, o arquivo Python basta para o preset `python-pytest` (projeto novo, antes do primeiro teste). Comentário (`# pytest`) não conta como declaração.
+- **Placeholder não conta.** Um `package.json` sem `scripts.test` real (o placeholder do `npm init`) não é stack com preset. Com `Cargo.toml` junto, a stack é `rust-cargo`.
+- **C/C++ exige registro no CTest.** Um projeto CMake sem `enable_testing()`, `add_test()`, `include(CTest)`, `gtest_discover_tests(`, `catch_discover_tests(`, `doctest_discover_tests(`, `qt_add_test(` ou `ecm_add_tests(` (comentários e literais de string não contam) em algum `CMakeLists.txt` ou `*.cmake` sai com 3, com a mensagem "falta registrar testes no CTest".
+- **Rust: `#[cfg(test)]` inline conta como produção.** Os testes em módulo `#[cfg(test)]` dentro de `src/*.rs` caem em `production_globs` (`**/*.rs`), porque só `tests/**` e `**/*_test.rs` são de teste. O efeito é que alterar `src/*.rs` sem tocar um teste de `tests/` pode bloquear a produção, ou seja, falso vermelho. Nunca gera falso verde. Para Rust, escreva o teste em `tests/` (teste de integração) ou em `**/*_test.rs` para o guarda reconhecer.
+
+### Mudanças desde a 2.3.11
+
+- **CMake sem nenhum registro de teste é recusado (intencional).** Um projeto CMake sem `enable_testing()`/`add_test()` (ou `gtest_discover_tests()`, `catch_discover_tests()`, `doctest_discover_tests()`, `qt_add_test()`, `ecm_add_tests()`) sai com 3 e a mensagem pede para acrescentar esses registros e rodar de novo. Motivo: `ctest` com zero testes dá verde sempre, então o guarda não guardaria nada. A 2.3.11 aceitava esse projeto como `cpp-ctest`.
+- **pyproject só de ferramentas + stack de teste real dá o preset dela (melhora intencional).** Um `pyproject.toml` de ferramentas (ruff, maturin, black) junto de `package.json` com jest, `go.mod` ou `Cargo.toml` não escolhe mais `python-pytest` por engano: o preset passa a ser `node-jest`, `go-test` ou `rust-cargo`. Na 2.3.11 o `python-pytest` rodava o runner errado.
 
 ### Exemplo: sobrescrevendo o comando e adicionando exclusões
 

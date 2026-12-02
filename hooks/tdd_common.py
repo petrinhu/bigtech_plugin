@@ -100,6 +100,19 @@ PRESETS = {
         "production_globs": ["**/*.go"],
         "test_globs": ["**/*_test.go"],
     },
+    "rust-cargo": {
+        # O comando real (pesado, teto e timeout) e emitido por tdd_init.CMD_RUST.
+        # #[cfg(test)] inline em src/*.rs cai em producao (falso vermelho, nunca verde); ver README-tdd.
+        "test_command": "cargo test --quiet",
+        "production_globs": ["**/*.rs"],
+        "test_globs": ["tests/**", "**/*_test.rs"],
+    },
+    "node-npm": {
+        "test_command": "npm test --silent",
+        "production_globs": ["**/*.js", "**/*.ts", "**/*.jsx", "**/*.tsx"],
+        "test_globs": ["__tests__/**", "test/**", "tests/**", "**/*.test.js", "**/*.test.ts",
+                       "**/*.spec.js", "**/*.spec.ts"],
+    },
     "cpp-ctest": {
         "test_command": "ctest --output-on-failure",
         "production_globs": ["**/*.cpp", "**/*.cc", "**/*.cxx", "**/*.h", "**/*.hpp"],
