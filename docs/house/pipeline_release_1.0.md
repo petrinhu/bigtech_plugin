@@ -284,7 +284,7 @@ LGPD (legal basis, purpose, minimization, ROPA, DPIA), GDPR (EU users), HIPAA (U
 Terms of Use, Privacy Policy, cookie notice, DPA with subprocessors.
 
 ### 8.5. Incident response
-Incident runbook, communication plan (internal, users, ANPD within 3 business days (Resolução CD/ANPD nº 15/2024, art. 6º)), tabletop exercises.
+Incident runbook, communication plan (internal, users, ANPD within 3 business days for a security incident that may cause relevant risk or damage to data subjects (Resolução CD/ANPD nº 15/2024, arts. 4º a 6º); data subjects within the same 3 business days (art. 9º)), tabletop exercises.
 
 ### 8.6. Leadership
 Narciso (CISO) on the technical side via `security-engineer`; Cláudio (CLO) on the legal side via `compliance-legal`. Human roles: Security Engineer, Pentester, DPO, Legal Counsel, Compliance Officer. Skill `security-threat-model`.
