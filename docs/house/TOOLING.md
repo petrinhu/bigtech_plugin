@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / TOOLING.md
-  sync_date: 2026-12-01
-  hmac_vault_sha256: 6877ecad80d50266a55b10d8826ee892d69b982d266afe64d67484ca96d4edcd
+  sync_date: 2026-12-02
+  hmac_vault_sha256: e9be6a9314e5506107263a8633ee62607c06a68c6f23279634c7487d079a1167
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -21,14 +21,13 @@ Hub: [[Standards]]. Siblings: [[CONTRACT]], [[TESTES]], [[AGILE]], [[DEPLOY_CHEC
 
 Rule: the agent always uses the canonical tool for its domain whenever applicable (it does not reinvent things in raw shell). If one is missing (⬇), a general-purpose command-line tool may be installed with the command in this table, with a warning. Libraries, project dependencies, models, extensions, browsers and services only with the user's permission. If something is missing without permission, stop and say what is missing; do not proceed by workaround; never fail silently. Respect hardware limits ([[feedback_hardware_resource_limits]]) and MCP priority ([[feedback_mcp_priority]]). Heavy work (build, type checking, test suite, test browser) follows these rules:
 
-- Run one heavy job at a time, on the single lock `/var/tmp/pesado.trava`, and join the queue with the command `~/.claude/bin/pesado -- <command>`, which follows arrival order.
-- Run jobs under 1 minute and under 1 GB of memory without the lock, because waiting in the queue would cost more than the job itself.
-- Give each job on the lock a 15-minute cap, adjustable in the project's canon, because a stuck job must not hold up the queue.
-- Split the long suite into parts, because each part fits within the lock's cap.
-- Keep cores 0 and 1 free: `taskset -c 2-15`.
-- Run agent heavy work under `systemd-run --user --scope -p TasksMax=400 -p MemoryMax=6G`, with `nice -n 19`, and adjust the memory cap in the project when needed, because a large C++ link may need more.
-- Let publication jump the queue: it runs directly, outside the lock.
-- Always take the locks in the same order, `pesado.trava` outside and the test-server port lock inside, because a swapped order leaves two agents waiting on each other.
+- Send every heavy job through the queue, one at a time and in order of arrival, with `~/.claude/bin/pesado --teto <minutes> -- <command>`.
+- Run light work (under 1 minute and under 1 GB of memory: self-test, lint, a single-file test) outside the queue, with `taskset -c 2-15` and `nice -n 19`: it is not a heavy job, and waiting in the queue would cost more than the work itself.
+- Give each job a 15-minute cap (`--teto`, the default), adjustable in the project's canon, because a stuck job must not hold up the queue.
+- Split the long suite into parts, because each part fits within the cap.
+- Add no `taskset`, `systemd-run` or `nice` around or inside the queued command: the queue already keeps cores 0 and 1 free and runs each job under `nice -n 19`, in a scope with `TasksMax=400` and `MemoryMax=6G`. Raise the memory cap with `--mem` in the project when needed, because a large C++ link may need more.
+- Let publication jump the queue: it runs directly, outside it.
+- Always take the queue and the locks in the same order, the queue outside and the test-server port lock inside, because a swapped order leaves two agents waiting on each other.
 - Before browser testing, check that the port is free.
 
 Use without waste:
