@@ -4,6 +4,7 @@
 # nenhum texto livre de argumento. Modo 600 garantido; symlink e chmod que falha nao gravam.
 # HOME e XDG_STATE_HOME em mktemp. Nunca cria a bandeira real.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK_PERM="$DIR/bin/hook_permissao.sh"
 HOOK_DORM="$DIR/bin/hook_lider_dormindo.sh"
@@ -134,6 +135,20 @@ assert_has "$(cat "$SANDBOX/err")" "symlink" "symlink pendurado: caminho exercit
 if [ ! -e "$SANDBOX/novo_alvo" ]; then pass "symlink pendurado: alvo nao criado"; else fail "symlink pendurado: criou o alvo"; fi
 rm -f "$FILA"
 
+echo "== permissao: .fila.lock symlink nao e seguido nem truncado"
+rm -f "$FILA"; printf 'ALVO-LOCK\n' > "$SANDBOX/alvo_lock"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock" "$STATE/.fila.lock"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_eq "$(cat "$SANDBOX/alvo_lock")" "ALVO-LOCK" "lock symlink: alvo nao truncado nem alterado"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "lock symlink: caminho exercitado (aviso emitido)"
+rm -f "$STATE/.fila.lock" "$FILA"
+
+echo "== permissao: pasta de estado fora do modo 700 falha fechado"
+chmod 755 "$STATE"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "700" "pasta 755: aviso de modo em stderr"
+if [ ! -e "$FILA" ]; then pass "pasta 755: nada gravado na fila"; else fail "pasta 755: gravou na fila"; fi
+chmod 700 "$STATE"
+
 echo "== OT-B2 rev2: programa legivel e formatos de token rejeitados"
 f="$(run_cmd 'python3 -m pytest')"
 assert_has "$f" "- PERMISSAO: Bash: python3 (+2 args)" "python3 -m pytest grava python3 (legivel)"
@@ -189,6 +204,10 @@ rm -f "$FILA"; printf 'ALVO-ORIGINAL\n' > "$SANDBOX/alvo3"; ln -s "$SANDBOX/alvo
 printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err4"
 assert_has "$(cat "$SANDBOX/err4")" "symlink" "lider_dormindo symlink nao vazio: caminho exercitado (aviso emitido)"
 assert_eq "$(cat "$SANDBOX/alvo3")" "ALVO-ORIGINAL" "lider_dormindo symlink nao vazio: alvo intacto"
+rm -f "$FILA" "$STATE/.fila.lock"; printf 'ALVO-LOCK2\n' > "$SANDBOX/alvo_lock2"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock2" "$STATE/.fila.lock"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
+assert_eq "$(cat "$SANDBOX/alvo_lock2")" "ALVO-LOCK2" "lider lock symlink: alvo nao truncado"
+rm -f "$STATE/.fila.lock" "$FILA"
 rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo2" "$FILA"
 printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
 if [ ! -e "$SANDBOX/novo_alvo2" ]; then pass "lider_dormindo symlink pendurado: alvo nao criado"; else fail "lider_dormindo symlink pendurado: criou o alvo"; fi

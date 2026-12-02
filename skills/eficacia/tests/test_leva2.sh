@@ -3,6 +3,7 @@
 # tokens e entregas, acordar agrupado, e sanitizacao de controle (escape de terminal).
 # Tudo num HOME temporario; loginctl e git sao stubs/locais ao sandbox.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PERM="$DIR/bin/hook_permissao.sh"
 STOP="$DIR/bin/hook_fim_turno.sh"

@@ -4,8 +4,8 @@
 # a pergunta barrada em <estado>/fila.md (flock, varias sessoes ao mesmo tempo) e manda
 # o agente seguir sem o lider. Sem a bandeira: silencio, saida 0.
 # Le <config do Claude>/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
-# fila.md fica em modo 600 (umask 077 e escreve_fila.py, sem seguir symlink). Symlink ou falha de escrita:
-# a entrada nao e gravada e ha aviso de uma linha em stderr (fail-closed). Texto das
+# fila.md fica em modo 600 (escreve_fila.py, sem seguir symlink, sob o flock do .fila.lock). Symlink
+# ou falha de escrita: a entrada nao e gravada e ha aviso curto em stderr (fail-closed). Texto das
 # perguntas e gravado como esta (fora do escopo de OT-B2).
 set -euo pipefail
 
@@ -75,8 +75,6 @@ if [ -n "$BLOCO" ]; then
   if ! (
     umask 077
     mkdir -p "$STATE_DIR" || { falha "nao consegui criar a pasta de estado"; exit 1; }
-    exec 9>"$STATE_DIR/.fila.lock" || { falha "nao consegui abrir o lock"; exit 1; }
-    flock 9 || { falha "flock falhou"; exit 1; }
     printf '%s\n\n' "$BLOCO" | python3 -I "$ESCREVE" "$STATE_DIR/fila.md" || { falha "escrita em fila.md recusada"; exit 1; }
   ); then
     :

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Testes do hook lider_dormindo e de dormir/acordar do vigia. HOME temporario.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK="$DIR/bin/hook_lider_dormindo.sh"
 VIGIA="$DIR/bin/vigia.sh"

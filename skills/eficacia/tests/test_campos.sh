@@ -2,6 +2,7 @@
 # Testes dos campos do JSON de sessao: nome com tab, quebra de linha e injecao de
 # aritmetica nunca executam comando nem injetam linha. HOME temporario.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VIGIA="$DIR/bin/vigia.sh"
 FAILS=0
