@@ -389,5 +389,5 @@ Pitfalls these practices prevent:
 - [ ] GPU env exported; CPU fallback on OOM; **no** strict `ulimit -v`.
 - [ ] `nice` on heavy commands; `flock` when it saturates GPU/RAM (1 instance at a time).
 - [ ] User warned before a risky batch; authorization requested before any GPU process.
-- [ ] Several agents on the machine: heavy jobs through the `pesado` queue, which applies the reserved cores, the memory and process ceiling and `nice -n 19`; without it, `timeout` and `nice -n 19` on each job, one job at a time (§11).
+- [ ] Several agents on the machine: heavy jobs through the `pesado` queue, which applies the reserved cores, the memory and process ceiling and `nice -n 19`; without it, `timeout` and `nice -n 19` on each job, which cap each job but serialize nothing across agents (§11).
 - [ ] Waiting blocked on the queue, on the exact pid (`tail --pid`) or on the end-of-run notice, never in a loop; process stopped by pid, never with `pkill -f`.

@@ -415,7 +415,7 @@ Applies where the game or engine compiles native code; the values are configurab
 
 ### Heavy work on the machine
 
-The engine build, the suite, the test with a window and the container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md): one heavy job at a time on the machine's single lock, cores reserved for the system, a memory and process ceiling per job, minimum priority for agents, publication first, waiting without a loop, a windowless test on the host with those limits, and whatever opens a window isolated. Pass this on in the service order of whoever runs heavy work.
+The engine build, the suite, the test with a window and the container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md). Where the `pesado` queue exists, every heavy job goes through it, one at a time on the machine; the queue already reserves cores for the system and applies the memory and process ceiling and the minimum priority, so nothing is added on top. Without the queue, nothing serializes heavy jobs across agents: the fallback only caps each job, with `timeout` and `nice -n 19`. In both cases: publication first, waiting without a loop, a windowless test on the host with those limits, and whatever opens a window isolated. Pass this on in the service order of whoever runs heavy work.
 
 ## Ecosystem integration
 

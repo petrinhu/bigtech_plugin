@@ -56,12 +56,12 @@ Canonical FOSS kit of this agent (catalog, status and install command in the too
 Build, test suite, browser and container tests, both when running and when planning, follow section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md). The user's rules prevail, and the values in parentheses are configurable examples.
 
 - **One heavy job at a time on the machine**, through the heavy-job queue `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado` where it exists, or with the fallback where it does not; both in section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md).
-- **Cores reserved for the system** (`taskset -c 2-$(( $(nproc) - 1 ))` leaves cores 0 and 1 free).
-- **Memory and process ceiling per job** (`systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400`) and **minimum priority for agents** (`nice -n 19`).
+- **With the queue, add nothing on top:** it already keeps cores 0 and 1 free and applies `nice -n 19` and the memory and process ceiling per job; do not add `taskset`, `systemd-run` or `nice` around or inside the command.
+- **Without the queue, cap each job** as in the fallback of section 11: `timeout` and `nice -n 19`, plus the memory and process ceiling (`systemd-run`) and cores 0 and 1 free (`taskset`) on Linux with systemd. That serializes nothing across agents: run your own heavy jobs one after the other.
 - **Publishing comes first:** it runs outside the queue, and agents keep going with one heavy job at a time.
-- **Waiting without a loop:** block on the lock or on the tool's end notice, never on repeated short `sleep` calls.
+- **Waiting without a loop:** block on the queue command, on the exact pid (`tail --pid=<pid> -f /dev/null`) or on the tool's end notice, never on repeated short `sleep` calls.
 - **A test with no window runs on the host**, with these limits; anything that opens a window is isolated (container or virtual display).
-- **A process is stopped by its pid** or by its group, never with `pkill -f`. With two locks, the heavy-work lock comes from outside and the resource lock (port, GPU) from inside, always in that order.
+- **A process is stopped by its pid** or by its group, never with `pkill -f`. When a job also needs a resource lock (port, GPU), the queue goes on the outside and the resource lock on the inside, always in that order.
 - **Free port before a browser test**, and when the test stops, also stop its server.
 
 ## Native build (C/C++, CMake, Qt)
