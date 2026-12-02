@@ -7,6 +7,8 @@
 **Fase do plano:** PHASE 1 de `PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md`
 **Licença do artefato:** Apache-2.0. Sem segredos, sem credenciais, sem PII, sem paths de máquina.
 
+> **Nota de estado (2026-12-01):** o segundo host foi removido na versão 2.0.0 (ver `CHANGELOG.md`). As menções a segundo host neste ADR são contexto histórico da decisão de 2026-08-16, não instrução atual. O host git canônico é somente GitHub (D10).
+
 Este ADR fixa **um owner por componente**, a **política de overlay**, a **política de rollback**
 e a **proibição de sync bidirecional permanente**. Não executa cutover (PHASE 11) nem classifica
 arquivo a arquivo (BT-6). Não redesenha porte/headcount (BT-5).

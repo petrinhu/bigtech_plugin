@@ -8,6 +8,8 @@
 **CSV desta fatia:** [`2026-08-16-dual-authority-inventory.csv`](2026-08-16-dual-authority-inventory.csv).  
 **Plano (sem execução):** [`2026-08-16-dual-authority-cutover-plan.md`](2026-08-16-dual-authority-cutover-plan.md).
 
+> **Nota de estado (2026-12-01):** o segundo host foi removido na versão 2.0.0 (ver `CHANGELOG.md`). As menções a segundo host neste documento descrevem o estado de 2026-08-16 e são históricas, não instrução atual. O host git canônico é somente GitHub (D10).
+
 ## 0. Decisão autônoma (confirmar retroativamente)
 
 **Não apagar, mover, renomear nem desativar arquivo em `~/.claude/` (nem `segundo host (removido na 2.0.0)`) nesta fatia.**  

@@ -90,8 +90,9 @@ repository -- the journal survives the end of the session -- but it can also **b
 middle of a session**, when an intake dies between the write-ahead and the integration. The first
 implementation put the signal on `UserPromptSubmit` following the second reading, contrary to the
 letter of the campaign plan
-(`docs/campanha/PLANO-MELHORIA-TAB-PENDENCIAS-CLAUDE-CODE-2026-08-16.md`, rule 4 of the write-ahead
-journal and tick 3 of the final review, which assign the detection to `SessionStart`).
+(the historical campaign plan of 2026-08-16, not kept in this repository; tick 3 of the final
+review, which assigns the detection to `SessionStart`; the write-ahead journal is described in
+`intake-e-inbox.md`, section `--add`, and in `../tools/intake_journal.py`).
 
 **The user decided on `SessionStart`**, aligning the code with the plan. Tie-breaker: **zero
 repetition** to the user. **Trade-off accepted and explicit:** an orphan created in the middle of
