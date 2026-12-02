@@ -52,12 +52,12 @@ SIGNAL_IDS = (
 # state != DONE) ficam literais. Sem reordenar por relogio (TAB-HOOK-003).
 _HUMAN = {
     "TAB_TODO_CREATE_REQUIRED": (
-        "Git repository has no TODO.md at the root. Consider "
+        "Git repository has no TODO.md at the root. Run "
         "/bigtech:tab_pendencias --create."
     ),
     "TAB_STATUS_SYNC_RECOMMENDED": (
         "There are ⏳/🔄 items and the table has not been touched for several "
-        "commits/days. Cheap action: python3 tools/todo_sync.py (never reorders)."
+        "commits/days. Run python3 tools/todo_sync.py (cheap; never reorders)."
     ),
     "TAB_TRIAGE_REQUIRED": (
         "INBOX needs triage: classifiable, aged residual and/or concurrent "
@@ -69,11 +69,12 @@ _HUMAN = {
     ),
     "TAB_LEADER_DECISION_AGED": (
         "A leader decision in the residual INBOX has aged (cycles or age). "
-        "Present 2-3 options with trade-offs."
+        "Present 2-3 options with trade-offs (AskUserQuestion), then run the "
+        "intake again after the decision."
     ),
     "TAB_VERIFICATION_AGING": (
         "Items in 🔍 Pendente verificação accumulate without the table being "
-        "touched -- check the branch CI and close those that turned green."
+        "touched. Check the branch CI and close with ✅ those that turned green."
     ),
     "TAB_INTAKE_RECOVERY_REQUIRED": (
         "The intake journal has orphans (state != DONE). Run idempotent "
