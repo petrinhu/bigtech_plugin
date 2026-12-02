@@ -29,24 +29,45 @@ MSG_ALL_GREEN = (
     "Escreva um teste que falhe primeiro (red). Para refatorar ou desligar o "
     "guard, peça ao usuário."
 )
-WARN_BROKEN = (
-    "TDD guard: a ultima execucao de teste nao rodou (motivo: {reason}). "
-    "Permitindo a edicao (fail-open). Verifique .claude/tdd-guard.json "
-    "(test_command, timeout_sec) ou o ambiente de teste."
+WARN_BROKEN = c.Aviso(
+    tela=(
+        "TDD guard: a ultima execucao de teste nao rodou (motivo: {reason}). "
+        "Permitindo a edicao (fail-open). Verifique .claude/tdd-guard.json "
+        "(test_command, timeout_sec) ou o ambiente de teste."
+    ),
+    modelo=(
+        "TDD guard: the last test run did not run (reason: {reason}). Allowing "
+        "the edit (fail-open). Check .claude/tdd-guard.json (test_command, "
+        "timeout_sec) or the test environment."
+    ),
 )
-MSG_CONFIG_INVALIDA = (
-    "TDD guard: a config do projeto foi ignorada ({motivo}). O guard nao esta "
-    "ativo neste projeto ate a config ser corrigida."
+MSG_CONFIG_INVALIDA = c.Aviso(
+    tela=(
+        "TDD guard: a config do projeto foi ignorada ({motivo}). O guard nao esta "
+        "ativo neste projeto ate a config ser corrigida."
+    ),
+    modelo=(
+        "TDD guard: the project config was ignored ({motivo}). The guard is not "
+        "active in this project until the config is fixed."
+    ),
 )
-WARN_STATE_IO = (
-    "TDD guard: falha de I/O ao ler o estado de teste ({err}). "
-    "Permitindo a edicao (fail-open) para nao bloquear producao legitima por "
-    "erro de leitura. Verifique permissoes/espaco em ~/.claude/state."
+WARN_STATE_IO = c.Aviso(
+    tela=(
+        "TDD guard: falha de I/O ao ler o estado de teste ({err}). "
+        "Permitindo a edicao (fail-open) para nao bloquear producao legitima por "
+        "erro de leitura. Verifique permissoes/espaco em ~/.claude/state."
+    ),
+    modelo=(
+        "TDD guard: I/O error reading the test state ({err}). Allowing the edit "
+        "(fail-open) so legitimate production code is not blocked by a read "
+        "error. Check permissions and disk space in ~/.claude/state."
+    ),
 )
 
 
 def evaluate(data: dict, env: dict):
-    """Retorna (exit_code, message). 2 = bloqueia; 0 = permite."""
+    """Retorna (exit_code, msg). 2 = bloqueia (msg str, vai ao stderr); 0 = permite
+    (msg vazio, ou c.Aviso com tela pt-br e modelo em ingles)."""
     if str(env.get("TDD_GUARD", "")).lower() == "off":
         return 0, ""
 
@@ -60,7 +81,7 @@ def evaluate(data: dict, env: dict):
         if motivo:
             # Config existe e esta invalida: o guard NAO esta ativo. Avisa (JSON,
             # exit 0) em vez de desligar em silencio.
-            return 0, MSG_CONFIG_INVALIDA.format(motivo=motivo)
+            return 0, MSG_CONFIG_INVALIDA.formata(motivo=motivo)
         return 0, ""          # projeto sem opt-in: inerte
 
     try:
@@ -86,26 +107,26 @@ def evaluate(data: dict, env: dict):
         # cheio): FAIL-OPEN. Tratar como "sem teste" e bloquear seria punir
         # producao legitima por um problema de leitura. Distinto de None
         # (estado ausente), que continua bloqueando como antes.
-        return 0, WARN_STATE_IO.format(err=e)
+        return 0, WARN_STATE_IO.formata(err=e)
     if state is None:
         return 2, MSG_NO_STATE.format(rel=rel)
     if not state.get("ran", False):
-        return 0, WARN_BROKEN.format(reason=state.get("reason", "desconhecido"))
+        return 0, WARN_BROKEN.formata(reason=state.get("reason", "unknown"))
     if state.get("has_red"):
         return 0, ""
     return 2, MSG_ALL_GREEN.format(rel=rel)
 
 
-def emite_aviso(msg: str) -> None:
+def emite_aviso(tela: str, modelo: str) -> None:
     """Aviso com exit 0: JSON no stdout. A doc de hooks diz: "Claude never sees
-    stderr from a hook that exits 0". `systemMessage` mostra ao usuario;
-    `hookSpecificOutput.additionalContext` chega ao Claude, junto do resultado
-    da ferramenta (PreToolUse aceita o campo)."""
+    stderr from a hook that exits 0". `systemMessage` vai a tela do usuario, em
+    pt-br; `hookSpecificOutput.additionalContext` vai ao Claude, em ingles, com o
+    mesmo sentido (PreToolUse aceita o campo)."""
     print(json.dumps({
-        "systemMessage": msg,
+        "systemMessage": tela,
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "additionalContext": msg,
+            "additionalContext": modelo,
         },
     }))
 
@@ -118,13 +139,14 @@ def main() -> int:
     try:
         code, msg = evaluate(data, os.environ)
     except Exception as e:
-        emite_aviso(f"TDD guard: erro interno, permitindo ({e}).")
+        emite_aviso(f"TDD guard: erro interno, permitindo ({e}).",
+                    f"TDD guard: internal error, allowing ({e}).")
         return 0   # qualquer erro: fail-open
     if msg and code != 0:
         # Bloqueio (exit 2): o Claude le o stderr.
         print(msg, file=sys.stderr)
     elif msg:
-        emite_aviso(msg)
+        emite_aviso(msg.tela, msg.modelo)
     return code
 
 
