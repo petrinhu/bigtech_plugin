@@ -356,3 +356,47 @@ def test_cpp_ctest_registered_in_subdirectory_counts(tmp_path):
     _touch(tmp_path, "tests/CMakeLists.txt", "add_test(NAME u COMMAND u)\n")
     _touch(tmp_path, "src/a.cpp")
     assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+# --- revisao TDS-5: ambiguidade entre stacks e registros CTest extras (vermelhos antes do codigo) ---
+
+def test_cargo_plus_real_npm_test_is_ambiguous_exits_3(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "package.json", json.dumps({"scripts": {"test": "node --test"}}))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "rust" in r.stderr and "node-npm" in r.stderr, r.stderr
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 3
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_cargo_plus_placeholder_npm_is_rust_not_refused(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "package.json",
+           json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}))
+    assert _propose(tmp_path)["preset"] == "rust-cargo"
+
+
+@pytest.mark.parametrize("marcadores", [
+    ("pyproject.toml", "go.mod"),
+    ("go.mod", "Cargo.toml"),
+])
+def test_two_stacks_with_presets_is_ambiguous_exits_3(tmp_path, marcadores):
+    for m in marcadores:
+        _touch(tmp_path, m, "x\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "sem preset" in r.stderr and "ambiguo" in r.stderr.lower(), r.stderr
+
+
+def test_qt_add_test_counts_as_ctest_registration(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "qt_add_test(janela_test janela_test.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_ecm_add_tests_counts_as_ctest_registration(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "ecm_add_tests(tests/a_test.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"

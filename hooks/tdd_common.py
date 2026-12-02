@@ -102,6 +102,7 @@ PRESETS = {
     },
     "rust-cargo": {
         # O comando real (pesado, teto e timeout) e emitido por tdd_init.CMD_RUST.
+        # #[cfg(test)] inline em src/*.rs cai em producao (falso vermelho, nunca verde); ver README-tdd.
         "test_command": "cargo test --quiet",
         "production_globs": ["**/*.rs"],
         "test_globs": ["tests/**", "**/*_test.rs"],

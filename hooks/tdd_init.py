@@ -110,10 +110,10 @@ def _npm_test_real(pkg):
     return isinstance(script, str) and script.strip() != "" and NPM_PLACEHOLDER not in script
 
 
-# Marcadores de registro no CTest: enable_testing, add_test, include(CTest) e os
-# *_discover_tests (gtest/catch), que chamam add_test por dentro.
+# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), os
+# *_discover_tests (gtest/catch) e qt_add_test/ecm_add_tests, que chamam add_test por dentro.
 CTEST_REG = re.compile(
-    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests)\s*\("
+    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|qt_add_test|ecm_add_tests)\s*\("
     r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
 
 
@@ -172,9 +172,15 @@ def _detect(root):
         found.append("dotnet")
     if not found:
         return None, "no recognized stack marker at the root"
-    if found[0] in ("node-sem-runner", "php-sem-phpunit"):
+    # Marcadores sem runner (npm init placeholder, composer sem phpunit) nao contam como stack.
+    prontos = [k for k in found if k not in ("node-sem-runner", "php-sem-phpunit")]
+    if not prontos:
         return None, f"{found[0]}: no test runner declared"
-    return found[0], found[1:]
+    if len(prontos) > 1:
+        # Nao escolhemos por ordem: runner errado daria verde falso. A skill pergunta ao usuario.
+        return None, ("ambiguo: mais de uma stack com preset na raiz ("
+                      + ", ".join(prontos) + "); escolha qual roda os testes")
+    return prontos[0], [k for k in found if k != prontos[0]]
 
 
 def propose(root):
