@@ -399,7 +399,7 @@ def strip_urls(s: str) -> str:
 
 
 # Origin exception (F3c, HUM-08; design in section 1.4 of PLANO-humanizar.md).
-# Permanent denial with a conditional exception (L-02): only the Write tool,
+# Permanent denial with a conditional exception: only the Write tool,
 # only destination <raiz>_humanizado[_n].md, only with a valid license, and the base is the
 # sibling <raiz>.md or <raiz>.txt read by the hook itself. Any error blocks.
 VALIDADE_LICENCA_S = 900
