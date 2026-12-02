@@ -32,8 +32,6 @@ collect_ignore = [
 _EXIGE = [
     ("test_dogfood_metrics.py", "scripts/dogfood_metrics.py",
      "scripts/dogfood_metrics.py nao esta no plugin (portar ou descartar: decisao do lider)"),
-    ("test_recovery_drill.py", "scripts/recovery_drill.py",
-     "scripts/recovery_drill.py nao esta no plugin (portar ou descartar: decisao do lider)"),
     ("test_fase10_e2e_install.py::test_e2e_recovery_drill_smoke", "scripts/recovery_drill.py",
      "scripts/recovery_drill.py nao esta no plugin (portar ou descartar: decisao do lider)"),
     ("test_fase10_e2e_install.py::test_e2e_session_hook_adapter_smoke", "tools/session_hook_adapter.py",
