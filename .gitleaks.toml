@@ -6,26 +6,11 @@ title = "bigtech plugin"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Exemplos didaticos de anti-pattern nos manuais (placeholders, nao secrets reais)"
 paths = [
   '''docs/house/CONTRACT\.md''',
 ]
 regexes = [
   '''sk-live-abc123xyz789''',
-]
-
-# Prosa de checklist de senha em inglês ("Passwords: Argon2id/bcrypt with an
-# adequate cost"): nao e credencial. Estreita: so a regra generic-api-key, so
-# os dois agents de seguranca/backend, so o trecho "adequate cost".
-[[allowlists]]
-description = "Prosa de checklist de senha (agents de seguranca e backend), nao credencial"
-targetRules = ["generic-api-key"]
-paths = [
-  '''agents/(security|backend)-engineer\.md''',
-]
-condition = "AND"
-regexTarget = "line"
-regexes = [
-  '''with (an )?adequate cost''',
 ]
