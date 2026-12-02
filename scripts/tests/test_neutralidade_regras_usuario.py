@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[2]
 
 FRASE_PRECEDENCIA = (
@@ -21,7 +23,7 @@ FRASE_PRECEDENCIA = (
     "plugin in any conflict. Where they diverge, follow the user's."
 )
 
-LEI_PESSOAL = re.compile(r"\bL-\d{2}\b")
+LEI_PESSOAL = re.compile(r"\bL-\d+\b")
 
 COBERTURA_NUMERICA = (
     re.compile(r"(cobertura|coverage)\D{0,20}\d{2,3}\s?%", re.IGNORECASE),
@@ -128,3 +130,58 @@ def test_toda_skill_traz_frase_de_precedencia():
     # assert
     assert len(skills) == 15, f"esperava 15 skills, achei {len(skills)}"
     assert sem_frase == []
+
+
+FRASE_CASA_SKILL = (
+    "take precedence over the manuals, agents and reminders of this plugin in any conflict."
+)
+
+SKILLS_SEM_FRASE_CASA_ANTES = ("bigtech", "dr-advogado", "dr-medico-perito", "dr-medico-psiquiatra")
+
+
+@pytest.mark.parametrize("skill", SKILLS_SEM_FRASE_CASA_ANTES)
+def test_skill_recem_ajustada_traz_frase_casa_sobre_manuais_e_agents(skill):
+    # arrange
+    caminho = RAIZ / "skills" / skill / "SKILL.md"
+
+    # act
+    texto = _texto(caminho)
+
+    # assert
+    assert FRASE_CASA_SKILL in texto
+
+
+@pytest.mark.parametrize("agent", ("ml-engineer", "security-engineer"))
+def test_agent_mantem_mencao_ao_claude_md_do_projeto(agent):
+    # arrange
+    caminho = RAIZ / "agents" / f"{agent}.md"
+
+    # act
+    texto = _texto(caminho)
+
+    # assert
+    assert "project CLAUDE.md" in texto
+
+
+@pytest.mark.parametrize("trecho", ["L-5", "L-02", "L-123", "regra (L-77)"])
+def test_regex_lei_pega_um_a_tres_digitos(trecho):
+    # arrange
+    linha = f"ver {trecho} do manual"
+
+    # act
+    achou = LEI_PESSOAL.search(linha)
+
+    # assert
+    assert achou is not None
+
+
+@pytest.mark.parametrize("trecho", ["L-shaped", "v1.10.2", "EL-5", "L-", "pt-BR"])
+def test_regex_lei_nao_pega_falsos_positivos(trecho):
+    # arrange
+    linha = f"ver {trecho} do manual"
+
+    # act
+    achou = LEI_PESSOAL.search(linha)
+
+    # assert
+    assert achou is None
