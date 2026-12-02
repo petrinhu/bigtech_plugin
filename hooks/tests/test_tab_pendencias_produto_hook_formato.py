@@ -118,8 +118,8 @@ _TEXTO_EXATO = {
         "inbox/. Run --drain at the next safe point (not a full reorder by clock)."
     ),
     "TAB_CONCURRENT_INBOX_PRESENT": (
-        "There are findings in inbox/ (fallback between sessions). The main "
-        "session must drain them."
+        "There are findings in inbox/ (fallback between sessions). "
+        "Drain them in the main session."
     ),
     "TAB_LEADER_DECISION_AGED": (
         "A leader decision in the residual INBOX has aged (cycles or age). "
