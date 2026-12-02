@@ -146,7 +146,7 @@ Use the **minimum viable** set.
 - `bigtech:audio-designer-composer`: SFX + adaptive music + mix
 - `bigtech:security-engineer` (**cross-cutting**): anti-cheat, server-side IAP validation, save tamper protection
 
-**TDD guard (arm it when the project starts):**
+**TDD guard (arm it once the project has product code):**
 - Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_init.py" write <project root>` once the project already has product code (for example, at the end of the scaffold, after the first production code and its test exist). Do not run it in an empty root. It creates `.claude/tdd-guard.json` with the preset of the detected language, an explicit test command and the stack's excludes (declarative UI, OS pass-through adapters, throwaway prototypes, one-off scripts, config and build, assets). It never overwrites an existing file.
 - Exit 3: if the root has no product code yet, run it again later without asking. If product code already exists, the stack has no preset: ask the user via AskUserQuestion to write the test command by hand (recommended) or leave the project without the guard. Do not invent a preset.
 - Do not approve the config yourself, and do not write the trust store. Show the user the exact line and ask them to run it in their own terminal (it needs a TTY and the typed root): `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_trust.py" approve <project root>`. Until the user approves, the guard stays inactive.
