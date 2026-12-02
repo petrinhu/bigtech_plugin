@@ -184,7 +184,7 @@ flock -x /tmp/<workload>.lock <heavy command>
   priority, `nice -n 19` (§11).
 - **`flock`** when the workload saturates a shared resource (VRAM, RAM): it guarantees **one run at
   a time** and prevents two calls from colliding. With several agents on the same machine, every
-  heavy job also goes through a machine-wide heavy-job lock, outside the resource lock (§11).
+  heavy job also goes through the machine-wide heavy-job queue, outside the resource lock (§11).
 
 > **Equivalents per OS.** `nice` and `flock` are Unix (Linux/macOS). On macOS, `nice` exists;
 > `flock` is not included by default (install it via `brew install flock`, or serialize with your own
@@ -266,8 +266,9 @@ If the user's rules define locks for heavy jobs or GPU use, they take precedence
 2. **Export** the thread env vars (§4) and, if there is a GPU, the GPU ones (§5).
 3. **Wrap** the command in `nice` and, if it saturates GPU/RAM, in `flock` (§6); or use a "safe"
    wrapper (§7).
-4. **With several agents on the same machine, follow §11:** a single machine-wide lock, reserved
-   cores, a memory and process ceiling per job, and the lowest priority; releases come first.
+4. **With several agents on the same machine, follow §11:** the machine-wide heavy-job queue (or,
+   without it, a time cap on each job), reserved cores, a memory and process ceiling per job, and
+   the lowest priority; releases come first.
 5. **Without locks defined by the user, warn before parallelizing** heavy loads or any batch that
    may exceed the limits.
 6. **Ask for authorization before using the GPU.** If in doubt, ask for confirmation, presenting the
@@ -283,9 +284,10 @@ fail for lack of memory. The practices below apply to builds, test suites, brows
 and type checks of large projects. The values are examples: adjust them to your hardware (§1). If
 the user's rules define other locks or limits, they take precedence.
 
-- **One heavy job at a time, under a single machine-wide lock.** All agents and sessions use the
-  same lock file (for example `/var/tmp/pesado.lock`). A lock per project is not enough, because
-  the contention is over the machine.
+- **One heavy job at a time, through a single machine-wide queue.** All agents and sessions send
+  heavy work through the same queue. A queue or lock per project is not enough, because the
+  contention is over the machine. Use the `pesado` queue where it exists, and the fallback where it
+  does not; both are described after this list.
 - **Cores reserved for the system.** Heavy work stays off some cores, so the system and the
   assistant keep responding while it runs. With `taskset -c 2-$(( $(nproc) - 1 ))`, cores 0 and 1
   stay free.
@@ -295,12 +297,14 @@ the user's rules define other locks or limits, they take precedence.
   project: the link step of a large C++ project may need more memory than the default.
 - **Low priority for agents.** Agent work runs at the lowest priority
   (`nice -n 19`).
-- **Releases come first.** The lock does not guarantee arrival order, and a release can wait in the
-  queue without starting. So the release runs outside the queue, at normal priority; agents keep to
-  one heavy job at a time, at the lowest priority.
-- **Waiting without a loop.** Waiting means blocking on the lock itself (`flock` without `-n`) or on
-  the tool's end-of-run notice. A waiting loop (a short repeated `sleep`, `read -t`, polling at a
-  short interval) burns cores and processes without making progress.
+- **Releases come first.** The queue serves jobs in order of arrival, and a release placed in it
+  would wait behind every job that arrived earlier. So the release runs outside the queue, at normal
+  priority; agents keep to one heavy job at a time, at the lowest priority.
+- **Waiting without a loop.** Waiting means blocking: the queue command itself blocks until the job
+  ends, a process that is already running is awaited by its exact pid
+  (`tail --pid=<pid> -f /dev/null`), and a tool is awaited through its end-of-run notice. A waiting
+  loop (a short repeated `sleep`, `read -t`, polling at a short interval) burns cores and processes
+  without making progress.
 - **Tests without a window run on the host, under these limits. Tests that open a window stay isolated**
   (container, virtual display or nested compositor), so they do not touch the screen, the keyboard or the
   focus of whoever is using the machine. A Qt widget test with `QT_QPA_PLATFORM=offscreen` does not open a window
@@ -310,17 +314,54 @@ the user's rules define other locks or limits, they take precedence.
   avoids recompiling in each worktree what another one has already compiled. The build stays outside the
   code tree (`cmake -B <build folder>`), and a fast linker (`mold`) is used wherever the project accepts it.
 
-The four limits together, in one command (example values):
+**The heavy-job queue (`pesado`).** `pesado` is a FIFO queue for heavy jobs, with a time cap. It
+comes from the user's own configuration, not from this plugin; check for it with
+`test -x "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"`. Where it exists, every heavy job goes
+through it (example values):
 
 ```bash
-flock /var/tmp/pesado.lock \
-  systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400 \
+"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado" --teto 15 -- <heavy command>
+```
+
+- Jobs run one at a time, in order of arrival, for every project and session on the machine. The
+  command blocks, without using CPU, until the job's turn comes and the job ends.
+- `--teto` is the time cap, in minutes (default 15). Past it, the queue stops the job, prints a
+  notice and returns 124, the same code as `timeout`. Split a long suite into parts that fit under
+  the cap.
+- `--mem` is the job's memory ceiling (default `6G`); raise it in the project when a large link
+  needs more.
+- The queue already applies the limits in the list above: cores 0 and 1 free, the lowest priority
+  and a scope with a memory and process ceiling. Do not add them again around or inside the
+  command.
+- `--fila`, in place of `-- <heavy command>`, shows the queue: ticket, pid, wait and command.
+- Do not use a `flock` of your own in place of the queue: a job outside `pesado` takes no turn in
+  it.
+
+**Without the queue.** Where `pesado` does not exist, nothing on the machine puts the heavy jobs of
+different agents and sessions in a queue, and a lock file picked by one agent does not hold back the
+agents that do not use it. What is left is to cap each job you start, and to promise no more than
+that (example values):
+
+```bash
+# Lowest priority and a time cap
+timeout 15m nice -n 19 <heavy command>
+
+# On Linux with systemd, also the memory and process ceiling and the reserved cores
+timeout 15m systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400 \
   nice -n 19 taskset -c 2-$(( $(nproc) - 1 )) \
   <heavy command>
 ```
 
-> **Per OS.** `systemd-run` and `taskset` are Linux with systemd. In a container, the equivalents
-> are `--cpuset-cpus`, `--memory` and `--pids-limit` (for example
+- `nice -n 19` yields the CPU to the rest of the machine, and `timeout` stops a stuck job (exit
+  code 124). Neither one keeps another agent's job from running at the same time: they cap each job,
+  they do not serialize the jobs.
+- Run your own heavy jobs one after the other, never in parallel, and, when orchestrating, give heavy
+  work to one agent at a time. If other sessions may also run heavy work, tell the user that nothing
+  on the machine serializes it.
+
+> **Per OS.** `systemd-run` and `taskset` are Linux with systemd, and `timeout` and `tail --pid` come
+> from GNU coreutils (on macOS, `brew install coreutils` installs them as `gtimeout` and `gtail`).
+> In a container, the equivalents are `--cpuset-cpus`, `--memory` and `--pids-limit` (for example
 > `docker run --cpuset-cpus=2-7 --memory=6g --pids-limit=400 ...`). On macOS and Windows, use
 > the container or the equivalents in §5 and §6.
 
@@ -330,9 +371,9 @@ Pitfalls these practices prevent:
   `pkill -f <pattern>` also matches the text of the command that invoked it and can bring down the
   terminal itself. Save the pid when starting (`$!`) and use `kill <pid>`, or `kill -- -<pgid>`
   for the group.
-- **Locks always in the same order.** When a job needs two locks, the heavy-job lock goes on the
-  outside and the resource lock (a port, the GPU) on the inside. With the order swapped between two
-  agents, each holds the lock the other is waiting for, and both stop.
+- **Queue and locks always in the same order.** When a job also needs a resource lock (a port, the
+  GPU), the heavy-job queue goes on the outside and the resource lock on the inside. With the order
+  swapped between two agents, each holds what the other is waiting for, and both stop.
 - **Port free before a browser test.** Before starting the test server, check that the port is free
   (`ss -ltnH 'sport = :<port>'` prints nothing). A server left over from another run makes the test
   check the wrong version and give a false red. When you stop the test, also stop its server.
@@ -348,5 +389,5 @@ Pitfalls these practices prevent:
 - [ ] GPU env exported; CPU fallback on OOM; **no** strict `ulimit -v`.
 - [ ] `nice` on heavy commands; `flock` when it saturates GPU/RAM (1 instance at a time).
 - [ ] User warned before a risky batch; authorization requested before any GPU process.
-- [ ] Several agents on the machine: one heavy job at a time under the single lock, reserved cores, memory and process ceiling, `nice -n 19` (§11).
-- [ ] Waiting on the lock or the end-of-run notice, never in a loop; process stopped by pid, never with `pkill -f`.
+- [ ] Several agents on the machine: heavy jobs through the `pesado` queue, which applies the reserved cores, the memory and process ceiling and `nice -n 19`; without it, `timeout` and `nice -n 19` on each job, one job at a time (§11).
+- [ ] Waiting blocked on the queue, on the exact pid (`tail --pid`) or on the end-of-run notice, never in a loop; process stopped by pid, never with `pkill -f`.

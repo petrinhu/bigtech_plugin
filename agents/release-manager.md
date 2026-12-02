@@ -52,7 +52,7 @@ Release readiness report, deploy and rollback plan, war room runbook, observatio
 
 Build, test suite, browser and container tests, both when running them and when planning them, follow section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md). The user's rules prevail, and the values in parentheses are configurable examples.
 
-- **One heavy job at a time on the machine**, under a single lock that all agents use (`flock /var/tmp/pesado.lock`).
+- **One heavy job at a time on the machine**, through the heavy-job queue `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado` where it exists, or with the fallback where it does not; both in section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md).
 - **Cores reserved for the system** (`taskset -c 2-$(( $(nproc) - 1 ))` leaves cores 0 and 1 free).
 - **Memory and process cap per job** (`systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400`) and **minimum priority for agents** (`nice -n 19`).
 - **Publishing comes first**: it runs outside the queue, and the agents keep to one heavy job at a time.
