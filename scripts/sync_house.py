@@ -18,9 +18,15 @@ por id (T1, T2, ...) no cabecalho gerado e na tabela do README.
   T5 link-externo     : link markdown relativo cujo alvo nao existe em docs/house
                         vira so o nome do arquivo, sem link (marca "link-externo",
                         separada das de privacidade).
+  R1 nome em caminho  : Projects/NOME, Areas/NOME ou ~/NOME vira {{PROJETO_PRIVADO}}
+                        (NOME: pastas do vault ou termos_privados.txt, sem as publicas).
+  R2 nome em prosa    : so termos de termos_privados.txt, com fronteira de palavra.
+  R3 portao           : nome de pasta do vault em prosa, sem classificacao, reprova
+                        --write e --check (sem gravar nada). Classificar: termos_publicos.txt
+                        (liberado) ou termos_privados.txt (vira R2).
 
-Nenhuma transformacao nomeia um termo privado: casam por estrutura. Termos
-privados extras ficam fora deste arquivo, no validador local.
+Nenhuma transformacao nomeia um termo privado: casam por estrutura ou por lista
+local (~/.config/bigtech/termos_privados.txt e termos_publicos.txt, nunca versionados).
 
 Seguranca (oraculo): o sha256 do texto ANTES da redacao NUNCA e publicado. Como
 as linhas removidas tem pouca entropia, um hash cru deixaria testar palpites.
@@ -217,12 +223,145 @@ TRANSFORMACOES: tuple[Transformacao, ...] = (
 )
 
 
-def aplicar_transformacoes(corpo: str) -> tuple[str, dict[str, int]]:
+# ---------------------------------------------------------------------------
+# Nomes privados (DA-87): regra hibrida R1/R2 e portao R3, depois de T1..T5.
+# Os termos vem de arquivos locales e de pastas do vault; nunca entram no codigo.
+# ---------------------------------------------------------------------------
+
+MARCA_NOME_PRIVADO = "{{PROJETO_PRIVADO}}"
+PASTAS_DO_VAULT: tuple[str, ...] = ("Projects", "Areas")
+ARQ_TERMOS_PRIVADOS = "termos_privados.txt"
+ARQ_TERMOS_PUBLICOS = "termos_publicos.txt"
+
+
+@dataclass(frozen=True)
+class Termos:
+    """Conjuntos de nomes. `publicos` ja vem sem o que esta em `privados` (a lista vence)."""
+
+    automaticos: frozenset[str] = frozenset()  # pastas de 1o nivel do vault, sem ocultas
+    privados: frozenset[str] = frozenset()  # termos_privados.txt
+    publicos: frozenset[str] = frozenset()  # termos_publicos.txt, classificados pelo lider
+
+    def caminho(self) -> frozenset[str]:
+        """Nomes trocados em contexto de caminho (R1)."""
+        return self.privados | (self.automaticos - self.publicos)
+
+    def gate(self) -> frozenset[str]:
+        """Nomes que nao podem aparecer em prosa sem classificacao (R3)."""
+        return self.automaticos - self.privados - self.publicos
+
+
+TERMOS_VAZIOS = Termos()
+
+
+def termos_privados_path() -> Path:
+    return _diretorio_pessoal() / ".config" / "bigtech" / ARQ_TERMOS_PRIVADOS
+
+
+def termos_publicos_path() -> Path:
+    return _diretorio_pessoal() / ".config" / "bigtech" / ARQ_TERMOS_PUBLICOS
+
+
+def _linhas_termos(arq: Path) -> frozenset[str]:
+    """Uma linha por termo; `#` comenta; arquivo ausente vale vazio."""
+    if not arq.is_file():
+        return frozenset()
+    termos = set()
+    for linha in arq.read_text(encoding="utf-8").splitlines():
+        limpo = linha.strip()
+        if limpo and not limpo.startswith("#"):
+            termos.add(limpo)
+    return frozenset(termos)
+
+
+def _pastas_de_primeiro_nivel(vault: Path) -> frozenset[str]:
+    """Nomes das pastas de 1o nivel de Projects/ e Areas/. Ocultas ficam de fora (ex.: ~/.claude)."""
+    nomes: set[str] = set()
+    for pasta in PASTAS_DO_VAULT:
+        base = vault / pasta
+        if not base.is_dir():
+            continue
+        for item in base.iterdir():
+            if item.is_dir() and not item.name.startswith("."):
+                nomes.add(item.name)
+    return frozenset(nomes)
+
+
+def carregar_termos(vault: Path) -> Termos:
+    privados = _linhas_termos(termos_privados_path())
+    publicos = _linhas_termos(termos_publicos_path()) - privados
+    return Termos(_pastas_de_primeiro_nivel(vault), privados, publicos)
+
+
+# Fronteira de nome em prosa: letra ou digito colam; "_" e "-" e qualquer outro
+# caractere separam (DA-87, correcao do revisor: "_" nao pode colar o nome).
+_BORDA_ANTES = r"(?<![^\W_])"
+_BORDA_DEPOIS = r"(?![^\W_])"
+
+
+def _alternativas(nomes: frozenset[str]) -> str:
+    """Alternativa regex escapada; o nome mais longo vem primeiro."""
+    ordenados = sorted(nomes, key=lambda n: (-len(n), n))
+    return "|".join(re.escape(n) for n in ordenados)
+
+
+def _r1(corpo: str, termos: Termos) -> tuple[str, int]:
+    """Caminho: Projects/NOME, Areas/NOME ou ~/NOME. O prefixo Projects/Areas sai junto."""
+    nomes = termos.caminho()
+    if not nomes:
+        return corpo, 0
+    rx = re.compile(
+        r"(?<![\w-])(?:(?:Projects|Areas)/|(~/))(?:" + _alternativas(nomes) + r")(?![\w-])",
+        re.IGNORECASE,
+    )
+
+    def troca(m: re.Match[str]) -> str:
+        return ("~/" if m.group(1) else "") + MARCA_NOME_PRIVADO
+
+    return rx.subn(troca, corpo)
+
+
+def _r2(corpo: str, termos: Termos) -> tuple[str, int]:
+    """Prosa solta: so termos da lista local, com fronteira de palavra (ver _BORDA_ANTES)."""
+    nomes = termos.privados
+    if not nomes:
+        return corpo, 0
+    rx = re.compile(_BORDA_ANTES + "(?:" + _alternativas(nomes) + ")" + _BORDA_DEPOIS, re.IGNORECASE)
+    return rx.subn(MARCA_NOME_PRIVADO, corpo)
+
+
+def aplicar_nomes(corpo: str, termos: Termos) -> tuple[str, dict[str, int]]:
+    """R1 (caminho) e depois R2 (prosa da lista). Devolve contagem por id."""
+    corpo, n1 = _r1(corpo, termos)
+    corpo, n2 = _r2(corpo, termos)
+    return corpo, {"R1": n1, "R2": n2}
+
+
+def portao_nomes(corpo: str, termos: Termos) -> list[tuple[int, str]]:
+    """R3: acertos de nome de pasta sem classificacao, em prosa, no corpo ja transformado.
+
+    Nao troca nada. Devolve (linha do corpo, texto achado).
+    """
+    nomes = termos.gate()
+    if not nomes:
+        return []
+    rx = re.compile(_BORDA_ANTES + "(?:" + _alternativas(nomes) + ")" + _BORDA_DEPOIS, re.IGNORECASE)
+    achados: list[tuple[int, str]] = []
+    for numero, linha in enumerate(corpo.splitlines(), start=1):
+        achados.extend((numero, m.group(0)) for m in rx.finditer(linha))
+    return achados
+
+
+def aplicar_transformacoes(
+    corpo: str, termos: Termos = TERMOS_VAZIOS
+) -> tuple[str, dict[str, int]]:
     """Aplica as transformacoes em ordem e devolve (corpo, contagem por id)."""
     contagem: dict[str, int] = {}
     for t in TRANSFORMACOES:
         corpo, n = t.aplicar(corpo)
         contagem[t.id] = n
+    corpo, contagem_nomes = aplicar_nomes(corpo, termos)
+    contagem.update(contagem_nomes)
     return corpo, contagem
 
 
@@ -346,8 +485,10 @@ class Preparado:
     contagem: dict[str, int]
 
 
-def _preparar(texto_vault: str, nome: str, data: str, chave: bytes | None) -> Preparado:
-    corpo, contagem = aplicar_transformacoes(texto_vault)
+def _preparar(
+    texto_vault: str, nome: str, data: str, chave: bytes | None, termos: Termos = TERMOS_VAZIOS
+) -> Preparado:
+    corpo, contagem = aplicar_transformacoes(texto_vault, termos)
     autenticador = hmac_vault(texto_vault, chave) if chave is not None else "sem-chave-local"
     texto = _cabecalho(nome, data, autenticador, contagem) + corpo
     return Preparado(texto, autenticador, _hash_corpo(corpo), contagem)
@@ -446,19 +587,36 @@ def conferir_sem_vault(house: Path) -> ResultadoSync:
 
 
 def _checar_manual(
-    vault_text: str, nome: str, atual: str, chave: bytes | None
+    vault_text: str, nome: str, atual: str, chave: bytes | None, termos: Termos = TERMOS_VAZIOS
 ) -> tuple[bool, Preparado | None]:
     """Devolve (divergente, preparado). Sem chave, confere so o corpo."""
     try:
         data_cab = extrair_data(atual)
     except ErroSync:
         return True, None  # cabecalho removido ou reescrito a mao
-    prep = _preparar(vault_text, nome, data_cab, chave)
+    prep = _preparar(vault_text, nome, data_cab, chave, termos)
     if _corpo_apos_cabecalho(atual) != _corpo_apos_cabecalho(prep.texto):
         return True, prep
     if chave is not None and prep.texto != atual:
         return True, prep
     return False, prep
+
+
+def _verificar_portao(vault: Path, termos: Termos) -> None:
+    """R3: um nome de pasta em prosa, sem classificacao, reprova o sync inteiro.
+
+    A mensagem traz manual:linha e o texto achado. Esse texto so sai no stderr local;
+    nenhum arquivo gerado recebe o nome.
+    """
+    achados: list[str] = []
+    for nome in MANUAIS:
+        corpo, _ = aplicar_transformacoes(_ler_vault(vault, nome), termos)
+        achados.extend(f"{nome}.md:{linha}: {texto}" for linha, texto in portao_nomes(corpo, termos))
+    if achados:
+        raise ErroSync(
+            "nome de pasta do vault em prosa sem classificacao (classifique em "
+            "termos_privados.txt ou termos_publicos.txt): " + "; ".join(achados)
+        )
 
 
 def sincronizar(
@@ -469,6 +627,8 @@ def sincronizar(
         raise ErroSync(f"modo invalido: {modo}")
     if modo == "write" and chave is None:
         raise ErroSync("--write exige a chave local; rode --gerar-chave antes")
+    termos = carregar_termos(vault)
+    _verificar_portao(vault, termos)  # fail-closed: antes de gravar ou conferir qualquer arquivo
     data_hoje = data or dt.date.today().isoformat()
     divergentes: list[str] = []
     entradas: list[tuple[str, str, str, tuple[str, ...]]] = []
@@ -476,7 +636,7 @@ def sincronizar(
         texto_vault = _ler_vault(vault, nome)
         arq = house / f"{nome_destino(nome)}.md"
         if modo == "write":
-            prep = _preparar(texto_vault, nome, data_hoje, chave)
+            prep = _preparar(texto_vault, nome, data_hoje, chave, termos)
             house.mkdir(parents=True, exist_ok=True)
             arq.write_text(prep.texto, encoding="utf-8", newline="\n")
         else:
@@ -484,7 +644,7 @@ def sincronizar(
                 divergentes.append(arq.name)
                 continue
             atual = arq.read_text(encoding="utf-8")
-            divergente, prep_opt = _checar_manual(texto_vault, nome, atual, chave)
+            divergente, prep_opt = _checar_manual(texto_vault, nome, atual, chave, termos)
             if divergente:
                 divergentes.append(arq.name)
             if prep_opt is None:

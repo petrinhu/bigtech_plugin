@@ -2,8 +2,8 @@
   docs/house sync
   origem: vault claudebrain / pipeline_release_1.0.md
   sync_date: 2026-12-01
-  hmac_vault_sha256: 0b66cdbf4b8c19b9f92cd9151bac855b3bced2397a6ba57fc53b33525e3b2be3
-  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0
+  hmac_vault_sha256: f8021fa8b8a573b3f17570bcc94d24b10be4e009a2ae86762fdabdb55b49e8f0
+  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
