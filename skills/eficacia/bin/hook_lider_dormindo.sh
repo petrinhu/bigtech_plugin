@@ -3,7 +3,7 @@
 # Com a bandeira lider_dormindo (criada por `vigia.sh dormir`): nega a pergunta, grava
 # a pergunta barrada em <estado>/fila.md (flock, varias sessoes ao mesmo tempo) e manda
 # o agente seguir sem o lider. Sem a bandeira: silencio, saida 0.
-# Le ~/.claude/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
+# Le <config do Claude>/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
 # fila.md fica em modo 600 (umask 077 e chmod 600 sob o flock). Symlink ou chmod que falha:
 # a entrada nao e gravada e ha aviso de uma linha em stderr (fail-closed). Texto das
 # perguntas e gravado como esta (fora do escopo de OT-B2).

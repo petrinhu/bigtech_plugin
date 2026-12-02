@@ -3,7 +3,7 @@
 # Com a bandeira lider_dormindo: nega o pedido, grava "PERMISSAO: <ferramenta>: <resumo>"
 # em <estado>/fila.md (flock) e manda trocar de trabalho. Sem a bandeira: silencio, saida 0.
 #
-# Leitura: ~/.claude/sessions/*.json, so o nome e o cwd da sessao (para o cabecalho).
+# Leitura: <config do Claude>/sessions/*.json, so o nome e o cwd da sessao (para o cabecalho).
 #
 # Regra de allowlist (OT-B2): a fila NAO grava texto livre de argumento, nem redigido.
 #   Bash: "<wrapper> <programa> <subcomando> (+N args[, composto])"
