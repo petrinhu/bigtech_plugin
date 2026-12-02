@@ -60,7 +60,7 @@ assert_eq "$rc" "0" "com bandeira: exit 0"
 assert_has "$out" '"hookEventName":"PermissionRequest"' "com bandeira: evento PermissionRequest"
 assert_has "$out" '"behavior":"deny"' "com bandeira: nega"
 assert_has "$out" "switch work" "com bandeira: manda trocar de trabalho"
-assert_has "$(cat "$ST/fila.md" 2>/dev/null)" "PERMISSAO: Bash rm -rf pasta_x" "fila recebe 'permissao: ferramenta resumo'"
+assert_has "$(cat "$ST/fila.md" 2>/dev/null)" "PERMISSAO: Bash: rm (+2 args)" "fila recebe 'permissao: ferramenta resumo'"
 
 echo "== 2. check com bandeira: nao avisa o celular, grava desvios da noite"
 rm -f "$SANDBOX/avisos.txt"
@@ -112,7 +112,7 @@ bash "$VIGIA" check >/dev/null 2>&1
 bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 || true
 out="$(bash "$VIGIA" acordar 2>&1)"
 assert_has "$out" "== sessao: alfa ==" "acordar agrupa por sessao"
-assert_has "$out" "PERMISSAO: Bash rm -rf pasta_x" "acordar imprime a permissao barrada"
+assert_has "$out" "PERMISSAO: Bash: rm (+2 args)" "acordar imprime a permissao barrada"
 assert_has "$out" "ESPERANDO" "acordar imprime os desvios da noite"
 arq="$(find "$ST/arquivo" -name desvios_noite.md 2>/dev/null | head -n1)"
 if [ -n "$arq" ]; then pass "desvios_noite.md arquivado junto com a fila"; else fail "desvios_noite.md nao arquivado"; fi
