@@ -402,7 +402,7 @@ Applies where the project compiles native code; the values are configurable exam
 
 ### Heavy work on the machine
 
-Build, test suite, browser test and container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md): one heavy job at a time under the machine's single lock, cores reserved for the system, memory and process ceilings per job, minimum priority for the agent, release first, waiting without a loop, windowless testing on the host with those limits, and whatever opens a window isolated. Pass this on in the work order of whoever runs heavy work.
+Build, test suite, browser test and container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md). Where the `pesado` queue exists, every heavy job goes through it, one at a time on the machine; the queue already reserves cores for the system and applies the memory and process ceilings and the minimum priority, so nothing is added on top. Without the queue, nothing serializes heavy jobs across agents: the fallback only caps each job, with `timeout` and `nice -n 19`. In both cases: release first, waiting without a loop, windowless testing on the host with those limits, and whatever opens a window isolated. Pass this on in the work order of whoever runs heavy work.
 
 ## Ecosystem integration
 

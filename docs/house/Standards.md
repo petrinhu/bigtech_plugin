@@ -1,7 +1,7 @@
 <!--
   docs/house sync
   origem: vault claudebrain / Standards.md
-  sync_date: 2026-12-01
+  sync_date: 2026-12-02
   hmac_vault_sha256: 95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6
   transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.

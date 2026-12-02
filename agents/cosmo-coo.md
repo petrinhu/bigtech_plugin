@@ -59,13 +59,13 @@ The cadence follows the size set by Cósimo: a small project has no daily stand-
 
 Build, test suite, browser and container tests, both when running and when planning, follow section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md). The user's rules take precedence, and the values in parentheses are configurable examples.
 
-- **One heavy job at a time on the machine**, under a single lock that all agents use (`flock /var/tmp/pesado.lock`).
-- **Cores reserved for the system** (`taskset -c 2-$(( $(nproc) - 1 ))` leaves cores 0 and 1 free).
-- **Memory and process ceiling per job** (`systemd-run --user --scope -p MemoryMax=6G -p TasksMax=400`) and **minimum priority for agents** (`nice -n 19`).
+- **One heavy job at a time on the machine**, through the heavy-job queue `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado` where it exists, or with the fallback where it does not; both in section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md).
+- **With the queue, add nothing on top:** it already keeps cores 0 and 1 free and applies `nice -n 19` and the memory and process ceiling per job; do not add `taskset`, `systemd-run` or `nice` around or inside the command.
+- **Without the queue, cap each job** as in the fallback of section 11: `timeout` and `nice -n 19`, plus the memory and process ceiling (`systemd-run`) and cores 0 and 1 free (`taskset`) on Linux with systemd. That serializes nothing across agents: run your own heavy jobs one after the other.
 - **Publishing comes first**: it runs outside the queue, and the agents keep going with one heavy job at a time.
-- **Waiting without a loop**: block on the lock or on the tool's end-of-run notice, never on repeated short `sleep` calls.
+- **Waiting without a loop**: block on the queue command, on the exact pid (`tail --pid=<pid> -f /dev/null`) or on the tool's end-of-run notice, never on repeated short `sleep` calls.
 - **A test without a window runs on the host**, with these limits; anything that opens a window is isolated (container or virtual display).
-- **A process is stopped by its pid** or by its group, never with `pkill -f`. With two locks, the heavy-work lock is the outer one and the resource lock (port, GPU) the inner one, always in that order.
+- **A process is stopped by its pid** or by its group, never with `pkill -f`. When a job also needs a resource lock (port, GPU), the queue goes on the outside and the resource lock on the inside, always in that order.
 - **A free port before a browser test**, and when the test stops, its server stops too.
 - **In planning**, agents work in parallel, but heavy work enters the queue, one at a time, and publishing goes first.
 

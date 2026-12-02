@@ -138,7 +138,7 @@ Engineering publishing, one part at a time, follows section 8 of `/bigtech:proj_
 
 ### Heavy work on the machine
 
-Build, test suite, browser test and container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md): one heavy job at a time on the machine's single lock, cores reserved for the system, a memory and process ceiling per job, minimum priority for agents, publishing first, waiting without a loop, tests without a window on the host under these limits, and isolated windows for anything that opens one. Pass this on in the work order of whoever runs heavy work.
+Build, test suite, browser test and container follow section 11 of [`hardware-resource-limits`](../../docs/principles/hardware-resource-limits.md). Where the `pesado` queue exists, every heavy job goes through it, one at a time on the machine; the queue already reserves cores for the system and applies the memory and process ceiling and the minimum priority, so nothing is added on top. Without the queue, nothing serializes heavy jobs across agents: the fallback only caps each job, with `timeout` and `nice -n 19`. In both cases: publishing first, waiting without a loop, tests without a window on the host under these limits, and isolated windows for anything that opens one. Pass this on in the work order of whoever runs heavy work.
 
 ---
 
