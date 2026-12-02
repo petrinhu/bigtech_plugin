@@ -3,7 +3,7 @@
 test_no_mdash_staged_optin.py: per-project opt-in (ARQUIVO_OPTIN, .no_mdash.json
 at the repo root) applied by the pre-commit gate no_mdash_staged.py.
 
-Black-box: each test builds a temporary git repository in /var/tmp, stages
+Black-box: each test builds a temporary git repository in the system temp dir, stages
 files and runs the gate through subprocess, then checks the exit code.
 The repository prefix is "optin-projeto-" on purpose: the name "no_mdash"
 in the path would exempt the file from the rule and give a false green.
@@ -50,7 +50,7 @@ class TestOptInStaged(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
     def novo_repo(self, optin=None):
-        raiz = tempfile.mkdtemp(prefix="optin-projeto-", dir="/var/tmp")
+        raiz = tempfile.mkdtemp(prefix="optin-projeto-", dir=tempfile.gettempdir())
         self.criados.append(raiz)
         subprocess.run(["git", "init", "-q", raiz], check=True, capture_output=True)
         if optin is not None:
@@ -125,7 +125,7 @@ class TestOptInStaged(unittest.TestCase):
 
     def test_old_canon_without_optin_keeps_one_argument_call(self):
         # Red-first: an old canon with no file must behave exactly as be779d2.
-        base = tempfile.mkdtemp(prefix="optin-canon-antigo-", dir="/var/tmp")
+        base = tempfile.mkdtemp(prefix="optin-canon-antigo-", dir=tempfile.gettempdir())
         self.criados.append(base)
         os.makedirs(os.path.join(base, "hooks"))
         script = os.path.join(base, "hooks", "no_mdash_staged.py")
@@ -140,7 +140,7 @@ class TestOptInStaged(unittest.TestCase):
         self.assertEqual(rc_html, 1, "old canon: public HTML is still rejected")
 
     def test_old_canon_with_optin_file_fails_closed(self):
-        base = tempfile.mkdtemp(prefix="optin-canon-antigo-", dir="/var/tmp")
+        base = tempfile.mkdtemp(prefix="optin-canon-antigo-", dir=tempfile.gettempdir())
         self.criados.append(base)
         os.makedirs(os.path.join(base, "hooks"))
         script = os.path.join(base, "hooks", "no_mdash_staged.py")

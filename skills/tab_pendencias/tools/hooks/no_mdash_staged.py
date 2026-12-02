@@ -42,6 +42,7 @@ import importlib.util
 import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 
@@ -170,11 +171,8 @@ def _motivo_origem(modulo, repo_root: str, caminho: str, bruto: str):
 
 
 def main() -> int:
-    if not any(
-        os.access(os.path.join(d, "git"), os.X_OK)
-        for d in os.environ.get("PATH", "").split(os.pathsep)
-        if d
-    ):
+    # shutil.which acha git.exe no Windows; os.access(".../git") nao acha.
+    if shutil.which("git") is None:
         print(
             "no_mdash_staged: git not found in PATH; gate disabled "
             "(documented fail-open).",
