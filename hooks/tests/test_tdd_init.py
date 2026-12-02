@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 import tdd_common as c
 
+# CMake com teste registrado no CTest (o preset C/C++ exige isso).
+CTEST_OK = "enable_testing()\nadd_test(NAME unit COMMAND unit)\n"
+
 INIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tdd_init.py")
 
 
@@ -45,14 +48,14 @@ def test_t1_python_with_venv(tmp_path):
 
 
 def test_t2_c_only_is_production(tmp_path):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.c")
     cfg = c.resolve_config(_propose(tmp_path))
     assert c.classify("src/a.c", cfg) == "production"
 
 
 def test_t3_cpp_builds_before_ctest_and_excludes(tmp_path):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.cpp")
     cfg = c.resolve_config(_propose(tmp_path))
     cmd = cfg["test_command"]
@@ -108,7 +111,7 @@ def _with_base(cmd, base):
 
 def _proj(tmp_path):
     root = tmp_path / "proj"
-    _touch(root, "CMakeLists.txt")
+    _touch(root, "CMakeLists.txt", CTEST_OK)
     _touch(root, "src/a.cpp")
     return root
 
@@ -237,7 +240,7 @@ def test_cpp_honors_claude_config_dir(tmp_path, _home):
 
 @POSIX_ONLY
 def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
-    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.cpp")
     cfg = _propose(tmp_path)
     tdd_init_cmd = _with_base(cfg["test_command"], str(_home / "builds"))
@@ -270,3 +273,86 @@ def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
 
     pesado.unlink()
     assert run("fila vazia") == 126
+
+
+# --- TDS-5: presets Rust / Go / Node e C++ sem CTest (escritos antes do codigo) ---
+
+def test_rust_cargo_preset_detected_and_generated(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "src/lib.rs", "pub fn f() {}\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "rust-cargo"
+    cfg = c.resolve_config(raw)
+    assert "cargo test --quiet" in cfg["test_command"]
+    assert "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado" in cfg["test_command"]
+    assert cfg["timeout_sec"] == 165
+    assert c.classify("tests/integra.rs", cfg) == "test"
+    assert c.classify("src/lib.rs", cfg) == "production"
+
+
+@POSIX_ONLY
+def test_rust_command_goes_through_pesado_queue(tmp_path, _home):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "src/lib.rs", "pub fn f() {}\n")
+    _fake_pesado(_home)
+    cmd = _propose(tmp_path)["test_command"]
+    r = _exec(cmd, tmp_path, _home, fila="TICKET x")
+    assert r.returncode == 126, r.stderr
+    assert not (_home / "log").exists()
+    r = _exec(cmd, tmp_path, _home, fila="fila vazia", rc=124)
+    assert r.returncode == 126, r.stderr
+    r = _exec(cmd, tmp_path, _home, fila="fila vazia", rc=0)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- cargo test --quiet" in (_home / "log").read_text()
+
+
+def test_go_preset_detected_and_generated(tmp_path):
+    # Ja existia antes do TDS-5; fica como regressao (verde desde o inicio).
+    _touch(tmp_path, "go.mod", "module x\n")
+    _touch(tmp_path, "main.go", "package main\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "go-test"
+    cfg = c.resolve_config(raw)
+    assert cfg["test_command"] == "go test ./..."
+    assert c.classify("pkg/x_test.go", cfg) == "test"
+
+
+def test_node_npm_preset_detected_and_generated(tmp_path):
+    _touch(tmp_path, "package.json", json.dumps({"scripts": {"test": "node --test"}}))
+    _touch(tmp_path, "src/index.js", "module.exports = {};\n")
+    raw = _propose(tmp_path)
+    assert raw["preset"] == "node-npm"
+    cfg = c.resolve_config(raw)
+    assert cfg["test_command"] == "npm test --silent"
+    assert c.classify("src/index.js", cfg) == "production"
+    assert c.classify("test/index.test.js", cfg) == "test"
+
+
+@pytest.mark.parametrize("pkg", [
+    {"scripts": {"test": 'echo "Error: no test specified" && exit 1'}},
+    {"scripts": "nao-e-objeto"},
+    {},
+])
+def test_node_without_real_test_script_exits_3(tmp_path, pkg):
+    _touch(tmp_path, "package.json", json.dumps(pkg))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "sem preset" in r.stderr
+
+
+def test_cpp_without_ctest_registration_exits_3(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_executable(x src/a.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3
+    assert "CTest" in r.stderr
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 3
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_cpp_ctest_registered_in_subdirectory_counts(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_subdirectory(tests)\n")
+    _touch(tmp_path, "tests/CMakeLists.txt", "add_test(NAME u COMMAND u)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"

@@ -9,6 +9,7 @@ Never approves the config and never writes to the Claude config directory's stat
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -40,6 +41,17 @@ CMD_CPP = (
     'r=$?; [ "$r" -eq 124 ] && exit 126; exit "$r"'
 )
 
+# Rust (cargo) compila: mesma regra de fila do C++ (pesado, teto 2 min, outer 135 s, 124 -> 126).
+CMD_RUST = (
+    'P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"; '
+    '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
+    '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
+    'timeout 135 "$P" --teto 2 -- cargo test --quiet; '
+    'r=$?; [ "$r" -eq 124 ] && exit 126; exit "$r"'
+)
+# Marcador que o `npm init` grava como script "test" quando ninguem declarou um runner.
+NPM_PLACEHOLDER = "no test specified"
+
 COMMON_EXCLUDES = [
     "docs/**", "build/**", "build-*/**", "cmake-build-*/**", "third_party/**",
     "vendor/**", "assets/**", "resources/**", "scripts/**", "tools/**",
@@ -57,6 +69,8 @@ EXTRA_EXCLUDES = {
     "node-jest": ["dist/**", "public/**", "**/*.config.js", "**/*.config.ts"],
     "php": ["src/**/templates/**", "public_html/**/*.php"],
     "go": ["cmd/**/main.go"],
+    "rust": ["target/**", "src/main.rs", "build.rs"],
+    "node-npm": ["dist/**", "public/**", "**/*.config.js", "**/*.config.ts"],
     "dotnet": ["**/Program.cs", "**/Migrations/**"],
 }
 SKIP_DIRS = {"node_modules", "vendor", "third_party"}
@@ -81,9 +95,46 @@ def _files(root):
 def _read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _npm_test_real(pkg):
+    """True quando package.json declara scripts.test de verdade (nao o placeholder do npm init)."""
+    scripts = pkg.get("scripts")
+    if not isinstance(scripts, dict):
+        return False
+    script = scripts.get("test")
+    return isinstance(script, str) and script.strip() != "" and NPM_PLACEHOLDER not in script
+
+
+# Marcadores de registro no CTest: enable_testing, add_test, include(CTest) e os
+# *_discover_tests (gtest/catch), que chamam add_test por dentro.
+CTEST_REG = re.compile(
+    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests)\s*\("
+    r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
+
+
+def _ctest_registrado(root):
+    """True se algum CMakeLists.txt ou *.cmake do projeto registra testes no CTest."""
+    for rel in _files(root):
+        rel = rel.replace("\\", "/")
+        partes = rel.split("/")
+        if any(p in SKIP_DIRS or p.startswith(("build", ".")) for p in partes[:-1]):
+            continue
+        if partes[-1] != "CMakeLists.txt" and not rel.endswith(".cmake"):
+            continue
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+                texto = f.read()
+        except OSError:
+            continue
+        for linha in texto.splitlines():
+            if CTEST_REG.search(linha.split("#", 1)[0]):
+                return True
+    return False
 
 
 def _detect(root):
@@ -106,6 +157,8 @@ def _detect(root):
             found.append("node-vitest")
         elif "jest" in deps:
             found.append("node-jest")
+        elif _npm_test_real(pkg):
+            found.append("node-npm")
         else:
             found.append("node-sem-runner")
     if has("composer.json"):
@@ -113,6 +166,8 @@ def _detect(root):
                      else "php-sem-phpunit")
     if has("go.mod"):
         found.append("go")
+    if has("Cargo.toml"):
+        found.append("rust")
     if any(n.endswith((".sln", ".csproj")) for n in names):
         found.append("dotnet")
     if not found:
@@ -126,6 +181,9 @@ def propose(root):
     kind, extra = _detect(root)
     if kind is None:
         return None, extra
+    if kind in ("cpp", "c") and not _ctest_registrado(root):
+        return None, ("projeto CMake sem testes registrados no CTest: falta enable_testing() "
+                      "ou add_test() (registre os testes no CTest antes de ligar o guarda)")
     if kind == "python":
         venv = os.path.isfile(os.path.join(root, ".venv", "bin", "python"))
         cfg = {
@@ -136,6 +194,9 @@ def propose(root):
             "test_globs": ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
         }
         excl = COMMON_EXCLUDES + EXTRA_EXCLUDES["python"]
+    elif kind == "rust":
+        cfg = {"preset": "rust-cargo", "test_command": CMD_RUST, "timeout_sec": 165}
+        excl = COMMON_EXCLUDES + EXTRA_EXCLUDES["rust"]
     elif kind in ("cpp", "c"):
         cfg = {"preset": "cpp-ctest", "test_command": CMD_CPP, "timeout_sec": 165}
         if kind == "c":
