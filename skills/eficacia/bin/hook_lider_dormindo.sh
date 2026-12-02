@@ -3,6 +3,8 @@
 # Com a bandeira lider_dormindo (criada por `vigia.sh dormir`): nega a pergunta, grava
 # a pergunta barrada em <estado>/fila.md (flock, varias sessoes ao mesmo tempo) e manda
 # o agente seguir sem o lider. Sem a bandeira: silencio, saida 0.
+# Le ~/.claude/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
+# fila.md nasce em modo 600 (umask 077 no mesmo subshell do flock).
 set -euo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
@@ -66,6 +68,7 @@ BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_FILA" "$SESS_DIR" 2>/dev/null | 
 if [ -n "$BLOCO" ]; then
   ( umask 077; mkdir -p "$STATE_DIR" )
   (
+    umask 077
     flock 9
     printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md"
   ) 9>"$STATE_DIR/.fila.lock"
