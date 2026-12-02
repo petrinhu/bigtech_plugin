@@ -20,11 +20,19 @@ import tdd_common
 # Invariant: 60 x 2-min pesado cap (120 s) <= outer timeout 135 s;
 # outer timeout + pesado cleanup (~25 s) + runner slack <= timeout_sec 165 <= runner cap 170.
 # Queue busy or pesado missing -> 126 (not run, guard warns). A cap hit (124) -> 126, never red.
+# Build dir guard: base and per-user dir are created private (umask 077, mode 700) and must be
+# real dirs (no symlink), owned by the current user, with no group/other write bit. Any failure
+# -> 126 and nothing is compiled. Validation runs after mkdir, never through an unvalidated base.
 CMD_CPP = (
     'P="$HOME/.claude/bin/pesado"; '
     '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
     '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
-    'B=/var/tmp/builds/tdd/$(pwd | sha1sum | cut -c1-12); '
+    'BASE=/var/tmp/builds; S=$BASE/$(id -u); D=$S/tdd; '
+    '{ [ -L "$BASE" ] || [ -L "$S" ]; } || (umask 077; mkdir -p -m 700 "$D") 2>/dev/null; '
+    'for d in "$BASE" "$S" "$D"; do [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] '
+    '&& case "$(stat -L -c %a "$d" 2>/dev/null || stat -L -f %Lp "$d" 2>/dev/null)" in *[0145][0145]) ;; *) false;; esac '
+    '|| { echo "tdd: build dir unsafe ($d), run skipped" >&2; exit 126; }; done; '
+    'B=$D/$(pwd | sha1sum | cut -c1-12); '
     'timeout 135 "$P" --teto 2 -- sh -c "{ [ -f $B/build.ninja ] || cmake -S . -B $B -G Ninja '
     '-DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache '
     '-DCMAKE_C_COMPILER_LAUNCHER=ccache >/dev/null; } && cmake --build $B && QT_QPA_PLATFORM=offscreen '

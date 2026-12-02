@@ -1,7 +1,9 @@
 import json
 import os
+import stat
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import tdd_common as c
@@ -94,11 +96,133 @@ FAKE_PESADO = (
 )
 
 
+BASE_LITERAL = "BASE=/var/tmp/builds;"
+POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="POSIX shell command")
+
+
+def _with_base(cmd, base):
+    """Testes trocam a base literal por um tmp; o resto do comando e o real."""
+    assert cmd.count(BASE_LITERAL) == 1, "CMD_CPP perdeu a atribuicao de BASE"
+    return cmd.replace(BASE_LITERAL, f"BASE={base};")
+
+
+def _proj(tmp_path):
+    root = tmp_path / "proj"
+    _touch(root, "CMakeLists.txt")
+    _touch(root, "src/a.cpp")
+    return root
+
+
+def _cmd(root, base):
+    return _with_base(_propose(root)["test_command"], str(base))
+
+
+def _fake_pesado(home):
+    pesado = home / ".claude" / "bin" / "pesado"
+    pesado.parent.mkdir(parents=True, exist_ok=True)
+    pesado.write_text(FAKE_PESADO)
+    pesado.chmod(0o755)
+
+
+def _exec(cmd, cwd, home, fila="fila vazia", rc=None):
+    env = os.environ | {"HOME": str(home), "FAKE_FILA": fila}
+    env.pop("FAKE_RC", None)
+    if rc is not None:
+        env["FAKE_RC"] = str(rc)
+    return subprocess.run(["sh", "-c", cmd], cwd=cwd, env=env,
+                          capture_output=True, text=True)
+
+
+def _assert_refused(r, home, needle):
+    assert r.returncode == 126, r.stderr
+    assert "unsafe" in r.stderr and needle in r.stderr, r.stderr
+    assert not (home / "log").exists(), "pesado nao deve rodar com a base insegura"
+
+
+@POSIX_ONLY
+def test_cpp_guard_text_has_every_check(tmp_path):
+    cmd = _cmd(_proj(tmp_path), "/var/tmp/builds")
+    for frag in ['[ -L "$BASE" ]', '[ -L "$S" ]', '[ ! -L "$d" ]', '[ -O "$d" ]',
+                 'stat -L -c %a', '*[0145][0145]', 'umask 077', 'mkdir -p -m 700',
+                 'id -u', 'B=$D/$(pwd | sha1sum | cut -c1-12)']:
+        assert frag in cmd, frag
+
+
+@POSIX_ONLY
+def test_cpp_fresh_base_creates_private_build_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    r = _exec(_cmd(root, base), root, _home)
+    assert r.returncode == 0, r.stderr
+    final = base / str(os.getuid()) / "tdd"
+    assert stat.S_IMODE(final.stat().st_mode) == 0o700
+    assert "--teto 2 -- sh -c" in (_home / "log").read_text()
+
+
+@POSIX_ONLY
+def test_cpp_refuses_symlinked_base(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    # Arvore inteira pre-criada dentro do alvo (700, nosso dono): so o -L barra.
+    real = tmp_path / "real"
+    (real / str(os.getuid()) / "tdd").mkdir(parents=True, mode=0o700)
+    os.chmod(real, 0o700)
+    os.chmod(real / str(os.getuid()), 0o700)
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    r = _exec(_cmd(root, link), root, _home)
+    _assert_refused(r, _home, str(link))
+
+
+@POSIX_ONLY
+def test_cpp_refuses_symlinked_final_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    user_dir = base / str(os.getuid())
+    user_dir.mkdir(parents=True, mode=0o700)
+    os.chmod(base, 0o700)
+    target = tmp_path / "elsewhere"
+    target.mkdir(mode=0o700)
+    (user_dir / "tdd").symlink_to(target, target_is_directory=True)
+    r = _exec(_cmd(root, base), root, _home)
+    _assert_refused(r, _home, str(user_dir / "tdd"))
+    assert not any(target.iterdir())
+
+
+@POSIX_ONLY
+def test_cpp_refuses_group_writable_final_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    user_dir = base / str(os.getuid())
+    final = user_dir / "tdd"
+    final.mkdir(parents=True)
+    os.chmod(base, 0o700)
+    os.chmod(user_dir, 0o700)
+    os.chmod(final, 0o775)
+    r = _exec(_cmd(root, base), root, _home)
+    _assert_refused(r, _home, str(final))
+
+
+@POSIX_ONLY
+def test_cpp_refuses_base_owned_by_other_user(tmp_path, _home):
+    # /usr e do root (755): sem root, mkdir falha em silencio e so o -O barra.
+    if os.geteuid() == 0 or os.stat("/usr").st_uid == os.geteuid():
+        pytest.skip("precisa de um diretorio de outro dono, e nao rodar como root")
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    r = _exec(_cmd(root, Path("/usr")), root, _home)
+    _assert_refused(r, _home, "unsafe (/usr)")
+
+
+@POSIX_ONLY
 def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
     _touch(tmp_path, "CMakeLists.txt")
     _touch(tmp_path, "src/a.cpp")
     cfg = _propose(tmp_path)
-    tdd_init_cmd = cfg["test_command"]
+    tdd_init_cmd = _with_base(cfg["test_command"], str(_home / "builds"))
     assert "flock" not in tdd_init_cmd and "pesado.lock" not in tdd_init_cmd
     assert cfg["timeout_sec"] == 165
     if os.name == "nt":
