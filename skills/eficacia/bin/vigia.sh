@@ -143,13 +143,13 @@ bandeira_auto() {
 }
 
 # desde_visto <nome> <token> <dry>: primeira vez que o vigia viu este token (status e statusUpdatedAt
-# brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE,
-# vazio quando nao ha registro (dry-run nao grava, entao a primeira vez fica sem data).
+# brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE
+# (epoca do primeiro registro, vazio sem registro) e VISTO_FALHA=1 quando o estado nao pode ser usado
+# com seguranca: link simbolico, ou gravacao falhou. Quem chama alarma ESTADO nesse caso; nunca silencia.
 desde_visto() {
   local f="$STATE_DIR/vistos/s_$1" tok="$2" dry="$3" cur="" v=""
-  VISTO_DESDE=""
-  # Link simbolico: nao le nem escreve (o estado pode ter sido trocado por outro caminho).
-  [ -L "$f" ] && return 0
+  VISTO_DESDE=""; VISTO_FALHA=0
+  if [ -L "$f" ]; then VISTO_FALHA=1; return 0; fi
   cur="$(cat "$f" 2>/dev/null || true)"
   if [ -n "$cur" ] && [ "${cur%%$'\t'*}" = "$tok" ]; then
     v="${cur#*$'\t'}"
@@ -158,11 +158,14 @@ desde_visto() {
     if [ -n "$v" ] && [ "$v" -gt 0 ] && [ "$v" -le "$EPOCHSECONDS" ]; then VISTO_DESDE="$v"; return 0; fi
   fi
   [ "$dry" = 1 ] && return 0
-  ( umask 077; mkdir -p "$STATE_DIR/vistos" )
-  [ -L "$f.tmp" ] && return 0
-  printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f.tmp"
-  mv -f "$f.tmp" "$f"
-  VISTO_DESDE="$EPOCHSECONDS"
+  if [ -L "$f.tmp" ]; then VISTO_FALHA=1; return 0; fi
+  if ( umask 077; mkdir -p "$STATE_DIR/vistos" ) 2>/dev/null \
+     && printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f.tmp" 2>/dev/null \
+     && mv -f "$f.tmp" "$f" 2>/dev/null; then
+    VISTO_DESDE="$EPOCHSECONDS"
+  else
+    VISTO_FALHA=1
+  fi
 }
 
 cmd_check() {
@@ -220,7 +223,16 @@ cmd_check() {
     # Sem data confiavel (base 0: ambas no futuro ou zeradas), a idade conta da primeira vez vista
     # com este status e statusUpdatedAt bruto (desde_visto). Futuro nunca vira idade zero.
     if [ "$st" = waiting ] || [ "$st" = idle ]; then
-      if [ "$base" -gt 0 ]; then desde=$base; else desde_visto "$n" "$st:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE; fi
+      if [ "$base" -gt 0 ]; then desde=$base
+      else
+        desde_visto "$n" "$st:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE
+        if [ "$VISTO_FALHA" = 1 ]; then
+          add_des "ESTADO $key" "ESTADO: vigia sem estado utilizavel para $n (pid $p); idade indisponivel, revisar $STATE_DIR/vistos"
+          if [ "$st" = waiting ]; then add_row "$n" esperando "pid $p, estado do vigia indisponivel"
+          else add_row "$n" ociosa "pid $p, estado do vigia indisponivel"; fi
+          continue
+        fi
+      fi
       if [ -z "$desde" ]; then
         if [ "$st" = waiting ]; then add_row "$n" esperando "pid $p, sem data confiavel"
         else add_row "$n" ociosa "pid $p, sem data confiavel"; fi
@@ -253,7 +265,14 @@ cmd_check() {
     if [ "$st" = shell ]; then
       if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
       # Sem transcript e sem data confiavel (base 0): conta da primeira vez vista, como waiting e idle.
-      if [ "$tm" -eq 0 ] && [ "$base" -eq 0 ]; then desde_visto "$n" "shell:${S_SUA[i]}" "$dry"; ref=${VISTO_DESDE:-0}; fi
+      if [ "$tm" -eq 0 ] && [ "$base" -eq 0 ]; then
+        desde_visto "$n" "shell:${S_SUA[i]}" "$dry"; ref=${VISTO_DESDE:-0}
+        if [ "$VISTO_FALHA" = 1 ]; then
+          add_des "ESTADO $key" "ESTADO: vigia sem estado utilizavel para $n (pid $p); idade indisponivel, revisar $STATE_DIR/vistos"
+          add_row "$n" desconhecida "pid $p, estado do vigia indisponivel"
+          continue
+        fi
+      fi
       if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( shel * 60 )) ]; then
         if [ "$tm" -gt 0 ]; then
           add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min"
@@ -277,12 +296,10 @@ cmd_check() {
       fi
       continue
     fi
-    # Busy sem transcript: o statusUpdatedAt nao anda durante o turno, entao nao prova travamento.
-    # Estado desconhecido, sem alarme; so vira TRAVADA se o mesmo status ficou inalterado alem do limiar.
-    desde_visto "$n" "busy:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE
-    if [ -n "$desde" ] && [ $(( now - desde )) -gt $(( trav * 60 )) ]; then
-      add_row "$n" travada "pid $p, sem transcript, status inalterado ha $(( (now - desde) / 60 )) min"
-      add_des "TRAVADA $key" "TRAVADA: $n (pid $p) sem transcript e status inalterado ha $(( (now - desde) / 60 )) min"
+    # Busy sem transcript: statusUpdatedAt nao anda durante o turno. Recente = evidencia de ocupada.
+    # Antigo = desconhecida, sem alarme: um turno longo sem transcript e indistinguivel de um travamento.
+    if [ "$base" -gt 0 ] && [ $(( now - base )) -le $(( trav * 60 )) ]; then
+      add_row "$n" ocupada "pid $p, sem transcript (status recente)"
     else
       add_row "$n" desconhecida "pid $p, sem transcript (estado desconhecido)"
     fi

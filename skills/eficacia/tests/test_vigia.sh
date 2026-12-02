@@ -40,7 +40,7 @@ PID_MORTO=99999999   # acima do pid_max (4194304): nunca existe
 
 # Fixtures:
 #  alfa : waiting ha 20 min (ESPERANDO), updatedAt fresco (nao pode contar como batimento)
-#  beta : busy agora, sem transcript (DESCONHECIDA: nem ocupada nem travada, A2)
+#  beta : busy agora, sem transcript, statusUpdatedAt recente (OCUPADA: evidencia de busy)
 #  gama : esperada, pid morto (MORTA, so com config)
 #  delta: busy, arquivo de parada (PARADA, nunca desvio)
 #  eps  : busy, transcript velho de 40 min (TRAVADA)
@@ -81,7 +81,7 @@ assert_eq "$(wc -l < "$SANDBOX/avisos.txt" | tr -d ' ')" "3" "segunda passada ig
 echo "== log.tsv"
 st_de() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ST/log.tsv"; }
 assert_eq "$(st_de alfa)" "esperando" "log: alfa esperando"
-assert_eq "$(st_de beta)" "desconhecida" "log: beta sem transcript registra desconhecida (A2)"
+assert_eq "$(st_de beta)" "ocupada" "log: beta busy recente sem transcript segue ocupada"
 assert_eq "$(st_de gama)" "morta" "log: gama morta"
 assert_eq "$(st_de delta)" "parada" "log: delta parada"
 assert_eq "$(st_de eps)" "travada" "log: eps travada"
@@ -244,7 +244,7 @@ assert_not "$out" "TRAVADA: bdentro" "s: busy sem transcript e status recente na
 env $EBU_ENV bash "$VIGIA" check >/dev/null 2>&1
 st_bu() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$EBU/state/bigtech-eficacia/log.tsv"; }
 assert_eq "$(st_bu bfora)" "desconhecida" "t: log: busy sem transcript na primeira vez registra desconhecida"
-assert_eq "$(st_bu bdentro)" "desconhecida" "u: log: busy sem transcript registra desconhecida, nunca ocupada sem transcript"
+assert_eq "$(st_bu bdentro)" "ocupada" "u: log: busy com statusUpdatedAt recente sem transcript segue ocupada"
 
 echo "== rotulo pt-br: espera recente (DA-89)"
 assert_has "$out" "aguardando recente" "v: rotulo de waiting recente em pt-br"
@@ -280,7 +280,8 @@ assert_not "$out" "TRAVADA: bvivo" "A2a: busy sem transcript na primeira vez vis
 env $EBT_ENV bash "$VIGIA" check >/dev/null 2>&1
 sleep 1
 out="$(env $EBT_ENV bash "$VIGIA" check --dry-run 2>&1)"
-assert_has "$out" "TRAVADA: bvivo" "A2b: busy sem transcript com status inalterado alem do limiar alarma TRAVADA"
+assert_not "$out" "TRAVADA: bvivo" "F3: turno longo sem transcript com status inalterado nao alarma TRAVADA"
+assert_eq "$(printf "%s\n" "$out" | awk -F"\t" '$2=="bvivo"{print $1}')" "desconhecida" "F3: turno longo sem transcript fica desconhecida"
 
 echo "== shell com datas no futuro (A4): conta da primeira vez vista"
 ESF="$SANDBOX/shellfut"
@@ -318,6 +319,35 @@ printf '{"pid":%s,"name":"lnk","cwd":"%s","status":"busy","statusUpdatedAt":%s}\
   "$PID_VIVO" "$ESY/work/lnk" $(( NOW_MS - 40*60*1000 )) > "$ESY/home/.claude/sessions/lnk.json"
 env $ESY_ENV bash "$VIGIA" check >/dev/null 2>&1
 assert_eq "$(cat "$ESY/alvo/arquivo")" "alvo intacto" "A6: link simbolico em vistos nao e escrito"
+
+echo "== estado sem escrita (F1): vistos nao gravavel alarma ESTADO, nunca silencio"
+EWR="$SANDBOX/semescrita"
+mkdir -p "$EWR/home/.claude/sessions" "$EWR/home/.claude/projects" "$EWR/state/bigtech-eficacia" "$EWR/conf/bigtech"
+EWR_ENV="HOME=$EWR/home XDG_STATE_HOME=$EWR/state XDG_CONFIG_HOME=$EWR/conf"
+printf '{"limiar_espera_min":0}\n' > "$EWR/conf/bigtech/eficacia.json"
+: > "$EWR/state/bigtech-eficacia/vistos"   # arquivo comum no lugar do diretorio: nada pode ser gravado
+printf '{"pid":%s,"name":"fwr","cwd":"%s","status":"waiting","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EWR/work/fwr" $(( NOW_MS + 3600*1000 )) > "$EWR/home/.claude/sessions/fwr.json"
+touch -d "@$(( EPOCHSECONDS + 3600 ))" "$EWR/home/.claude/sessions/fwr.json"
+: > "$SANDBOX/avisos.txt"
+env $EWR_ENV bash "$VIGIA" check >/dev/null 2>&1; rc=$?
+assert_eq "$rc" "0" "F1: passada com estado sem escrita nao aborta"
+assert_has "$(cat "$SANDBOX/avisos.txt")" "ESTADO" "F1: sem escrita no vistos alarma ESTADO (nao silencia)"
+
+echo "== link simbolico no vistos (F2): recusa e alarma ESTADO, nunca silencio"
+EL2="$SANDBOX/linkalarm"
+mkdir -p "$EL2/home/.claude/sessions" "$EL2/home/.claude/projects" "$EL2/state/bigtech-eficacia/vistos" "$EL2/conf/bigtech" "$EL2/alvo"
+EL2_ENV="HOME=$EL2/home XDG_STATE_HOME=$EL2/state XDG_CONFIG_HOME=$EL2/conf"
+printf '{"limiar_espera_min":0}\n' > "$EL2/conf/bigtech/eficacia.json"
+printf 'alvo intacto\n' > "$EL2/alvo/arquivo"
+ln -s "$EL2/alvo/arquivo" "$EL2/state/bigtech-eficacia/vistos/s_flk"
+printf '{"pid":%s,"name":"flk","cwd":"%s","status":"waiting","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EL2/work/flk" $(( NOW_MS + 3600*1000 )) > "$EL2/home/.claude/sessions/flk.json"
+touch -d "@$(( EPOCHSECONDS + 3600 ))" "$EL2/home/.claude/sessions/flk.json"
+: > "$SANDBOX/avisos.txt"
+env $EL2_ENV bash "$VIGIA" check >/dev/null 2>&1
+assert_has "$(cat "$SANDBOX/avisos.txt")" "ESTADO" "F2: link no vistos alarma ESTADO (recusado, nao silencia)"
+assert_eq "$(cat "$EL2/alvo/arquivo")" "alvo intacto" "F2: alvo do link intacto"
 
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
