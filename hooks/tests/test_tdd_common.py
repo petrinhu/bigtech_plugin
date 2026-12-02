@@ -7,6 +7,16 @@ import pytest
 import tdd_common as c
 
 
+@pytest.fixture(autouse=True)
+def _home(tmp_path_factory, monkeypatch):
+    """HOME temporario FORA do projeto: o trust store e o estado nunca tocam o
+    ~/.claude real; o projeto (tmp_path) nao e o HOME (F6) nem o contem (F3)."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
 def test_glob_match_star_is_single_segment():
     assert c.glob_match("src/app.py", "src/*.py")
     assert not c.glob_match("src/sub/app.py", "src/*.py")
@@ -50,10 +60,14 @@ def test_resolve_config_without_preset_uses_raw_globs():
     assert cfg["test_globs"] == ["t/**"]
 
 
-def _make_project(tmp_path, raw_config):
+def _make_project(tmp_path, raw_config, aprovar=True):
+    """Repo git temporario com a config; aprovada no trust store temporario."""
+    (tmp_path / ".git").mkdir()
     claude_dir = tmp_path / ".claude"
     claude_dir.mkdir()
     (claude_dir / "tdd-guard.json").write_text(json.dumps(raw_config))
+    if aprovar:
+        c.aprova(os.path.realpath(str(tmp_path)), raw_config)
     return tmp_path
 
 
@@ -70,6 +84,7 @@ def test_find_project_root_none_when_absent(tmp_path):
 
 def test_load_config_returns_root_and_resolved(tmp_path):
     root = _make_project(tmp_path, {"preset": "python-pytest"})
+    (root / "src").mkdir()
     got_root, cfg, motivo = c.load_config(str(root / "src"))
     assert motivo is None
     assert got_root == os.path.realpath(str(root))
@@ -123,7 +138,6 @@ def test_classify_conftest_nested_is_test_not_production():
 
 
 def test_state_roundtrip(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))   # isola o diretorio de estado
     root = "/proj/exemplo"
     assert c.read_state(root) is None           # ausente -> None
     c.write_state(root, {"ran": True, "has_red": True})
@@ -132,12 +146,10 @@ def test_state_roundtrip(tmp_path, monkeypatch):
 
 
 def test_state_path_is_per_project(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
     assert c.state_path("/proj/a") != c.state_path("/proj/b")
 
 
 def test_read_state_corrupt_returns_none(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
     p = c.state_path("/proj/x")
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
@@ -151,7 +163,6 @@ def test_read_state_corrupt_returns_none(tmp_path, monkeypatch):
 def test_read_state_io_error_propagates(tmp_path, monkeypatch):
     # open() falhando por I/O (ex.: HOME read-only, sem permissao) NAO pode
     # virar None silencioso: deve propagar OSError para o chamador decidir.
-    monkeypatch.setenv("HOME", str(tmp_path))
 
     def boom(*a, **k):
         raise PermissionError(13, "Permission denied")
@@ -163,7 +174,6 @@ def test_read_state_io_error_propagates(tmp_path, monkeypatch):
 
 
 def test_read_state_generic_oserror_propagates(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
 
     def boom(*a, **k):
         raise OSError(28, "No space left on device")
@@ -220,6 +230,7 @@ def test_glob_match_bare_double_star_matches_all():
 # --- CONS-R10 (N1): config invalida devolve o motivo, sem stderr ---
 
 def test_load_config_malformed_devolve_motivo_sem_stderr(tmp_path, capsys):
+    (tmp_path / ".git").mkdir()
     d = tmp_path / ".claude"
     d.mkdir()
     (d / "tdd-guard.json").write_text("{ nao eh json")
@@ -230,6 +241,7 @@ def test_load_config_malformed_devolve_motivo_sem_stderr(tmp_path, capsys):
 
 
 def test_load_config_bad_preset_devolve_motivo_sem_stderr(tmp_path, capsys):
+    (tmp_path / ".git").mkdir()
     d = tmp_path / ".claude"
     d.mkdir()
     (d / "tdd-guard.json").write_text(json.dumps({"preset": "python_pytest"}))  # typo
@@ -303,7 +315,6 @@ def test_classify_linux_separator_still_correct():
     {"timeout_sec": None},
     {"timeout_sec": 60},
     {"timeout_sec": 60.5},
-    {"timeout_sec": 0},
     {"enabled": None},
     {"enabled": 0},
     {"enabled": "false"},
@@ -331,9 +342,143 @@ def test_load_config_timeout_null_mantem_sem_limite(tmp_path):
     assert cfg["timeout_sec"] is None
 
 
-@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, -5, "30", True])
+@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, -5, "30", True, 0, 0.0])
 def test_load_config_timeout_invalido_avisa(tmp_path, valor):
-    root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": valor})
+    root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": valor},
+                         aprovar=False)
     _, cfg, motivo = c.load_config(str(root))
     assert cfg is None
     assert "timeout_sec" in motivo
+
+
+# --- CONS hooks F4: teto de 170 s no timeout (regra de tipo mantida) ---
+
+@pytest.mark.parametrize("pedido,efetivo,capado", [
+    (None, 170, True),
+    (999, 170, True),
+    (170.5, 170, True),
+    (170, 170, False),
+    (60, 60, False),
+    (0, 0, False),
+])
+def test_timeout_efetivo_limita_a_170(pedido, efetivo, capado):
+    assert c.TIMEOUT_TETO == 170
+    assert c.timeout_efetivo(pedido) == (efetivo, capado)
+
+
+@pytest.mark.parametrize("valor", [None, 999])
+def test_timeout_null_e_alto_continuam_config_valida(tmp_path, valor):
+    root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": valor})
+    _, cfg, motivo = c.load_config(str(root))
+    assert motivo is None and cfg is not None
+    assert cfg["timeout_sec"] == valor        # o teto e aplicado no runner, nao aqui
+
+
+# --- CONS hooks F5: ".." como prefixo de NOME e dentro do projeto ---
+
+@pytest.mark.parametrize("rel,fora", [
+    ("..", True),
+    ("../x.py", True),
+    (".." + os.sep + "x.py", True),
+    ("..cache/x.py", False),
+    ("..x", False),
+    ("src/../x.py", False),
+    (".", False),
+])
+def test_fora_do_projeto(rel, fora):
+    assert c.fora_do_projeto(rel) is fora
+
+
+# --- CONS hooks F6: busca ascendente para no .git e nunca aceita $HOME ---
+
+def test_busca_para_no_git_diretorio(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "tdd-guard.json").write_text("{}")
+    proj = tmp_path / "proj"
+    (proj / ".git").mkdir(parents=True)
+    (proj / "src").mkdir()
+    assert c.find_project_root(str(proj / "src")) is None
+    (proj / ".claude").mkdir()
+    (proj / ".claude" / "tdd-guard.json").write_text("{}")
+    assert c.find_project_root(str(proj / "src")) == os.path.realpath(str(proj))
+
+
+def test_busca_para_no_git_arquivo_worktree(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "tdd-guard.json").write_text("{}")
+    wt = tmp_path / "wt"
+    (wt / "src").mkdir(parents=True)
+    (wt / ".git").write_text("gitdir: /algum/lugar\n")
+    assert c.find_project_root(str(wt / "src")) is None
+
+
+@pytest.mark.parametrize("git_como", ["diretorio", "arquivo"])
+def test_config_entre_o_arquivo_e_o_git_e_achada(_home, git_como):
+    """Positivo: config entre o arquivo e o .git e achada. Negativo (OT-C2): sem
+    ela, a config ACIMA da raiz git (abaixo do HOME) nunca e achada; .git como
+    pasta ou como arquivo (worktree)."""
+    pai = _home / "pai"
+    (pai / ".claude").mkdir(parents=True)
+    (pai / ".claude" / "tdd-guard.json").write_text("{}")
+    repo = pai / "repo"
+    (repo / "pkg" / "a" / "b").mkdir(parents=True)
+    if git_como == "diretorio":
+        (repo / ".git").mkdir()
+    else:
+        (repo / ".git").write_text("gitdir: /algum/lugar\n")
+    assert c.find_project_root(str(repo / "pkg" / "a" / "b")) is None
+    sub = repo / "pkg"
+    (sub / ".claude").mkdir()
+    (sub / ".claude" / "tdd-guard.json").write_text("{}")
+    assert c.find_project_root(str(sub / "a" / "b")) == os.path.realpath(str(sub))
+
+
+def test_sem_git_dentro_do_home_sobe_ate_abaixo_do_home(tmp_path, _home):
+    proj = _home / "proj"
+    (proj / ".claude").mkdir(parents=True)
+    (proj / ".claude" / "tdd-guard.json").write_text("{}")
+    (proj / "src" / "a").mkdir(parents=True)
+    assert c.find_project_root(str(proj / "src" / "a")) == os.path.realpath(str(proj))
+    # Negativo (OT-C2): config no proprio $HOME nunca vira raiz, a partir de
+    # $HOME/a/b/c sem .git.
+    (_home / ".claude").mkdir()
+    (_home / ".claude" / "tdd-guard.json").write_text("{}")
+    (_home / "a" / "b" / "c").mkdir(parents=True)
+    assert c.find_project_root(str(_home / "a" / "b" / "c")) is None
+
+
+
+def test_home_nunca_e_raiz(tmp_path, _home):
+    (_home / ".claude").mkdir()
+    (_home / ".claude" / "tdd-guard.json").write_text("{}")
+    (_home / ".git").mkdir()
+    (_home / "src").mkdir()
+    assert c.find_project_root(str(_home)) is None
+    assert c.find_project_root(str(_home / "src")) is None
+
+
+def test_fora_do_home_sem_git_so_o_proprio_diretorio(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "tdd-guard.json").write_text("{}")
+    (tmp_path / "src").mkdir()
+    assert c.find_project_root(str(tmp_path)) == os.path.realpath(str(tmp_path))
+    assert c.find_project_root(str(tmp_path / "src")) is None
+
+
+# --- CONS hooks F3: load_config devolve Pendente sem confianca ---
+
+def test_load_config_sem_aprovacao_devolve_pendente(tmp_path):
+    raw = {"preset": "python-pytest"}
+    root = _make_project(tmp_path, raw, aprovar=False)
+    got_root, cfg, motivo = c.load_config(str(root))
+    assert cfg is None
+    assert isinstance(motivo, c.Pendente)
+    real = os.path.realpath(str(root))
+    assert got_root == real and motivo.root == real
+    assert motivo.hash == c.config_hash(real, raw)
+    assert motivo.comando == f"{sys.executable} -m pytest -x -q"
+
+
+def test_exibivel_escapa_controle():
+    assert c.exibivel("a\x1b[2Kb\rc\u202ed") == "a\\x1b[2Kb\\rc\\u202ed"
+    assert c.exibivel("ação ok") == "ação ok"
