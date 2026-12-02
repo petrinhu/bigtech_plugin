@@ -226,10 +226,12 @@ def test_runner_nao_rodou_avisa_em_json_posttooluse(tmp_path):
     assert proc.stdout.strip(), (
         f"sem aviso em stdout (exit {proc.returncode}); stderr={proc.stderr!r}")
     saida = json.loads(proc.stdout)
-    assert "TDD runner" in saida["systemMessage"]
+    assert "testes nao rodaram" in saida["systemMessage"]         # tela: pt-br
     hso = saida["hookSpecificOutput"]
     assert hso["hookEventName"] == "PostToolUse"
-    assert hso["additionalContext"] == saida["systemMessage"]
+    assert "tests did not run" in hso["additionalContext"]       # modelo: EN
+    assert "command not executable" in saida["systemMessage"]
+    assert "command not executable" in hso["additionalContext"]
 
 
 def test_runner_erro_interno_avisa_em_json(tmp_path, monkeypatch, capsys):
@@ -248,6 +250,8 @@ def test_runner_erro_interno_avisa_em_json(tmp_path, monkeypatch, capsys):
     assert r.main() == 0
     saida = json.loads(capsys.readouterr().out)
     assert "No space left" in saida["systemMessage"]
+    assert "erro interno ignorado" in saida["systemMessage"]
+    assert "internal error, ignored" in saida["hookSpecificOutput"]["additionalContext"]
     assert saida["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
 
 
@@ -266,20 +270,25 @@ def _runner_config_invalida(tmp_path, conteudo):
     assert proc.stderr == ""
     saida = json.loads(proc.stdout)
     assert "tdd-guard.json" in saida["systemMessage"]
+    assert "config ignorada" in saida["systemMessage"]            # tela: pt-br
     hso = saida["hookSpecificOutput"]
     assert hso["hookEventName"] == "PostToolUse"
-    assert hso["additionalContext"] == saida["systemMessage"]
+    assert "tdd-guard.json" in hso["additionalContext"]
+    assert "config ignored" in hso["additionalContext"]            # modelo: EN
+    assert hso["additionalContext"] != saida["systemMessage"]
     return saida
 
 
 def test_runner_config_json_invalida_avisa_em_json(tmp_path):
     saida = _runner_config_invalida(tmp_path, "{ nao eh json")
-    assert "JSON invalido" in saida["systemMessage"]
+    assert "invalid JSON" in saida["systemMessage"]
+    assert "invalid JSON" in saida["hookSpecificOutput"]["additionalContext"]
 
 
 def test_runner_preset_desconhecido_avisa_em_json(tmp_path):
     saida = _runner_config_invalida(tmp_path, json.dumps({"preset": "python_pytest"}))
-    assert "preset desconhecido" in saida["systemMessage"]
+    assert "unknown preset" in saida["systemMessage"]
+    assert "unknown preset" in saida["hookSpecificOutput"]["additionalContext"]
 
 
 # ---------------------------------------------------------------------------

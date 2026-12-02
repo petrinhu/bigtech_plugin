@@ -6,6 +6,17 @@ import math
 import os
 import re
 import sys
+from typing import NamedTuple
+
+
+class Aviso(NamedTuple):
+    """Aviso de exit 0 em dois canais: `tela` (pt-br, vai em systemMessage) e
+    `modelo` (ingles, vai em additionalContext). Os templates usam {campos} de str.format."""
+    tela: str
+    modelo: str
+
+    def formata(self, **campos) -> "Aviso":
+        return Aviso(self.tela.format(**campos), self.modelo.format(**campos))
 
 
 def _glob_to_regex(pattern: str) -> str:
@@ -128,12 +139,12 @@ def _is_timeout(v) -> bool:
 # `is False` em load_config, strict nao e lido: ambos ficam fora de proposito).
 # Campo com tipo errado vira motivo de config invalida (aviso ao usuario).
 _TIPOS = {
-    "timeout_sec": (_is_timeout, "numero >= 0 ou null"),
-    "fast_command": (_is_str_or_none, "string ou null"),
-    "test_command": (_is_str_or_none, "string ou null"),
-    "exclude_globs": (_is_str_list, "lista de strings"),
-    "production_globs": (_is_str_list, "lista de strings"),
-    "test_globs": (_is_str_list, "lista de strings"),
+    "timeout_sec": (_is_timeout, "number >= 0 or null"),
+    "fast_command": (_is_str_or_none, "string or null"),
+    "test_command": (_is_str_or_none, "string or null"),
+    "exclude_globs": (_is_str_list, "list of strings"),
+    "production_globs": (_is_str_list, "list of strings"),
+    "test_globs": (_is_str_list, "list of strings"),
 }
 
 
@@ -141,15 +152,15 @@ def resolve_config(raw: dict) -> dict:
     for campo, (ok, esperado) in _TIPOS.items():
         if campo in raw and not ok(raw[campo]):
             raise ValueError(
-                f"campo '{campo}' com tipo errado (esperado {esperado}): "
+                f"field '{campo}' has the wrong type (expected {esperado}): "
                 f"{raw[campo]!r}")
     cfg = dict(_DEFAULTS)
     preset = raw.get("preset")
     if preset and not isinstance(preset, str):
-        raise ValueError(f"campo 'preset' deve ser string: {preset!r}")
+        raise ValueError(f"field 'preset' must be a string: {preset!r}")
     if preset:
         if preset not in PRESETS:
-            raise ValueError(f"preset desconhecido: {preset}")
+            raise ValueError(f"unknown preset: {preset}")
         cfg.update(PRESETS[preset])
     cfg.update({k: v for k, v in raw.items() if k != "preset"})
     return cfg
@@ -184,11 +195,11 @@ def load_config(start_dir: str):
         with open(config_path, encoding="utf-8") as f:
             raw = json.load(f)
     except json.JSONDecodeError as e:
-        return None, None, f"JSON invalido em {config_path}: {e}"
+        return None, None, f"invalid JSON in {config_path}: {e}"
     except Exception:
         return None, None, None
     if not isinstance(raw, dict):
-        return None, None, f"{config_path}: a raiz deve ser um objeto JSON"
+        return None, None, f"{config_path}: the root must be a JSON object"
     if raw.get("enabled") is False:
         return None, None, None
     try:

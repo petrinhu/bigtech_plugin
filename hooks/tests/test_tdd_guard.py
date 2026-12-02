@@ -56,7 +56,7 @@ def test_production_blocked_when_state_absent(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
-    assert "teste" in msg.lower()
+    assert "test" in msg.lower()
 
 
 def test_production_allowed_when_red(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_production_blocked_when_all_green(tmp_path, monkeypatch):
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
     assert "TDD_PHASE" not in msg and "TDD_GUARD" not in msg
-    assert "peça ao usuário" in msg
+    assert "ask the user" in msg
 
 
 def test_refactor_toggle_permits_green(tmp_path, monkeypatch):
@@ -130,7 +130,7 @@ def test_state_absent_still_blocks(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "read_state", lambda _root: None)
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
-    assert "teste" in msg.lower()
+    assert "test" in msg.lower()
 
 
 def test_excluded_file_permitted(tmp_path, monkeypatch):
@@ -194,7 +194,7 @@ def test_subprocess_blocks_production_green(tmp_path, monkeypatch):
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     assert proc.returncode == 2
     assert "TDD_PHASE" not in proc.stderr and "TDD_GUARD" not in proc.stderr
-    assert "peça ao usuário" in proc.stderr
+    assert "ask the user" in proc.stderr
 
 
 def test_subprocess_invalid_stdin_fails_open(tmp_path):
@@ -220,9 +220,12 @@ def test_aviso_exit0_sai_em_json_no_stdout(tmp_path, monkeypatch):
     assert proc.stderr == ""
     saida = json.loads(proc.stdout)
     assert "TDD guard" in saida["systemMessage"]
+    assert "Permitindo a edicao" in saida["systemMessage"]        # tela: pt-br
     hso = saida["hookSpecificOutput"]
     assert hso["hookEventName"] == "PreToolUse"
-    assert hso["additionalContext"] == saida["systemMessage"]
+    assert "Allowing the edit" in hso["additionalContext"]        # modelo: EN
+    assert "timeout" in saida["systemMessage"] and "timeout" in hso["additionalContext"]
+    assert "Permitindo" not in hso["additionalContext"]
 
 
 def test_bloqueio_exit2_fica_em_stderr_e_stdout_vazio(tmp_path, monkeypatch):
@@ -256,6 +259,8 @@ def test_erro_interno_exit0_sai_em_json(monkeypatch, capsys):
     assert g.main() == 0
     saida = json.loads(capsys.readouterr().out)
     assert "falha simulada" in saida["systemMessage"]
+    assert "erro interno, permitindo" in saida["systemMessage"]
+    assert "internal error, allowing" in saida["hookSpecificOutput"]["additionalContext"]
     assert saida["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
 
 
@@ -275,23 +280,30 @@ def _assert_aviso_json_guard(proc):
     assert proc.stderr == ""
     saida = json.loads(proc.stdout)
     assert "tdd-guard.json" in saida["systemMessage"]
+    assert "config do projeto foi ignorada" in saida["systemMessage"]   # tela: pt-br
     hso = saida["hookSpecificOutput"]
     assert hso["hookEventName"] == "PreToolUse"
-    assert hso["additionalContext"] == saida["systemMessage"]
+    assert "tdd-guard.json" in hso["additionalContext"]
+    assert "the project config was ignored" in hso["additionalContext"]  # modelo: EN
+    assert hso["additionalContext"] != saida["systemMessage"]
 
 
 def test_guard_config_json_invalida_avisa_em_json(tmp_path):
     _config_invalida(tmp_path, "{ nao eh json")
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     _assert_aviso_json_guard(proc)
-    assert "JSON invalido" in json.loads(proc.stdout)["systemMessage"]
+    saida = json.loads(proc.stdout)
+    assert "invalid JSON" in saida["systemMessage"]
+    assert "invalid JSON" in saida["hookSpecificOutput"]["additionalContext"]
 
 
 def test_guard_preset_desconhecido_avisa_em_json(tmp_path):
     _config_invalida(tmp_path, json.dumps({"preset": "python_pytest"}))
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     _assert_aviso_json_guard(proc)
-    assert "preset desconhecido" in json.loads(proc.stdout)["systemMessage"]
+    saida = json.loads(proc.stdout)
+    assert "unknown preset" in saida["systemMessage"]
+    assert "unknown preset" in saida["hookSpecificOutput"]["additionalContext"]
 
 
 def test_guard_campo_de_tipo_errado_avisa_em_json(tmp_path):

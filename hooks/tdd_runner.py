@@ -21,6 +21,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import tdd_common as c
 
+AVISO_CONFIG = c.Aviso(
+    tela="TDD runner: config ignorada ({motivo}). O guard nao esta ativo neste "
+         "projeto ate a config ser corrigida.",
+    modelo="TDD runner: config ignored ({motivo}). The guard is not active in "
+           "this project until the config is fixed.",
+)
+AVISO_NAO_RODOU = c.Aviso(
+    tela="TDD runner: testes nao rodaram ({reason}).",
+    modelo="TDD runner: tests did not run ({reason}).",
+)
+AVISO_ERRO = c.Aviso(
+    tela="TDD runner: erro interno ignorado ({e}).",
+    modelo="TDD runner: internal error, ignored ({e}).",
+)
+
 # Builtins do cmd.exe: nao sao programas no PATH, entao `which` nao os acha.
 _CMD_BUILTINS = frozenset({
     "cd", "chdir", "dir", "echo", "type", "set", "call", "cls", "copy", "del",
@@ -59,7 +74,7 @@ def _nao_executou(cmd, returncode, nt=None, which=shutil.which) -> bool:
 def run_suite(cfg: dict, project_root: str, runner=subprocess.run) -> dict:
     cmd = cfg.get("fast_command") or cfg.get("test_command")
     if not cmd:
-        return {"ran": False, "reason": "sem test_command", "ts": int(time.time())}
+        return {"ran": False, "reason": "no test_command", "ts": int(time.time())}
     try:
         proc = runner(cmd, shell=True, cwd=project_root,
                       capture_output=True, text=True,
@@ -72,7 +87,7 @@ def run_suite(cfg: dict, project_root: str, runner=subprocess.run) -> dict:
     # test_command nem existe (POSIX 126/127, 9009, e o caso Windows de _nao_executou).
     if _nao_executou(cmd, proc.returncode):
         return {"ran": False,
-                "reason": f"comando nao executavel (exit {proc.returncode})",
+                "reason": f"command not executable (exit {proc.returncode})",
                 "ts": int(time.time())}
     out = (proc.stdout or "") + (proc.stderr or "")
     return {
@@ -96,16 +111,16 @@ def _under(path: str, base: str) -> bool:
     return rel == "." or not rel.startswith("..")
 
 
-def emite_aviso(msg: str) -> None:
+def emite_aviso(tela: str, modelo: str) -> None:
     """Aviso com exit 0: JSON no stdout. A doc de hooks diz: "Claude never sees
-    stderr from a hook that exits 0". `systemMessage` mostra ao usuario;
-    `hookSpecificOutput.additionalContext` chega ao Claude, junto do resultado
-    da ferramenta (PostToolUse aceita o campo)."""
+    stderr from a hook that exits 0". `systemMessage` vai a tela do usuario, em
+    pt-br; `hookSpecificOutput.additionalContext` vai ao Claude, em ingles, com o
+    mesmo sentido (PostToolUse aceita o campo)."""
     print(json.dumps({
-        "systemMessage": msg,
+        "systemMessage": tela,
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
-            "additionalContext": msg,
+            "additionalContext": modelo,
         },
     }))
 
@@ -137,9 +152,8 @@ def main() -> int:
             if motivo:
                 # Config existe e esta invalida: o runner NAO roda a suite. Avisa
                 # em JSON (exit 0) em vez de ficar inerte em silencio.
-                emite_aviso(
-                    f"TDD runner: config ignorada ({motivo}). O guard nao esta "
-                    "ativo neste projeto ate a config ser corrigida.")
+                aviso_cfg = AVISO_CONFIG.formata(motivo=motivo)
+                emite_aviso(aviso_cfg.tela, aviso_cfg.modelo)
             return 0
         rel = os.path.relpath(os.path.realpath(fp), root)
         if c.classify(rel, cfg) not in ("production", "test"):
@@ -147,11 +161,11 @@ def main() -> int:
         state = run_suite(cfg, root)
         c.write_state(root, state)
         if not state.get("ran"):
-            aviso = f"TDD runner: testes nao rodaram ({state.get('reason')})."
+            aviso = AVISO_NAO_RODOU.formata(reason=state.get("reason"))
     except Exception as e:
-        aviso = f"TDD runner: erro interno ignorado ({e})."
-    if aviso:
-        emite_aviso(aviso)
+        aviso = AVISO_ERRO.formata(e=e)
+    if aviso is not None:
+        emite_aviso(aviso.tela, aviso.modelo)
     return 0
 
 

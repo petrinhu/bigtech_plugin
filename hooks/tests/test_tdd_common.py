@@ -225,7 +225,7 @@ def test_load_config_malformed_devolve_motivo_sem_stderr(tmp_path, capsys):
     (d / "tdd-guard.json").write_text("{ nao eh json")
     root, cfg, motivo = c.load_config(str(tmp_path))
     assert root is None and cfg is None
-    assert motivo is not None and "JSON invalido" in motivo
+    assert motivo is not None and "invalid JSON" in motivo
     assert capsys.readouterr().err == ""
 
 
@@ -235,7 +235,7 @@ def test_load_config_bad_preset_devolve_motivo_sem_stderr(tmp_path, capsys):
     (d / "tdd-guard.json").write_text(json.dumps({"preset": "python_pytest"}))  # typo
     root, cfg, motivo = c.load_config(str(tmp_path))
     assert root is None and cfg is None
-    assert motivo is not None and "preset desconhecido" in motivo
+    assert motivo is not None and "unknown preset" in motivo
     assert capsys.readouterr().err == ""
 
 
