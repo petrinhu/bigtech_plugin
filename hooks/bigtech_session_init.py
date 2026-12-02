@@ -55,8 +55,8 @@ PRECEDENCIA_LONGA = (
 
 # Forma curta aprovada (CONS-12A, seção 3). {faltando} recebe os nomes.
 FORMA_CURTA = (
-    "Missing {faltando}. Without the recommended dependencies, bigtech is heavily "
-    "compromised. Install the bigtech-completo bundle."
+    "Missing {faltando}. These are recommended, not required: bigtech works without "
+    "them, but with fewer features. To get them all, install the bigtech-completo bundle."
 )
 
 # Dependências recomendadas: rotulo -> nomes-curtos que a satisfazem.

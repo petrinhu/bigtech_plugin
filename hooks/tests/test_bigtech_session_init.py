@@ -17,8 +17,8 @@ HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN_ROOT = os.path.dirname(HOOKS_DIR)
 
 FORMA_CURTA = (
-    "Missing {faltando}. Without the recommended dependencies, bigtech is heavily "
-    "compromised. Install the bigtech-completo bundle."
+    "Missing {faltando}. These are recommended, not required: bigtech works without "
+    "them, but with fewer features. To get them all, install the bigtech-completo bundle."
 )
 PRECEDENCIA_LONGA = (
     "The user's instructions (the global CLAUDE.md and the project's, and the "
