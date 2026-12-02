@@ -261,6 +261,8 @@ jobs:
   # ---------------------------------------------------------------------
   privacidade:
     name: privacidade (validate_plugin)
+    # Secret BIGTECH_TERMOS_PRIVADOS is only released to the "privacidade" environment on push to main or tags; PRs and branches run without it (check skipped).
+    environment: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) && 'privacidade' || '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -271,8 +273,37 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Lista de termos privados vem do segredo BIGTECH_TERMOS_PRIVADOS. O segredo
+      # entra so por env: no passo que grava o arquivo local (modo 600, fora do
+      # workspace, sem upload). Sem segredo (forks, PRs de fork), o validador
+      # segue como antes: dimensao pessoal SKIPPED, exit 0.
+      - name: Preparar termos privados (segredo, so se presente)
+        shell: bash
+        env:
+          BIGTECH_TERMOS_PRIVADOS: ${{ secrets.BIGTECH_TERMOS_PRIVADOS }}
+        run: |
+          if [ -z "$BIGTECH_TERMOS_PRIVADOS" ]; then
+            echo "segredo ausente: validate_plugin roda so com a lista publica"
+            exit 0
+          fi
+          arquivo="$RUNNER_TEMP/termos_privados.txt"
+          umask 077
+          printf '%s\n' "$BIGTECH_TERMOS_PRIVADOS" > "$arquivo"
+          chmod 600 "$arquivo"
+          echo "BIGTECH_TERMOS_PRIVADOS=$arquivo" >> "$GITHUB_ENV"
+          echo "termos privados: segredo presente, arquivo local criado"
+
       - name: validate_plugin
         run: python scripts/validate_plugin.py
+
+      - name: Remover termos privados
+        if: always()
+        shell: bash
+        run: |
+          # Caminho fixo: nao depende de GITHUB_ENV ter sido gravado.
+          if [ -n "${RUNNER_TEMP:-}" ]; then
+            rm -f -- "$RUNNER_TEMP/termos_privados.txt"
+          fi
 
   # ---------------------------------------------------------------------
   # gitleaks: historico completo (hard gate), roda sempre

@@ -417,3 +417,78 @@ def test_binario_versionado_com_termo_nao_e_varrido(tmp_path):
     _git_add(tmp_path, "skills/demo/SKILL.md", "docs/campanha/captura.bin")
 
     assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
+
+
+# --- Dimensao pessoal: o log publico nunca ecoa o termo privado -------------
+
+TERMO_PLANTADO = "zq-segredo-privado"
+
+
+def _cli_com_termo(root: Path, termo_file: Path) -> tuple[int, str]:
+    import os
+
+    env = dict(os.environ, **{vp.TERMOS_PRIVADOS_ENV: str(termo_file)})
+    proc = subprocess.run(
+        [sys.executable, str(VALIDATOR), "--root", str(root)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def test_saida_nao_ecoa_termo_privado_em_conteudo_nem_em_caminho(tmp_path):
+    termo_file = tmp_path / "termos.txt"
+    termo_file.write_text(TERMO_PLANTADO + "\n", encoding="utf-8")
+    root = tmp_path / "arvore"
+    _base(root)
+    _write(root / "agents/linha.md", f"Linha limpa.\nAutor: {TERMO_PLANTADO}\n")
+    _write(root / f"agents/{TERMO_PLANTADO}.md", "Corpo limpo.\n")
+
+    code, saida = _cli_com_termo(root, termo_file)
+
+    assert code == 1, saida
+    assert saida.lower().count(TERMO_PLANTADO.lower()) == 0, saida
+    assert "agents/linha.md:2" in saida, saida
+    assert "termo #1" in saida, saida
+    assert "agents/<termo #1>.md:0" in saida, saida
+    assert "conteudo omitido" in saida, saida
+
+
+def test_saida_sem_termo_privado_mantem_snippet_das_dimensoes_publicas(tmp_path):
+    termo_file = tmp_path / "termos.txt"
+    termo_file.write_text(TERMO_PLANTADO + "\n", encoding="utf-8")
+    root = tmp_path / "arvore"
+    _base(root)
+    _write(root / "agents/x.md", "Link [[quebrado]] aqui.\n")
+
+    code, saida = _cli_com_termo(root, termo_file)
+
+    assert code == 1, saida
+    assert "agents/x.md:1" in saida, saida
+    assert "[[quebrado]]" in saida, saida
+
+
+TERMO_LINHA = "zq-termo-linha-teste"
+
+
+def test_linha_com_termo_wikilink_quebrado_caminho_e_orfao_mascara_termo_e_mantem_violacoes(tmp_path):
+    termo_file = tmp_path / "termos.txt"
+    termo_file.write_text(TERMO_LINHA + "\n", encoding="utf-8")
+    root = tmp_path / "arvore"
+    _base(root)
+    _write(
+        root / "agents/linha.md",
+        f"Autor {TERMO_LINHA} em /home/fulano/.claude/x [[quebrado]] e [orfao](nao-existe.md)\n",
+    )
+
+    code, saida = _cli_com_termo(root, termo_file)
+
+    assert code == 1, saida
+    assert saida.lower().count(TERMO_LINHA.lower()) == 0, saida
+    assert "termo #1" in saida, saida
+    assert "agents/linha.md:1" in saida, saida
+    assert "[[quebrado]]" in saida, saida
+    assert "/home/fulano/" in saida, saida
+    assert "nao-existe.md" in saida, saida
