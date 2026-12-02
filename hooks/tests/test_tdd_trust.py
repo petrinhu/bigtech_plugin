@@ -237,6 +237,7 @@ def test_t10_home_dentro_do_repo_nao_vale(tmp_path, monkeypatch):
     assert os.path.exists(c.trust_path())
     assert not c.confiavel(root, c.config_hash(root, raw))
     proc = _run("tdd_runner.py", _edit(root), falso)
+    assert proc.returncode == 0, proc.stderr
     assert not sentinela.exists(), "trust store dentro do repo foi aceito"
 
 

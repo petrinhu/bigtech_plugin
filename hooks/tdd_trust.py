@@ -34,7 +34,7 @@ def _raiz(arg):
 
 def approve(arg=None, isatty=None, entrada=input) -> int:
     if isatty is None:
-        isatty = lambda: sys.stdin.isatty() and sys.stdout.isatty()  # noqa: E731
+        isatty = lambda: sys.stdin.isatty() and sys.stdout.isatty()
     if not isatty():
         print("tdd_trust: approve exige um terminal interativo (TTY). Nada foi "
               "gravado. Rode o comando num terminal.", file=sys.stderr)
