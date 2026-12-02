@@ -174,19 +174,28 @@ cmd_check() {
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
   add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
 
-  local i n p st sua tm smt key age base
+  local i n p st sua tm smt key age base lim skew ref
   for ((i = 0; i < ${#S_NAME[@]}; i++)); do
     [ "${S_VIVO[i]}" = 1 ] || continue
     n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"
     sua="${S_SUA[i]}"; tm="${S_TM[i]}"; smt="${S_SMT[i]}"; key="$n@$p"
-    # Base da idade de waiting/idle: statusUpdatedAt; sem ele (ausente ou zero), o mtime da sessao.
+    # Relogio: data mais de 60 s no futuro e descartada (vira "desconhecida") e sinalizada como RELOGIO.
+    lim=$(( now + 60 )); skew=0
+    if [ "$sua" -gt "$lim" ] || [ "$smt" -gt "$lim" ] || [ "$tm" -gt "$lim" ]; then skew=1; fi
+    [ "$sua" -le "$lim" ] || sua=0
+    [ "$smt" -le "$lim" ] || smt=0
+    [ "$tm" -le "$lim" ] || tm=0
+    # Base da idade de waiting/idle: statusUpdatedAt; sem ele (ausente, zero ou futuro), o mtime da sessao.
     base=$(( sua > 0 ? sua : smt ))
     alive["$n"]=1
     if [ -e "$STATE_DIR/parada/$n" ]; then
       add_row "$n" parada "pid $p, parada ordenada"; continue
     fi
+    if [ "$skew" = 1 ]; then
+      add_des "RELOGIO $key" "RELOGIO: $n (pid $p) tem data no futuro (relogio desajustado); usada a outra fonte, se houver"
+    fi
     if [ "$st" = waiting ]; then
-      age=$(( base > 0 ? now - base : 0 ))
+      age=$(( base > 0 ? now - base : 0 )); [ "$age" -lt 0 ] && age=0
       if [ "$base" -gt 0 ] && [ "$age" -gt $(( esp * 60 )) ]; then
         add_row "$n" esperando "pid $p, aguarda ha $(( age / 60 )) min"
         add_des "ESPERANDO $key" "ESPERANDO: $n (pid $p) aguarda resposta ha $(( age / 60 )) min"
@@ -196,7 +205,7 @@ cmd_check() {
       continue
     fi
     if [ "$st" = idle ]; then
-      age=$(( base > 0 ? now - base : 0 ))
+      age=$(( base > 0 ? now - base : 0 )); [ "$age" -lt 0 ] && age=0
       if [ "$base" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
         add_row "$n" ociosa_longa "pid $p, ociosa ha $(( age / 60 )) min"
         add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
@@ -207,10 +216,18 @@ cmd_check() {
     fi
     # shell = comando (Bash em foreground ou modo "!") em execucao: estado proprio, nao e ocupada.
     # Transcript parado e normal enquanto o comando roda; so alarma acima do limiar proprio (limiar_shell_min).
+    # Sem transcript, a idade vem do statusUpdatedAt (ou do mtime da sessao): sem nenhuma data, fica executando.
+    # O limiar e finito: um estado mal lido custa um alarme tardio, nunca silencio.
     if [ "$st" = shell ]; then
-      if [ "$tm" -gt 0 ] && [ $(( now - tm )) -gt $(( shel * 60 )) ]; then
-        add_row "$n" travada "pid $p, comando parado ha $(( (now - tm) / 60 )) min"
-        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - tm) / 60 )) min, transcript sem gravar"
+      if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
+      if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( shel * 60 )) ]; then
+        if [ "$tm" -gt 0 ]; then
+          add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min"
+          add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - ref) / 60 )) min, transcript sem gravar"
+        else
+          add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min, sem transcript"
+          add_des "TRAVADA $key" "TRAVADA: $n (pid $p) comando parado ha $(( (now - ref) / 60 )) min, sem transcript nem gravacao de status"
+        fi
       else
         add_row "$n" executando "pid $p, comando em execucao"
       fi

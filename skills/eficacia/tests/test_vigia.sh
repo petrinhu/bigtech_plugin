@@ -148,12 +148,13 @@ echo "== shell (EFI-1): comando em execucao e estado proprio, sem TRAVADA no lim
 ESH="$SANDBOX/shell"
 mkdir -p "$ESH/home/.claude/sessions" "$ESH/home/.claude/projects"
 ESH_ENV="HOME=$ESH/home XDG_STATE_HOME=$ESH/state XDG_CONFIG_HOME=$ESH/conf"
-# mk_sh <nome> <idade_transcript_min|-> : status shell, statusUpdatedAt fresco; "-" = sem transcript
+# mk_sh <nome> <idade_transcript_min|-> [idade_statusUpdatedAt_min] : status shell; "-" = sem transcript
 mk_sh() {
-  local dir="$ESH/work/$1" slug
+  local dir="$ESH/work/$1" slug sua="$NOW_MS"
+  [ -n "${3:-}" ] && sua=$(( NOW_MS - $3 * 60 * 1000 ))
   slug="$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
   printf '{"pid":%s,"name":"%s","cwd":"%s","status":"shell","statusUpdatedAt":%s}\n' \
-    "$PID_VIVO" "$1" "$dir" "$NOW_MS" > "$ESH/home/.claude/sessions/$1.json"
+    "$PID_VIVO" "$1" "$dir" "$sua" > "$ESH/home/.claude/sessions/$1.json"
   if [ "$2" != - ]; then
     mkdir -p "$ESH/home/.claude/projects/$slug"
     : > "$ESH/home/.claude/projects/$slug/$1.jsonl"
@@ -162,18 +163,21 @@ mk_sh() {
 }
 mk_sh shcurto 40   # shell, transcript parado ha 40 min: comando normal, nao e travada
 mk_sh shlongo 90   # shell, transcript parado ha 90 min: acima do limiar proprio (60)
-mk_sh shsemtr -    # shell sem transcript: nao alarma
+mk_sh shsemtr -    # shell sem transcript e statusUpdatedAt recente: executando, nao alarma
+mk_sh shsemdata - 90 # shell sem transcript e statusUpdatedAt de 90 min: alarma (F1, nunca silenciar)
 
 out="$(env $ESH_ENV bash "$VIGIA" check --dry-run 2>&1)"
 assert_not "$out" "TRAVADA: shcurto" "a: shell com 40 min de transcript nao vira TRAVADA"
 assert_has "$out" "TRAVADA: shlongo" "b: shell com 90 min de transcript (acima de 60) ainda alarma TRAVADA"
-assert_not "$out" "TRAVADA: shsemtr" "c: shell sem transcript nao alarma"
+assert_not "$out" "TRAVADA: shsemtr" "c: shell sem transcript e status recente nao alarma"
+assert_has "$out" "TRAVADA: shsemdata" "c2: shell sem transcript com statusUpdatedAt de 90 min alarma"
 env $ESH_ENV bash "$VIGIA" check >/dev/null 2>&1
 env $ESH_ENV bash "$VIGIA" check >/dev/null 2>&1
 st_sh() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ESH/state/bigtech-eficacia/log.tsv"; }
 assert_eq "$(st_sh shcurto)" "executando" "d: log: shell recente registra executando"
 assert_eq "$(st_sh shsemtr)" "executando" "e: log: shell sem transcript registra executando"
 assert_eq "$(st_sh shlongo)" "travada" "f: log: shell acima do limiar registra travada"
+assert_eq "$(st_sh shsemdata)" "travada" "f2: log: shell sem transcript e status velho registra travada"
 st_sh_out="$(env $ESH_ENV bash "$VIGIA" status 2>&1)"
 pct_sh() { printf '%s\n' "$st_sh_out" | awk -v s="$1" '$1==s{print $2; exit}'; }
 assert_eq "$(pct_sh shcurto)" "100.0%" "g: status: executando conta como disponivel"
@@ -181,18 +185,20 @@ assert_eq "$(pct_sh shcurto)" "100.0%" "g: status: executando conta como disponi
 mkdir -p "$ESH/conf/bigtech"; printf '{"limiar_shell_min":120}\n' > "$ESH/conf/bigtech/eficacia.json"
 out="$(env $ESH_ENV bash "$VIGIA" check --dry-run 2>&1)"
 assert_not "$out" "TRAVADA: shlongo" "h: limiar_shell_min na config e respeitado (90 min < 120)"
+assert_not "$out" "TRAVADA: shsemdata" "h2: limiar_shell_min vale tambem sem transcript (90 min < 120)"
 
 echo "== mtime (EFI-2): sem statusUpdatedAt, a idade vem do mtime do arquivo de sessao"
 ETM="$SANDBOX/mtime"
 mkdir -p "$ETM/home/.claude/sessions" "$ETM/home/.claude/projects"
 ETM_ENV="HOME=$ETM/home XDG_STATE_HOME=$ETM/state XDG_CONFIG_HOME=$ETM/conf"
 # mk_ses <nome> <status> <campo_json|-> <idade_arquivo_min> : campo_json e o trecho extra (ou vazio)
+# idade negativa = mtime no futuro (relogio desajustado)
 mk_ses() {
   local f="$ETM/home/.claude/sessions/$1.json" extra=""
   [ "$3" = - ] || extra=",\"statusUpdatedAt\":$3"
   printf '{"pid":%s,"name":"%s","cwd":"%s","status":"%s"%s}\n' \
     "$PID_VIVO" "$1" "$ETM/work/$1" "$2" "$extra" > "$f"
-  touch -d "$4 minutes ago" "$f"
+  touch -d "@$(( EPOCHSECONDS - $4 * 60 ))" "$f"
 }
 mk_ses zeta  waiting -  20   # waiting sem statusUpdatedAt, arquivo de 20 min: ESPERANDO
 mk_ses eta   idle    0  20   # idle com statusUpdatedAt zero, arquivo de 20 min: OCIOSA
@@ -205,6 +211,14 @@ assert_has "$out" "OCIOSA: eta" "j: idle com statusUpdatedAt 0 usa mtime e alarm
 assert_not "$out" "OCIOSA: theta" "k: idle com mtime recente nao alarma"
 assert_not "$out" "ESPERANDO: iota" "l: statusUpdatedAt recente vence o mtime antigo"
 assert_not "$out" "OCIOSA: iota" "m: statusUpdatedAt recente vence o mtime antigo (idle)"
+# F4: data no futuro nao pode silenciar. statusUpdatedAt futuro com mtime antigo: usa o mtime.
+mk_ses fut1 idle "$(( NOW_MS + 3600 * 1000 ))" 20
+# So mtime futuro, sem outra fonte: nao alarma por idade, mas o relogio desajustado vira desvio.
+mk_ses fut2 waiting - -60
+out="$(env $ETM_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "OCIOSA: fut1" "n: statusUpdatedAt futuro cai no mtime antigo e alarma OCIOSA"
+assert_has "$out" "RELOGIO: fut2" "o: mtime futuro vira desvio RELOGIO (relogio desajustado)"
+assert_not "$out" "ESPERANDO: fut2" "p: mtime futuro nao produz idade negativa nem alarme falso"
 
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
