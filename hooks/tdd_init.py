@@ -113,7 +113,7 @@ def _npm_test_real(pkg):
 # Marcadores de registro no CTest: enable_testing, add_test, include(CTest), os
 # *_discover_tests (gtest/catch) e qt_add_test/ecm_add_tests, que chamam add_test por dentro.
 CTEST_REG = re.compile(
-    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|qt_add_test|ecm_add_tests)\s*\("
+    r"\b(enable_testing|add_test|\w+_discover_tests|qt_add_test|ecm_add_tests)\s*\("
     r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
 
 
@@ -137,6 +137,37 @@ def _ctest_registrado(root):
     return False
 
 
+def _fora_de_vendor(rel):
+    partes = rel.split("/")
+    return not any(p in SKIP_DIRS or p.startswith(("build", ".")) for p in partes[:-1])
+
+
+def _ha_testes_python(root):
+    """True se o repo tem arquivo de teste Python (test_*.py, *_test.py ou sob tests/)."""
+    for rel in _files(root):
+        rel = rel.replace("\\", "/")
+        if not rel.endswith(".py") or not _fora_de_vendor(rel):
+            continue
+        nome = rel.rsplit("/", 1)[-1]
+        if nome.startswith("test_") or nome.endswith("_test.py") or "/tests/" in "/" + rel:
+            return True
+    return False
+
+
+def _python_de_teste(root, arquivos):
+    """pyproject/setup.py so vira stack de teste se declarar pytest ou se houver testes Python.
+
+    Um pyproject de ferramentas (ruff, maturin, black) nao e stack de teste."""
+    for n in arquivos:
+        try:
+            with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
+                if re.search(r"\bpytest\b", f.read(), re.IGNORECASE):
+                    return True
+        except OSError:
+            continue
+    return bool(arquivos) and _ha_testes_python(root)
+
+
 def _detect(root):
     """Return (kind, notes) or (None, reason). First match wins."""
     has = lambda n: os.path.isfile(os.path.join(root, n))
@@ -147,8 +178,10 @@ def _detect(root):
         c = sum(f.endswith(".c") for f in files)
         cpp = sum(f.endswith((".cpp", ".cc", ".cxx")) for f in files)
         found.append("c" if c > cpp else "cpp")
-    if any(has(n) for n in ("pyproject.toml", "setup.py", "pytest.ini")) or any(
-            n.startswith("requirements") and n.endswith(".txt") for n in names):
+    arquivos_py = [n for n in ("pyproject.toml", "setup.py") if has(n)]
+    if has("pytest.ini") or any(
+            n.startswith("requirements") and n.endswith(".txt") for n in names) or (
+            _python_de_teste(root, arquivos_py)):
         found.append("python")
     if has("package.json"):
         pkg = _read_json(os.path.join(root, "package.json"))

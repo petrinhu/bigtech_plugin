@@ -39,7 +39,7 @@ def _propose(root):
 
 
 def test_t1_python_with_venv(tmp_path):
-    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
     _touch(tmp_path, ".venv/bin/python")
     cfg = _propose(tmp_path)
     assert cfg["preset"] == "python-pytest"
@@ -74,7 +74,7 @@ def test_t4_empty_root_exits_3_and_writes_nothing(tmp_path):
 
 
 def test_t5_write_never_overwrites(tmp_path):
-    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
     _touch(tmp_path, ".claude/tdd-guard.json", '{"preset": "go-test"}')
     before = (tmp_path / ".claude/tdd-guard.json").read_bytes()
     r = _run("write", str(tmp_path))
@@ -358,7 +358,7 @@ def test_cpp_ctest_registered_in_subdirectory_counts(tmp_path):
     assert _propose(tmp_path)["preset"] == "cpp-ctest"
 
 
-# --- revisao TDS-5: ambiguidade entre stacks e registros CTest extras (vermelhos antes do codigo) ---
+# --- revisao TDS-5: ambiguidade entre stacks (vermelhos antes do codigo) e registros CTest ---
 
 def test_cargo_plus_real_npm_test_is_ambiguous_exits_3(tmp_path):
     _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
@@ -384,19 +384,78 @@ def test_cargo_plus_placeholder_npm_is_rust_not_refused(tmp_path):
 ])
 def test_two_stacks_with_presets_is_ambiguous_exits_3(tmp_path, marcadores):
     for m in marcadores:
-        _touch(tmp_path, m, "x\n")
+        _touch(tmp_path, m, "[tool.pytest.ini_options]\n" if m == "pyproject.toml" else "x\n")
     r = _run("propose", str(tmp_path))
     assert r.returncode == 3, r.stdout
     assert "sem preset" in r.stderr and "ambiguo" in r.stderr.lower(), r.stderr
 
 
+# Caracterizacao (passa na base): guarda de regex, nao e red-first.
 def test_qt_add_test_counts_as_ctest_registration(tmp_path):
     _touch(tmp_path, "CMakeLists.txt", "qt_add_test(janela_test janela_test.cpp)\n")
     _touch(tmp_path, "src/a.cpp")
     assert _propose(tmp_path)["preset"] == "cpp-ctest"
 
 
+# Caracterizacao (passa na base): guarda de regex, nao e red-first.
 def test_ecm_add_tests_counts_as_ctest_registration(tmp_path):
     _touch(tmp_path, "CMakeLists.txt", "ecm_add_tests(tests/a_test.cpp)\n")
     _touch(tmp_path, "src/a.cpp")
     assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+# --- revisao 2 TDS-5: pyproject so de ferramentas nao e stack de teste ---
+
+def test_cmake_with_tool_only_pyproject_is_cpp_ctest(tmp_path):
+    # Vermelho antes: o pyproject de ferramentas (ruff) contava como python e recusava o par.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_tool_only_pyproject_with_jest_is_node_jest(tmp_path):
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    _touch(tmp_path, "package.json", json.dumps({"devDependencies": {"jest": "^29"}}))
+    assert _propose(tmp_path)["preset"] == "node-jest"
+
+
+def test_cargo_plus_maturin_pyproject_is_rust(tmp_path):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "pyproject.toml",
+           '[build-system]\nrequires = ["maturin"]\n\n[tool.maturin]\nfeatures = ["pyo3"]\n')
+    assert _propose(tmp_path)["preset"] == "rust-cargo"
+
+
+def test_cmake_with_pytest_pyproject_is_ambiguous_exits_3(tmp_path):
+    # Guarda: passa na base tambem (a recusa de duas stacks ja existia).
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "ambiguo" in r.stderr and "cpp" in r.stderr and "python" in r.stderr, r.stderr
+
+
+def test_python_tests_folder_counts_even_without_pytest_in_pyproject(tmp_path):
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\n")
+    _touch(tmp_path, "tests/test_x.py", "def test_x():\n    pass\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_cmake_plus_jest_is_ambiguous_exits_3(tmp_path):
+    # Decisao documentada: CMake + jest na mesma raiz recusa (antes escolhia cpp pela ordem).
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "package.json", json.dumps({"devDependencies": {"jest": "^29"}}))
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "cpp" in r.stderr and "node-jest" in r.stderr, r.stderr
+
+
+def test_go_with_placeholder_npm_is_go_test(tmp_path):
+    # Caracterizacao (passa na base desde a melhoria): placeholder nao conta como stack.
+    _touch(tmp_path, "go.mod", "module x\n")
+    _touch(tmp_path, "package.json",
+           json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}))
+    assert _propose(tmp_path)["preset"] == "go-test"
