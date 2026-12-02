@@ -546,3 +546,22 @@ def test_cmake_with_add_test_inside_string_is_not_registration(tmp_path):
     r = _run("propose", str(tmp_path))
     assert r.returncode == 3, r.stdout
     assert "CTest" in r.stderr, r.stderr
+
+
+# --- rodada 6 TDS-5: doctest_discover_tests e mensagem de recusa do CMake sem registro ---
+
+def test_cmake_with_doctest_discover_tests_is_cpp_ctest(tmp_path):
+    # Vermelho antes: doctest_discover_tests nao estava no CTEST_REG.
+    _touch(tmp_path, "CMakeLists.txt", "doctest_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_without_ctest_message_names_the_fix(tmp_path):
+    # Vermelho antes: a mensagem nao dizia o que acrescentar nem para rodar de novo.
+    _touch(tmp_path, "CMakeLists.txt", "project(x)\nadd_executable(x src/a.cpp)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3
+    for trecho in ("enable_testing()", "add_test()", "gtest_discover_tests()", "rode de novo"):
+        assert trecho in r.stderr, r.stderr

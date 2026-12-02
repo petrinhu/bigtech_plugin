@@ -110,11 +110,12 @@ def _npm_test_real(pkg):
     return isinstance(script, str) and script.strip() != "" and NPM_PLACEHOLDER not in script
 
 
-# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), gtest/catch
+# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), gtest/catch/doctest
 # discover_tests e qt_add_test/ecm_add_tests (que chamam add_test por dentro). Comentarios
 # ja sao descartados antes do regex (split em '#').
 CTEST_REG = re.compile(
-    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|qt_add_test|ecm_add_tests)\s*\("
+    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|doctest_discover_tests"
+    r"|qt_add_test|ecm_add_tests)\s*\("
     r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
 
 
@@ -230,8 +231,11 @@ def propose(root):
     if kind is None:
         return None, extra
     if kind in ("cpp", "c") and not _ctest_registrado(root):
-        return None, ("projeto CMake sem testes registrados no CTest: falta enable_testing() "
-                      "ou add_test() (registre os testes no CTest antes de ligar o guarda)")
+        # Sem nenhum registro, ctest roda com zero testes e fica verde sempre: o guarda recusa.
+        return None, ("projeto CMake sem testes registrados no CTest: acrescente enable_testing() "
+                      "e add_test() (ou gtest_discover_tests(), catch_discover_tests() ou "
+                      "doctest_discover_tests() para o seu framework de teste) e rode de novo "
+                      "o tdd_init")
     if kind == "python":
         venv = os.path.isfile(os.path.join(root, ".venv", "bin", "python"))
         cfg = {
