@@ -20,15 +20,18 @@ PY_PERM='
 import glob, json, os, re, sys, time
 def lim(v):
     return " ".join(str(v).split())
-# Segredos conhecidos: a classe exclui aspas (o comando chega entre aspas no shell).
-# Sem -p generico (quebraria mkdir -p, ssh -p, cp -p).
+# Nome composto que contem token, senha, secret, api-key ou access-key em qualquer
+# posicao (MY_TOKEN, --api-key, X-Api-Key, DB_PASSWORD), seguido de = : ou espaco.
+# O valor pode vir entre aspas simples ou duplas (com espacos), ou sem aspas.
+# Aspas sem fechamento consomem ate o fim. Sem -p generico (quebraria mkdir -p, ssh -p, cp -p).
+NOME = r"[A-Za-z0-9_\-]*(?:token|passw(?:or)?d|secret|api[_\-]?key|access[_\-]?key)[A-Za-z0-9_\-]*"
+VALOR = r"(?:\x27[^\x27]*\x27?|\x22[^\x22]*\x22?|[^\s\x22\x27&,;}]+)"
 REGRAS = [
     (r"(?i)(authorization:\s*(?:(?:bearer|basic|token)\s+)?)[^\s\x22\x27]+", r"\1[REDACTED]"),
     (r"(?i)\b(bearer\s+)[^\s\x22\x27]+", r"\1[REDACTED]"),
-    (r"(?i)(--(?:token|password)(?:=|\s+))[^\s\x22\x27]+", r"\1[REDACTED]"),
-    (r"(?i)\b((?:token|password|secret|api_key)=)[^\s\x22\x27&]+", r"\1[REDACTED]"),
-    (r"(?i)(\b[a-z][a-z0-9+.\-]*://)[^\s/:@\x22\x27]+:[^\s/@\x22\x27]+@", r"\1[REDACTED]@"),
-    (r"\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_\-]+", "[REDACTED]"),
+    ("(?i)(" + NOME + r"[\x22\x27]?(?:\s*[=:]\s*|\s+))" + VALOR, r"\1[REDACTED]"),
+    (r"(?i)(\b[a-z][a-z0-9+.\-]*://)[^\s\x22\x27]*@", r"\1[REDACTED]@"),
+    (r"(?:ghp_|github_pat_|sk-)[A-Za-z0-9_\-]+", "[REDACTED]"),
 ]
 def redige(t):
     for padrao, subst in REGRAS:
@@ -75,6 +78,7 @@ if [ -n "$BLOCO" ]; then
   (
     umask 077
     flock 9
+    chmod 600 "$STATE_DIR/fila.md" 2>/dev/null || true
     printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md"
   ) 9>"$STATE_DIR/.fila.lock"
 fi

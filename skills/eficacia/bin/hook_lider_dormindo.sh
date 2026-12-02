@@ -70,6 +70,7 @@ if [ -n "$BLOCO" ]; then
   (
     umask 077
     flock 9
+    chmod 600 "$STATE_DIR/fila.md" 2>/dev/null || true
     printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md"
   ) 9>"$STATE_DIR/.fila.lock"
 fi
