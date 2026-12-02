@@ -120,6 +120,10 @@ def test_listagem_oculta_quando_algum_arquivo_e_analisado(tmp_path, ambiente):
     assert "outside the gate" not in saida, "with a scanned file the excluded list is hidden"
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows forbids a newline in file names (I18N-227-OPT)",
+)
 def test_caminho_com_quebra_de_linha_e_escapado(tmp_path, ambiente):
     # A newline in a file name must not forge a line of the listing.
     raiz = _repo(tmp_path, ambiente, None)
