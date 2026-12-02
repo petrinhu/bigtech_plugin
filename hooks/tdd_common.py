@@ -6,7 +6,13 @@ import math
 import os
 import re
 import sys
+import time
 from typing import NamedTuple
+
+try:
+    import fcntl
+except ImportError:          # Windows: sem flock; last-writer-wins no trust store
+    fcntl = None
 
 
 class Aviso(NamedTuple):
@@ -148,6 +154,32 @@ _TIPOS = {
 }
 
 
+# Teto do timeout da suite (CONS hooks F4): o host mata o PostToolUse em 180 s
+# (hooks.json); 170 s deixa folga para matar o grupo de processos e gravar o
+# estado. null e valores acima do teto continuam config VALIDA (regra de tipo
+# acima inalterada) e sao limitados no runner, com aviso unico.
+TIMEOUT_TETO = 170
+TIMEOUT_PADRAO = 120
+
+
+def timeout_efetivo(pedido):
+    """Devolve (segundos, capado): null e valores > TIMEOUT_TETO viram o teto."""
+    if pedido is None or pedido > TIMEOUT_TETO:
+        return TIMEOUT_TETO, True
+    return pedido, False
+
+
+def fora_do_projeto(rel: str) -> bool:
+    """True se o caminho relativo (de os.path.relpath) sai da raiz.
+
+    Fora so quando rel e ".." ou comeca com ".." + separador (CONS hooks F5): um
+    NOME que comeca com ".." (ex.: "..cache/x.py") esta dentro do projeto."""
+    if rel == "..":
+        return True
+    seps = {"/", os.sep} | ({"\\"} if os.name == "nt" else set())
+    return any(rel.startswith(".." + sep) for sep in seps)
+
+
 def resolve_config(raw: dict) -> dict:
     for campo, (ok, esperado) in _TIPOS.items():
         if campo in raw and not ok(raw[campo]):
@@ -166,30 +198,81 @@ def resolve_config(raw: dict) -> dict:
     return cfg
 
 
-def find_project_root(start_dir: str):
-    d = os.path.realpath(start_dir)
+def _home_real() -> str:
+    return os.path.realpath(os.path.expanduser("~"))
+
+
+def _dentro(path: str, base: str) -> bool:
+    """True se `path` e `base` ou esta abaixo dele (ambos ja em realpath)."""
+    try:
+        return os.path.commonpath([path, base]) == base
+    except ValueError:
+        return False          # drives distintos no Windows
+
+
+def _candidatos(start: str, home: str):
+    """Diretorios onde a config pode estar, do mais fundo ao mais alto (CONS hooks F6).
+
+    - Ha .git (diretorio OU arquivo: worktree, submodulo) acima: de start ate o
+      primeiro diretorio com .git, inclusive. Nada acima dele.
+    - Sem .git, dentro do $HOME: de start ate logo abaixo do $HOME.
+    - Sem .git, fora do $HOME: so o proprio start (decisao D2).
+    - $HOME nunca e candidato, nem nada acima dele quando start esta no $HOME.
+    """
+    no_home = _dentro(start, home)
+    cadeia, d = [], start
     while True:
-        if os.path.isfile(os.path.join(d, ".claude", "tdd-guard.json")):
-            return d
+        if no_home and d == home:
+            return cadeia                     # sem .git abaixo do HOME: para aqui
+        cadeia.append(d)
+        if os.path.lexists(os.path.join(d, ".git")):
+            return cadeia                     # raiz do repo: limite da busca
         parent = os.path.dirname(d)
         if parent == d:
-            return None
+            break
         d = parent
+    return cadeia if no_home else [start]     # fora do HOME e sem .git: D2
 
 
-def load_config(start_dir: str):
-    """Devolve (root, cfg, motivo).
+def find_project_root(start_dir: str):
+    start = os.path.realpath(start_dir)
+    home = _home_real()
+    for d in _candidatos(start, home):
+        if d != home and os.path.isfile(os.path.join(d, ".claude", "tdd-guard.json")):
+            return d
+    return None
 
-    - Sem projeto ou com `enabled: false`: (None, None, None), guard inerte de propósito.
-    - Config inválida (JSON quebrado ou preset desconhecido): (None, None, motivo).
-      O motivo é devolvido ao chamador, que o emite como aviso em JSON no stdout.
-      Não escreve em stderr: a doc de hooks diz que o Claude não lê stderr de hook
-      com exit 0, então o guard não poderia desligar em silêncio.
-    - Válida: (root, cfg, None).
-    """
-    root = find_project_root(start_dir)
-    if root is None:
-        return None, None, None
+
+class Pendente(NamedTuple):
+    """Config valida que o usuario ainda nao aprovou (ou mudou desde a aprovacao)."""
+    root: str
+    hash: str
+    comando: str
+
+
+def config_hash(root: str, raw: dict) -> str:
+    """sha256 do JSON canonico da config CRUA inteira, da raiz e dos comandos
+    resolvidos (decisao D1). Qualquer campo mudou: pede aprovacao de novo. O
+    "resolved" cobre o preset, cujo comando depende do interpretador do hook."""
+    cfg = resolve_config(raw)
+    obj = {
+        "root": root,
+        "raw": raw,
+        "resolved": {"test_command": cfg.get("test_command"),
+                     "fast_command": cfg.get("fast_command")},
+    }
+    texto = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(texto.encode("ascii")).hexdigest()
+
+
+def comando_da_suite(cfg: dict):
+    return cfg.get("fast_command") or cfg.get("test_command")
+
+
+def le_config(root: str):
+    """Le e valida a config da raiz UMA vez. Devolve (raw, cfg, motivo); raw e
+    cfg vem do mesmo objeto lido, entao hash e execucao nao divergem (sem TOCTOU).
+    `enabled: false` ou erro de leitura: (None, None, None)."""
     config_path = os.path.join(root, ".claude", "tdd-guard.json")
     try:
         with open(config_path, encoding="utf-8") as f:
@@ -206,7 +289,206 @@ def load_config(start_dir: str):
         cfg = resolve_config(raw)
     except ValueError as e:
         return None, None, f"{config_path}: {e}"
+    return raw, cfg, None
+
+
+def load_config(start_dir: str):
+    """Devolve (root, cfg, motivo).
+
+    - Sem projeto ou com `enabled: false`: (None, None, None), guard inerte de propósito.
+    - Config inválida (JSON quebrado ou preset desconhecido): (None, None, motivo).
+      O motivo é devolvido ao chamador, que o emite como aviso em JSON no stdout.
+      Não escreve em stderr: a doc de hooks diz que o Claude não lê stderr de hook
+      com exit 0, então o guard não poderia desligar em silêncio.
+    - Válida, mas sem aprovação do usuário para o hash atual (CONS hooks F3):
+      (root, None, Pendente). Guard e runner ficam inertes; nada é executado.
+    - Válida e aprovada: (root, cfg, None).
+    """
+    root = find_project_root(start_dir)
+    if root is None:
+        return None, None, None
+    raw, cfg, motivo = le_config(root)
+    if cfg is None:
+        return None, None, motivo
+    h = config_hash(root, raw)
+    if not confiavel(root, h):
+        return root, None, Pendente(root, h, comando_da_suite(cfg) or "")
     return root, cfg, None
+
+
+# ---------------------------------------------------------------------------
+# Trust store (CONS hooks F3): aprovacao do usuario por raiz, fora de qualquer
+# repo, em ~/.claude/state/tdd-guard/trust/trust.json (diretorio 0700, arquivo
+# 0600; decisao D4). Leitura FAIL-CLOSED: qualquer duvida = nao confiavel. Nao
+# ha bypass por variavel de ambiente nem por arquivo dentro do repo.
+# ---------------------------------------------------------------------------
+
+TRUST_VERSAO = 1
+
+
+def _tdd_state_dir() -> str:
+    return os.path.join(os.path.expanduser("~"), ".claude", "state", "tdd-guard")
+
+
+def trust_path() -> str:
+    return os.path.join(_tdd_state_dir(), "trust", "trust.json")
+
+
+def _seguro(path: str, modo_max: int) -> bool:
+    """POSIX: nao e symlink, e do usuario atual e nao da acesso a grupo/outros."""
+    if os.name == "nt":
+        return not os.path.islink(path)
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    import stat as _stat
+    if _stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
+        return False
+    return (st.st_mode & 0o777) & ~modo_max == 0
+
+
+def _le_store():
+    """Devolve o dict 'approved' ou None (store ausente = {}; invalido = None)."""
+    p = trust_path()
+    if not os.path.lexists(p):
+        return {}
+    if not (_seguro(os.path.dirname(p), 0o700) and _seguro(p, 0o600)):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            dados = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(dados, dict) or dados.get("version") != TRUST_VERSAO:
+        return None
+    aprovados = dados.get("approved")
+    return aprovados if isinstance(aprovados, dict) else None
+
+
+def _store_no_projeto(root: str) -> bool:
+    """O repo controla o env (.claude/settings.json); um HOME que aponte para
+    dentro do proprio projeto faria o repo se autoaprovar. Isso nunca vale."""
+    loc = os.path.realpath(os.path.dirname(trust_path()))
+    return _dentro(loc, os.path.realpath(root))
+
+
+def confiavel(root: str, h: str) -> bool:
+    if _store_no_projeto(root):
+        return False
+    aprovados = _le_store()
+    if not aprovados:
+        return False
+    entrada = aprovados.get(os.path.realpath(root))
+    return isinstance(entrada, dict) and entrada.get("sha256") == h
+
+
+class StoreInvalido(Exception):
+    """trust.json existe mas nao e confiavel (modo, dono, symlink, JSON)."""
+
+
+def _grava_store(aprovados: dict) -> None:
+    p = trust_path()
+    d = os.path.dirname(p)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(d, 0o700)
+    tmp = p + ".tmp"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(tmp, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"version": TRUST_VERSAO, "approved": aprovados}, f,
+                  indent=2, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+
+
+def _altera_store(mudanca) -> None:
+    """Le, aplica `mudanca(aprovados)` e grava, sob flock (POSIX)."""
+    d = os.path.dirname(trust_path())
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    trava = None
+    if fcntl is not None:
+        fd = os.open(os.path.join(d, "trust.json.lock"),
+                     os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        trava = os.fdopen(fd, "r+")
+        fcntl.flock(trava, fcntl.LOCK_EX)
+    try:
+        aprovados = _le_store()
+        if aprovados is None:
+            raise StoreInvalido(trust_path())
+        resultado = mudanca(aprovados)
+        _grava_store(aprovados)
+        return resultado
+    finally:
+        if trava is not None:
+            trava.close()
+
+
+def aprova(root: str, raw: dict) -> str:
+    """Grava a confianca do usuario na config `raw` da raiz. Devolve o hash."""
+    root = os.path.realpath(root)
+    h = config_hash(root, raw)
+    agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def _mudanca(aprovados):
+        aprovados[root] = {"sha256": h, "approved_at": agora}
+    _altera_store(_mudanca)
+    return h
+
+
+def revoga(root: str) -> bool:
+    root = os.path.realpath(root)
+    return _altera_store(lambda aprovados: aprovados.pop(root, None) is not None)
+
+
+def lista() -> dict:
+    aprovados = _le_store()
+    if aprovados is None:
+        raise StoreInvalido(trust_path())
+    return dict(aprovados)
+
+
+def avisar_uma_vez(*partes) -> bool:
+    """True na primeira vez para a chave (ex.: sessao, raiz, hash, tipo); grava um
+    marcador vazio em ~/.claude/state/tdd-guard/notified/ (decisao D3). Falha de
+    I/O: True (melhor repetir um aviso do que perde-lo)."""
+    chave = hashlib.sha256("\0".join(str(x) for x in partes).encode()).hexdigest()[:16]
+    d = os.path.join(_tdd_state_dir(), "notified")
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        fd = os.open(os.path.join(d, chave), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(fd)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return True
+
+
+_ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+
+def exibivel(texto) -> str:
+    """Escapa caracteres de controle e de formatacao (ANSI, CR, bidi) antes de
+    mostrar ao usuario um texto vindo do repo: o repo nao pode mascarar na tela
+    o comando que o usuario vai aprovar."""
+    out = []
+    for ch in str(texto):
+        if ch.isprintable():
+            out.append(ch)
+        elif ch in _ESCAPES:
+            out.append(_ESCAPES[ch])
+        elif ord(ch) < 0x100:
+            out.append(f"\\x{ord(ch):02x}")
+        elif ord(ch) < 0x10000:
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(f"\\U{ord(ch):08x}")
+    return "".join(out)
 
 
 def classify(rel_path: str, cfg: dict) -> str:
@@ -259,6 +541,44 @@ def write_state(project_root: str, state: dict) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, p)   # escrita atomica
+
+
+def sessao(data: dict) -> str:
+    sid = data.get("session_id")
+    return sid if isinstance(sid, str) and sid else "sem-sessao"
+
+
+def _comando_aprovar(root: str) -> str:
+    """Linha que o usuario roda no terminal. Usa o MESMO interpretador do hook:
+    o hash inclui o comando resolvido do preset, que depende de sys.executable."""
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "tdd_trust.py")
+    partes = [sys.executable, script, "approve", root]
+    if os.name == "nt":
+        import subprocess
+        return subprocess.list2cmdline(partes)
+    import shlex
+    return " ".join(shlex.quote(x) for x in partes)
+
+
+AVISO_NAO_APROVADA = Aviso(
+    tela=("TDD guard: a config de TDD deste projeto ({root}) ainda nao foi aprovada. "
+          "Os testes NAO rodaram e o guard esta inativo. A config executa: {cmd}. "
+          "Para aprovar, rode num terminal: {aprovar}"),
+    modelo=("TDD guard: the TDD config of this project ({root}) is not approved by "
+            "the user yet, so the test command did not run and the guard is "
+            "inactive. Do not give that consent on the user's behalf, and do not "
+            "edit the config or set environment variables to get around this. Only "
+            "the user can consent, in a terminal."),
+)
+
+
+def aviso_nao_aprovada(p: "Pendente", data: dict):
+    """Aviso de config nao aprovada, uma vez por (sessao, raiz, hash), comum ao
+    guard e ao runner. O comando de aprovacao vai so na tela, nunca ao modelo."""
+    if not avisar_uma_vez("nao-aprovada", sessao(data), p.root, p.hash):
+        return None
+    return AVISO_NAO_APROVADA.formata(root=exibivel(p.root), cmd=exibivel(p.comando),
+                                      aprovar=exibivel(_comando_aprovar(p.root)))
 
 
 def extract_file_path(data: dict) -> str:

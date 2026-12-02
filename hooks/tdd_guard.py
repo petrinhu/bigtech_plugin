@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse: bloqueia escrita de codigo de producao sem teste vermelho.
 
-Opt-in: so atua em projetos com .claude/tdd-guard.json. Sinal de red = exit
+Opt-in: so atua em projetos com .claude/tdd-guard.json aprovado pelo usuario
+(CONS hooks F3; sem aprovacao fica inerte e avisa uma vez). Sinal de red = exit
 code do comando de teste, gravado por tdd_runner.py em last-run.json.
 """
 import json
@@ -78,6 +79,10 @@ def evaluate(data: dict, env: dict):
     start = os.path.dirname(os.path.realpath(fp)) or os.getcwd()
     root, cfg, motivo = c.load_config(start)
     if cfg is None:
+        if isinstance(motivo, c.Pendente):
+            # Config nao aprovada: inerte (sem estado, bloquearia todo o repo) e
+            # avisa uma vez por sessao, com o runner (CONS hooks F3).
+            return 0, c.aviso_nao_aprovada(motivo, data) or ""
         if motivo:
             # Config existe e esta invalida: o guard NAO esta ativo. Avisa (JSON,
             # exit 0) em vez de desligar em silencio.
@@ -91,7 +96,7 @@ def evaluate(data: dict, env: dict):
         # ValueError. FAIL-OPEN, simetrico ao tdd_runner._under(): permitir e
         # melhor que bloquear producao legitima por um caso de path do SO.
         return 0, ""
-    if rel.startswith(".."):
+    if c.fora_do_projeto(rel):
         return 0, ""
     kind = c.classify(rel, cfg)
     if kind != "production":

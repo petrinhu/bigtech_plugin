@@ -3,7 +3,27 @@ import os
 import subprocess
 import sys
 
+import pytest
+import tdd_common as c
 import tdd_runner as r
+
+
+@pytest.fixture(autouse=True)
+def _home_isolado(tmp_path_factory, monkeypatch):
+    """HOME temporario FORA do projeto em todo teste (estado, trust store,
+    avisos): um trust store dentro do projeto nao vale (CONS hooks F3)."""
+    home = str(tmp_path_factory.mktemp("home"))
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+
+
+def _hh(tmp_path):
+    return os.path.realpath(os.environ["HOME"])
+
+
+def _aprova(root, raw):
+    """Grava a confianca no trust store do HOME temporario (CONS hooks F3)."""
+    c.aprova(os.path.realpath(str(root)), raw)
 
 
 class _FakeProc:
@@ -91,6 +111,13 @@ HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _run_hook(script, payload, home):
+    return subprocess.run(
+        [sys.executable, os.path.join(HOOKS_DIR, script)],
+        input=json.dumps(payload), text=True, capture_output=True, env=_env_hook(home),
+    )
+
+
+def _env_hook(home):
     import site
     env = dict(os.environ)
     home = os.path.realpath(home)
@@ -109,10 +136,7 @@ def _run_hook(script, payload, home):
     env["PYTHONPATH"] = (
         os.pathsep.join([user_site, existing]) if existing else user_site
     )
-    return subprocess.run(
-        [sys.executable, os.path.join(HOOKS_DIR, script)],
-        input=json.dumps(payload), text=True, capture_output=True, env=env,
-    )
+    return env
 
 
 def _state_file(home, project_root):
@@ -127,19 +151,19 @@ def _state_file(home, project_root):
 
 def test_full_cycle_red_then_green(tmp_path, monkeypatch):
     import pytest
+    home = _hh(tmp_path)
+    # Mesmo env do hook (HOME temporario + site-packages do usuario real).
     check = subprocess.run([sys.executable, "-m", "pytest", "--version"],
-                           capture_output=True)
+                           capture_output=True, env=_env_hook(home))
     if check.returncode != 0:
         pytest.skip("pytest indisponivel no subprocess; pulando integracao")
 
-    home = os.path.realpath(str(tmp_path))
-    monkeypatch.setenv("HOME", home)
-    monkeypatch.setenv("USERPROFILE", home)
-
-    # Projeto pytest minimo com config opt-in
+    # Projeto pytest minimo com config opt-in, aprovada pelo usuario
+    (tmp_path / ".git").mkdir()
     (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude" / "tdd-guard.json").write_text(
-        json.dumps({"preset": "python-pytest", "timeout_sec": 60}))
+    raw = {"preset": "python-pytest", "timeout_sec": 60}
+    (tmp_path / ".claude" / "tdd-guard.json").write_text(json.dumps(raw))
+    _aprova(tmp_path, raw)
     (tmp_path / "tests").mkdir()
     # conftest.py vazio na raiz garante que pytest adicione rootdir ao sys.path
     (tmp_path / "conftest.py").write_text("")
@@ -185,14 +209,17 @@ def test_file_outside_session_cwd_does_not_run_suite(tmp_path):
     # gravaria estado (e o sentinela provaria a execucao indevida).
     (neighbor / ".claude").mkdir(parents=True)
     sentinel = neighbor / "RAN"
-    (neighbor / ".claude" / "tdd-guard.json").write_text(json.dumps({
+    raw_vizinho = {
         "preset": "python-pytest",
         "test_command": f"touch {sentinel}",
-    }))
+    }
+    (neighbor / ".claude" / "tdd-guard.json").write_text(json.dumps(raw_vizinho))
+    # Aprovada: o teste prova a cerca do cwd da sessao, nao a falta de confianca.
+    _aprova(neighbor, raw_vizinho)
     neighbor_file = neighbor / "mod.py"
     neighbor_file.write_text("x = 1\n")
 
-    home = os.path.realpath(str(tmp_path))
+    home = _hh(tmp_path)
     # A sessao esta em `session`, mas o arquivo editado e do `vizinho`.
     payload = {"tool_name": "Write",
                "cwd": str(session),
@@ -212,12 +239,15 @@ def test_file_outside_session_cwd_does_not_run_suite(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_runner_nao_rodou_avisa_em_json_posttooluse(tmp_path):
+    (tmp_path / ".git").mkdir()
     (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude" / "tdd-guard.json").write_text(json.dumps({
+    raw = {
         "preset": "python-pytest",
         "test_command": "comando_inexistente_cons_r2_xyz",
-    }))
-    home = os.path.realpath(str(tmp_path))
+    }
+    (tmp_path / ".claude" / "tdd-guard.json").write_text(json.dumps(raw))
+    _aprova(tmp_path, raw)
+    home = _hh(tmp_path)
     payload = {"tool_name": "Write", "cwd": str(tmp_path),
                "tool_input": {"file_path": str(tmp_path / "soma.py")}}
     proc = _run_hook("tdd_runner.py", payload, home)
@@ -236,9 +266,11 @@ def test_runner_nao_rodou_avisa_em_json_posttooluse(tmp_path):
 
 def test_runner_erro_interno_avisa_em_json(tmp_path, monkeypatch, capsys):
     import io
+    (tmp_path / ".git").mkdir()
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "tdd-guard.json").write_text(
         json.dumps({"preset": "python-pytest"}))
+    _aprova(tmp_path, {"preset": "python-pytest"})
     data = {"tool_input": {"file_path": str(tmp_path / "soma.py")}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
     monkeypatch.setattr(r, "run_suite", lambda cfg, root, runner=None: {"ran": True, "has_red": True})
@@ -261,11 +293,12 @@ def test_runner_erro_interno_avisa_em_json(tmp_path, monkeypatch, capsys):
 # ---------------------------------------------------------------------------
 
 def _runner_config_invalida(tmp_path, conteudo):
+    (tmp_path / ".git").mkdir()
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "tdd-guard.json").write_text(conteudo)
     payload = {"tool_name": "Write", "cwd": str(tmp_path),
                "tool_input": {"file_path": str(tmp_path / "soma.py")}}
-    proc = _run_hook("tdd_runner.py", payload, os.path.realpath(str(tmp_path)))
+    proc = _run_hook("tdd_runner.py", payload, _hh(tmp_path))
     assert proc.returncode == 0
     assert proc.stderr == ""
     saida = json.loads(proc.stdout)
@@ -319,3 +352,71 @@ def test_sucesso_nunca_e_nao_executou():
 def test_codigos_posix_de_nao_executavel_continuam_valendo():
     assert r._nao_executou("comando_xyz", 127, nt=False, which=lambda t: None)
     assert r._nao_executou("comando_xyz", 9009, nt=False, which=lambda t: None)
+
+
+# ---------------------------------------------------------------------------
+# CONS hooks F4: teto de 170 s e morte do grupo de processos no timeout.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("pedido,efetivo", [(None, 170), (999, 170), (60, 60)])
+def test_t5_timeout_repassado_ao_executor_tem_teto(pedido, efetivo):
+    visto = {}
+
+    def fake(cmd, **kw):
+        visto.update(kw)
+        return _FakeProc(0, "=== 1 passed ===")
+    st = r.run_suite({"test_command": "x", "timeout_sec": pedido}, "/proj", fake)
+    assert visto["timeout"] == efetivo
+    assert st["ran"] is True
+
+
+def test_t5_sem_timeout_na_config_usa_default_120():
+    visto = {}
+
+    def fake(cmd, **kw):
+        visto.update(kw)
+        return _FakeProc(0)
+    r.run_suite({"test_command": "x"}, "/proj", fake)
+    assert visto["timeout"] == 120
+
+
+def _vivo(pid):
+    """True se o pid existe e nao e zumbi (Linux: /proc; outros: os.kill 0)."""
+    stat = f"/proc/{pid}/stat"
+    if os.path.exists("/proc"):
+        try:
+            with open(stat) as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except (FileNotFoundError, ProcessLookupError):
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+@pytest.mark.skipif(os.name == "nt", reason="grupo de processos: POSIX")
+def test_t6_timeout_mata_o_grupo_inclusive_o_neto(tmp_path):
+    import signal
+    import time
+    pidfile = tmp_path / "neto.pid"
+    # Neto em background herda o stdout do shell e o segura; sleeps limitados
+    # para o red nao deixar orfao por muito tempo.
+    cmd = f"sleep 20 & echo $! > {pidfile}; sleep 20"
+    t0 = time.monotonic()
+    st = r.run_suite({"test_command": cmd, "timeout_sec": 2}, str(tmp_path))
+    dur = time.monotonic() - t0
+    neto = int(pidfile.read_text().strip())
+    try:
+        assert dur < 10, f"run_suite levou {dur:.1f}s"
+        assert st["ran"] is False and st["reason"] == "timeout"
+        fim = time.monotonic() + 3
+        while _vivo(neto) and time.monotonic() < fim:
+            time.sleep(0.05)
+        assert not _vivo(neto), "neto sobreviveu ao timeout (sem killpg)"
+    finally:
+        try:
+            os.kill(neto, signal.SIGKILL)
+        except ProcessLookupError:
+            pass

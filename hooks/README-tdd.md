@@ -22,6 +22,19 @@ Crie o arquivo `.claude/tdd-guard.json` na **raiz do projeto** (o mesmo nível o
 
 Sem esse arquivo o hook fica completamente inerte. Nenhum projeto é afetado por padrão.
 
+Depois de criar (ou mudar) o arquivo, **aprove a config uma vez** num terminal (ver
+[Confiança por repositório](#confiança-por-repositório)). Até a aprovação, os testes não
+rodam e o guard fica inativo.
+
+### Onde a config é procurada
+
+A busca sobe do diretório do arquivo editado e **para na raiz do repositório**, o
+primeiro diretório que tem `.git` (pasta ou arquivo, como em worktree e submódulo),
+inclusive. Uma config acima da raiz do repositório nunca é lida. Sem `.git`, a busca
+sobe até logo abaixo do `$HOME` (se o projeto estiver dentro dele) ou fica só no
+próprio diretório do arquivo (se estiver fora). O `$HOME` nunca vira raiz de projeto, e
+nada acima dele é lido.
+
 ### Campos do arquivo de configuração
 
 | Campo | Tipo | Default | Descrição |
@@ -33,10 +46,67 @@ Sem esse arquivo o hook fica completamente inerte. Nenhum projeto é afetado por
 | `production_globs` | array de strings | depende do preset | Padrões glob para arquivos de produção |
 | `test_globs` | array de strings | depende do preset | Padrões glob para arquivos de teste |
 | `exclude_globs` | array de strings | `[]` | Padrões glob isentos de qualquer verificação |
-| `timeout_sec` | int | `120` | Tempo máximo (segundos) para a suíte rodar antes de timeout |
+| `timeout_sec` | número ou `null` | `120` | Tempo máximo (segundos) para a suíte rodar antes de timeout. Teto de 170 s: `null` e valores acima de 170 rodam com 170 s, com um aviso único |
 | `enabled` | bool | `true` | `false` desativa o hook para o projeto sem remover o arquivo |
 
 Qualquer campo listado acima sobrescreve o valor herdado do preset. O preset é aplicado primeiro; os campos explícitos do arquivo vêm depois e ganham.
+
+---
+
+## Confiança por repositório
+
+O `test_command` (ou `fast_command`) roda no shell a cada edição. Ele vem de um arquivo
+do próprio repositório, então um repositório clonado de terceiros poderia executar
+qualquer comando na sua máquina assim que o Claude editasse um arquivo. Mesmo um preset
+sem comando próprio executa código do repositório (`conftest.py`, `vitest.config`,
+`CMakeLists.txt`). Por isso a confiança é no **repositório**, dada por você uma vez.
+
+Na primeira edição num projeto com config ainda não aprovada, o hook não roda nada,
+deixa o guard inativo e mostra um aviso (uma vez por sessão) com a raiz, o comando que
+seria executado e a linha exata para aprovar. O modelo recebe só a informação de que o
+guard está inativo, sem o comando de aprovação.
+
+### Aprovar (uma vez por projeto)
+
+Num terminal interativo, rode a linha que o aviso mostra. Ela tem o formato:
+
+```bash
+python3 <raiz-do-plugin>/hooks/tdd_trust.py approve <raiz-do-projeto>
+```
+
+O aviso traz o caminho absoluto do plugin e o mesmo interpretador Python que o hook
+usa; copie a linha dele. Com outro interpretador (um venv ativo, por exemplo), o
+comando do preset muda e a aprovação não casa. Sem `<raiz-do-projeto>`, vale a raiz
+achada a partir do diretório atual.
+
+O `approve` mostra a raiz, a config, o `test_command`, o `fast_command` e o timeout
+efetivo, e pede que você **digite a raiz** exatamente como aparece. Só então grava.
+
+### Revogar e listar
+
+```bash
+python3 <raiz-do-plugin>/hooks/tdd_trust.py revoke <raiz-do-projeto>
+python3 <raiz-do-plugin>/hooks/tdd_trust.py list
+```
+
+### Regras
+
+- **Qualquer mudança na config pede nova aprovação**: a aprovação vale para o hash da
+  config inteira (todos os campos, a raiz e os comandos resolvidos). Mudou
+  `test_command`, `timeout_sec`, um glob ou o preset, o aviso volta.
+- **Só com TTY:** sem terminal interativo, `approve` sai com código 1 e não grava nada.
+  É atrito para o modelo, não barreira absoluta: o modelo ainda poderia alocar um
+  terminal ou escrever o arquivo de confiança, mas esses caminhos passam pelo sistema
+  de permissões do Claude Code.
+- **Sem bypass:** nenhuma variável de ambiente nem arquivo dentro do repositório libera a
+  execução. `TDD_GUARD=off` continua desligando o hook (o lado seguro).
+- **Onde fica:** `$HOME/.claude/state/tdd-guard/trust/trust.json` (pasta `0700`,
+  arquivo `0600`), fora de qualquer repositório e nunca versionado. Arquivo com modo
+  mais aberto, de outro dono, link simbólico ou JSON inválido não vale, e um arquivo
+  de confiança dentro do próprio projeto também não.
+- **Ambiente sem TTY** (remoto, CI): rode o `approve` uma vez em qualquer terminal
+  interativo (o `ssh` aloca um), ou provisione o `trust.json` do usuário, que é um
+  arquivo do usuário, fora do repositório.
 
 ---
 
@@ -89,6 +159,7 @@ Fluxo de decisão:
 
 1. Se o usuário desligou o guard (ver seção *Para o usuário*), permite sem verificação.
 2. Se o arquivo editado não pertence a um projeto com `.claude/tdd-guard.json`, permite (inerte).
+   Se a config não foi aprovada (ver *Confiança por repositório*), permite também, com aviso.
 3. Classifica o arquivo pelo caminho relativo: `excluded` / `test` / `production` / `ignored`.
 4. Se não é `production`, permite. **Escrever ou editar teste nunca é bloqueado.**
 5. Se o usuário ativou o modo refatoração (ver seção *Para o usuário*), permite editar produção com suíte verde.
@@ -111,10 +182,13 @@ em stderr, em pt-br, que o Claude lê.
 Roda após cada escrita de arquivo de produção ou teste.
 
 1. Localiza a raiz do projeto pelo mesmo mecanismo de busca ascendente.
-2. Classifica o arquivo; se não é `production` nem `test`, não faz nada.
-3. Executa `fast_command` (se definido) ou `test_command` com `shell=True` e `cwd=<raiz>`.
-4. Grava o resultado em `$HOME/.claude/state/tdd-guard/<hash>/last-run.json`. O `<hash>` é os primeiros 16 hex do SHA-256 do caminho absoluto da raiz do projeto.
-5. **Nunca retorna exit code diferente de 0.** O fluxo do Claude Code nunca é interrompido pelo runner.
+2. Sem aprovação do usuário para a config atual, não executa nada e avisa.
+3. Classifica o arquivo; se não é `production` nem `test`, não faz nada.
+4. Executa `fast_command` (se definido) ou `test_command` com `shell=True` e `cwd=<raiz>`,
+   num grupo de processos próprio. No timeout, mata o grupo inteiro (o shell e os
+   processos que ele abriu) e grava `ran=false, reason=timeout`.
+5. Grava o resultado em `$HOME/.claude/state/tdd-guard/<hash>/last-run.json`. O `<hash>` é os primeiros 16 hex do SHA-256 do caminho absoluto da raiz do projeto.
+6. **Nunca retorna exit code diferente de 0.** O fluxo do Claude Code nunca é interrompido pelo runner.
 
 > O diretório de estado fica sob o `HOME` de quem usa o plugin (`$HOME/.claude/state/...`),
 > resolvido em runtime via `os.path.expanduser("~")`. Nenhum caminho é fixado no código.
@@ -196,7 +270,7 @@ Um arquivo `pkg/test_x.py` casa tanto com `test_globs` (`**/test_*.py`) quanto c
 ## Executor isolado e limite de processos
 
 O `tdd_runner` roda `test_command` (ou `fast_command`) com `shell=True` e
-`cwd` na raiz do projeto. O `timeout_sec` (120 s por padrão) corta a execução,
+`cwd` na raiz do projeto. O `timeout_sec` (120 s por padrão, teto de 170 s) corta a execução,
 mas não há limite de processos nem de memória. Por isso, teste que abre janela,
 usa o foco ou o input, ou roda binário sob teste **não deve rodar na sessão viva
 do usuário**. Aponte `test_command` para um executor isolado com limite de
@@ -207,7 +281,7 @@ Exemplo com Docker (Podman aceita as mesmas opções):
 ```json
 {
   "test_command": "docker run --rm --pids-limit 256 --memory 2g --cpus 2 -v \"$(pwd):/work\" -w /work <imagem-de-teste> pytest -x -q",
-  "timeout_sec": 300
+  "timeout_sec": 170
 }
 ```
 
@@ -225,7 +299,7 @@ Exemplo com Docker (Podman aceita as mesmas opções):
 - **Custo de execução a cada edição:** a suíte roda após cada `Write`/`Edit` em arquivo relevante. Use `fast_command` para rodar um subset de testes mais rápido (ex: apenas a tag `smoke` ou os testes do módulo atual).
 - **Erro de coleta conta como red:** se o pytest falha na fase de coleta (import error, fixture quebrada), o exit code é diferente de zero, logo `has_red=true`. Isso é intencional: um projeto com suíte quebrada não está verde.
 - **Exit code 126/127 = fail-open:** se o binário do test runner não for encontrado (ex: `pytest` não instalado no venv ativo), o runner grava `ran=false` e o guard faz fail-open com aviso. Nenhuma edição é bloqueada; corrija o `test_command` ou o ambiente.
-- **Timeout = fail-open:** suíte que excede `timeout_sec` grava `ran=false, reason=timeout`. O guard também faz fail-open. Aumente o `timeout_sec` ou use `fast_command`.
+- **Timeout = fail-open:** suíte que excede `timeout_sec` grava `ran=false, reason=timeout`. O guard também faz fail-open. Aumente o `timeout_sec` (até o teto de 170 s, abaixo dos 180 s que o Claude Code dá ao hook) ou use `fast_command`.
 - **Nenhum arquivo de configuração = nenhum efeito:** o hook nunca atua em projetos sem `.claude/tdd-guard.json`. Isso é intencional.
 
 ---
@@ -237,16 +311,21 @@ hooks/
     tdd_common.py        # lógica pura: presets, classify, estado, glob_match
     tdd_guard.py         # PreToolUse: evaluate() -> (exit_code, msg)
     tdd_runner.py        # PostToolUse: run_suite() -> dict; grava estado
+    tdd_trust.py         # CLI do usuário: approve / revoke / list
     tests/
         conftest.py
         test_tdd_common.py
         test_tdd_guard.py
         test_tdd_runner.py
+        test_tdd_trust.py
     README-tdd.md        # este arquivo
 
 $HOME/.claude/state/tdd-guard/
     <hash16>/
         last-run.json    # estado mais recente por projeto
+    trust/
+        trust.json       # aprovações do usuário, por raiz (0600)
+    notified/            # marcadores de aviso já mostrado na sessão
 ```
 
 Os hooks resolvem o módulo irmão `tdd_common` inserindo o próprio diretório
