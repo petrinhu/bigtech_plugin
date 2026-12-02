@@ -110,10 +110,11 @@ def _npm_test_real(pkg):
     return isinstance(script, str) and script.strip() != "" and NPM_PLACEHOLDER not in script
 
 
-# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), os
-# *_discover_tests (gtest/catch) e qt_add_test/ecm_add_tests, que chamam add_test por dentro.
+# Marcadores de registro no CTest: enable_testing, add_test, include(CTest), gtest/catch
+# discover_tests e qt_add_test/ecm_add_tests (que chamam add_test por dentro). Comentarios
+# ja sao descartados antes do regex (split em '#').
 CTEST_REG = re.compile(
-    r"\b(enable_testing|add_test|\w+_discover_tests|qt_add_test|ecm_add_tests)\s*\("
+    r"\b(enable_testing|add_test|gtest_discover_tests|catch_discover_tests|qt_add_test|ecm_add_tests)\s*\("
     r"|\binclude\s*\(\s*CTest\s*\)", re.IGNORECASE)
 
 
@@ -179,9 +180,9 @@ def _detect(root):
         cpp = sum(f.endswith((".cpp", ".cc", ".cxx")) for f in files)
         found.append("c" if c > cpp else "cpp")
     arquivos_py = [n for n in ("pyproject.toml", "setup.py") if has(n)]
-    if has("pytest.ini") or any(
-            n.startswith("requirements") and n.endswith(".txt") for n in names) or (
-            _python_de_teste(root, arquivos_py)):
+    arquivos_py += [n for n in names if n.startswith("requirements") and n.endswith(".txt")
+                    and has(n)]
+    if has("pytest.ini") or _python_de_teste(root, arquivos_py):
         found.append("python")
     if has("package.json"):
         pkg = _read_json(os.path.join(root, "package.json"))

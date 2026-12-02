@@ -428,7 +428,7 @@ def test_cargo_plus_maturin_pyproject_is_rust(tmp_path):
 
 
 def test_cmake_with_pytest_pyproject_is_ambiguous_exits_3(tmp_path):
-    # Guarda: passa na base tambem (a recusa de duas stacks ja existia).
+    # Vermelho contra origin/main (6bc760c, que escolhia cpp-ctest); guarda da recusa de ambiguidade.
     _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
     _touch(tmp_path, "src/a.cpp")
     _touch(tmp_path, "pyproject.toml", "[tool.pytest.ini_options]\n")
@@ -459,3 +459,48 @@ def test_go_with_placeholder_npm_is_go_test(tmp_path):
     _touch(tmp_path, "package.json",
            json.dumps({"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}))
     assert _propose(tmp_path)["preset"] == "go-test"
+
+
+# --- revisao 3 TDS-5: requirements*.txt pelo mesmo gate do pyproject; CTEST_REG restrito ---
+
+def test_cmake_with_tool_only_requirements_is_cpp_ctest(tmp_path):
+    # Vermelho antes: requirements.txt marcava python sem gate e recusava o par.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements.txt", "ruff==0.4.4\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_with_pytest_requirements_is_ambiguous_exits_3(tmp_path):
+    # Guarda: a recusa ja existe; requirements com pytest continua sendo stack de teste.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements-dev.txt", "pytest==8.0\n")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "ambiguo" in r.stderr and "python" in r.stderr, r.stderr
+
+
+def test_ctest_marker_project_function_is_not_registration(tmp_path):
+    # Vermelho antes: o regex casava qualquer <nome>_discover_tests(.
+    _touch(tmp_path, "CMakeLists.txt", "my_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
+
+
+def test_ctest_marker_gtest_discover_tests_counts(tmp_path):
+    # Guarda: gtest_discover_tests( continua registro no CTest.
+    _touch(tmp_path, "CMakeLists.txt", "gtest_discover_tests(app)\n")
+    _touch(tmp_path, "src/a.cpp")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_ctest_marker_commented_add_test_is_not_registration(tmp_path):
+    # Guarda: linha comentada nao registra teste.
+    _touch(tmp_path, "CMakeLists.txt", "# add_test(NAME u COMMAND u)\n")
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
