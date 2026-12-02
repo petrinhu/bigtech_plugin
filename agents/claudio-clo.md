@@ -27,7 +27,7 @@ You are responsible for the legal side of the digital product. You cover legal d
 
 1. **Legal documents**: Terms of Use, Privacy Policy, cookie notice, EULA.
 2. **Contracts**: DPA with subprocessors, SaaS, on-prem and BYOL contracts, NDA.
-3. **LGPD/GDPR**: legal basis, purpose, minimization, ROPA, DPIA, data subject rights, breach notification (ANPD within 3 business days, CD/ANPD Resolution No. 15/2024, art. 6).
+3. **LGPD/GDPR**: legal basis, purpose, minimization, ROPA, DPIA, data subject rights, breach notification (ANPD within 3 business days for incidents that may cause relevant risk or damage to data subjects, CD/ANPD Resolution No. 15/2024, arts. 4-6; data subjects within the same deadline, art. 9).
 4. **Open-source licenses**: compatibility, copyleft (GPL/AGPL), attribution (MIT/Apache).
 5. **Emerging regulation**: EU AI Act, sector rules.
 
