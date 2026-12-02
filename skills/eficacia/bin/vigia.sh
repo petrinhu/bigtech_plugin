@@ -142,6 +142,20 @@ bandeira_auto() {
   fi
 }
 
+# desde_visto <nome> <token> <dry>: primeira vez que o vigia viu este token (status e statusUpdatedAt
+# brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE,
+# vazio quando nao ha registro (dry-run nao grava, entao a primeira vez fica sem data).
+desde_visto() {
+  local f="$STATE_DIR/vistos/s_$1" tok="$2" dry="$3" cur=""
+  VISTO_DESDE=""
+  cur="$(cat "$f" 2>/dev/null || true)"
+  if [ -n "$cur" ] && [ "${cur%%$'\t'*}" = "$tok" ]; then VISTO_DESDE="${cur#*$'\t'}"; return 0; fi
+  [ "$dry" = 1 ] && return 0
+  ( umask 077; mkdir -p "$STATE_DIR/vistos" )
+  printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f"
+  VISTO_DESDE="$EPOCHSECONDS"
+}
+
 cmd_check() {
   local dry=0
   while [ $# -gt 0 ]; do
@@ -174,7 +188,7 @@ cmd_check() {
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
   add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
 
-  local i n p st sua tm smt key age base lim skew ref
+  local i n p st sua tm smt key age base lim skew ref desde
   for ((i = 0; i < ${#S_NAME[@]}; i++)); do
     [ "${S_VIVO[i]}" = 1 ] || continue
     n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"
@@ -194,9 +208,19 @@ cmd_check() {
     if [ "$skew" = 1 ]; then
       add_des "RELOGIO $key" "RELOGIO: $n (pid $p) tem data no futuro (relogio desajustado); usada a outra fonte, se houver"
     fi
+    # Sem data confiavel (base 0: ambas no futuro ou zeradas), a idade conta da primeira vez vista
+    # com este status e statusUpdatedAt bruto (desde_visto). Futuro nunca vira idade zero.
+    if [ "$st" = waiting ] || [ "$st" = idle ]; then
+      if [ "$base" -gt 0 ]; then desde=$base; else desde_visto "$n" "$st:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE; fi
+      if [ -z "$desde" ]; then
+        if [ "$st" = waiting ]; then add_row "$n" esperando "pid $p, sem data confiavel"
+        else add_row "$n" ociosa "pid $p, sem data confiavel"; fi
+        continue
+      fi
+      age=$(( now - desde )); [ "$age" -lt 0 ] && age=0
+    fi
     if [ "$st" = waiting ]; then
-      age=$(( base > 0 ? now - base : 0 )); [ "$age" -lt 0 ] && age=0
-      if [ "$base" -gt 0 ] && [ "$age" -gt $(( esp * 60 )) ]; then
+      if [ "$age" -gt $(( esp * 60 )) ]; then
         add_row "$n" esperando "pid $p, aguarda ha $(( age / 60 )) min"
         add_des "ESPERANDO $key" "ESPERANDO: $n (pid $p) aguarda resposta ha $(( age / 60 )) min"
       else
@@ -205,8 +229,7 @@ cmd_check() {
       continue
     fi
     if [ "$st" = idle ]; then
-      age=$(( base > 0 ? now - base : 0 )); [ "$age" -lt 0 ] && age=0
-      if [ "$base" -gt 0 ] && [ "$age" -gt $(( ocio * 60 )) ]; then
+      if [ "$age" -gt $(( ocio * 60 )) ]; then
         add_row "$n" ociosa_longa "pid $p, ociosa ha $(( age / 60 )) min"
         add_des "OCIOSA $key" "OCIOSA: $n (pid $p) ociosa ha $(( age / 60 )) min"
       else
@@ -234,19 +257,24 @@ cmd_check() {
       continue
     fi
     # A VERIFICAR (fora desta fatia): falta de delta de CPU da arvore do pid; por ora so o transcript.
-    # Sem transcript, busy envelhece pelo statusUpdatedAt (ou mtime da sessao), como waiting e idle.
-    if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
-    if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( trav * 60 )) ]; then
-      if [ "$tm" -gt 0 ]; then
-        add_row "$n" travada "pid $p, transcript parado ha $(( (now - ref) / 60 )) min"
-        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - ref) / 60 )) min"
+    if [ "$tm" -gt 0 ]; then
+      if [ $(( now - tm )) -gt $(( trav * 60 )) ]; then
+        add_row "$n" travada "pid $p, transcript parado ha $(( (now - tm) / 60 )) min"
+        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) transcript parado ha $(( (now - tm) / 60 )) min"
       else
-        add_row "$n" travada "pid $p, sem transcript ha $(( (now - ref) / 60 )) min"
-        add_des "TRAVADA $key" "TRAVADA: $n (pid $p) sem transcript nem gravacao de status ha $(( (now - ref) / 60 )) min"
+        add_row "$n" ocupada "pid $p"
       fi
       continue
     fi
-    add_row "$n" ocupada "pid $p"
+    # Busy sem transcript: o statusUpdatedAt nao anda durante o turno, entao nao prova travamento.
+    # Estado desconhecido, sem alarme; so vira TRAVADA se o mesmo status ficou inalterado alem do limiar.
+    desde_visto "$n" "busy:${S_SUA[i]}" "$dry"; desde=$VISTO_DESDE
+    if [ -n "$desde" ] && [ $(( now - desde )) -gt $(( trav * 60 )) ]; then
+      add_row "$n" travada "pid $p, sem transcript, status inalterado ha $(( (now - desde) / 60 )) min"
+      add_des "TRAVADA $key" "TRAVADA: $n (pid $p) sem transcript e status inalterado ha $(( (now - desde) / 60 )) min"
+    else
+      add_row "$n" desconhecida "pid $p, sem transcript (estado desconhecido)"
+    fi
   done
 
   # Morta: esperada sem nenhum processo vivo (precedencia: parada > morta).
@@ -315,7 +343,8 @@ cmd_status() {
     {
       s = $2; e = $3
       # Disponivel = ocupada, executando ou ociosa recente. OCIOSA (ociosa_longa, acima do limiar) sai da conta.
-      if (e != "parada") { tot[s]++; if (e == "ocupada" || e == "executando" || e == "ociosa") oc[s]++ }
+      # desconhecida (sem transcript, sem prova de travamento) nao entra na conta: nao e nem disponivel nem parada.
+      if (e != "parada" && e != "desconhecida") { tot[s]++; if (e == "ocupada" || e == "executando" || e == "ociosa") oc[s]++ }
       # Tempo em esperando = soma dos intervalos entre passadas consecutivas da mesma sessao
       # cuja passada anterior estava em "esperando" (o log nao guarda o intervalo).
       if ((s in pe) && pe[s] == "esperando") esp[s] += $1 - pt[s]

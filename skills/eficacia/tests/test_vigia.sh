@@ -40,7 +40,7 @@ PID_MORTO=99999999   # acima do pid_max (4194304): nunca existe
 
 # Fixtures:
 #  alfa : waiting ha 20 min (ESPERANDO), updatedAt fresco (nao pode contar como batimento)
-#  beta : busy agora, sem transcript (OCUPADA)
+#  beta : busy agora, sem transcript (DESCONHECIDA: nem ocupada nem travada, A2)
 #  gama : esperada, pid morto (MORTA, so com config)
 #  delta: busy, arquivo de parada (PARADA, nunca desvio)
 #  eps  : busy, transcript velho de 40 min (TRAVADA)
@@ -81,7 +81,7 @@ assert_eq "$(wc -l < "$SANDBOX/avisos.txt" | tr -d ' ')" "3" "segunda passada ig
 echo "== log.tsv"
 st_de() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$ST/log.tsv"; }
 assert_eq "$(st_de alfa)" "esperando" "log: alfa esperando"
-assert_eq "$(st_de beta)" "ocupada" "log: beta ocupada"
+assert_eq "$(st_de beta)" "desconhecida" "log: beta sem transcript registra desconhecida (A2)"
 assert_eq "$(st_de gama)" "morta" "log: gama morta"
 assert_eq "$(st_de delta)" "parada" "log: delta parada"
 assert_eq "$(st_de eps)" "travada" "log: eps travada"
@@ -238,17 +238,49 @@ touch -d "40 minutes ago" "$EBU/home/.claude/sessions/bmtime.json"
 printf '{"pid":%s,"name":"wrec","cwd":"%s","status":"waiting","statusUpdatedAt":%s}\n' \
   "$PID_VIVO" "$EBU/work/wrec" "$NOW_MS" > "$EBU/home/.claude/sessions/wrec.json"
 out="$(env $EBU_ENV bash "$VIGIA" check --dry-run 2>&1)"
-assert_has "$out" "TRAVADA: bfora" "q: busy sem transcript e status de 40 min alarma TRAVADA"
-assert_has "$out" "TRAVADA: bmtime" "r: busy sem transcript e sem status envelhece pelo mtime e alarma"
+assert_not "$out" "TRAVADA: bfora" "q: busy sem transcript na primeira vez vista e desconhecida, nao TRAVADA (A2)"
+assert_not "$out" "TRAVADA: bmtime" "r: busy sem transcript e sem status, primeira vez vista, nao alarma (A2)"
 assert_not "$out" "TRAVADA: bdentro" "s: busy sem transcript e status recente nao alarma"
 env $EBU_ENV bash "$VIGIA" check >/dev/null 2>&1
 st_bu() { awk -F'\t' -v s="$1" '$2==s{v=$3} END{print v}' "$EBU/state/bigtech-eficacia/log.tsv"; }
-assert_eq "$(st_bu bfora)" "travada" "t: log: busy sem transcript acima do limiar registra travada"
-assert_eq "$(st_bu bdentro)" "ocupada" "u: log: busy sem transcript recente segue ocupada"
+assert_eq "$(st_bu bfora)" "desconhecida" "t: log: busy sem transcript na primeira vez registra desconhecida"
+assert_eq "$(st_bu bdentro)" "desconhecida" "u: log: busy sem transcript registra desconhecida, nunca ocupada sem transcript"
 
 echo "== rotulo pt-br: espera recente (DA-89)"
 assert_has "$out" "aguardando recente" "v: rotulo de waiting recente em pt-br"
 assert_not "$out" "waiting recente" "w: sem o rotulo em ingles"
+
+echo "== futuro nos dois relogios (A1): waiting/idle nunca silenciam; conta da primeira vez vista"
+EFU="$SANDBOX/futuro"
+mkdir -p "$EFU/home/.claude/sessions" "$EFU/home/.claude/projects" "$EFU/conf/bigtech"
+EFU_ENV="HOME=$EFU/home XDG_STATE_HOME=$EFU/state XDG_CONFIG_HOME=$EFU/conf"
+printf '{"limiar_espera_min":0,"limiar_ociosa_min":0}\n' > "$EFU/conf/bigtech/eficacia.json"
+# statusUpdatedAt e mtime da sessao, ambos 1 h no futuro (relogio adiantado ao gravar)
+for s in fwait:waiting fidle:idle; do
+  printf '{"pid":%s,"name":"%s","cwd":"%s","status":"%s","statusUpdatedAt":%s}\n' \
+    "$PID_VIVO" "${s%%:*}" "$EFU/work/${s%%:*}" "${s##*:}" $(( NOW_MS + 3600*1000 )) > "$EFU/home/.claude/sessions/${s%%:*}.json"
+  touch -d "@$(( EPOCHSECONDS + 3600 ))" "$EFU/home/.claude/sessions/${s%%:*}.json"
+done
+env $EFU_ENV bash "$VIGIA" check >/dev/null 2>&1   # primeira passada: registra a primeira vez vista
+sleep 1
+out="$(env $EFU_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "ESPERANDO: fwait" "A1a: waiting com datas no futuro alarma ESPERANDO (idade da primeira vez vista)"
+assert_has "$out" "OCIOSA: fidle" "A1b: idle com datas no futuro alarma OCIOSA (idade da primeira vez vista)"
+
+echo "== busy sem transcript (A2): desconhecida, sem TRAVADA falso na primeira vez vista"
+EBT="$SANDBOX/busyt"
+mkdir -p "$EBT/home/.claude/sessions" "$EBT/home/.claude/projects" "$EBT/conf/bigtech"
+EBT_ENV="HOME=$EBT/home XDG_STATE_HOME=$EBT/state XDG_CONFIG_HOME=$EBT/conf"
+printf '{"limiar_travada_min":0}\n' > "$EBT/conf/bigtech/eficacia.json"
+# busy vivo, sem transcript, statusUpdatedAt de 40 min (turno longo sem trocar de status)
+printf '{"pid":%s,"name":"bvivo","cwd":"%s","status":"busy","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EBT/work/bvivo" $(( NOW_MS - 40*60*1000 )) > "$EBT/home/.claude/sessions/bvivo.json"
+out="$(env $EBT_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_not "$out" "TRAVADA: bvivo" "A2a: busy sem transcript na primeira vez vista nao alarma TRAVADA"
+env $EBT_ENV bash "$VIGIA" check >/dev/null 2>&1
+sleep 1
+out="$(env $EBT_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "TRAVADA: bvivo" "A2b: busy sem transcript com status inalterado alem do limiar alarma TRAVADA"
 
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
