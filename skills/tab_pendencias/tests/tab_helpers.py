@@ -4,7 +4,7 @@ import sys
 
 # Permite `import todo_lib` / `import todo_sync` / etc. ao rodar pytest de
 # qualquer cwd: os modulos moram em tools/ (layout monorepo), um nivel acima
-# de tests/, nao no mesmo diretorio (diferenca do antigo ~/.claude/githooks/,
+# de tests/, nao no mesmo diretorio (diferenca do antigo layout de hooks globais,
 # onde tudo ficava plano no mesmo dir das tests).
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
@@ -20,8 +20,8 @@ ENV_GIT_TESTE = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t"
 def git_init_isolado(cwd):
     """`git init` + desliga hook LOCAL a este repo de fixture (HOOKISO-1).
 
-    Esta maquina tem `core.hooksPath` GLOBAL (`~/.gitconfig`) apontando para
-    `~/.claude/githooks/` -- sem esta protecao, todo `git commit` num repo
+    Esta maquina tem `core.hooksPath` GLOBAL apontando para
+    hooks globais -- sem esta protecao, todo `git commit` num repo
     temporario de teste dispara o hook AMBIENTE de verdade por baixo dos
     panos (potencialmente uma versao DIVERGENTE do script sob teste, ver
     MIG-DIFF na INBOX do TODO.md), escrevendo em

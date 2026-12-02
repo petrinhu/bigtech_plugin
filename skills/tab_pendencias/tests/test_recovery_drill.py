@@ -66,7 +66,7 @@ def test_settings_absolute_path_rejected(tmp_path):
                 "SessionStart": [{
                     "hooks": [{
                         "type": "command",
-                        "command": "python3 /home/someone/.claude/hooks/x.py",
+                        "command": "python3 /opt/example/hooks/x.py",
                     }]
                 }]
             }

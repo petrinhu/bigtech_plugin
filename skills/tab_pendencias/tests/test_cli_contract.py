@@ -47,8 +47,8 @@ def _repo(tmp_path, status_v12="⏳ Pendente"):
     """Repo git com TODO.md de 1 item (V-12); devolve (root, todo_path, base_sha).
 
     HOOKISO-1: usa `git_init_isolado` (conftest.py), nao `git init` cru --
-    esta maquina tem `core.hooksPath` GLOBAL apontando para
-    `~/.claude/githooks/`, e sem a protecao cada commit feito aqui
+    esta maquina tem o `core.hooksPath` GLOBAL apontando para
+    hooks globais, e sem a protecao cada commit feito aqui
     dispararia o hook AMBIENTE de verdade por baixo dos panos."""
     _git_init_isolado(tmp_path)
     todo = tmp_path / "TODO.md"
@@ -200,8 +200,8 @@ def test_freshness_exit0_mesmo_com_aviso_real(tmp_path):
 
 # ------------------------------ HOOKISO-1: prova da protecao -------------------
 #
-# Esta maquina tem `core.hooksPath` GLOBAL (`~/.gitconfig`) apontando para
-# `~/.claude/githooks/` -- sem `git_init_isolado` (conftest.py), o commit
+# Esta maquina tem `core.hooksPath` GLOBAL apontando para
+# hooks globais -- sem `git_init_isolado` (conftest.py), o commit
 # abaixo (toca codigo E cita V-12, o gatilho mais forte que existe) faria o
 # hook AMBIENTE de verdade escrever em `$GIT_DIR/todo-freshness.log` por
 # baixo dos panos. Prova positiva: o arquivo nao existe depois do commit.
