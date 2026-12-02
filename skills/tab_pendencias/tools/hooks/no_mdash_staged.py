@@ -214,7 +214,14 @@ def main() -> int:
         publico, aviso_optin = modulo.carregar_optin(repo_root)
         if aviso_optin:
             print(f"no_mdash_staged: {aviso_optin}", file=sys.stderr)
-        candidatos = [f for f in staged if modulo.decidir(f, publico, f)[0]]
+        candidatos = []
+        excluidos = []
+        for f in staged:
+            ok, motivo = modulo.decidir(f, publico, f)
+            if ok:
+                candidatos.append(f)
+            else:
+                excluidos.append((f, motivo))
     else:
         arquivo_optin = os.path.join(
             repo_root, getattr(modulo, "ARQUIVO_OPTIN", ".no_mdash.json")
@@ -230,6 +237,7 @@ def main() -> int:
             return 1
         # Same call as before the opt-in existed (no file, old canon).
         candidatos = [f for f in staged if modulo.is_user_facing(f)]
+        excluidos = []
     encontrados = len(candidatos)
     analisados = 0
     falharam = 0
@@ -273,6 +281,16 @@ def main() -> int:
             f"no_mdash_staged: 0 user-facing file(s) among {len(staged)} "
             f"staged file(s); no content scanned by the dash gate."
         )
+
+    # Com nada analisado, diz quem ficou de fora e por que (no maximo 20 linhas;
+    # o resto vira "+N"). So stdout, depois da linha de contagem. Aditivo: nao muda
+    # codigo de saida nem a linha de contagem.
+    if analisados == 0 and excluidos:
+        print("no_mdash_staged: files outside the gate (not scanned):")
+        for caminho, motivo in excluidos[:20]:
+            print(f"  {caminho}: {motivo}")
+        if len(excluidos) > 20:
+            print(f"  +{len(excluidos) - 20} file(s) outside the list")
 
     if analisados + falharam != encontrados:
         print(
