@@ -2,6 +2,7 @@
 """Lib compartilhada dos hooks de TDD (guard + runner)."""
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -106,9 +107,46 @@ _DEFAULTS = {
 }
 
 
+def _is_str_or_none(v) -> bool:
+    return v is None or isinstance(v, str)
+
+
+def _is_str_list(v) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def _is_timeout(v) -> bool:
+    # null = sem limite (o main ja tratava assim). Negativo, NaN e inf nao sao
+    # timeout valido: NaN/inf quebrariam subprocess.run no runner.
+    if v is None:
+        return True
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v) and v >= 0)
+
+
+# Tipo esperado de cada campo LIDO pelo guard/runner (enabled e lido so como
+# `is False` em load_config, strict nao e lido: ambos ficam fora de proposito).
+# Campo com tipo errado vira motivo de config invalida (aviso ao usuario).
+_TIPOS = {
+    "timeout_sec": (_is_timeout, "numero >= 0 ou null"),
+    "fast_command": (_is_str_or_none, "string ou null"),
+    "test_command": (_is_str_or_none, "string ou null"),
+    "exclude_globs": (_is_str_list, "lista de strings"),
+    "production_globs": (_is_str_list, "lista de strings"),
+    "test_globs": (_is_str_list, "lista de strings"),
+}
+
+
 def resolve_config(raw: dict) -> dict:
+    for campo, (ok, esperado) in _TIPOS.items():
+        if campo in raw and not ok(raw[campo]):
+            raise ValueError(
+                f"campo '{campo}' com tipo errado (esperado {esperado}): "
+                f"{raw[campo]!r}")
     cfg = dict(_DEFAULTS)
     preset = raw.get("preset")
+    if preset and not isinstance(preset, str):
+        raise ValueError(f"campo 'preset' deve ser string: {preset!r}")
     if preset:
         if preset not in PRESETS:
             raise ValueError(f"preset desconhecido: {preset}")
@@ -149,6 +187,8 @@ def load_config(start_dir: str):
         return None, None, f"JSON invalido em {config_path}: {e}"
     except Exception:
         return None, None, None
+    if not isinstance(raw, dict):
+        return None, None, f"{config_path}: a raiz deve ser um objeto JSON"
     if raw.get("enabled") is False:
         return None, None, None
     try:
