@@ -291,3 +291,6 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Fixado na mesma versao do gitleaks local (8.30.1): o padrao do action
+          # (8.24.3) nao conhece [[allowlists]] e ignora a allowlist estreita.
+          GITLEAKS_VERSION: "8.30.1"
