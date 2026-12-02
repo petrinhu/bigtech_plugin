@@ -620,9 +620,10 @@ def _find_inbox_region(lines: list[str]) -> tuple[int | None, int | None]:
 
 
 def _build_residual_text(text: str, candidate: WorkCandidate,
-                         route: str) -> str:
+                         route: str, new_line: str | None = None) -> str:
     lines = text.split("\n")
-    new_line = _build_inbox_line(candidate, route)
+    if new_line is None:
+        new_line = _build_inbox_line(candidate, route)
     # preservar terminator CRLF se o arquivo usa
     sample = next((ln for ln in lines if ln.endswith("\r")), None)
     if sample is not None and not new_line.endswith("\r"):
@@ -685,6 +686,33 @@ def _strip_inbox_id(text: str, item_id: str) -> str:
                 raw = s[2:].strip()
                 head, sep, _rest = raw.partition(":")
                 if sep and head.strip() == iid:
+                    continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _strip_inbox_id_classifiable(text: str, item_id: str) -> str:
+    """Como _strip_inbox_id, mas so remove linhas classificaveis (sem bloco
+    [triage ...] valido). Usado pelo --drain apos o intake: o residual com
+    triagem valida gravado pelo proprio intake tem o mesmo id da origem e
+    nao pode ser apagado junto com ela.
+    """
+    iid = (item_id or "").strip()
+    if not iid or iid in ("-", PLACEHOLDER):
+        return text
+    lines = text.split("\n")
+    heading, end = _find_inbox_region(lines)
+    if heading is None:
+        return text
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if heading < i < end:
+            s = line.lstrip(L.BOM).strip().rstrip("\r")
+            if s.startswith("- "):
+                raw = s[2:].strip()
+                head, sep, rest = raw.partition(":")
+                triagem_valida = L.parse_triage_metadata(rest.strip())["valid"]
+                if sep and head.strip() == iid and not triagem_valida:
                     continue
         out.append(line)
     return "\n".join(out)
@@ -1888,8 +1916,9 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
     if route == ROUTE_LOCAL_INTEGRATION:
         _write_journal(candidate, journal_dir)
         novo = _build_l0_text(text, table, candidate)
-        # TAB-ADD-007: apos montar a linha, limpa residual com o mesmo id
-        novo = _strip_inbox_id(novo, (candidate.item_id or "").strip())
+        # TAB-ADD-007: apos montar a linha, limpa residual com o mesmo id.
+        # So linhas sem [triage] valido: residual valido de mesmo id sobrevive.
+        novo = _strip_inbox_id_classifiable(novo, (candidate.item_id or "").strip())
         ok, motivo = _provar_invariantes(
             novo, old_table=table, route=route,
             expected_item_delta=1, preserve_raw_ids=True,
@@ -1959,8 +1988,9 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
             preserve_except = None
             use_preserve_raw = False
 
-        # TAB-ADD-007: strip residual com o mesmo id antes da prova/escrita
-        novo = _strip_inbox_id(novo, (candidate.item_id or "").strip())
+        # TAB-ADD-007: strip residual com o mesmo id antes da prova/escrita;
+        # so linhas sem [triage] valido (residual valido de mesmo id sobrevive).
+        novo = _strip_inbox_id_classifiable(novo, (candidate.item_id or "").strip())
 
         ok, motivo = _provar_invariantes(
             novo, old_table=table, route=effective_route,
@@ -2007,7 +2037,18 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
 
     if route in (ROUTE_NEEDS_TRIAGE, ROUTE_NEEDS_LEADER_DECISION):
         _write_journal(candidate, journal_dir)
-        novo = _build_residual_text(text, candidate, route)
+        # A linha do residual e construida uma unica vez e validada ANTES da
+        # escrita: sem [triage] valido o drain falha com a TODO intacta. Checar
+        # so depois de gravar deixaria a linha sem triagem na TODO e, com um
+        # residual antigo valido de mesmo id na INBOX, o strip pos-intake
+        # apagaria o residual novo sem erro.
+        linha = _build_inbox_line(candidate, route)
+        triagem = L.parse_triage_metadata(linha.partition(":")[2].strip())
+        if not triagem["valid"]:
+            raise IntakeError(
+                "residual INBOX gravado sem metadado [triage] valido"
+            )
+        novo = _build_residual_text(text, candidate, route, new_line=linha)
         ok, motivo = _provar_invariantes(
             novo, old_table=table, route=route,
             expected_item_delta=0, preserve_raw_ids=True,
@@ -2024,25 +2065,19 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
         )
         if not ok:
             raise IntakeError(f"invariante falhou apos escrita: {motivo}")
-        # metadado residual parseavel
-        entries = L.inbox_entries(escrito)
-        iid = (candidate.item_id or "").strip()
-        found = None
-        for e in entries:
-            if iid and e.get("id") == iid:
-                found = e
-                break
-            if candidate.candidate_id in (e.get("description") or ""):
-                found = e
-                break
-        if found is None or not found["triage"]["valid"]:
+        # Identifica pela linha exata que este drain gravou (conteudo), nao
+        # pela ultima ou primeira casagem por id: a INBOX pode ter residual
+        # antigo de mesmo id.
+        gravadas = {ln.rstrip("\r") for ln in escrito.split("\n")}
+        if linha.rstrip("\r") not in gravadas:
             raise IntakeError(
-                "residual INBOX gravado sem metadado [triage] valido"
+                "residual INBOX gravado nao confere com a linha construida"
             )
+        iid = (candidate.item_id or "").strip() or PLACEHOLDER
         J.mark_done(journal_dir, candidate.candidate_id)
         report_lines.append(
-            f"{route}: residual INBOX id={found.get('id')!r} "
-            f"reason={found['triage']['fields'].get('reason')}"
+            f"{route}: residual INBOX id={iid!r} "
+            f"reason={triagem['fields'].get('reason')}"
         )
         report = "\n".join(report_lines) + "\n"
         return IntakeResult(
@@ -2352,7 +2387,7 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         stripped = _strip_inbox_raw(cur, e.get("raw") or "")
         src_key = _judgment_key_for_entry(e)
         if src_key and src_key not in ("-", PLACEHOLDER):
-            stripped = _strip_inbox_id(stripped, src_key)
+            stripped = _strip_inbox_id_classifiable(stripped, src_key)
         if stripped != cur:
             ok, motivo = _escrever_atomico(todo_path, stripped)
             if not ok:
