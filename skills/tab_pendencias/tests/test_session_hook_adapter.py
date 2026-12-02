@@ -86,17 +86,15 @@ def test_run_hook_fail_open_continue_true():
     assert out.get("continue") is True
 
 
-@pytest.mark.xfail(strict=True, reason="envelope: o hook da skill grava additionalContext dentro de hookSpecificOutput (tools/hooks/tab_pendencias_reminder.py:269), nao no topo; sem entrada no CHANGELOG, decisao do lider")
 def test_run_hook_emits_triage(tmp_path):
     root = _repo_with_classifiable(tmp_path)
     payload = json.dumps({"cwd": str(root)})
     out = hook.run_hook(payload, now=NOW)
     assert out["continue"] is True
-    ctx = out.get("additionalContext") or ""
+    ctx = out["hookSpecificOutput"]["additionalContext"]
     assert "TAB_TRIAGE_REQUIRED" in ctx
 
 
-@pytest.mark.xfail(strict=True, reason="envelope: additionalContext dentro de hookSpecificOutput, nao no topo; sem entrada no CHANGELOG, decisao do lider")
 def test_run_hook_cli_exit_zero(tmp_path):
     root = _repo_with_classifiable(tmp_path)
     script = os.path.join(HOOKS_DIR, "tab_pendencias_reminder.py")
@@ -111,7 +109,7 @@ def test_run_hook_cli_exit_zero(tmp_path):
     assert r.returncode == 0
     data = json.loads(r.stdout.strip())
     assert data["continue"] is True
-    assert "TAB_TRIAGE_REQUIRED" in (data.get("additionalContext") or "")
+    assert "TAB_TRIAGE_REQUIRED" in data["hookSpecificOutput"]["additionalContext"]
 
 
 def test_adapter_has_no_business_predicates():
