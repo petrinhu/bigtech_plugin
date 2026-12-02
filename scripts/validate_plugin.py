@@ -523,7 +523,10 @@ def run(
     else:
         for path in collect_personal_files(root):
             rel = path.relative_to(root).as_posix()
-            text = path.read_text(encoding="utf-8", errors="replace")
+            bruto = path.read_bytes()
+            if b"\x00" in bruto[:8192]:  # binario (PNG, PDF, ...): nao e texto para varrer
+                continue
+            text = bruto.decode("utf-8", errors="replace")
             dims["personal"].violations.extend(
                 check_regex_dim(rel, text.splitlines(), re_pessoal)
             )

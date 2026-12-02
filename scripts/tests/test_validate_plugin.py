@@ -384,3 +384,36 @@ def test_sem_arquivo_de_termos_dimensao_pessoal_fica_skipped(tmp_path):
 
     assert pessoal.status() == "SKIPPED", _relatorio(tmp_path)
     assert code == 0
+
+
+# --- Termo pessoal em arquivo versionado fora de docs/house; binario fica fora ---
+
+
+def test_reprova_termo_pessoal_em_readme_versionado(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    _write(tmp_path / "README.md", "Projeto termo-exemplo-a de teste.\n")
+    _git_add(tmp_path, "skills/demo/SKILL.md", "README.md")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_reprova_termo_pessoal_em_docs_campanha_versionado(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    _write(tmp_path / "docs/campanha/relatorio.md", "Medido em termo-exemplo-b.\n")
+    _git_add(tmp_path, "skills/demo/SKILL.md", "docs/campanha/relatorio.md")
+
+    assert _exit_code(tmp_path) == 1, _relatorio(tmp_path)
+
+
+def test_binario_versionado_com_termo_nao_e_varrido(tmp_path):
+    _git_init(tmp_path)
+    _write(tmp_path / "skills/demo/SKILL.md", SKILL_LIMPA)
+    (tmp_path / "docs/campanha").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "docs/campanha/captura.bin").write_bytes(
+        b"\x89PNG\x00\x00termo-exemplo-c\x00\x01"
+    )
+    _git_add(tmp_path, "skills/demo/SKILL.md", "docs/campanha/captura.bin")
+
+    assert _exit_code(tmp_path) == 0, _relatorio(tmp_path)
