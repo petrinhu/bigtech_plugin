@@ -133,7 +133,8 @@ def _ctest_registrado(root):
         except OSError:
             continue
         for linha in texto.splitlines():
-            if CTEST_REG.search(linha.split("#", 1)[0]):
+            # Literal de string sai antes do comentario: add_test( dentro de "..." nao conta.
+            if CTEST_REG.search(re.sub(r'"[^"]*"', '""', linha).split("#", 1)[0]):
                 return True
     return False
 
@@ -156,14 +157,17 @@ def _ha_testes_python(root):
 
 
 def _python_de_teste(root, arquivos):
-    """pyproject/setup.py so vira stack de teste se declarar pytest ou se houver testes Python.
+    """pyproject.toml, setup.py ou requirements*.txt so vira stack de teste se declarar pytest
+    (fora de comentario) ou se houver testes Python no repo.
 
-    Um pyproject de ferramentas (ruff, maturin, black) nao e stack de teste."""
+    Um arquivo de ferramentas ou de biblioteca (ruff, maturin, black, requests) nao e stack de teste.
+    Quando nao ha outra stack, o marcador Python basta: ver _detect."""
     for n in arquivos:
         try:
             with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
-                if re.search(r"\bpytest\b", f.read(), re.IGNORECASE):
-                    return True
+                for linha in f:
+                    if re.search(r"\bpytest\b", linha.split("#", 1)[0], re.IGNORECASE):
+                        return True
         except OSError:
             continue
     return bool(arquivos) and _ha_testes_python(root)
@@ -179,11 +183,6 @@ def _detect(root):
         c = sum(f.endswith(".c") for f in files)
         cpp = sum(f.endswith((".cpp", ".cc", ".cxx")) for f in files)
         found.append("c" if c > cpp else "cpp")
-    arquivos_py = [n for n in ("pyproject.toml", "setup.py") if has(n)]
-    arquivos_py += [n for n in names if n.startswith("requirements") and n.endswith(".txt")
-                    and has(n)]
-    if has("pytest.ini") or _python_de_teste(root, arquivos_py):
-        found.append("python")
     if has("package.json"):
         pkg = _read_json(os.path.join(root, "package.json"))
         deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
@@ -204,10 +203,19 @@ def _detect(root):
         found.append("rust")
     if any(n.endswith((".sln", ".csproj")) for n in names):
         found.append("dotnet")
+    # Python: pytest.ini ou pyproject/setup/requirements que declare pytest ou tenha testes.
+    # Sem outra stack, um marcador Python basta (projeto novo, antes do primeiro teste).
+    sem_runner = ("node-sem-runner", "php-sem-phpunit")
+    arquivos_py = [n for n in ("pyproject.toml", "setup.py") if has(n)]
+    arquivos_py += [n for n in names if n.startswith("requirements") and n.endswith(".txt")
+                    and has(n)]
+    if has("pytest.ini") or _python_de_teste(root, arquivos_py) or (
+            arquivos_py and not any(k not in sem_runner for k in found)):
+        found.append("python")
     if not found:
         return None, "no recognized stack marker at the root"
     # Marcadores sem runner (npm init placeholder, composer sem phpunit) nao contam como stack.
-    prontos = [k for k in found if k not in ("node-sem-runner", "php-sem-phpunit")]
+    prontos = [k for k in found if k not in sem_runner]
     if not prontos:
         return None, f"{found[0]}: no test runner declared"
     if len(prontos) > 1:

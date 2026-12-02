@@ -504,3 +504,45 @@ def test_ctest_marker_commented_add_test_is_not_registration(tmp_path):
     r = _run("propose", str(tmp_path))
     assert r.returncode == 3, r.stdout
     assert "CTest" in r.stderr, r.stderr
+
+
+# --- revisao 4 TDS-5: comentarios no gate Python, marcador Python solo, add_test em string ---
+
+def test_cmake_with_requirements_pytest_in_comment_is_cpp_ctest(tmp_path):
+    # Vermelho antes: "# pytest" em comentario contava como declaracao de pytest.
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "requirements.txt", "ruff\n# pytest\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_cmake_with_pyproject_pytest_in_comment_is_cpp_ctest(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
+    _touch(tmp_path, "src/a.cpp")
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\n# [tool.pytest.ini_options]\n")
+    assert _propose(tmp_path)["preset"] == "cpp-ctest"
+
+
+def test_solo_pyproject_tool_only_is_python_pytest(tmp_path):
+    # Vermelho antes: sem outra stack, o marcador Python basta (como na 2.3.11).
+    _touch(tmp_path, "pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_solo_setup_py_is_python_pytest(tmp_path):
+    _touch(tmp_path, "setup.py", "from setuptools import setup\nsetup(name='x')\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_solo_requirements_tool_only_is_python_pytest(tmp_path):
+    _touch(tmp_path, "requirements.txt", "ruff==0.4.4\n")
+    assert _propose(tmp_path)["preset"] == "python-pytest"
+
+
+def test_cmake_with_add_test_inside_string_is_not_registration(tmp_path):
+    # Vermelho antes: o regex casava add_test( dentro de literal de string.
+    _touch(tmp_path, "CMakeLists.txt", 'string(APPEND msg "add_test(")\n')
+    _touch(tmp_path, "src/a.cpp")
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3, r.stdout
+    assert "CTest" in r.stderr, r.stderr
