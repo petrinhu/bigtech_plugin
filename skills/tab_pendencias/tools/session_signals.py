@@ -161,8 +161,10 @@ _SESSION_START_SIGNALS = (
     "TAB_VERIFICATION_AGING",
     # orfao de journal de intake. Decisao de produto em 19/08/2026: alinhar com
     # a letra do plano de campanha, que atribui a deteccao de orfaos ao
-    # SessionStart (docs/campanha/PLANO-MELHORIA-...-2026-08-16.md, regra 4 do
-    # journal write-ahead e tick 3 da revisao). A escolha foi ZERO
+    # SessionStart (docs/campanha/PLANO-MELHORIA-...-2026-08-16.md, tick 3 da
+    # revisao; o journal write-ahead e descrito em
+    # skills/tab_pendencias/references/intake-e-inbox.md, secao "--add", e em
+    # tools/intake_journal.py). A escolha foi ZERO
     # repeticao; trade-off aceito e explicito: orfao que NASCE no meio da
     # sessao so aparece na sessao seguinte.
     "TAB_INTAKE_RECOVERY_REQUIRED",
@@ -414,7 +416,9 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
         )
 
     # --- TRIAGE: classifiable OU residual aged OU concurrent
-    # (NAO inbox_count>=3 so de leader novos -- ADR-0002 F9 refinado) ---
+    # (NAO inbox_count>=3 so de leader novos -- ADR-0002 F9 refinado, ver
+    # skills/tab_pendencias/references/sinais-de-frescor.md, secao "What does
+    # not trigger TAB_TRIAGE_REQUIRED"; o ADR-0002 e do produto standalone) ---
     triage_reasons = []
     if classifiable:
         triage_reasons.append(f"classifiable={len(classifiable)}")

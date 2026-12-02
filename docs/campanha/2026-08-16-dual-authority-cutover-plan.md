@@ -6,6 +6,8 @@
 **Runbook-mãe:** `PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md` PHASE 11.  
 **Status desta fatia:** plano versionado. Instalação viva **intocada**.
 
+> **Nota de estado (2026-12-01):** o segundo host foi removido na versão 2.0.0 (ver `CHANGELOG.md`). Os passos que citam segundo host (Passo G e menções correlatas) são históricos e não devem ser executados.
+
 ## 0. Decisão autônoma (confirmar retroativamente)
 
 **Canário futuro. Zero cutover real agora.**

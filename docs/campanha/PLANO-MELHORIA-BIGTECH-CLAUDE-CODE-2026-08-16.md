@@ -7,6 +7,8 @@
 
 > Este arquivo é um **runbook para Claude Code**. Não é uma coleção de sugestões. Cada fase possui pré-condições, medição, Definition of Done e gates de publicação.
 
+> **Nota de estado (2026-12-01):** campanha fechada. O segundo host foi removido na versão 2.0.0 (ver `CHANGELOG.md`). Toda menção a segundo host abaixo é histórica; não execute essas linhas. Use só o ramo Claude Code e o host git GitHub.
+
 ---
 
 ## Regra de interpretação dos modelos (Claude **e** segundo host, removido na 2.0.0; sem versão hardcoded)
