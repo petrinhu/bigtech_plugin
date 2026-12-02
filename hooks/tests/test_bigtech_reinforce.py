@@ -351,6 +351,12 @@ def test_subprocess_tipo_invalido_exit_0(tmp_path, payload):
     _assert_silencioso_ou_json(proc.returncode, proc.stdout)
 
 
+# Windows nao remove diretorio que e o cwd de um processo vivo (WinError 32):
+# o cenario nao existe ali. Pular com motivo, sem enfraquecer a asercao no POSIX.
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows nao apaga diretorio que e o cwd de processo vivo; cenario impossivel la",
+)
 def test_subprocess_cwd_apagado_exit_0(tmp_path):
     # Processo filho herda um cwd ja removido do disco (caso real de F2).
     alvo = tmp_path / "apagado"
