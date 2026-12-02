@@ -2,6 +2,7 @@
 """Lib compartilhada dos hooks de TDD (guard + runner)."""
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -114,16 +115,20 @@ def _is_str_list(v) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
-def _is_number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+def _is_timeout(v) -> bool:
+    # null = sem limite (o main ja tratava assim). Negativo, NaN e inf nao sao
+    # timeout valido: NaN/inf quebrariam subprocess.run no runner.
+    if v is None:
+        return True
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v) and v >= 0)
 
 
-# Tipo esperado de cada campo lido pelo guard/runner. Campo com tipo errado
-# vira motivo de config invalida (aviso ao usuario), nao e ignorado em silencio.
+# Tipo esperado de cada campo LIDO pelo guard/runner (enabled e lido so como
+# `is False` em load_config, strict nao e lido: ambos ficam fora de proposito).
+# Campo com tipo errado vira motivo de config invalida (aviso ao usuario).
 _TIPOS = {
-    "enabled": (lambda v: isinstance(v, bool), "booleano"),
-    "strict": (lambda v: isinstance(v, bool), "booleano"),
-    "timeout_sec": (_is_number, "numero"),
+    "timeout_sec": (_is_timeout, "numero >= 0 ou null"),
     "fast_command": (_is_str_or_none, "string ou null"),
     "test_command": (_is_str_or_none, "string ou null"),
     "exclude_globs": (_is_str_list, "lista de strings"),
@@ -140,7 +145,7 @@ def resolve_config(raw: dict) -> dict:
                 f"{raw[campo]!r}")
     cfg = dict(_DEFAULTS)
     preset = raw.get("preset")
-    if preset is not None and not isinstance(preset, str):
+    if preset and not isinstance(preset, str):
         raise ValueError(f"campo 'preset' deve ser string: {preset!r}")
     if preset:
         if preset not in PRESETS:

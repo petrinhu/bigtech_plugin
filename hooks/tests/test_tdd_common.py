@@ -1,7 +1,9 @@
 import json
+import math
 import os
 import sys
 
+import pytest
 import tdd_common as c
 
 
@@ -292,3 +294,46 @@ def test_classify_linux_separator_still_correct():
     assert c.classify("tests/test_foo.py", cfg) == "test"
     assert c.classify("src/foo.py", cfg) == "production"
     assert c.classify("README.md", cfg) == "ignored"
+
+
+# CONS-R10: valores que o main aceitava (sem aviso) continuam aceitos. Campos
+# nao lidos e chaves desconhecidas nao sao checadas por tipo.
+
+@pytest.mark.parametrize("extra", [
+    {"timeout_sec": None},
+    {"timeout_sec": 60},
+    {"timeout_sec": 60.5},
+    {"timeout_sec": 0},
+    {"enabled": None},
+    {"enabled": 0},
+    {"enabled": "false"},
+    {"strict": None},
+    {"strict": "sim"},
+    {"test_command": None, "fast_command": None},
+    {"preset": None},
+    {"preset": ""},
+    {"preset": False},
+    {"campo_desconhecido": [1, {"x": 2}]},
+])
+def test_load_config_valor_que_main_aceitava_nao_avisa(tmp_path, extra):
+    raw = {"preset": "python-pytest", **extra}
+    root = _make_project(tmp_path, raw)
+    got_root, cfg, motivo = c.load_config(str(root))
+    assert motivo is None
+    assert got_root == os.path.realpath(str(root))
+    assert cfg is not None
+
+
+def test_load_config_timeout_null_mantem_sem_limite(tmp_path):
+    root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": None})
+    _, cfg, motivo = c.load_config(str(root))
+    assert motivo is None
+    assert cfg["timeout_sec"] is None
+
+
+@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, -5, "30", True])
+def test_load_config_timeout_invalido_avisa(tmp_path, valor):
+    root = _make_project(tmp_path, {"preset": "python-pytest", "timeout_sec": valor})
+    _, cfg, motivo = c.load_config(str(root))
+    assert cfg is None
+    assert "timeout_sec" in motivo

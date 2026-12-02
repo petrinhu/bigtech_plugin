@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 
+import pytest
 import tdd_common as c
 import tdd_guard as g
 
@@ -295,6 +296,14 @@ def test_guard_preset_desconhecido_avisa_em_json(tmp_path):
 
 def test_guard_campo_de_tipo_errado_avisa_em_json(tmp_path):
     _config_invalida(tmp_path, json.dumps({"timeout_sec": "30"}))
+    proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
+    _assert_aviso_json_guard(proc)
+    assert "timeout_sec" in json.loads(proc.stdout)["systemMessage"]
+
+
+@pytest.mark.parametrize("valor", ["NaN", "Infinity", "-Infinity", "-5"])
+def test_guard_timeout_nao_finito_ou_negativo_avisa_em_json(tmp_path, valor):
+    _config_invalida(tmp_path, f'{{"timeout_sec": {valor}}}')
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     _assert_aviso_json_guard(proc)
     assert "timeout_sec" in json.loads(proc.stdout)["systemMessage"]
