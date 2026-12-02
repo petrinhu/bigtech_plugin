@@ -458,8 +458,10 @@ def test_repo_com_alternates_funciona(tmp_path):
     _git(b, "init", "-q")
     _git(b, "symbolic-ref", "HEAD", "refs/heads/main")
     (b / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
-    (b / ".git" / "objects" / "info" / "alternates").write_text(
-        str(a / ".git" / "objects") + "\n", encoding="utf-8")
-    (b / ".git" / "refs" / "heads" / "main").write_text(sha + "\n", encoding="utf-8")
+    # Bytes com LF explicito: write_text no Windows gravaria CRLF, e o git nao
+    # remove o \r do alternates (CI 46959022448, windows-latest).
+    (b / ".git" / "objects" / "info" / "alternates").write_bytes(
+        (str(a / ".git" / "objects") + "\n").encode("utf-8"))
+    (b / ".git" / "refs" / "heads" / "main").write_bytes((sha + "\n").encode("utf-8"))
     assert git_cru.mensagem_commit(str(b)).startswith("feat: base A")
     assert git_cru.arquivos_do_commit(str(b)) == ["TODO.md"]
