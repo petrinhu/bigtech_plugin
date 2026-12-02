@@ -301,3 +301,71 @@ def test_lembrete_classificado_mantem_essencial(tmp_path, monkeypatch):
     ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
     for termo in ("BIGTECH ACTIVE (porte=early)", "Cosimo", "AskUserQuestion", "CLAUDE.md"):
         assert termo in ctx, termo
+
+
+# ---------------------------------------------------------------------------
+# TIPOS DE PAYLOAD INVALIDOS (F1, OT-A): cwd e prompt que nao sejam str sao
+# tratados como ausentes; os.getcwd() protegido; main inteiro fail-silent
+# (exit 0, stdout vazio ou JSON valido). Antes do fix, prompt=5 levantava
+# TypeError e cwd=5 levantava AttributeError -> exit 1.
+# ---------------------------------------------------------------------------
+PAYLOADS_TIPO_INVALIDO = (
+    {"prompt": 5, "cwd": "/tmp"},
+    {"cwd": 5},
+    {"cwd": ["x"]},
+    {"prompt": None},
+    {"prompt": ["montar o time c-level"], "cwd": {"a": 1}},
+)
+
+
+def _assert_silencioso_ou_json(rc, out):
+    assert rc == 0
+    if out:
+        json.loads(out)
+
+
+@pytest.mark.parametrize("payload", PAYLOADS_TIPO_INVALIDO)
+def test_main_tipo_invalido_nao_quebra(tmp_path, monkeypatch, payload):
+    monkeypatch.chdir(tmp_path)
+    rc, out = _run_main(monkeypatch, payload)
+    _assert_silencioso_ou_json(rc, out)
+
+
+def test_main_cwd_do_processo_apagado_exit_0(tmp_path, monkeypatch):
+    # Payload sem cwd: cai no os.getcwd(), que levanta se o diretorio foi apagado.
+    def _getcwd_apagado():
+        raise FileNotFoundError("cwd apagado")
+    monkeypatch.setattr(os, "getcwd", _getcwd_apagado)
+    rc, out = _run_main(monkeypatch, {"prompt": "montar o time c-level"})
+    _assert_silencioso_ou_json(rc, out)
+
+
+@pytest.mark.parametrize("payload", PAYLOADS_TIPO_INVALIDO)
+def test_subprocess_tipo_invalido_exit_0(tmp_path, payload):
+    proc = subprocess.run(
+        [sys.executable, r.__file__],
+        input=json.dumps(payload), text=True, capture_output=True,
+        cwd=str(tmp_path),
+    )
+    assert proc.returncode == 0, proc.stderr
+    _assert_silencioso_ou_json(proc.returncode, proc.stdout)
+
+
+def test_subprocess_cwd_apagado_exit_0(tmp_path):
+    # Processo filho herda um cwd ja removido do disco (caso real de F2).
+    alvo = tmp_path / "apagado"
+    alvo.mkdir()
+    driver = (
+        "import os, subprocess, sys\n"
+        "os.chdir(sys.argv[1]); os.rmdir(sys.argv[1])\n"
+        "proc = subprocess.run([sys.executable, sys.argv[2]], input='{}', "
+        "text=True, capture_output=True)\n"
+        "sys.stdout.write(str(proc.returncode) + '|' + proc.stdout)\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", driver, str(alvo), r.__file__],
+        text=True, capture_output=True, cwd=str(tmp_path),
+    )
+    rc_str, _, out = proc.stdout.partition("|")
+    assert rc_str == "0", proc.stderr
+    _assert_silencioso_ou_json(0, out)
