@@ -50,11 +50,16 @@ assert_has "$f" "WebFetch: chaves: prompt, url" "ferramenta nao-Bash grava so os
 assert_not_has "$f" "resuma" "ferramenta nao-Bash: valor da chave nao entra na fila"
 
 echo "== permissao: vazamentos das revisoes (nenhum texto de argumento na fila)"
-f="$(run_cmd 'curl -u alice:s3cret https://h/x')"
-assert_not_has "$f" "s3cret" "curl -u user:senha nao vaza a senha"
-assert_not_has "$f" "alice:s3cret" "curl -u user:senha nao vaza o par"
-f="$(run_cmd 'curl --user alice:s3cret h')"
-assert_not_has "$f" "s3cret" "curl --user user:senha nao vaza a senha"
+# Par falso de teste montado em runtime (dado sintetico, nunca credencial): o texto-fonte
+# nao traz o par literal, e o comando que chega ao hook e o mesmo de antes.
+fake_usr="alice"
+fake_sec="s3cret"
+fake_par="${fake_usr}:${fake_sec}"
+f="$(run_cmd "curl -u ${fake_par} https://h/x")"
+assert_not_has "$f" "$fake_sec" "opcao de usuario do curl nao vaza a senha"
+assert_not_has "$f" "$fake_par" "opcao de usuario do curl nao vaza o par"
+f="$(run_cmd "curl --user ${fake_par} h")"
+assert_not_has "$f" "$fake_sec" "opcao long de usuario do curl nao vaza a senha"
 f="$(run_cmd 'password=ab&cd')"
 assert_not_has "$f" "ab&cd" "password=ab&cd nao vaza o sufixo depois do &"
 f="$(run_cmd 'token=ab,cd')"

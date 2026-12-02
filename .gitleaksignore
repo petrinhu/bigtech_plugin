@@ -1,2 +1,8 @@
 70d0918ca33efba896ac6ffd5fcb30875e331275:agents/security-engineer.md:generic-api-key:239
 e5af8809e7cfe75da4315d2e0c9de3c641c75ed6:agents/backend-engineer.md:generic-api-key:220
+# dados sinteticos de teste (par falso usuario:senha em test_hooks_fila.sh, commit dc47756); nao sao credenciais
+dc477563e5e25263fb7b718fef174a4b18226cc2:skills/eficacia/tests/test_hooks_fila.sh:curl-auth-user:53
+dc477563e5e25263fb7b718fef174a4b18226cc2:skills/eficacia/tests/test_hooks_fila.sh:curl-auth-user:54
+dc477563e5e25263fb7b718fef174a4b18226cc2:skills/eficacia/tests/test_hooks_fila.sh:curl-auth-user:55
+dc477563e5e25263fb7b718fef174a4b18226cc2:skills/eficacia/tests/test_hooks_fila.sh:curl-auth-user:56
+dc477563e5e25263fb7b718fef174a4b18226cc2:skills/eficacia/tests/test_hooks_fila.sh:curl-auth-user:57
