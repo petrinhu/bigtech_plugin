@@ -148,7 +148,7 @@ Use the **minimum viable** set.
 
 **TDD guard (arm it when the project starts):**
 - Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_init.py" write <project root>` once the project already has product code (for example, at the end of the scaffold, after the first production code and its test exist). Do not run it in an empty root. It creates `.claude/tdd-guard.json` with the preset of the detected language, an explicit test command and the stack's excludes (declarative UI, OS pass-through adapters, throwaway prototypes, one-off scripts, config and build, assets). It never overwrites an existing file.
-- Exit 3 (no preset for the stack): the stack is not detected yet in the root. Do not ask the user and do not invent a preset; run the command again later, once more product code exists.
+- Exit 3: if the root has no product code yet, run it again later without asking. If product code already exists, the stack has no preset: ask the user via AskUserQuestion to write the test command by hand (recommended) or leave the project without the guard. Do not invent a preset.
 - Do not approve the config yourself, and do not write the trust store. Show the user the exact line and ask them to run it in their own terminal (it needs a TTY and the typed root): `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_trust.py" approve <project root>`. Until the user approves, the guard stays inactive.
 - Commit `.claude/tdd-guard.json` with the project's first commit (`git add -f` when `.claude/` is ignored).
 - TDD here means behavior first, in short red-green-refactor cycles inside the slice, only for product logic (domain rules, endpoints, bug fixes), per `TESTES`. Keep the excluded paths declared in the file; widen an exclude only with the reason written next to it.
