@@ -5,7 +5,7 @@
   tdd_init.py write <root>     create <root>/.claude/tdd-guard.json; exit 3 if no
                                stack, exit 4 if the file already exists
 
-Never approves the config and never writes to ~/.claude/state.
+Never approves the config and never writes to the Claude config directory's state.
 """
 import json
 import os
