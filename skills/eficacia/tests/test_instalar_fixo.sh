@@ -3,6 +3,7 @@
 # grava VERSAO, aponta o service para a copia; status/check avisam copia velha; remover mostra
 # e apaga. HOME falso e systemctl stubado: o timer real nunca e tocado.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VIGIA="$DIR/bin/vigia.sh"
 FAILS=0

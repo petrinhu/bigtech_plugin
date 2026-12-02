@@ -21,8 +21,9 @@
 # minusculas (ate 20) que seja em si um segredo; e o caminho de file_path. O detalhe completo
 # fica no transcript da sessao indicada no cabecalho.
 #
-# Fila com modo errado: falha fechada. Sob o flock, se fila.md for symlink ou o chmod 600
-# falhar, NAO grava a entrada e escreve um aviso de uma linha em stderr. O JSON deny sai igual.
+# Fila com modo errado: falha fechada. Se fila.md ou .fila.lock for symlink, nao for arquivo do
+# dono, ou a pasta de estado nao for do dono em modo 700, NAO grava a entrada e escreve um aviso
+# curto em stderr (escreve_fila.py). O JSON deny sai igual.
 set -euo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
@@ -141,6 +142,8 @@ print("## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), nome))
 print("- PERMISSAO: %s: %s" % (ferr, resumo))
 '
 
+ESCREVE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py"
+
 BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_PERM" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || true)"
 
 falha() { printf 'eficacia: %s; entrada da permissao nao gravada\n' "$1" >&2; }
@@ -149,12 +152,7 @@ if [ -n "$BLOCO" ]; then
   if ! (
     umask 077
     mkdir -p "$STATE_DIR" || { falha "nao consegui criar a pasta de estado"; exit 1; }
-    exec 9>"$STATE_DIR/.fila.lock" || { falha "nao consegui abrir o lock"; exit 1; }
-    flock 9 || { falha "flock falhou"; exit 1; }
-    if [ -L "$STATE_DIR/fila.md" ]; then falha "fila.md e um symlink"; exit 1; fi
-    : >> "$STATE_DIR/fila.md" || { falha "nao consegui abrir fila.md"; exit 1; }
-    chmod 600 "$STATE_DIR/fila.md" || { falha "chmod 600 em fila.md falhou"; exit 1; }
-    printf '%s\n\n' "$BLOCO" >> "$STATE_DIR/fila.md" || { falha "escrita em fila.md falhou"; exit 1; }
+    printf '%s\n\n' "$BLOCO" | python3 -I "$ESCREVE" "$STATE_DIR/fila.md" || { falha "escrita em fila.md recusada"; exit 1; }
   ); then
     :
   fi

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Testes do vigia.sh (skill eficacia). Tudo num HOME temporario: nunca toca o HOME real.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VIGIA="$DIR/bin/vigia.sh"
 FAILS=0

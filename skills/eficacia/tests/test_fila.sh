@@ -2,6 +2,7 @@
 # Testes da fila das perguntas barradas, do registrar, do acordar que move, e do hook Stop.
 # Tudo num HOME temporario: nunca toca o HOME real.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK="$DIR/bin/hook_lider_dormindo.sh"
 STOP="$DIR/bin/hook_fim_turno.sh"

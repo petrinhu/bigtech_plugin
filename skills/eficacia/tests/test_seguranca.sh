@@ -2,6 +2,7 @@
 # Testes de seguranca da skill eficacia: sanitizador unico (controles C1 e bidi)
 # e git endurecido nas leituras de repo de terceiro. HOME temporario.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VIGIA="$DIR/bin/vigia.sh"
 FAILS=0

@@ -4,6 +4,7 @@
 # nenhum texto livre de argumento. Modo 600 garantido; symlink e chmod que falha nao gravam.
 # HOME e XDG_STATE_HOME em mktemp. Nunca cria a bandeira real.
 set -u
+umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK_PERM="$DIR/bin/hook_permissao.sh"
 HOOK_DORM="$DIR/bin/hook_lider_dormindo.sh"
@@ -25,6 +26,8 @@ mkdir -p "$HOME/.claude/sessions" "$STATE"
 
 DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
 DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
+# Entrada fixa do hook de permissao, usada fora de run_evt (que roda em subshell e nao exporta EVT).
+EVT_SEG='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"/tmp"}'
 
 # run_evt <tool_name> <tool_input-json>: zera a fila, roda o hook de permissao, devolve a fila.
 run_evt() {
@@ -89,7 +92,7 @@ linha="$(grep '^- PERMISSAO: ' "$FILA" | head -n1)"
 if [ "${#linha}" -le 200 ]; then pass "linha PERMISSAO com no maximo 200 caracteres (${#linha})"; else fail "linha PERMISSAO com ${#linha} caracteres"; fi
 
 echo "== permissao: deny JSON e identico ao de origin/main"
-out="$(printf '%s' "$EVT" | bash "$HOOK_PERM" 2>/dev/null)"; rc=$?
+out="$(printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" 2>/dev/null)"; rc=$?
 assert_eq "$rc" "0" "permissao: exit 0"
 assert_eq "$out" "$DENY_PERM" "permissao: saida deny exata"
 
@@ -108,15 +111,43 @@ if [ -L "$FILA" ]; then pass "permissao: symlink da fila nao foi trocado"; else 
 assert_has "$(cat "$SANDBOX/err")" "symlink" "permissao: aviso de symlink em stderr"
 rm -f "$FILA"
 
-echo "== permissao: chmod que falha nao grava e avisa em stderr"
-mkdir -p "$SANDBOX/stub"; printf '#!/bin/sh\nexit 1\n' > "$SANDBOX/stub/chmod"; chmod +x "$SANDBOX/stub/chmod"
-printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-out="$(printf '%s' "$EVT" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_PERM" 2>"$SANDBOX/err")"; rc=$?
-assert_eq "$rc" "0" "chmod falha: exit 0"
-assert_eq "$out" "$DENY_PERM" "chmod falha: saida deny identica"
-assert_eq "$(cat "$FILA")" "antigo" "chmod falha: nada gravado na fila"
-assert_has "$(cat "$SANDBOX/err")" "chmod" "chmod falha: aviso em stderr"
+
+echo "== permissao: fila que nao e arquivo regular (diretorio) nao grava e avisa em stderr"
+rm -f "$FILA"; mkdir "$FILA"
+out="$(printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" 2>"$SANDBOX/err")"; rc=$?
+assert_eq "$rc" "0" "fila nao regular: exit 0"
+assert_eq "$out" "$DENY_PERM" "fila nao regular: saida deny identica"
+assert_has "$(cat "$SANDBOX/err")" "fila.md" "fila nao regular: aviso em stderr"
+rmdir "$FILA"
+
+echo "== permissao: symlink para alvo NAO vazio nao e alterado (nem anexado)"
+rm -f "$FILA"; printf 'ALVO-ORIGINAL\n' > "$SANDBOX/alvo_nv"; chmod 640 "$SANDBOX/alvo_nv"; ln -s "$SANDBOX/alvo_nv" "$FILA"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "symlink nao vazio: caminho exercitado (aviso emitido)"
+assert_eq "$(cat "$SANDBOX/alvo_nv")" "ALVO-ORIGINAL" "symlink nao vazio: alvo intacto"
+assert_eq "$(stat -c %a "$SANDBOX/alvo_nv")" "640" "symlink nao vazio: modo do alvo intacto"
 rm -f "$FILA"
+
+echo "== permissao: symlink pendurado (alvo inexistente) nao cria o alvo"
+rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo" "$FILA"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "symlink pendurado: caminho exercitado (aviso emitido)"
+if [ ! -e "$SANDBOX/novo_alvo" ]; then pass "symlink pendurado: alvo nao criado"; else fail "symlink pendurado: criou o alvo"; fi
+rm -f "$FILA"
+
+echo "== permissao: .fila.lock symlink nao e seguido nem truncado"
+rm -f "$FILA"; printf 'ALVO-LOCK\n' > "$SANDBOX/alvo_lock"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock" "$STATE/.fila.lock"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_eq "$(cat "$SANDBOX/alvo_lock")" "ALVO-LOCK" "lock symlink: alvo nao truncado nem alterado"
+assert_has "$(cat "$SANDBOX/err")" "symlink" "lock symlink: caminho exercitado (aviso emitido)"
+rm -f "$STATE/.fila.lock" "$FILA"
+
+echo "== permissao: pasta de estado fora do modo 700 falha fechado"
+chmod 755 "$STATE"
+printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+assert_has "$(cat "$SANDBOX/err")" "700" "pasta 755: aviso de modo em stderr"
+if [ ! -e "$FILA" ]; then pass "pasta 755: nada gravado na fila"; else fail "pasta 755: gravou na fila"; fi
+chmod 700 "$STATE"
 
 echo "== OT-B2 rev2: programa legivel e formatos de token rejeitados"
 f="$(run_cmd 'python3 -m pytest')"
@@ -169,11 +200,25 @@ rm -f "$FILA"; : > "$SANDBOX/alvo2"; ln -s "$SANDBOX/alvo2" "$FILA"
 printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err2"
 if [ ! -s "$SANDBOX/alvo2" ]; then pass "lider_dormindo: alvo do symlink continua vazio"; else fail "lider_dormindo: gravou pelo symlink"; fi
 rm -f "$FILA"
+rm -f "$FILA"; printf 'ALVO-ORIGINAL\n' > "$SANDBOX/alvo3"; ln -s "$SANDBOX/alvo3" "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err4"
+assert_has "$(cat "$SANDBOX/err4")" "symlink" "lider_dormindo symlink nao vazio: caminho exercitado (aviso emitido)"
+assert_eq "$(cat "$SANDBOX/alvo3")" "ALVO-ORIGINAL" "lider_dormindo symlink nao vazio: alvo intacto"
+rm -f "$FILA" "$STATE/.fila.lock"; printf 'ALVO-LOCK2\n' > "$SANDBOX/alvo_lock2"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock2" "$STATE/.fila.lock"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
+assert_eq "$(cat "$SANDBOX/alvo_lock2")" "ALVO-LOCK2" "lider lock symlink: alvo nao truncado"
+rm -f "$STATE/.fila.lock" "$FILA"
+rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo2" "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
+if [ ! -e "$SANDBOX/novo_alvo2" ]; then pass "lider_dormindo symlink pendurado: alvo nao criado"; else fail "lider_dormindo symlink pendurado: criou o alvo"; fi
+rm -f "$FILA"
 printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-out="$(printf '%s' "$EVQ" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_DORM" 2>"$SANDBOX/err3")"; rc=$?
-assert_eq "$rc" "0" "lider_dormindo com chmod falhando: exit 0"
-assert_eq "$out" "$DENY_DORM" "lider_dormindo com chmod falhando: saida deny identica"
-assert_eq "$(cat "$FILA")" "antigo" "lider_dormindo com chmod falhando: nada gravado"
+rm -f "$FILA"; mkdir "$FILA"
+out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM" 2>"$SANDBOX/err3")"; rc=$?
+assert_eq "$rc" "0" "lider_dormindo com fila nao regular: exit 0"
+assert_eq "$out" "$DENY_DORM" "lider_dormindo com fila nao regular: saida deny identica"
+assert_has "$(cat "$SANDBOX/err3")" "fila.md" "lider_dormindo com fila nao regular: aviso em stderr"
+rmdir "$FILA"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
