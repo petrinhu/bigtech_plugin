@@ -298,8 +298,9 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [ -n "${BIGTECH_TERMOS_PRIVADOS:-}" ] && [ -f "$BIGTECH_TERMOS_PRIVADOS" ]; then
-            rm -f -- "$BIGTECH_TERMOS_PRIVADOS"
+          # Caminho fixo: nao depende de GITHUB_ENV ter sido gravado.
+          if [ -n "${RUNNER_TEMP:-}" ]; then
+            rm -f -- "$RUNNER_TEMP/termos_privados.txt"
           fi
 
   # ---------------------------------------------------------------------

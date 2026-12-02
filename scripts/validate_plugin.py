@@ -147,15 +147,43 @@ RE_LOCAL_PATH = re.compile("|".join(LOCAL_PATHS), re.IGNORECASE)
 RE_HOUSE_LOCAL_PATH = re.compile("|".join(HOUSE_LOCAL_PATHS), re.IGNORECASE)
 
 
-def padrao_pessoal(termos_extra: tuple[str, ...] = ()) -> re.Pattern[str]:
-    """Regex dos termos pessoais: lista publica + termos locais (com fronteira de palavra)."""
-    # Fronteira: so letra e digito colam; "_", "-" e qualquer outro caractere separam.
-    extras = tuple(
-        r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])" for t in termos_extra
+def padrao_termo(termo: str) -> re.Pattern[str]:
+    """Regex de UM termo privado, com fronteira de palavra.
+
+    Fronteira: so letra e digito colam; "_", "-" e qualquer outro caractere separam.
+    """
+    return re.compile(
+        r"(?<![A-Za-z0-9])" + re.escape(termo) + r"(?![A-Za-z0-9])", re.IGNORECASE
     )
-    alternativas = PERSONAL_TERMS + extras
-    # Sem nenhum termo, alternativa vazia casaria tudo: padrao que nunca casa.
-    return re.compile("|".join(alternativas) if alternativas else r"(?!)", re.IGNORECASE)
+
+
+def mascarar_caminho(rel: str, termos: tuple[str, ...]) -> str:
+    """Troca cada termo privado do caminho por `<termo #N>` (N = indice na lista)."""
+    for n, termo in enumerate(termos, 1):
+        rel = padrao_termo(termo).sub(f"<termo #{n}>", rel)
+    return rel
+
+
+def check_termos_privados(
+    rel: str, lines: list[str], termos: tuple[str, ...]
+) -> list[Violation]:
+    """Dimensao pessoal. Nunca ecoa o termo nem a linha: so caminho mascarado, linha e N.
+
+    Linha 0 = termo no nome do arquivo. Log publico do CI: sem conteudo do termo.
+    """
+    out: list[Violation] = []
+    caminho = mascarar_caminho(rel, termos)
+    padroes = [(n, padrao_termo(t)) for n, t in enumerate(termos, 1)]
+    for n, pad in padroes:
+        if pad.search(rel):
+            out.append(Violation(caminho, 0, "", privado=n))
+            break
+    for idx, raw in enumerate(lines):
+        for n, pad in padroes:
+            if pad.search(raw):
+                out.append(Violation(caminho, idx + 1, "", privado=n))
+                break
+    return out
 
 
 def termos_privados_path() -> Path:
@@ -182,11 +210,15 @@ def carregar_termos_privados(path: Path) -> tuple[str, ...] | None:
 
 @dataclass
 class Violation:
-    path: str  # relativo a raiz do repo
-    line: int
+    path: str  # relativo a raiz do repo (ja mascarado na dimensao pessoal)
+    line: int  # 0 = termo no nome do arquivo
     snippet: str
+    privado: int = 0  # N > 0: termo privado #N; snippet e omitido na saida
 
     def __str__(self) -> str:
+        if self.privado:
+            onde = "no nome do arquivo" if self.line == 0 else f"linha {self.line}"
+            return f"{self.path}:{self.line}: termo #{self.privado} detectado ({onde}; conteudo omitido)"
         return f"{self.path}:{self.line}: {self.snippet.strip()[:200]}"
 
 
@@ -472,7 +504,6 @@ def run(
     """termos_extra None = arquivo local ausente: a dimensao pessoal fica SKIPPED."""
     files = collect_files(root)
     md_count = 0
-    re_pessoal = None if termos_extra is None else padrao_pessoal(termos_extra)
 
     dims = {
         "wikilinks": DimensionResult(
@@ -518,7 +549,7 @@ def run(
                 check_wikilinks(rel, lines, code_flags)
             )
 
-    if re_pessoal is None:
+    if termos_extra is None:
         dims["personal"].skipped = True
     else:
         for path in collect_personal_files(root):
@@ -528,7 +559,7 @@ def run(
                 continue
             text = bruto.decode("utf-8", errors="replace")
             dims["personal"].violations.extend(
-                check_regex_dim(rel, text.splitlines(), re_pessoal)
+                check_termos_privados(rel, text.splitlines(), termos_extra or ())
             )
 
     if md_count == 0:
