@@ -18,16 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tdd_common as c
 
 MSG_NO_STATE = (
-    "TDD guard: no test run is recorded for this project.\n"
-    "You are trying to write production code ({rel}) without a failing test.\n"
-    "Write a test that fails first (red). To refactor or to turn the guard "
-    "off, ask the user."
+    "TDD guard: nenhuma execucao de teste registrada para este projeto.\n"
+    "Voce esta tentando escrever codigo de producao ({rel}) sem um teste "
+    "vermelho.\nEscreva primeiro um teste que falhe (red). Para refatorar ou "
+    "desligar o guard, peça ao usuário."
 )
 MSG_ALL_GREEN = (
-    "TDD guard: the test suite is all green.\n"
-    "There is no failing test that justifies writing production code ({rel}).\n"
-    "Write a test that fails first (red). To refactor or to turn the guard "
-    "off, ask the user."
+    "TDD guard: a suite esta toda verde.\n"
+    "Nao ha teste vermelho que justifique escrever producao ({rel}).\n"
+    "Escreva um teste que falhe primeiro (red). Para refatorar ou desligar o "
+    "guard, peça ao usuário."
 )
 WARN_BROKEN = c.Aviso(
     tela=(

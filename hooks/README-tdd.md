@@ -102,8 +102,9 @@ Avisos com exit 0 (fail-open, runner que não rodou, erro interno) saem em JSON 
 não em stderr: a doc de hooks diz que o Claude nunca vê stderr de hook com exit 0. O JSON
 tem `systemMessage` (mostrado ao usuário, em pt-br) e `hookSpecificOutput.additionalContext`
 (lido pelo Claude, junto do resultado da ferramenta, em inglês, com o mesmo sentido). Detalhe técnico
-interpolado (ex.: `invalid JSON`, `timeout`) sai em inglês nos dois. O bloqueio (exit 2) continua em
-stderr, em inglês, que o Claude lê.
+interpolado do plugin (ex.: `invalid JSON`, `timeout`) sai em inglês nos dois. Texto de erro do SO
+(`str(e)` de `OSError`) sai no idioma do sistema, sem tradução. O bloqueio (exit 2) não muda: continua
+em stderr, em pt-br, que o Claude lê.
 
 ### tdd_runner.py (PostToolUse)
 

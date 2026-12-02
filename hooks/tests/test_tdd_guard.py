@@ -56,7 +56,7 @@ def test_production_blocked_when_state_absent(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
-    assert "test" in msg.lower()
+    assert "nenhuma execucao de teste registrada" in msg
 
 
 def test_production_allowed_when_red(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_production_blocked_when_all_green(tmp_path, monkeypatch):
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
     assert "TDD_PHASE" not in msg and "TDD_GUARD" not in msg
-    assert "ask the user" in msg
+    assert "peça ao usuário" in msg
 
 
 def test_refactor_toggle_permits_green(tmp_path, monkeypatch):
@@ -107,7 +107,7 @@ def test_state_io_error_fails_open(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "read_state", boom)
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 0          # NAO bloqueia
-    assert msg != ""          # mas avisa em stderr
+    assert msg != ""          # mas avisa: aviso em JSON no stdout, nao em stderr (ver teste de subprocesso)
 
 
 def test_state_io_oserror_fails_open(tmp_path, monkeypatch):
@@ -130,7 +130,7 @@ def test_state_absent_still_blocks(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "read_state", lambda _root: None)
     code, msg = g.evaluate(_write(tmp_path, fp="src/x.py"), {})
     assert code == 2
-    assert "test" in msg.lower()
+    assert "nenhuma execucao de teste registrada" in msg
 
 
 def test_excluded_file_permitted(tmp_path, monkeypatch):
@@ -194,7 +194,7 @@ def test_subprocess_blocks_production_green(tmp_path, monkeypatch):
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     assert proc.returncode == 2
     assert "TDD_PHASE" not in proc.stderr and "TDD_GUARD" not in proc.stderr
-    assert "ask the user" in proc.stderr
+    assert "peça ao usuário" in proc.stderr
 
 
 def test_subprocess_invalid_stdin_fails_open(tmp_path):
@@ -319,3 +319,22 @@ def test_guard_timeout_nao_finito_ou_negativo_avisa_em_json(tmp_path, valor):
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     _assert_aviso_json_guard(proc)
     assert "timeout_sec" in json.loads(proc.stdout)["systemMessage"]
+
+
+def test_state_io_aviso_sai_em_json_com_os_dois_canais(tmp_path, monkeypatch):
+    """Aviso exit 0 de I/O: tela em pt-br (systemMessage) e modelo em ingles
+    (additionalContext), por subprocesso (stdout JSON, stderr vazio).
+    Leitura falha de forma real: o caminho do estado e um diretorio (IsADirectoryError)."""
+    root = _project(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    estado = c.state_path(os.path.realpath(str(root)))
+    os.makedirs(estado)                      # open(estado) levanta IsADirectoryError (OSError)
+    proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
+    assert proc.returncode == 0
+    assert proc.stderr == ""
+    saida = json.loads(proc.stdout)
+    assert "falha de I/O ao ler o estado de teste" in saida["systemMessage"]
+    hso = saida["hookSpecificOutput"]
+    assert hso["hookEventName"] == "PreToolUse"
+    assert "I/O error reading the test state" in hso["additionalContext"]
+    assert "Permitindo" not in hso["additionalContext"]
