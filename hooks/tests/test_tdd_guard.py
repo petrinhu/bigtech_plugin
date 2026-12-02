@@ -291,3 +291,10 @@ def test_guard_preset_desconhecido_avisa_em_json(tmp_path):
     proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
     _assert_aviso_json_guard(proc)
     assert "preset desconhecido" in json.loads(proc.stdout)["systemMessage"]
+
+
+def test_guard_campo_de_tipo_errado_avisa_em_json(tmp_path):
+    _config_invalida(tmp_path, json.dumps({"timeout_sec": "30"}))
+    proc = _run_guard(_write(tmp_path, fp="src/x.py"), {"HOME": str(tmp_path)})
+    _assert_aviso_json_guard(proc)
+    assert "timeout_sec" in json.loads(proc.stdout)["systemMessage"]

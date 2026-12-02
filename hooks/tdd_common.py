@@ -106,9 +106,42 @@ _DEFAULTS = {
 }
 
 
+def _is_str_or_none(v) -> bool:
+    return v is None or isinstance(v, str)
+
+
+def _is_str_list(v) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+# Tipo esperado de cada campo lido pelo guard/runner. Campo com tipo errado
+# vira motivo de config invalida (aviso ao usuario), nao e ignorado em silencio.
+_TIPOS = {
+    "enabled": (lambda v: isinstance(v, bool), "booleano"),
+    "strict": (lambda v: isinstance(v, bool), "booleano"),
+    "timeout_sec": (_is_number, "numero"),
+    "fast_command": (_is_str_or_none, "string ou null"),
+    "test_command": (_is_str_or_none, "string ou null"),
+    "exclude_globs": (_is_str_list, "lista de strings"),
+    "production_globs": (_is_str_list, "lista de strings"),
+    "test_globs": (_is_str_list, "lista de strings"),
+}
+
+
 def resolve_config(raw: dict) -> dict:
+    for campo, (ok, esperado) in _TIPOS.items():
+        if campo in raw and not ok(raw[campo]):
+            raise ValueError(
+                f"campo '{campo}' com tipo errado (esperado {esperado}): "
+                f"{raw[campo]!r}")
     cfg = dict(_DEFAULTS)
     preset = raw.get("preset")
+    if preset is not None and not isinstance(preset, str):
+        raise ValueError(f"campo 'preset' deve ser string: {preset!r}")
     if preset:
         if preset not in PRESETS:
             raise ValueError(f"preset desconhecido: {preset}")
@@ -149,6 +182,8 @@ def load_config(start_dir: str):
         return None, None, f"JSON invalido em {config_path}: {e}"
     except Exception:
         return None, None, None
+    if not isinstance(raw, dict):
+        return None, None, f"{config_path}: a raiz deve ser um objeto JSON"
     if raw.get("enabled") is False:
         return None, None, None
     try:
