@@ -282,6 +282,43 @@ sleep 1
 out="$(env $EBT_ENV bash "$VIGIA" check --dry-run 2>&1)"
 assert_has "$out" "TRAVADA: bvivo" "A2b: busy sem transcript com status inalterado alem do limiar alarma TRAVADA"
 
+echo "== shell com datas no futuro (A4): conta da primeira vez vista"
+ESF="$SANDBOX/shellfut"
+mkdir -p "$ESF/home/.claude/sessions" "$ESF/home/.claude/projects" "$ESF/conf/bigtech"
+ESF_ENV="HOME=$ESF/home XDG_STATE_HOME=$ESF/state XDG_CONFIG_HOME=$ESF/conf"
+printf '{"limiar_shell_min":0}\n' > "$ESF/conf/bigtech/eficacia.json"
+printf '{"pid":%s,"name":"shfut","cwd":"%s","status":"shell","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$ESF/work/shfut" $(( NOW_MS + 3600*1000 )) > "$ESF/home/.claude/sessions/shfut.json"
+touch -d "@$(( EPOCHSECONDS + 3600 ))" "$ESF/home/.claude/sessions/shfut.json"
+env $ESF_ENV bash "$VIGIA" check >/dev/null 2>&1
+sleep 1
+out="$(env $ESF_ENV bash "$VIGIA" check --dry-run 2>&1)"
+assert_has "$out" "TRAVADA: shfut" "A4a: shell com datas no futuro e sem transcript alarma TRAVADA apos a primeira vez vista"
+
+echo "== estado adulterado (A5): valor nao numerico no vistos nao executa nada"
+EINJ="$SANDBOX/inj"
+mkdir -p "$EINJ/home/.claude/sessions" "$EINJ/home/.claude/projects" "$EINJ/state/bigtech-eficacia/vistos" "$EINJ/conf"
+EINJ_ENV="HOME=$EINJ/home XDG_STATE_HOME=$EINJ/state XDG_CONFIG_HOME=$EINJ/conf"
+MARCA="$EINJ/pwned"
+SUA_INJ=$(( NOW_MS - 40*60*1000 ))
+printf '{"pid":%s,"name":"pwn","cwd":"%s","status":"busy","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$EINJ/work/pwn" "$SUA_INJ" > "$EINJ/home/.claude/sessions/pwn.json"
+printf 'busy:%s\ta[$(touch %s)]\n' "$(( SUA_INJ / 1000 ))" "$MARCA" > "$EINJ/state/bigtech-eficacia/vistos/s_pwn"
+env $EINJ_ENV bash "$VIGIA" check >/dev/null 2>&1
+env $EINJ_ENV bash "$VIGIA" check --dry-run >/dev/null 2>&1
+if [ -e "$MARCA" ]; then fail "A5: valor adulterado executou comando (marca criada)"; else pass "A5: valor adulterado nao executa comando"; fi
+
+echo "== vistos como link simbolico (A6): nao le nem escreve fora do estado"
+ESY="$SANDBOX/sym"
+mkdir -p "$ESY/home/.claude/sessions" "$ESY/home/.claude/projects" "$ESY/state/bigtech-eficacia/vistos" "$ESY/conf" "$ESY/alvo"
+ESY_ENV="HOME=$ESY/home XDG_STATE_HOME=$ESY/state XDG_CONFIG_HOME=$ESY/conf"
+printf 'alvo intacto\n' > "$ESY/alvo/arquivo"
+ln -s "$ESY/alvo/arquivo" "$ESY/state/bigtech-eficacia/vistos/s_lnk"
+printf '{"pid":%s,"name":"lnk","cwd":"%s","status":"busy","statusUpdatedAt":%s}\n' \
+  "$PID_VIVO" "$ESY/work/lnk" $(( NOW_MS - 40*60*1000 )) > "$ESY/home/.claude/sessions/lnk.json"
+env $ESY_ENV bash "$VIGIA" check >/dev/null 2>&1
+assert_eq "$(cat "$ESY/alvo/arquivo")" "alvo intacto" "A6: link simbolico em vistos nao e escrito"
+
 echo "== config invalida sai 2"
 printf 'nao e json' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 bash "$VIGIA" check --dry-run >/dev/null 2>&1; rc=$?

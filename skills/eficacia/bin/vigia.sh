@@ -146,13 +146,22 @@ bandeira_auto() {
 # brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE,
 # vazio quando nao ha registro (dry-run nao grava, entao a primeira vez fica sem data).
 desde_visto() {
-  local f="$STATE_DIR/vistos/s_$1" tok="$2" dry="$3" cur=""
+  local f="$STATE_DIR/vistos/s_$1" tok="$2" dry="$3" cur="" v=""
   VISTO_DESDE=""
+  # Link simbolico: nao le nem escreve (o estado pode ter sido trocado por outro caminho).
+  [ -L "$f" ] && return 0
   cur="$(cat "$f" 2>/dev/null || true)"
-  if [ -n "$cur" ] && [ "${cur%%$'\t'*}" = "$tok" ]; then VISTO_DESDE="${cur#*$'\t'}"; return 0; fi
+  if [ -n "$cur" ] && [ "${cur%%$'\t'*}" = "$tok" ]; then
+    v="${cur#*$'\t'}"
+    # So digitos, > 0 e nao no futuro passam para a aritmetica. Qualquer outra coisa = nao visto.
+    case "$v" in ''|*[!0-9]*) v="" ;; esac
+    if [ -n "$v" ] && [ "$v" -gt 0 ] && [ "$v" -le "$EPOCHSECONDS" ]; then VISTO_DESDE="$v"; return 0; fi
+  fi
   [ "$dry" = 1 ] && return 0
   ( umask 077; mkdir -p "$STATE_DIR/vistos" )
-  printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f"
+  [ -L "$f.tmp" ] && return 0
+  printf '%s\t%s\n' "$tok" "$EPOCHSECONDS" > "$f.tmp"
+  mv -f "$f.tmp" "$f"
   VISTO_DESDE="$EPOCHSECONDS"
 }
 
@@ -243,6 +252,8 @@ cmd_check() {
     # O limiar e finito: um estado mal lido custa um alarme tardio, nunca silencio.
     if [ "$st" = shell ]; then
       if [ "$tm" -gt 0 ]; then ref=$tm; else ref=$base; fi
+      # Sem transcript e sem data confiavel (base 0): conta da primeira vez vista, como waiting e idle.
+      if [ "$tm" -eq 0 ] && [ "$base" -eq 0 ]; then desde_visto "$n" "shell:${S_SUA[i]}" "$dry"; ref=${VISTO_DESDE:-0}; fi
       if [ "$ref" -gt 0 ] && [ $(( now - ref )) -gt $(( shel * 60 )) ]; then
         if [ "$tm" -gt 0 ]; then
           add_row "$n" travada "pid $p, comando parado ha $(( (now - ref) / 60 )) min"
