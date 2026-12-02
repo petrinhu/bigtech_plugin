@@ -151,6 +151,6 @@ When triggered in a project, check whether a `TODO.md` exists at the root (the p
 
 ## When AskUserQuestion does not answer
 
-In a background subagent, AskUserQuestion is denied or gets no answer. In that case, do not assume the answer: return the numbered options to the orchestrator, recommended option first, and stop the step that depends on the decision. When the tool answers, carry on normally.
+In a background subagent, AskUserQuestion is denied or gets no answer. In that case, do not assume the answer: return the numbered options to the orchestrator, recommended option first, and stop the part that depends on the decision. When the tool answers, carry on normally.
 
 Report to main thread in pt-br.

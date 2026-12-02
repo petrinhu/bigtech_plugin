@@ -96,7 +96,7 @@ Cert (1st party):                         ░░ Submission ░░ Iterate ░ P
 | **Technical** | Engine does not scale; performance outside target; cert fail |
 | **Talent** | Key person leaves; skill gap; outsource quality |
 | **Market** | Competitor launches the same idea; genre saturates; platform changes policy |
-| **Financial** | Budget cut; publisher milestone payment delay; currency |
+| **Financial** | Budget cut; publisher milestone payment delay; FX (cambial) |
 | **Operational** | Tooling break; build server down; data loss |
 | **Legal/compliance** | IP claim; loot box regulation; data privacy |
 | **Health** | Crunch leading to burnout; mental health |
