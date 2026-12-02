@@ -25,6 +25,8 @@ mkdir -p "$HOME/.claude/sessions" "$STATE"
 
 DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
 DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
+# Entrada fixa do hook de permissao, usada fora de run_evt (que roda em subshell e nao exporta EVT).
+EVT_SEG='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"/tmp"}'
 
 # run_evt <tool_name> <tool_input-json>: zera a fila, roda o hook de permissao, devolve a fila.
 run_evt() {
@@ -89,7 +91,7 @@ linha="$(grep '^- PERMISSAO: ' "$FILA" | head -n1)"
 if [ "${#linha}" -le 200 ]; then pass "linha PERMISSAO com no maximo 200 caracteres (${#linha})"; else fail "linha PERMISSAO com ${#linha} caracteres"; fi
 
 echo "== permissao: deny JSON e identico ao de origin/main"
-out="$(printf '%s' "$EVT" | bash "$HOOK_PERM" 2>/dev/null)"; rc=$?
+out="$(printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" 2>/dev/null)"; rc=$?
 assert_eq "$rc" "0" "permissao: exit 0"
 assert_eq "$out" "$DENY_PERM" "permissao: saida deny exata"
 
@@ -108,7 +110,6 @@ if [ -L "$FILA" ]; then pass "permissao: symlink da fila nao foi trocado"; else 
 assert_has "$(cat "$SANDBOX/err")" "symlink" "permissao: aviso de symlink em stderr"
 rm -f "$FILA"
 
-EVT_SEG='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"/tmp"}'
 
 echo "== permissao: fila que nao e arquivo regular (diretorio) nao grava e avisa em stderr"
 rm -f "$FILA"; mkdir "$FILA"
@@ -171,7 +172,6 @@ f="$(run_cmd 'env -u HOME mycli run')"
 assert_has "$f" "env mycli run (+0 args)" "env -u HOME mycli run: -u consome HOME, grava env mycli run"
 
 echo "== lider_dormindo: modo, symlink e chmod"
-mkdir -p "$SANDBOX/stub"; printf '#!/bin/sh\nexit 1\n' > "$SANDBOX/stub/chmod"; chmod +x "$SANDBOX/stub/chmod"
 EVQ='{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Seguir?","options":[{"label":"Sim"}]}]},"cwd":"/tmp"}'
 rm -f "$FILA"
 out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM" 2>/dev/null)"; rc=$?
@@ -185,11 +185,21 @@ rm -f "$FILA"; : > "$SANDBOX/alvo2"; ln -s "$SANDBOX/alvo2" "$FILA"
 printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err2"
 if [ ! -s "$SANDBOX/alvo2" ]; then pass "lider_dormindo: alvo do symlink continua vazio"; else fail "lider_dormindo: gravou pelo symlink"; fi
 rm -f "$FILA"
+rm -f "$FILA"; printf 'ALVO-ORIGINAL\n' > "$SANDBOX/alvo3"; ln -s "$SANDBOX/alvo3" "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err4"
+assert_has "$(cat "$SANDBOX/err4")" "symlink" "lider_dormindo symlink nao vazio: caminho exercitado (aviso emitido)"
+assert_eq "$(cat "$SANDBOX/alvo3")" "ALVO-ORIGINAL" "lider_dormindo symlink nao vazio: alvo intacto"
+rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo2" "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
+if [ ! -e "$SANDBOX/novo_alvo2" ]; then pass "lider_dormindo symlink pendurado: alvo nao criado"; else fail "lider_dormindo symlink pendurado: criou o alvo"; fi
+rm -f "$FILA"
 printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-out="$(printf '%s' "$EVQ" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_DORM" 2>"$SANDBOX/err3")"; rc=$?
-assert_eq "$rc" "0" "lider_dormindo com chmod falhando: exit 0"
-assert_eq "$out" "$DENY_DORM" "lider_dormindo com chmod falhando: saida deny identica"
-assert_eq "$(cat "$FILA")" "antigo" "lider_dormindo com chmod falhando: nada gravado"
+rm -f "$FILA"; mkdir "$FILA"
+out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM" 2>"$SANDBOX/err3")"; rc=$?
+assert_eq "$rc" "0" "lider_dormindo com fila nao regular: exit 0"
+assert_eq "$out" "$DENY_DORM" "lider_dormindo com fila nao regular: saida deny identica"
+assert_has "$(cat "$SANDBOX/err3")" "fila.md" "lider_dormindo com fila nao regular: aviso em stderr"
+rmdir "$FILA"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
