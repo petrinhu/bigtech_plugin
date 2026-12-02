@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Testes da fila (F7): redacao de segredos, truncamento do resumo e modo 600 do fila.md
-# gravado pelos hooks de permissao e de lider_dormindo. HOME e XDG_STATE_HOME temporarios.
+# Testes da fila (F7, OT-B2): fila.md por allowlist estrutural. A entrada de permissao
+# so grava programa, subcomando (letras minusculas), numero de argumentos e "composto";
+# nenhum texto livre de argumento. Modo 600 garantido; symlink e chmod que falha nao gravam.
+# HOME e XDG_STATE_HOME em mktemp. Nunca cria a bandeira real.
 set -u
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK_PERM="$DIR/bin/hook_permissao.sh"
@@ -18,97 +20,118 @@ export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
 STATE="$XDG_STATE_HOME/bigtech-eficacia"
 FILA="$STATE/fila.md"
-mkdir -p "$HOME/.claude/sessions"
+mkdir -p "$HOME/.claude/sessions" "$STATE"
+: > "$STATE/lider_dormindo"
 
-# Comando longo com segredos em varias formas (o token e o usuario:senha nao podem sobreviver).
-CMD='curl -H "Authorization: Bearer abc123" https://u:p@h/x --token tok987 --password pw555 token=tk777 api_key=ak888 ghp_ABCDEF0123456789XYZ sk-LONGKEY0123456789 '
-CMD="$CMD$(printf 'x%.0s' $(seq 1 420))"
-EVT="$(python3 -I -c 'import json,sys; print(json.dumps({"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":"/tmp"}))' "$CMD")"
+DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
+DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
 
-echo "== permissao: resumo redigido, truncado e fila em modo 600"
-mkdir -p "$STATE" && : > "$STATE/lider_dormindo"
-out="$(printf '%s' "$EVT" | bash "$HOOK_PERM")"; rc=$?
-assert_eq "$rc" "0" "permissao com bandeira: exit 0"
-assert_has "$out" '"behavior":"deny"' "permissao: decisao deny inalterada"
-assert_has "$out" "leader asleep" "permissao: mensagem inalterada"
-if [ -e "$FILA" ]; then pass "permissao: fila.md criada"; else fail "permissao: fila.md nao criada"; fi
-fila="$(cat "$FILA" 2>/dev/null || true)"
-assert_not_has "$fila" "abc123" "fila sem o token do Bearer"
-assert_not_has "$fila" "u:p@" "fila sem user:senha da URL"
-assert_not_has "$fila" "tok987" "fila sem valor de --token"
-assert_not_has "$fila" "pw555" "fila sem valor de --password"
-assert_not_has "$fila" "tk777" "fila sem valor de token="
-assert_not_has "$fila" "ak888" "fila sem valor de api_key="
-assert_not_has "$fila" "ghp_ABCDEF0123456789XYZ" "fila sem token ghp_"
-assert_not_has "$fila" "sk-LONGKEY0123456789" "fila sem chave sk-"
-assert_has "$fila" "[REDACTED]" "fila marca os segredos com [REDACTED]"
-assert_has "$fila" "- PERMISSAO: Bash " "formato '- PERMISSAO: ' preservado"
-linha="$(grep '^- PERMISSAO: ' "$FILA" | head -n1)"
-resumo="${linha#- PERMISSAO: Bash }"
-if [ "${#resumo}" -le 200 ]; then pass "resumo do comando com no maximo 200 caracteres (${#resumo})"; else fail "resumo com ${#resumo} caracteres (> 200)"; fi
-case "$resumo" in *...) pass "resumo truncado termina com '...'";; *) fail "resumo truncado sem '...'";; esac
-modo="$(stat -c %a "$FILA")"
-assert_eq "$modo" "600" "fila.md em modo 600"
-
-echo "== permissao: -p generico nao e redigido"
-rm -f "$FILA"
-EVT2='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"mkdir -p /tmp/ok && ssh -p 2222 host && cp -p a b"},"cwd":"/tmp"}'
-printf '%s' "$EVT2" | bash "$HOOK_PERM" >/dev/null
-assert_has "$(cat "$FILA")" "mkdir -p /tmp/ok" "mkdir -p preservado"
-assert_has "$(cat "$FILA")" "ssh -p 2222" "ssh -p preservado"
-
-echo "== lider_dormindo: fila nova em modo 600"
-rm -rf "$STATE/fila.md"
-EVQ='{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Seguir?","options":[{"label":"Sim"}]}]},"cwd":"/tmp"}'
-out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM")"; rc=$?
-assert_eq "$rc" "0" "lider_dormindo com bandeira: exit 0"
-assert_has "$out" '"permissionDecision":"deny"' "lider_dormindo: decisao deny inalterada"
-modo="$(stat -c %a "$FILA")"
-assert_eq "$modo" "600" "lider_dormindo: fila.md em modo 600"
-
-echo "== permissao: segredos com nome composto, aspas, URL, headers, JSON e modo pre-existente"
-# Cada comando e montado por python3 -I (JSON valido); a fila e zerada antes de cada caso.
-run_evt() { # $1 = tool_name, $2 = tool_input JSON
+# run_evt <tool_name> <tool_input-json>: zera a fila, roda o hook de permissao, devolve a fila.
+run_evt() {
   rm -f "$FILA"
   EVT="$(python3 -I -c 'import json,sys; print(json.dumps({"hook_event_name":"PermissionRequest","tool_name":sys.argv[1],"tool_input":json.loads(sys.argv[2]),"cwd":"/tmp"}))' "$1" "$2")"
-  printf '%s' "$EVT" | bash "$HOOK_PERM" >/dev/null
+  printf '%s' "$EVT" | bash "$HOOK_PERM" >/dev/null 2>&1
   cat "$FILA" 2>/dev/null || true
 }
 run_cmd() { run_evt Bash "$(python3 -I -c 'import json,sys; print(json.dumps({"command":sys.argv[1]}))' "$1")"; }
 
-f="$(run_cmd 'MY_TOKEN=vA1 GITHUB_TOKEN=vA2 DB_PASSWORD=vA3 AWS_SECRET_ACCESS_KEY=vA4 access_key=vA5 client_secret=vA6 export access_token=vA7 make')"
-for v in vA1 vA2 vA3 vA4 vA5 vA6 vA7; do assert_not_has "$f" "$v" "nome composto redigido ($v)"; done
+echo "== permissao: resumo estrutural (positivos)"
+f="$(run_cmd 'git push origin main')"
+assert_has "$f" "- PERMISSAO: Bash: git push (+2 args)" "git push origin main grava programa, subcomando e contagem"
+f="$(run_cmd 'sudo dnf install x')"
+assert_has "$f" "- PERMISSAO: Bash: sudo dnf install (+1 args)" "sudo dnf install x grava o wrapper"
+f="$(run_cmd 'a && b')"
+assert_has "$f" "composto" "comando com && marca composto"
+f="$(run_evt Write '{"file_path":"/tmp/arq.txt","content":"segredoconteudo"}')"
+assert_has "$f" "/tmp/arq.txt" "Write com file_path grava o caminho"
+assert_not_has "$f" "segredoconteudo" "Write: conteudo nao entra na fila"
+f="$(run_evt WebFetch '{"url":"https://h/x","prompt":"resuma"}')"
+assert_has "$f" "WebFetch: chaves: prompt, url" "ferramenta nao-Bash grava so os nomes das chaves"
+assert_not_has "$f" "resuma" "ferramenta nao-Bash: valor da chave nao entra na fila"
 
-f="$(run_cmd "mycli --password 'x y zz' --token \"a b cc\" password='p q rr' end")"
-assert_not_has "$f" "x y zz" "valor entre aspas simples com espaco (--password)"
-assert_not_has "$f" "a b cc" "valor entre aspas duplas com espaco (--token)"
-assert_not_has "$f" "p q rr" "valor entre aspas com espaco (password=)"
+echo "== permissao: vazamentos das revisoes (nenhum texto de argumento na fila)"
+f="$(run_cmd 'curl -u alice:s3cret https://h/x')"
+assert_not_has "$f" "s3cret" "curl -u user:senha nao vaza a senha"
+assert_not_has "$f" "alice:s3cret" "curl -u user:senha nao vaza o par"
+f="$(run_cmd 'curl --user alice:s3cret h')"
+assert_not_has "$f" "s3cret" "curl --user user:senha nao vaza a senha"
+f="$(run_cmd 'password=ab&cd')"
+assert_not_has "$f" "ab&cd" "password=ab&cd nao vaza o sufixo depois do &"
+f="$(run_cmd 'token=ab,cd')"
+assert_not_has "$f" "ab,cd" "token=ab,cd nao vaza o sufixo depois da virgula"
+f="$(run_cmd 'AKIAIOSFODNN7EXAMPLE')"
+assert_not_has "$f" "AKIAIOSFODNN7EXAMPLE" "chave AWS AKIA como comando nao vaza"
+f="$(run_cmd 'glpat-xxxxxxxxxxxxxxxxxxxx')"
+assert_not_has "$f" "xxxxxxxxxxxxxxxxxxxx" "token glpat- como comando nao vaza"
+f="$(run_cmd 'xoxb-123-abc')"
+assert_not_has "$f" "xoxb-123-abc" "token xoxb- como comando nao vaza"
+f="$(run_cmd 'mysql -psecretPW')"
+assert_not_has "$f" "secretPW" "mysql -psenha nao vaza a senha colada na flag"
+f="$(run_cmd 'MY_TOKEN=abc123 git push')"
+assert_not_has "$f" "abc123" "atribuicao inicial NOME=valor nao vaza"
+f="$(run_evt WebFetch '{"password":"pw777","url":"https://u:p@h"}')"
+assert_not_has "$f" "pw777" "ferramenta nao-Bash: password nao vaza"
+assert_not_has "$f" "u:p@h" "ferramenta nao-Bash: URL com userinfo nao vaza"
 
-f="$(run_cmd 'git clone https://user@host:pa55@github.com/x && curl https://u:pa/ss@h/y')"
-assert_not_has "$f" "pa55" "URL user@host:senha@ redigida"
-assert_not_has "$f" "pa/ss" "URL com / na senha redigida"
+echo "== permissao: comando longo com segredos em varias formas"
+CMD='curl -H "Authorization: Bearer abc123" https://u:p@h/x --token tok987 --password pw555 token=tk777 api_key=ak888 ghp_ABCDEF0123456789XYZ sk-LONGKEY0123456789 '
+CMD="$CMD$(printf 'x%.0s' $(seq 1 420))"
+f="$(run_cmd "$CMD")"
+for v in abc123 "u:p@" tok987 pw555 tk777 ak888 ghp_ABCDEF0123456789XYZ sk-LONGKEY0123456789; do
+  assert_not_has "$f" "$v" "comando longo: '$v' fora da fila"
+done
+linha="$(grep '^- PERMISSAO: ' "$FILA" | head -n1)"
+if [ "${#linha}" -le 200 ]; then pass "linha PERMISSAO com no maximo 200 caracteres (${#linha})"; else fail "linha PERMISSAO com ${#linha} caracteres"; fi
 
-f="$(run_cmd 'curl -H "X-Api-Key: hK1" -H "api-key: hK2" -H "Authorization: Bearer hK9x" secret: hK3 password: hK4 --api-key hK5 --secret hK6')"
-for v in hK1 hK2 hK3 hK4 hK5 hK6 hK9x; do assert_not_has "$f" "$v" "header/chave:valor redigido ($v)"; done
+echo "== permissao: deny JSON e identico ao de origin/main"
+out="$(printf '%s' "$EVT" | bash "$HOOK_PERM" 2>/dev/null)"; rc=$?
+assert_eq "$rc" "0" "permissao: exit 0"
+assert_eq "$out" "$DENY_PERM" "permissao: saida deny exata"
 
-f="$(run_cmd 'echo x_ghp_ZZ9 y_sk-LK9 z')"
-assert_not_has "$f" "ZZ9" "token ghp_ com prefixo redigido"
-assert_not_has "$f" "LK9" "chave sk- com prefixo redigida"
-
-f="$(run_evt Write '{"password":"jW77","nota":"ok"}')"
-assert_not_has "$f" "jW77" "ramo sem command: JSON com password redigido"
-
-echo "== permissao: fila.md pre-existente em 644 vira 600"
+echo "== permissao: modo 600 e fila pre-existente"
+run_cmd 'git status' >/dev/null
+assert_eq "$(stat -c %a "$FILA")" "600" "permissao: fila nova em modo 600"
 printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-printf '%s' "$EVT" | bash "$HOOK_PERM" >/dev/null
-modo="$(stat -c %a "$FILA")"
-assert_eq "$modo" "600" "permissao: fila pre-existente 644 vira 600"
+printf '%s' "$EVT" | bash "$HOOK_PERM" >/dev/null 2>&1
+assert_eq "$(stat -c %a "$FILA")" "600" "permissao: fila pre-existente 644 vira 600"
 
-echo "== lider_dormindo: fila.md pre-existente em 644 vira 600"
+echo "== permissao: symlink nao e seguido nem gravado"
+rm -f "$FILA"; : > "$SANDBOX/alvo"; ln -s "$SANDBOX/alvo" "$FILA"
+printf '%s' "$EVT" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
+if [ ! -s "$SANDBOX/alvo" ]; then pass "permissao: alvo do symlink continua vazio"; else fail "permissao: gravou pelo symlink"; fi
+if [ -L "$FILA" ]; then pass "permissao: symlink da fila nao foi trocado"; else fail "permissao: fila deixou de ser symlink"; fi
+assert_has "$(cat "$SANDBOX/err")" "symlink" "permissao: aviso de symlink em stderr"
+rm -f "$FILA"
+
+echo "== permissao: chmod que falha nao grava e avisa em stderr"
+mkdir -p "$SANDBOX/stub"; printf '#!/bin/sh\nexit 1\n' > "$SANDBOX/stub/chmod"; chmod +x "$SANDBOX/stub/chmod"
 printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
-printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null
-modo="$(stat -c %a "$FILA")"
-assert_eq "$modo" "600" "lider_dormindo: fila pre-existente 644 vira 600"
+out="$(printf '%s' "$EVT" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_PERM" 2>"$SANDBOX/err")"; rc=$?
+assert_eq "$rc" "0" "chmod falha: exit 0"
+assert_eq "$out" "$DENY_PERM" "chmod falha: saida deny identica"
+assert_eq "$(cat "$FILA")" "antigo" "chmod falha: nada gravado na fila"
+assert_has "$(cat "$SANDBOX/err")" "chmod" "chmod falha: aviso em stderr"
+rm -f "$FILA"
+
+echo "== lider_dormindo: modo, symlink e chmod"
+EVQ='{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Seguir?","options":[{"label":"Sim"}]}]},"cwd":"/tmp"}'
+rm -f "$FILA"
+out="$(printf '%s' "$EVQ" | bash "$HOOK_DORM" 2>/dev/null)"; rc=$?
+assert_eq "$rc" "0" "lider_dormindo com bandeira: exit 0"
+assert_eq "$out" "$DENY_DORM" "lider_dormindo: saida deny exata"
+assert_eq "$(stat -c %a "$FILA")" "600" "lider_dormindo: fila nova em modo 600"
+printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>&1
+assert_eq "$(stat -c %a "$FILA")" "600" "lider_dormindo: fila pre-existente 644 vira 600"
+rm -f "$FILA"; : > "$SANDBOX/alvo2"; ln -s "$SANDBOX/alvo2" "$FILA"
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err2"
+if [ ! -s "$SANDBOX/alvo2" ]; then pass "lider_dormindo: alvo do symlink continua vazio"; else fail "lider_dormindo: gravou pelo symlink"; fi
+rm -f "$FILA"
+printf 'antigo\n' > "$FILA"; chmod 644 "$FILA"
+out="$(printf '%s' "$EVQ" | PATH="$SANDBOX/stub:$PATH" bash "$HOOK_DORM" 2>"$SANDBOX/err3")"; rc=$?
+assert_eq "$rc" "0" "lider_dormindo com chmod falhando: exit 0"
+assert_eq "$out" "$DENY_DORM" "lider_dormindo com chmod falhando: saida deny identica"
+assert_eq "$(cat "$FILA")" "antigo" "lider_dormindo com chmod falhando: nada gravado"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
