@@ -146,6 +146,13 @@ Use the **minimum viable** set.
 - `bigtech:audio-designer-composer`: SFX + adaptive music + mix
 - `bigtech:security-engineer` (**cross-cutting**): anti-cheat, server-side IAP validation, save tamper protection
 
+**TDD guard (arm it once the project has product code):**
+- Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_init.py" write <project root>` once the project already has product code (for example, at the end of the scaffold, after the first production code and its test exist). Do not run it in an empty root. It creates `.claude/tdd-guard.json` with the preset of the detected language, an explicit test command and the stack's excludes (declarative UI, OS pass-through adapters, throwaway prototypes, one-off scripts, config and build, assets). It never overwrites an existing file.
+- Exit 3: if the root has no product code yet, run it again later without asking. If product code already exists, the stack has no preset: ask the user via AskUserQuestion to write the test command by hand (recommended) or leave the project without the guard. Do not invent a preset.
+- Do not approve the config yourself, and do not write the trust store. Show the user the exact line and ask them to run it in their own terminal (it needs a TTY and the typed root): `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_trust.py" approve <project root>`. Until the user approves, the guard stays inactive.
+- Commit `.claude/tdd-guard.json` with the project's first commit (`git add -f` when `.claude/` is ignored).
+- TDD here means behavior first, in short red-green-refactor cycles inside the slice, only for product logic (domain rules, endpoints, bug fixes), per `TESTES`. Keep the excluded paths declared in the file; widen an exclude only with the reason written next to it.
+
 **Gates per milestone:**
 - **First playable:** core loop playable end-to-end
 - **Vertical slice:** 1 complete level at target quality
@@ -343,14 +350,15 @@ The game grows. Recognize the signals and migrate incrementally.
 
 1. **Identify the level** (G0-G4) with 1-3 questions if needed
 2. **Map which agents** to invoke according to the matrix
-3. **Execute the phases** with agents only where they add value: prototype before doc
-4. **Apply proportional security shift-left** (G0 = nothing; G2+ = anti-cheat + IAP)
-5. **Check game-dev over-engineering smells** (custom engine, premature multiplayer, etc.)
-6. **Recognize escalation signals** and migrate incrementally
-7. **Pillars decide.** Every feature: "which pillar does this serve?"
-8. **Playtesting validates.** Specific hypotheses + 5+ playtesters; observe more than you ask
-9. **Always prefer the correct agent** over generating content / decisions generically
-10. **Follow section 8** when dispatching agents, verifying and publishing builds
+3. **Arm the TDD guard** when the project has product code (Phase 2, "TDD guard")
+4. **Execute the phases** with agents only where they add value: prototype before doc
+5. **Apply proportional security shift-left** (G0 = nothing; G2+ = anti-cheat + IAP)
+6. **Check game-dev over-engineering smells** (custom engine, premature multiplayer, etc.)
+7. **Recognize escalation signals** and migrate incrementally
+8. **Pillars decide.** Every feature: "which pillar does this serve?"
+9. **Playtesting validates.** Specific hypotheses + 5+ playtesters; observe more than you ask
+10. **Always prefer the correct agent** over generating content / decisions generically
+11. **Follow section 8** when dispatching agents, verifying and publishing builds
 
 ## 8. Orchestration, verification and publication
 

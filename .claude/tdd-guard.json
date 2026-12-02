@@ -1,0 +1,19 @@
+{
+  "preset": "python-pytest",
+  "test_command": "python3 -m pytest -x -q hooks/tests scripts/tests skills",
+  "timeout_sec": 120,
+  "test_globs": [
+    "**/tests/**",
+    "**/test_*.py",
+    "**/*_test.py",
+    "**/conftest.py"
+  ],
+  "exclude_globs": [
+    "docs/**",
+    "evals/**",
+    ".worktrees/**",
+    ".claude/**",
+    "skills/*/references/**"
+  ],
+  "_onde_tdd_nao_cabe": "docs e evals nao sao codigo; references sao texto de skill. scripts/ e skills/tab_pendencias/tools SAO produto aqui e ficam cobertos."
+}

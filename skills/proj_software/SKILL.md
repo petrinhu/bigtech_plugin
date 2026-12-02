@@ -142,6 +142,13 @@ Use the **minimum viable**. Each agent adds communication and process overhead.
 - `bigtech:embedded-firmware-engineer`: firmware/IoT (if applicable)
 - `bigtech:security-engineer` (**cross-cutting**): SAST/SCA in CI, critical code review in authentication/session/crypto
 
+**TDD guard (arm it once the project has product code):**
+- Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_init.py" write <project root>` once the project already has product code (for example, at the end of the scaffold, after the first production code and its test exist). Do not run it in an empty root. It creates `.claude/tdd-guard.json` with the preset of the detected language, an explicit test command and the stack's excludes (declarative UI, OS pass-through adapters, throwaway prototypes, one-off scripts, config and build, assets). It never overwrites an existing file.
+- Exit 3: if the root has no product code yet, run it again later without asking. If product code already exists, the stack has no preset: ask the user via AskUserQuestion to write the test command by hand (recommended) or leave the project without the guard. Do not invent a preset.
+- Do not approve the config yourself, and do not write the trust store. Show the user the exact line and ask them to run it in their own terminal (it needs a TTY and the typed root): `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/tdd_trust.py" approve <project root>`. Until the user approves, the guard stays inactive.
+- Commit `.claude/tdd-guard.json` with the project's first commit (`git add -f` when `.claude/` is ignored).
+- TDD here means behavior first, in short red-green-refactor cycles inside the slice, only for product logic (domain rules, endpoints, bug fixes), per `TESTES`. Keep the excluded paths declared in the file; widen an exclude only with the reason written next to it.
+
 **Gates:**
 - Branch protection with the CI as the merge gate; review points out only what breaks the definition of done
 - SAST/SCA clean
@@ -331,13 +338,14 @@ Status: Accepted | Date: YYYY-MM-DD
 
 1. **Identify the level** (S0-S4) with 1-3 questions if needed
 2. **Map which agents** to invoke per the matrix
-3. **Run the phases** with agents only where they add value
-4. **Apply security shift-left** proportionally
-5. **Check over-engineering smells** before each new agent / layer / abstraction
-6. **Recognize escalation signals** and migrate incrementally when they appear
-7. **Document one-way-door decisions** in an ADR
-8. **Always prefer the right agent** over coding generically: that is the point of this skill
-9. **Follow section 8** when dispatching agents, verifying and releasing
+3. **Arm the TDD guard** when the project has product code (Phase 2, "TDD guard")
+4. **Run the phases** with agents only where they add value
+5. **Apply security shift-left** proportionally
+6. **Check over-engineering smells** before each new agent / layer / abstraction
+7. **Recognize escalation signals** and migrate incrementally when they appear
+8. **Document one-way-door decisions** in an ADR
+9. **Always prefer the right agent** over coding generically: that is the point of this skill
+10. **Follow section 8** when dispatching agents, verifying and releasing
 
 ## 8. Orchestration, verification and release
 

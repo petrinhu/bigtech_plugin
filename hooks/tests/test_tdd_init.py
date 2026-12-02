@@ -1,0 +1,272 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import tdd_common as c
+
+INIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tdd_init.py")
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path_factory, monkeypatch):
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
+def _run(*args):
+    return subprocess.run([sys.executable, INIT, *args], capture_output=True, text=True)
+
+
+def _touch(root, rel, text=""):
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
+def _propose(root):
+    r = _run("propose", str(root))
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_t1_python_with_venv(tmp_path):
+    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, ".venv/bin/python")
+    cfg = _propose(tmp_path)
+    assert cfg["preset"] == "python-pytest"
+    assert cfg["test_command"].startswith(".venv/bin/python -m pytest")
+    c.resolve_config(cfg)
+
+
+def test_t2_c_only_is_production(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "src/a.c")
+    cfg = c.resolve_config(_propose(tmp_path))
+    assert c.classify("src/a.c", cfg) == "production"
+
+
+def test_t3_cpp_builds_before_ctest_and_excludes(tmp_path):
+    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "src/a.cpp")
+    cfg = c.resolve_config(_propose(tmp_path))
+    cmd = cfg["test_command"]
+    assert cmd.index("cmake --build") < cmd.index("ctest")
+    assert c.classify("src/ui/janela.cpp", cfg) == "excluded"
+    assert c.classify("tests/ui/janela_test.cpp", cfg) == "test"
+
+
+def test_t4_empty_root_exits_3_and_writes_nothing(tmp_path):
+    r = _run("propose", str(tmp_path))
+    assert r.returncode == 3
+    assert "sem preset" in r.stderr
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 3
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_t5_write_never_overwrites(tmp_path):
+    _touch(tmp_path, "pyproject.toml")
+    _touch(tmp_path, ".claude/tdd-guard.json", '{"preset": "go-test"}')
+    before = (tmp_path / ".claude/tdd-guard.json").read_bytes()
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 4
+    assert (tmp_path / ".claude/tdd-guard.json").read_bytes() == before
+
+
+def test_write_creates_file(tmp_path):
+    _touch(tmp_path, "go.mod")
+    r = _run("write", str(tmp_path))
+    assert r.returncode == 0
+    cfg = json.loads((tmp_path / ".claude/tdd-guard.json").read_text())
+    assert cfg["preset"] == "go-test"
+    assert cfg["test_command"] == "go test ./..."
+
+
+FAKE_PESADO = (
+    '#!/bin/sh\n'
+    'if [ "$1" = "--fila" ]; then echo "$FAKE_FILA"; exit 0; fi\n'
+    'echo "$*" >> "$HOME/log"\n'
+    'exit ${FAKE_RC:-0}\n'
+)
+
+
+BASE_LITERAL = "BASE=/var/tmp/builds;"
+POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="POSIX shell command")
+
+
+def _with_base(cmd, base):
+    """Testes trocam a base literal por um tmp; o resto do comando e o real."""
+    assert cmd.count(BASE_LITERAL) == 1, "CMD_CPP perdeu a atribuicao de BASE"
+    return cmd.replace(BASE_LITERAL, f"BASE={base};")
+
+
+def _proj(tmp_path):
+    root = tmp_path / "proj"
+    _touch(root, "CMakeLists.txt")
+    _touch(root, "src/a.cpp")
+    return root
+
+
+def _cmd(root, base):
+    return _with_base(_propose(root)["test_command"], str(base))
+
+
+def _fake_pesado(home):
+    pesado = home / ".claude" / "bin" / "pesado"
+    pesado.parent.mkdir(parents=True, exist_ok=True)
+    pesado.write_text(FAKE_PESADO)
+    pesado.chmod(0o755)
+
+
+def _exec(cmd, cwd, home, fila="fila vazia", rc=None, config_dir=None):
+    env = os.environ | {"HOME": str(home), "FAKE_FILA": fila}
+    env.pop("FAKE_RC", None)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    if config_dir is not None:
+        env["CLAUDE_CONFIG_DIR"] = str(config_dir)
+    if rc is not None:
+        env["FAKE_RC"] = str(rc)
+    return subprocess.run(["sh", "-c", cmd], cwd=cwd, env=env,
+                          capture_output=True, text=True)
+
+
+def _assert_refused(r, home, needle):
+    assert r.returncode == 126, r.stderr
+    assert "unsafe" in r.stderr and needle in r.stderr, r.stderr
+    assert not (home / "log").exists(), "pesado nao deve rodar com a base insegura"
+
+
+@POSIX_ONLY
+def test_cpp_guard_text_has_every_check(tmp_path):
+    cmd = _cmd(_proj(tmp_path), "/var/tmp/builds")
+    for frag in ['[ -L "$BASE" ]', '[ -L "$S" ]', '[ ! -L "$d" ]', '[ -O "$d" ]',
+                 'stat -L -c %a', '*[0145][0145]', 'umask 077', 'mkdir -p -m 700',
+                 'id -u', 'B=$D/$(pwd | sha1sum | cut -c1-12)']:
+        assert frag in cmd, frag
+
+
+@POSIX_ONLY
+def test_cpp_fresh_base_creates_private_build_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    r = _exec(_cmd(root, base), root, _home)
+    assert r.returncode == 0, r.stderr
+    final = base / str(os.getuid()) / "tdd"
+    assert stat.S_IMODE(final.stat().st_mode) == 0o700
+    assert "--teto 2 -- sh -c" in (_home / "log").read_text()
+
+
+@POSIX_ONLY
+def test_cpp_refuses_symlinked_base(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    # Arvore inteira pre-criada dentro do alvo (700, nosso dono): so o -L barra.
+    real = tmp_path / "real"
+    (real / str(os.getuid()) / "tdd").mkdir(parents=True, mode=0o700)
+    os.chmod(real, 0o700)
+    os.chmod(real / str(os.getuid()), 0o700)
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    r = _exec(_cmd(root, link), root, _home)
+    _assert_refused(r, _home, str(link))
+
+
+@POSIX_ONLY
+def test_cpp_refuses_symlinked_final_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    user_dir = base / str(os.getuid())
+    user_dir.mkdir(parents=True, mode=0o700)
+    os.chmod(base, 0o700)
+    target = tmp_path / "elsewhere"
+    target.mkdir(mode=0o700)
+    (user_dir / "tdd").symlink_to(target, target_is_directory=True)
+    r = _exec(_cmd(root, base), root, _home)
+    _assert_refused(r, _home, str(user_dir / "tdd"))
+    assert not any(target.iterdir())
+
+
+@POSIX_ONLY
+def test_cpp_refuses_group_writable_final_dir(tmp_path, _home):
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    base = tmp_path / "builds"
+    user_dir = base / str(os.getuid())
+    final = user_dir / "tdd"
+    final.mkdir(parents=True)
+    os.chmod(base, 0o700)
+    os.chmod(user_dir, 0o700)
+    os.chmod(final, 0o775)
+    r = _exec(_cmd(root, base), root, _home)
+    _assert_refused(r, _home, str(final))
+
+
+@POSIX_ONLY
+def test_cpp_refuses_base_owned_by_other_user(tmp_path, _home):
+    # /usr e do root (755): sem root, mkdir falha em silencio e so o -O barra.
+    if os.geteuid() == 0 or os.stat("/usr").st_uid == os.geteuid():
+        pytest.skip("precisa de um diretorio de outro dono, e nao rodar como root")
+    _fake_pesado(_home)
+    root = _proj(tmp_path)
+    r = _exec(_cmd(root, Path("/usr")), root, _home)
+    _assert_refused(r, _home, "unsafe (/usr)")
+
+
+@POSIX_ONLY
+def test_cpp_honors_claude_config_dir(tmp_path, _home):
+    # HOME sem pesado; o pesado falso so existe em CLAUDE_CONFIG_DIR. O comando
+    # tem de achar o de CLAUDE_CONFIG_DIR (PES-1), nao o de $HOME/.claude.
+    cfg_dir = tmp_path / "cfg"
+    _fake_pesado(tmp_path / "cfg_root")
+    (tmp_path / "cfg_root" / ".claude").rename(cfg_dir)
+    assert (cfg_dir / "bin" / "pesado").exists()
+    assert not (_home / ".claude" / "bin" / "pesado").exists()
+    root = _proj(tmp_path)
+    r = _exec(_cmd(root, tmp_path / "builds"), root, _home, config_dir=cfg_dir)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- sh -c" in (_home / "log").read_text()
+
+
+@POSIX_ONLY
+def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
+    _touch(tmp_path, "CMakeLists.txt")
+    _touch(tmp_path, "src/a.cpp")
+    cfg = _propose(tmp_path)
+    tdd_init_cmd = _with_base(cfg["test_command"], str(_home / "builds"))
+    assert "flock" not in tdd_init_cmd and "pesado.lock" not in tdd_init_cmd
+    assert cfg["timeout_sec"] == 165
+    if os.name == "nt":
+        pytest.skip("POSIX shell command")
+
+    pesado = _home / ".claude" / "bin" / "pesado"
+    pesado.parent.mkdir(parents=True)
+    pesado.write_text(FAKE_PESADO)
+    pesado.chmod(0o755)
+    log = _home / "log"
+
+    def run(fila, rc=None):
+        env = os.environ | {"HOME": str(_home), "FAKE_FILA": fila}
+        env.pop("FAKE_RC", None)
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        if rc is not None:
+            env["FAKE_RC"] = str(rc)
+        return subprocess.run(["sh", "-c", tdd_init_cmd], cwd=tmp_path, env=env,
+                              capture_output=True, text=True).returncode
+
+    assert run("TICKET x") == 126
+    assert not log.exists()
+    assert run("fila vazia", 8) == 8
+    assert run("fila vazia", 124) == 126
+    assert run("fila vazia", 0) == 0
+    assert "--teto 2 -- sh -c" in log.read_text()
+
+    pesado.unlink()
+    assert run("fila vazia") == 126
