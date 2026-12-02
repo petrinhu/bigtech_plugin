@@ -124,9 +124,12 @@ def _fake_pesado(home):
     pesado.chmod(0o755)
 
 
-def _exec(cmd, cwd, home, fila="fila vazia", rc=None):
+def _exec(cmd, cwd, home, fila="fila vazia", rc=None, config_dir=None):
     env = os.environ | {"HOME": str(home), "FAKE_FILA": fila}
     env.pop("FAKE_RC", None)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    if config_dir is not None:
+        env["CLAUDE_CONFIG_DIR"] = str(config_dir)
     if rc is not None:
         env["FAKE_RC"] = str(rc)
     return subprocess.run(["sh", "-c", cmd], cwd=cwd, env=env,
@@ -218,6 +221,21 @@ def test_cpp_refuses_base_owned_by_other_user(tmp_path, _home):
 
 
 @POSIX_ONLY
+def test_cpp_honors_claude_config_dir(tmp_path, _home):
+    # HOME sem pesado; o pesado falso so existe em CLAUDE_CONFIG_DIR. O comando
+    # tem de achar o de CLAUDE_CONFIG_DIR (PES-1), nao o de $HOME/.claude.
+    cfg_dir = tmp_path / "cfg"
+    _fake_pesado(tmp_path / "cfg_root")
+    (tmp_path / "cfg_root" / ".claude").rename(cfg_dir)
+    assert (cfg_dir / "bin" / "pesado").exists()
+    assert not (_home / ".claude" / "bin" / "pesado").exists()
+    root = _proj(tmp_path)
+    r = _exec(_cmd(root, tmp_path / "builds"), root, _home, config_dir=cfg_dir)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- sh -c" in (_home / "log").read_text()
+
+
+@POSIX_ONLY
 def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
     _touch(tmp_path, "CMakeLists.txt")
     _touch(tmp_path, "src/a.cpp")
@@ -237,6 +255,7 @@ def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
     def run(fila, rc=None):
         env = os.environ | {"HOME": str(_home), "FAKE_FILA": fila}
         env.pop("FAKE_RC", None)
+        env.pop("CLAUDE_CONFIG_DIR", None)
         if rc is not None:
             env["FAKE_RC"] = str(rc)
         return subprocess.run(["sh", "-c", tdd_init_cmd], cwd=tmp_path, env=env,

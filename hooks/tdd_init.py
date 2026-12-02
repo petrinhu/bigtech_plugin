@@ -24,7 +24,7 @@ import tdd_common
 # real dirs (no symlink), owned by the current user, with no group/other write bit. Any failure
 # -> 126 and nothing is compiled. Validation runs after mkdir, never through an unvalidated base.
 CMD_CPP = (
-    'P="$HOME/.claude/bin/pesado"; '
+    'P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"; '
     '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
     '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
     'BASE=/var/tmp/builds; S=$BASE/$(id -u); D=$S/tdd; '
