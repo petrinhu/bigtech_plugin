@@ -524,6 +524,36 @@ _AUDITADOS = {
     "skills/tab_pendencias/tests/test_sec_cf1_plumbing.py":
         "teste SEC-CF1: git real em fixture; vetores de sentinela e a guarda "
         "importam subprocess para o gate ser provado",
+    # SEC-ES1 (onda 1, merge I1): entradas dos arquivos novos das fatias F1, F2 e F3,
+    # conforme /var/tmp/verif_cons/decisao_ciso_onda1.md (F1.7, F2.9, F3).
+    "skills/tab_pendencias/tools/es_confinada_win.py":
+        "SEC-ES1: API Win32 de arquivo via _winapi, so CreateFile, GetFileType e "
+        "CloseHandle (sem CreateProcess); o conjunto exato e fixado por "
+        "test_winapi_win_so_tem_os_tres_simbolos",
+    "skills/tab_pendencias/tests/test_es_confinada.py":
+        "SEC-ES1 teste es_confinada: subprocess so com sys.executable e script "
+        "constante, timeout de 10 a 20 s (FIFO); _winapi.CreateJunction so no "
+        "Windows, sem shell; fixture temporaria, nunca repo do usuario",
+    "skills/tab_pendencias/tests/es_cenarios.py":
+        "SEC-ES1 harness de cenarios: subprocess so com sys.executable, script "
+        "constante e timeout de 20 s para o filho executor; __import__ sobre lista "
+        "constante de nomes de modulo de consumidor, nunca entrada externa",
+    "skills/tab_pendencias/tests/test_es_confinada_generico.py":
+        "SEC-ES1 teste generico de E/S confinada: subprocess com git (argv fixo, "
+        "fixture temporaria) e sys.executable nos casos de timeout; "
+        "TimeoutExpired so captura",
+    "skills/tab_pendencias/tests/test_guarda_es_confinada.py":
+        "SEC-ES1 guarda de sabotagem: subprocess so com sys.executable e argv "
+        "fixo, roda a sabotagem num filho com timeout; nunca repo do usuario",
+    "skills/tab_pendencias/tests/test_guarda_shims.py":
+        "SEC-ES1 teste dos shims de shell: roda o shim com argv fixo sobre "
+        "fixture temporaria; nunca repo do usuario",
+    "skills/tab_pendencias/tests/test_git_cru_raizes.py":
+        "SEC-ES1 teste de git_cru.raizes: git real em fixture (argv fixo de "
+        "plumbing, ambiente limpo); nunca repo do usuario",
+    "skills/tab_pendencias/tests/test_git_cru_split_index.py":
+        "SEC-ES1 teste do split index: git real em fixture (argv fixo de "
+        "plumbing) para montar o indice; nunca repo do usuario",
 }
 for _nome in (
     "skills/tab_pendencias/tests/test_ac_fix.py",
@@ -646,6 +676,18 @@ def test_nenhum_processo_fora_dos_modulos_auditados():
                 achados.extend(ach)
     assert not achados, "\n".join(achados)
     assert usados == set(_AUDITADOS), f"entrada auditada sem processo: {set(_AUDITADOS) - usados}"
+
+
+def test_winapi_win_so_tem_os_tres_simbolos():
+    """SEC-ES1 (F1.7): es_confinada_win.py usa de _winapi so CreateFile,
+    GetFileType e CloseHandle, nunca CreateProcess. Conjunto exato, por AST."""
+    caminho = os.path.join(PLUGIN, "skills", "tab_pendencias", "tools", "es_confinada_win.py")
+    with open(caminho, encoding="utf-8") as fh:
+        arvore = ast.parse(fh.read())
+    usados = {no.attr for no in ast.walk(arvore)
+              if isinstance(no, ast.Attribute)
+              and isinstance(no.value, ast.Name) and no.value.id == "_winapi"}
+    assert usados == {"CreateFile", "GetFileType", "CloseHandle"}
 
 
 def test_guarda_nenhum_git_porcelana_fora_do_gate():
