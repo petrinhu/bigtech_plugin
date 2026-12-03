@@ -935,7 +935,7 @@ def test_gate_com_alternates_recusa_com_motivo(tmp_path):
     'nao verificavel', nao so porque achou o travessao."""
     a = _repo_segredo(tmp_path / "a")
     b = _repo_b(tmp_path / "b")
-    (b / "NOTA.md").write_text("texto — teste\n", encoding="utf-8")
+    (b / "NOTA.md").write_text("texto \u2014 teste\n", encoding="utf-8")
     (b / ".no_mdash.json").write_text('{"publico": ["NOTA.md"]}', encoding="utf-8")
     _git(b, "add", "NOTA.md", ".no_mdash.json")
     _alternates(b, a / ".git" / "objects")
