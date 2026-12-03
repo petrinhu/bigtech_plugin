@@ -550,8 +550,8 @@ def test_windows_ancestral_fixado_nao_renomeavel(ambiente):
 @pytest.mark.skipif(POSIX, reason="backend Windows")
 def test_windows_junction_no_pai_e_recusada(ambiente):
     repo, fora = ambiente["repo"], ambiente["fora"]
-    subprocess.run(["cmd", "/c", "mklink", "/J", str(repo / "junc"), str(fora / "inbox")],
-                   check=True, capture_output=True, timeout=20)
+    import _winapi  # so no teste Windows; CreateJunction(alvo, junction), sem shell
+    _winapi.CreateJunction(str(fora / "inbox"), str(repo / "junc"))
     with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa):
         es.ler_texto(w, "junc/x.md", teto=1 << 20)
 
@@ -582,3 +582,29 @@ def test_meta_sem_o_path_nao_trava_em_fifo(ambiente):
     partes = res.stdout.split()
     assert partes[:2] == ["RECUSA", "nao_regular"], res.stdout
     assert float(partes[2]) < 2.0
+
+
+# --- ordem 0A (decisao CISO onda 1): conjunto fechado de estado e tetos espelhados -----
+
+def test_raiz_estado_so_aceita_os_dois_nomes_fechados(ambiente):
+    """F1.3: so os dois nomes de hoje; qualquer outro e Recusa nome, antes de qualquer E/S."""
+    for criar in (False, True):
+        with pytest.raises(es.Recusa) as info:
+            es.raiz_estado("outro", criar=criar)
+        assert info.value.motivo == "nome"
+    for nome in ("tab_pendencias_hook_state", "bigtech_tab_sessao"):
+        with es.raiz_estado(nome, criar=True) as r:
+            assert r.tipo == "estado"
+
+
+def test_tetos_espelham_git_cru_e_chk_projeto():
+    """F1.4: os literais da F1 sao iguais aos tetos reais (o modulo nao importa git_cru)."""
+    import git_cru
+    from checks import chk_projeto
+    assert es._L_INDICE == git_cru._LIMITE_INDICE
+    assert es._L_CONFIG == git_cru._LIMITE_CONFIG
+    assert es._L_PACKED == git_cru._LIMITE_PACKED
+    assert es._L_REF == git_cru._LIMITE_REF
+    assert es._L_GITFILE == git_cru._LIMITE_GITFILE
+    assert es._L_ARQUIVO == git_cru._LIMITE_ARQUIVO
+    assert es._MAX_BYTES_CHK == chk_projeto.MAX_BYTES
