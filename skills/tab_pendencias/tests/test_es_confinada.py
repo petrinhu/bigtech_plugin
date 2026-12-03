@@ -681,3 +681,34 @@ def test_registro_commondir_sem_copiar():
     for entrada in es.REGISTRO:
         if entrada.raiz == "commondir":
             assert "copiar" not in entrada.ops, entrada.padrao
+
+
+def test_md_em_qualquer_caixa_no_sem_repo_e_no_worktree(ambiente):
+    """Ordem 6.5 item 2 e secao 7(a): chk21 aceita .MD, .Md e .mD (git ls-files e
+    nome.lower()). O REGISTRO precisa autorizar as quatro caixas nas duas raizes."""
+    repo = ambiente["repo"]
+    (repo / "NOTAS.MD").write_bytes(b"# n\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "Leia.Md").write_bytes(b"# l\n")
+    with es.raiz_sem_repo(str(repo)) as sem:
+        var = es.varrer(sem, "", sufixos=(".md", ".MD", ".Md", ".mD"), pular=frozenset())
+        assert {"NOTAS.MD", "sub/Leia.Md"} <= set(var.arquivos)
+        assert es.ler_texto(sem, "NOTAS.MD", teto=1000) == "# n\n"
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.ler_texto(w, "NOTAS.MD", teto=1000) == "# n\n"
+        assert es.ler_texto(w, "sub/Leia.Md", teto=1000) == "# l\n"
+
+
+def test_sem_repo_autoriza_ini_todo_metadado_e_inbox(ambiente):
+    """Secao 8.1 itens 1, 2 e 11: projeto sem git usa .tab_pendencias.ini, tipo e info do
+    TODO.md, e a inbox (listar, pasta, ler, criar, remover). Paridade com o worktree."""
+    repo = ambiente["repo"]
+    (repo / ".tab_pendencias.ini").write_bytes(b"[x]\n")
+    with es.raiz_sem_repo(str(repo)) as sem:
+        assert es.ler_texto(sem, ".tab_pendencias.ini", teto=1000) == "[x]\n"
+        assert es.tipo(sem, "TODO.md") == "arquivo"
+        assert es.info(sem, "TODO.md") is not None
+        assert "a.md" in [e.nome for e in es.listar(sem, "inbox")]
+        assert es.ler_texto(sem, "inbox/a.md", teto=1000) == "ok\n"
+        es.criar_exclusivo(sem, "inbox/b.md", b"# b\n")
+        es.remover(sem, "inbox/b.md")
