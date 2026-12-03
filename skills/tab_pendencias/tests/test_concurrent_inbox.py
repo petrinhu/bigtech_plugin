@@ -114,16 +114,11 @@ def test_read_discovery_frontmatter(tmp_path):
 # ---------------------------------------------------------------------------
 
 def _repo_git(tmp_path):
-    import subprocess
-
-    from tab_helpers import ENV_GIT_TESTE, git_init_isolado
+    from tab_helpers import git_init_isolado
 
     repo = tmp_path / "repo"
     repo.mkdir()
     git_init_isolado(repo)
-    (repo / "f.txt").write_text("x\n", encoding="utf-8")
-    subprocess.run(["git", "add", "f.txt"], cwd=str(repo), env=ENV_GIT_TESTE, check=True)
-    subprocess.run(["git", "commit", "-qm", "c0"], cwd=str(repo), env=ENV_GIT_TESTE, check=True)
     return repo
 
 
