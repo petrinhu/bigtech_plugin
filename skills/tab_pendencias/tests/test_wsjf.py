@@ -5,8 +5,12 @@ Fixtures sintéticas, IDs #NN, prosa EN. Asserções de escala usam o literal
 """
 from __future__ import annotations
 
+import os
+
+import es_confinada as es
 import pytest
 import wsjf as W
+from tab_helpers import git_init_isolado, SYMLINK_OK
 
 # ---------------------------------------------------------------------------
 # escala + normalize + fórmula
@@ -226,15 +230,24 @@ def test_explain_move_exact_format():
     assert lines[2].startswith("input_material_que_mudou: ")
 
 
-def test_resolve_wsjf_config_ini_and_default(tmp_path):
-    todo = tmp_path / "TODO.md"
+def _repo_com_todo(tmp_path):
+    """Repo git de fixture com TODO.md: a config so e lida dentro do worktree (SEC-ES1)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    todo = repo / "TODO.md"
     todo.write_text("# x\n", encoding="utf-8")
+    return repo, todo
+
+
+def test_resolve_wsjf_config_ini_and_default(tmp_path):
+    repo, todo = _repo_com_todo(tmp_path)
     prof, eps, origin = W.resolve_wsjf_config(todo_path=str(todo))
     assert prof == "early"
     assert eps == 0.5
     assert "default" in origin
 
-    ini = tmp_path / ".tab_pendencias.ini"
+    ini = repo / ".tab_pendencias.ini"
     ini.write_text(
         "[wsjf]\nprofile = safe\ncomparable_epsilon = 0.0\n",
         encoding="utf-8",
@@ -254,3 +267,16 @@ def test_resolve_wsjf_config_ini_and_default(tmp_path):
     prof4, _, origin4 = W.resolve_wsjf_config(profile="bogus")
     assert prof4 == "early"
     assert "invalid" in origin4 or "degraded" in origin4
+
+
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
+def test_ini_wsjf_link_para_fora_e_recusado(tmp_path):
+    """SEC-ES1: `.tab_pendencias.ini` que e link para fora do repo nao e lido: Recusa.
+    O segredo do alvo nao entra em config nem em origem."""
+    repo, todo = _repo_com_todo(tmp_path)
+    fora = tmp_path / "fora.ini"
+    fora.write_text("[wsjf]\nprofile = safe\n", encoding="utf-8")
+    os.symlink(str(fora), str(repo / ".tab_pendencias.ini"))
+
+    with pytest.raises(es.Recusa):
+        W.resolve_wsjf_config(todo_path=str(todo))

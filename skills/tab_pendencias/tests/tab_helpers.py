@@ -62,3 +62,20 @@ def git_init_isolado(cwd):
     os.makedirs(hooks_vazio, exist_ok=True)
     subprocess.run(["git", "config", "core.hooksPath", hooks_vazio], cwd=cwd,
                    env=ENV_GIT_TESTE, capture_output=True, check=True)
+
+
+def _sonda_symlink():
+    """True se o SO cria symlink para este usuario (no Windows exige privilegio/Dev Mode)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        alvo = os.path.join(d, "alvo")
+        open(alvo, "w", encoding="utf-8").close()
+        try:
+            os.symlink(alvo, os.path.join(d, "link"))
+            return True
+        except OSError:
+            return False
+
+
+SYMLINK_OK = _sonda_symlink()
+

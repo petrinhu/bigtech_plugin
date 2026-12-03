@@ -22,7 +22,7 @@ import sys
 import pytest
 import todo_fix as F
 import todo_lib as L
-from tab_helpers import git_init_isolado as _git_init_isolado
+from tab_helpers import git_init_isolado as _git_init_isolado, SYMLINK_OK
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
@@ -505,26 +505,6 @@ def test_dry_run_nao_adquire_lock(tmp_path):
     assert todo.read_bytes() == antes
 
 
-def test_apply_recusa_se_releitura_do_arquivo_temporario_diverge(tmp_path, monkeypatch):
-    """Prova dedicada da releitura byte-a-byte ANTES do swap (achado do
-    mutation testing desta fatia: em disco saudavel a releitura NUNCA
-    diverge de verdade, entao sem este mock nenhum teste natural exercita
-    esse caminho de defesa -- ele existiria no codigo mas nunca seria
-    provado). Simula uma releitura corrompida (bit-flip hipotetico de
-    disco); o motor tem que abortar ANTES do `os.replace`, sem tocar o
-    TODO.md real e sem deixar arquivo temporario orfao."""
-    root, todo = _repo(tmp_path, TODO_PIPE_CRU)
-    antes = todo.read_bytes()
-    monkeypatch.setattr(F, "_ler_de_volta",
-                        lambda tmp_path: "conteudo corrompido, diverge do escrito")
-    result = F.run_fix(str(root), apply_classes=["all"])
-    assert result.rc == 1
-    assert result.applied is False
-    assert todo.read_bytes() == antes
-    sobras = [f for f in os.listdir(root) if "todo_fix" in f or f.endswith(".tmp")]
-    assert sobras == [], sobras
-
-
 def test_verificacao_pre_escrita_recusa_quando_posicao_do_pipe_e_ambigua(tmp_path):
     """Duas celulas a mais (got=11, esperado=9), mas so 1 pipe cru esta
     DENTRO de code span (o `a | b`) -- o outro excesso ("x | y", fora de
@@ -729,3 +709,22 @@ def test_build_plan_roda_read_only_em_fixture_real(env_path, tmp_path):
     with open(env_path, "rb") as fh:
         depois = hashlib.sha256(fh.read()).hexdigest()
     assert antes == depois, "build_plan NUNCA pode tocar o arquivo (so leitura)"
+
+
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
+def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
+    """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa na leitura,
+    antes de planejar: rc 1 com a mensagem de recusa, sem vazar o canario, arquivo intacto."""
+    root, todo = _repo(tmp_path, TODO_8_PIPE_CRU)
+    fora = tmp_path.parent / "fora_todo_fix_link.md"
+    fora.write_text(TODO_8_PIPE_CRU + "<!-- CANARIO-ES1-fix-7f3c9a -->\n", encoding="utf-8")
+    antes = fora.read_bytes()
+    todo.unlink()
+    todo.symlink_to(fora)
+
+    result = F.run_fix(str(root))
+    assert result.rc == 1
+    assert result.applied is False
+    assert "RECUSADO" in result.report_text
+    assert "CANARIO-ES1-fix-7f3c9a" not in result.report_text
+    assert fora.read_bytes() == antes

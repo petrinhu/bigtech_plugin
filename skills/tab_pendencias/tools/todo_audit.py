@@ -58,13 +58,15 @@ from __future__ import annotations
 
 import argparse
 import configparser
-import inspect
+import contextlib
 import os
 import sys
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import es_confinada as es
+import git_cru
 import todo_lib as L
 
 try:
@@ -97,6 +99,8 @@ _SEVERITY_RANK = {s: i for i, s in enumerate(_SEVERITIES)}
 # perdem detalhe quando excedem o limite, nunca o que mais importa.
 DEFAULT_MAX_PER_CHECK = 5
 CONFIG_FILENAME = ".tab_pendencias.ini"
+TETO_CONFIG = 64 << 10  # teto do .tab_pendencias.ini (TETOS["config"])
+TETO_TODO = 8 << 20     # teto do TODO.md (TETOS["todo"])
 
 
 # ------------------------------- (a) registro de checks ------------------------
@@ -242,9 +246,8 @@ def _check_run_file(check):
     `core_boundary_violations`, um teste de arquitetura em tempo de
     import, nao uma fronteira contra escrita indevida. Sem superficie de
     ataque, `abspath` permanece."""
-    fn = check.run
-    path = inspect.getsourcefile(fn) or inspect.getfile(fn)
-    return os.path.abspath(path)
+    # co_filename e o arquivo que define a funcao (sem `inspect`: a guarda SEC-ES1 o proibe).
+    return os.path.abspath(check.run.__code__.co_filename)
 
 
 def core_boundary_violations(checks):
@@ -275,23 +278,45 @@ def core_boundary_violations(checks):
 
 # ------------------------------- (a) perfil ativo -------------------------------
 
-def load_config(root):
-    """(`configparser.ConfigParser`, erro_ou_None). D-9: SO configparser da
-    stdlib, nunca `tomllib` (exclusivo de 3.11+, o produto e distribuido e
-    precisa rodar em 3.9/3.10). D-10: arquivo `.tab_pendencias.ini` na raiz
-    do repo do USUARIO. Ausencia do arquivo = perfil core (D-10), silencioso
-    (nao e uma limitacao do motor, e o comportamento padrao documentado).
-    Arquivo PRESENTE mas malformado NAO trava o motor -- cai no default
-    core, mas o erro e devolvido para o motor declarar no relatorio (no
-    silent caps: um .ini ilegivel e diferente de auscencia intencional)."""
+@contextlib.contextmanager
+def _raiz_cfg(root, raiz):
+    """Raiz onde o .tab_pendencias.ini e lido. `raiz` (do operador, em --todo) tem
+    precedencia; senao o worktree do repo que contem `root`. Fora de repo e sem
+    `raiz`, nao ha config a ler: devolve None (ausencia, sem erro)."""
+    if raiz is not None:
+        yield raiz
+        return
+    try:
+        r = git_cru.raizes(root)
+    except git_cru.SemRepositorio:
+        yield None
+        return
+    except git_cru.GitCruErro as exc:
+        raise AuditError(f"config: repo nao verificavel ({exc})") from exc
+    try:
+        yield r.worktree
+    finally:
+        r.worktree.fechar()
+        r.gitdir.fechar()
+        r.commondir.fechar()
+
+
+def load_config(root, raiz=None):
+    """Carrega [profile] name=... do `.tab_pendencias.ini` do alvo (D-10, SEC-ES1).
+
+    Ausencia = perfil core, silencioso. Arquivo presente mas malformado (ou UTF-8
+    invalido) NAO trava o motor: cai no default core e o erro vai para o relatorio.
+    Link, FIFO ou arquivo grande levanta es.Recusa, que e recusa e nao fallback."""
     cfg = configparser.ConfigParser()
-    path = os.path.join(root, CONFIG_FILENAME)
-    if not os.path.isfile(path):
+    with _raiz_cfg(root, raiz) as r:
+        if r is None:
+            return cfg, None
+        texto = es.ler_texto(r, CONFIG_FILENAME, teto=TETO_CONFIG)
+    if texto is None:
         return cfg, None
     try:
-        with open(path, encoding="utf-8") as fh:
-            cfg.read_string(fh.read(), source=path)
-    except (configparser.Error, OSError, UnicodeDecodeError) as exc:
+        cfg.read_string(texto, source=CONFIG_FILENAME)
+    except configparser.Error as exc:
         return configparser.ConfigParser(), (
             f"{CONFIG_FILENAME} ilegivel ({type(exc).__name__}: {exc}) -- "
             "perfil caiu para o default 'core'.")
@@ -331,21 +356,19 @@ class AuditResult:
 
 
 def _read_todo(todo_path):
-    """Leitura explicita de encoding (D-11/ADR-0001 e.3): utf-8 sempre,
-    `newline=""` para nao normalizar CRLF/LF -- --audit e read-only, mas os
-    numeros de linha reportados tem que corresponder ao arquivo byte-a-byte,
-    o mesmo invariante de round-trip que `set_status_cell` exige na escrita."""
-    try:
-        with open(todo_path, encoding="utf-8", newline="") as fh:
-            return fh.read()
-    except Exception as exc:
-        raise AuditError(
-            f"Falha ao ler TODO.md ({type(exc).__name__}): {exc}") from exc
+    """Leitura pela raiz do TODO (SEC-ES1): utf-8 estrito, `newline` preservado.
+    Ausente vira AuditError; link, FIFO, nao-UTF-8 ou grande levanta es.Recusa."""
+    raiz, rel = L.raiz_do_todo(todo_path)
+    with raiz:
+        texto = es.ler_texto(raiz, rel, teto=TETO_TODO)
+    if texto is None:
+        raise AuditError("Falha ao ler TODO.md: arquivo ausente")
+    return texto
 
 
 def run_audit(root, checks=None, profile_override=None,
               max_per_check=DEFAULT_MAX_PER_CHECK, verbose=False,
-              todo_path=None):
+              todo_path=None, raiz_cfg=None):
     """Nucleo testavel, sem argparse/sys.exit. Levanta `AuditError` (erro de
     execucao real); nunca escreve no TODO.md (--audit e sempre read-only).
 
@@ -357,7 +380,7 @@ def run_audit(root, checks=None, profile_override=None,
     dependentes de `git` (CHK-09/CHK-10) partem para deixar o proprio git
     auto-descobrir a arvore (funciona de qualquer subdiretorio dela)."""
     checks = CHECKS if checks is None else list(checks)
-    cfg, cfg_error = load_config(root)
+    cfg, cfg_error = load_config(root, raiz=raiz_cfg)
     profile, origin = active_profile(cfg, profile_override)
 
     notices = []
@@ -602,14 +625,15 @@ def _output_forbidden(path, root):
     comparar contra a string nao-resolvida tambem mascara a fronteira
     real.
 
-    O que este `realpath` NAO cobre (ver relatorio da fatia): hardlink
-    (que `realpath` nao resolve -- dois nomes apontando pro MESMO inode,
-    sem indirecao de path; permanece em aberto) e TOCTOU classico
-    (o alvo poderia, em tese, ser trocado por um link entre esta checagem
-    e o `open()` em `main()` -- janela de tempo, nao de simbologia; fora
-    do escopo desta fatia)."""
-    ap = os.path.realpath(path)
-    rp = os.path.realpath(root)
+    Hard link (dois nomes para o MESMO inode, que `realpath` nao resolve) fica
+    fora desta checagem de caminho, e isso e seguro por construcao: o `--output`
+    grava por `es.substituir` (temporario e rename no fd da pasta, SEC-ES1). O
+    rename troca so o NOME; o inode do TODO.md nunca e escrito, e o nlink do TODO
+    volta a 1. Coberto por test_output_hard_link_para_o_todo_nao_altera_o_todo.
+    Como a pasta fica fixada por fd, o TOCTOU entre a checagem e a escrita tambem
+    fica fechado."""
+    ap = es.caminho_canonico(path)
+    rp = es.caminho_canonico(root)
     try:
         common = os.path.commonpath([ap, rp])
     except ValueError:      # discos diferentes no Windows: nunca "dentro"
@@ -639,7 +663,7 @@ def main(argv):
         # `root` saia ERRADO (o diretorio do link, nao o do repo real),
         # destravando o --output pra escrever no repo de verdade sem nem
         # precisar symlinkar o --output em si (PoC no relatorio da fatia).
-        todo_path = os.path.realpath(args.todo)
+        todo_path = es.caminho_canonico(args.todo)
         base = os.path.basename(todo_path)
         if base != "TODO.md":
             print(
@@ -649,8 +673,15 @@ def main(argv):
                 file=sys.stderr)
             return 1
         root = os.path.dirname(todo_path)
+        # Config do alvo pela raiz do operador (a pasta do TODO, mesmo fora de repo).
+        try:
+            raiz_op, _folha = es.raiz_operador(todo_path)
+        except es.Recusa as exc:
+            print(f"TODO recusado: {exc.mensagem()}", file=sys.stderr)
+            return 1
     else:
         todo_path = None
+        raiz_op = None
         root = L.repo_root()
         if not root:
             print(L.motivo_sem_repo())
@@ -664,23 +695,37 @@ def main(argv):
         return 1
 
     try:
-        result = run_audit(root, profile_override=args.profile,
-                           max_per_check=args.max_per_check,
-                           verbose=args.verbose, todo_path=todo_path)
+        if args.todo:
+            with raiz_op:
+                result = run_audit(root, profile_override=args.profile,
+                                   max_per_check=args.max_per_check,
+                                   verbose=args.verbose, todo_path=todo_path,
+                                   raiz_cfg=raiz_op)
+        else:
+            result = run_audit(root, profile_override=args.profile,
+                               max_per_check=args.max_per_check,
+                               verbose=args.verbose, todo_path=todo_path)
     except AuditError as exc:
         print(str(exc), file=sys.stderr)
         if args.verbose:
             traceback.print_exc(file=sys.stderr)
         return 1
+    except es.Recusa as exc:
+        print(f"TODO/config recusado: {exc.mensagem()}", file=sys.stderr)
+        return 1
 
     print(result.report_text)
     if args.output:
-        # Relatorio novo (nao e round-trip do TODO.md do usuario): encoding
-        # explicito (D-11) sempre; newline default (traduz para os.linesep)
-        # e o correto aqui, o invariante byte-exato (ADR-0001 b.1) vale so
-        # para o arquivo do usuario, nunca gravado por este modulo.
-        with open(args.output, "w", encoding="utf-8") as fh:
-            fh.write(result.report_text)
+        # Relatorio novo (nao e round-trip do TODO.md do usuario). Gravado pela raiz do
+        # operador (SEC-ES1): substituicao atomica; link no lugar e trocado, nunca seguido.
+        try:
+            raiz_saida, folha_saida = es.raiz_operador(args.output)
+            with raiz_saida:
+                es.substituir(raiz_saida, folha_saida,
+                              result.report_text.encode("utf-8"), conferir=True)
+        except es.Recusa as exc:
+            print(f"--output recusado: {exc.mensagem()}", file=sys.stderr)
+            return 1
 
     return 2 if result.findings else 0
 

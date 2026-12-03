@@ -20,7 +20,7 @@ import intake_journal as J
 import pytest
 import todo_intake as I
 import todo_lib as L
-from tab_helpers import git_init_isolado
+from tab_helpers import git_init_isolado, SYMLINK_OK
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -1737,3 +1737,17 @@ def test_drain_split_segundo_filho_falha_preserva_origem(tmp_path):
     # origem ainda na INBOX (nao stripada porque o grupo nao fechou)
     assert any(e.get("id") == "BUNDLE-1" for e in L.inbox_entries(texto2))
     assert "BUNDLE-B" not in ids
+
+
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
+def test_ini_link_para_fora_nao_liga_hub_e_recusa(tmp_path):
+    """SEC-ES1: `.tab_pendencias.ini` que e link para fora do repo nao e lido: Recusa.
+    A config de fora (aqui [hub] derived) nunca liga o modo hub."""
+    import es_confinada as es
+
+    repo, todo = _repo_com_todo(tmp_path)
+    fora = tmp_path.parent / "fora_intake_ini.ini"
+    fora.write_text("[hub]\nderived = true\n", encoding="utf-8")
+    os.symlink(str(fora), str(repo / ".tab_pendencias.ini"))
+    with pytest.raises(es.Recusa):
+        I.is_derived_hub(str(todo))

@@ -108,22 +108,18 @@ fronteira que alimenta este modulo.
 """
 from __future__ import annotations
 
+import contextlib
+import functools
 import hashlib
 import json
 import os
 import re
 import secrets
-
-import git_cru
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from diretorio_seguro import (
-    DiretorioInseguro,
-    garantir_diretorio_proprio,
-    replace_com_retry,
-)
+import es_confinada as es
+import git_cru
 
 SCHEMA_VERSION = 1
 
@@ -142,6 +138,12 @@ _RESERVED_WINDOWS_NAMES = frozenset(
 )
 
 _MAX_FILENAME_STEM = 100  # antes do sufixo de hash + ".json"
+
+# SEC-ES1: o journal vive em <common>/tab-pendencias/intake-journal. Toda E/S passa
+# pela raiz `commondir` do repo, com estas rels fixas. Teto do registro = 1 MiB.
+_REL_PASTA = "tab-pendencias"
+_REL_JOURNAL = "tab-pendencias/intake-journal"
+TETO_REGISTRO = 1 << 20
 
 
 class IntakeJournalError(Exception):
@@ -177,6 +179,47 @@ def journal_dir_for(cwd=None):
     if common_dir is None:
         return None
     return os.path.join(common_dir, *_JOURNAL_SUBPATH)
+
+
+@contextlib.contextmanager
+def _raiz_journal(journal_dir):
+    """Raiz `commondir` do repo a que `journal_dir` pertence (SEC-ES1).
+
+    `journal_dir` tem de ser `<common>/tab-pendencias/intake-journal`. O common
+    dir sai dele, e so vale se `git_cru.raizes` o verifica como o common dir do
+    repo que o contem: um `.git` de outro lugar, ou um `journal_dir` que nao seja
+    o do repo, e recusado. Os descritores das tres raizes sao fechados ao sair."""
+    if not journal_dir:
+        raise IntakeJournalError("journal_dir ausente")
+    absoluto = os.path.abspath(journal_dir)
+    if (os.path.basename(absoluto) != _JOURNAL_SUBPATH[1]
+            or os.path.basename(os.path.dirname(absoluto)) != _JOURNAL_SUBPATH[0]):
+        raise IntakeJournalError(f"journal_dir fora de tab-pendencias/intake-journal: {journal_dir!r}")
+    common = os.path.dirname(os.path.dirname(absoluto))  # <common>/tab-pendencias/intake-journal
+    try:
+        r = git_cru.raizes(common)
+    except git_cru.GitCruErro as exc:
+        raise IntakeJournalError(f"journal sem repositorio verificavel ({exc})") from exc
+    try:
+        if es.caminho_canonico(git_cru.diretorio_comum(common) or "") != es.caminho_canonico(common):
+            raise IntakeJournalError("journal_dir nao e o git common dir do repo")
+        yield r.commondir
+    finally:
+        r.worktree.fechar()
+        r.gitdir.fechar()
+        r.commondir.fechar()
+
+
+def _converte_recusa(fn):
+    """Recusa da porta vira IntakeJournalError com o motivo (sem o alvo). Nao engole:
+    a excecao segue, e o ponto de entrada (CLI, intake) a mostra e sai com rc 1."""
+    @functools.wraps(fn)
+    def envolto(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except es.Recusa as exc:
+            raise IntakeJournalError(f"journal recusado: {exc.mensagem()}") from exc
+    return envolto
 
 
 # ---------------------------------------------------------------------------
@@ -280,63 +323,29 @@ def redact_secrets(text):
 # escrita atomica
 # ---------------------------------------------------------------------------
 
-# Retry do os.replace (Windows, so PermissionError): helper unico em
-# diretorio_seguro.replace_com_retry (RACE-WR1), usado por todos os gravadores.
+# Escrita pela porta es_confinada (es.garantir_pasta / es.substituir): o retry do
+# Windows (PermissionError do rename) vive no modulo da porta, nao aqui.
 
 
-def _atomic_write_json(path, record):
-    """Escreve `record` como JSON em `path` de forma atomica: arquivo
-    temporario no MESMO diretorio (mesmo filesystem -- `os.replace` e
-    atomico de verdade so entao) + fsync + releitura de conferencia antes
-    do swap, mesmo padrao ja usado por `todo_fix.py` (`_escrever_atomico`).
-    Se qualquer passo falhar, o temporario e removido e `path` NUNCA e
-    tocado."""
-    d = os.path.dirname(path) or "."
-    try:
-        garantir_diretorio_proprio(d)
-    except DiretorioInseguro as exc:
-        raise IntakeJournalError(f"journal recusado: {exc}") from exc
+def _registro_em_bytes(record):
     texto = json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True)
-    fd = None
-    tmp_path = None
-    try:
-        fd, tmp_path = tempfile.mkstemp(prefix=".intake_journal.",
-                                        suffix=".tmp", dir=d)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fd = None  # fdopen adotou o descritor; nao fechar de novo no finally
-            fh.write(texto)
-            fh.flush()
-            os.fsync(fh.fileno())
-        with open(tmp_path, encoding="utf-8", newline="") as fh:
-            lido = fh.read()
-        if lido != texto:
-            raise IntakeJournalError(
-                "conteudo lido de volta do arquivo temporario diverge do "
-                "que foi escrito -- gravacao abortada antes de trocar o "
-                "arquivo real")
-        replace_com_retry(tmp_path, path)
-        tmp_path = None
-    except OSError as exc:
-        raise IntakeJournalError(
-            f"falha de I/O gravando journal ({type(exc).__name__}: {exc})"
-        ) from exc
-    finally:
-        if fd is not None:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+    return texto.encode("utf-8")
+
+
+def _gravar_registro(cm, nome, record):
+    """Grava `record` como `<journal>/<nome>` pela raiz commondir: `es.substituir`
+    faz o temporario no mesmo descritor, a releitura de conferencia e o rename.
+    Um link no lugar do arquivo e trocado, nunca seguido."""
+    es.garantir_pasta(cm, _REL_PASTA, modo=0o700)
+    es.garantir_pasta(cm, _REL_JOURNAL, modo=0o700)
+    es.substituir(cm, f"{_REL_JOURNAL}/{nome}", _registro_em_bytes(record), conferir=True)
 
 
 # ---------------------------------------------------------------------------
 # API principal: escrita, leitura, ciclo de vida
 # ---------------------------------------------------------------------------
 
+@_converte_recusa
 def write_candidate(candidate_id, *, source, description, source_item="",
                      created_at=None, cwd=None, journal_dir=None):
     """Grava o candidato ATOMICAMENTE, `state=NEW`, ANTES de qualquer
@@ -374,19 +383,12 @@ def write_candidate(candidate_id, *, source, description, source_item="",
         "state": STATE_NEW,
     }
     path = candidate_path(journal_dir, candidate_id)
-    _atomic_write_json(path, record)
+    with _raiz_journal(journal_dir) as cm:
+        _gravar_registro(cm, _journal_filename(candidate_id), record)
     return path
 
 
-def read_candidate_safe(path):
-    """(record, None) se `path` for JSON valido de um registro; (None,
-    mensagem_de_erro) se corrompido/ilegivel. Nunca levanta excecao --
-    quem lista o journal precisa poder reportar corrupcao sem quebrar."""
-    try:
-        with open(path, encoding="utf-8", newline="") as fh:
-            texto = fh.read()
-    except OSError as exc:
-        return None, f"falha de leitura ({type(exc).__name__}: {exc})"
+def _interpreta_registro(texto):
     try:
         record = json.loads(texto)
     except json.JSONDecodeError as exc:
@@ -396,77 +398,90 @@ def read_candidate_safe(path):
     return record, None
 
 
-def _iter_journal_files(journal_dir):
-    if not journal_dir or not os.path.isdir(journal_dir):
-        return
-    for nome in sorted(os.listdir(journal_dir)):
-        # arquivos temporarios de uma gravacao atomica interrompida (crash
-        # no meio de _atomic_write_json, antes do os.replace) nunca sao
-        # candidatos validos -- ignorar, nunca tentar interpretar.
-        if not nome.endswith(".json"):
-            continue
-        yield os.path.join(journal_dir, nome)
+def _ler_registro(cm, nome):
+    """(record, None), ou (None, motivo) para ausente, recusado ou corrompido.
+    Recusa nao sai daqui: vira motivo, e a listagem a reporta como corrompida."""
+    try:
+        texto = es.ler_texto(cm, f"{_REL_JOURNAL}/{nome}", teto=TETO_REGISTRO)
+    except es.Recusa as exc:
+        return None, f"recusado: {exc.mensagem()}"
+    if texto is None:
+        return None, "ausente"
+    return _interpreta_registro(texto)
 
 
+def read_candidate_safe(path):
+    """(record, None) se `path` for JSON valido de um registro; (None,
+    mensagem_de_erro) se corrompido, recusado ou ilegivel. Nunca levanta
+    excecao: quem lista precisa reportar corrupcao sem quebrar."""
+    journal_dir = os.path.dirname(os.path.abspath(path))
+    try:
+        with _raiz_journal(journal_dir) as cm:
+            return _ler_registro(cm, os.path.basename(path))
+    except IntakeJournalError as exc:
+        return None, str(exc)
+
+
+def _varre_journal(journal_dir):
+    """(orfaos, corrompidos): registros validos com `state != DONE`, e
+    (caminho, motivo) para o que nao le. Pasta ausente = vazio. Entrada que nao
+    e arquivo comum (link, FIFO) vai para corrompidos com o motivo."""
+    orfaos, corrompidos = [], []
+    with _raiz_journal(journal_dir) as cm:
+        entradas = es.listar(cm, _REL_JOURNAL) or []
+        for entrada in entradas:
+            if not entrada.nome.endswith(".json"):
+                continue
+            caminho = os.path.join(journal_dir, entrada.nome)
+            if entrada.tipo != "arquivo":
+                corrompidos.append((caminho, f"recusado: entrada do tipo {entrada.tipo}"))
+                continue
+            record, err = _ler_registro(cm, entrada.nome)
+            if record is None:
+                corrompidos.append((caminho, err))
+            elif record.get("state") != STATE_DONE:
+                orfaos.append((caminho, record))
+    return orfaos, corrompidos
+
+
+@_converte_recusa
 def list_corrupted(journal_dir):
-    """[(path, mensagem_de_erro), ...] para todo arquivo `*.json` do
-    journal que nao parseia como registro valido."""
-    out = []
-    for path in _iter_journal_files(journal_dir):
-        record, err = read_candidate_safe(path)
-        if record is None:
-            out.append((path, err))
-    return out
+    """[(path, mensagem_de_erro), ...] para todo `*.json` do journal que nao le
+    como registro valido, inclusive entrada recusada (link, FIFO)."""
+    return _varre_journal(journal_dir)[1]
 
 
+@_converte_recusa
 def list_orphans(journal_dir):
-    """[(path, record), ...] para todo registro valido com
-    `state != DONE` -- candidatos que sobreviveriam a um crash sem
-    resolucao. Ignora silenciosamente arquivos corrompidos (reportados por
-    `list_corrupted`) e arquivos temporarios."""
-    out = []
-    for path in _iter_journal_files(journal_dir):
-        record, err = read_candidate_safe(path)
-        if record is None:
-            continue
-        if record.get("state") != STATE_DONE:
-            out.append((path, record))
-    return out
+    """[(path, record), ...] para todo registro valido com `state != DONE`.
+    Corrompidos e recusados ficam de fora (ver `list_corrupted`)."""
+    return _varre_journal(journal_dir)[0]
 
 
+@_converte_recusa
 def mark_done(journal_dir, candidate_id):
     """Marca o candidato como concluido (integracao persistida e
     validada). Idempotente: chamar de novo sobre um candidato ja `DONE`
-    continua devolvendo `True` (reescreve o mesmo estado); candidato
-    inexistente devolve `False`, nunca levanta excecao."""
-    path = candidate_path(journal_dir, candidate_id)
-    record, err = read_candidate_safe(path)
-    if record is None:
-        return False
-    if record.get("state") == STATE_DONE:
-        return True
-    record["state"] = STATE_DONE
-    record["updated_at"] = datetime.now(timezone.utc).isoformat()
-    _atomic_write_json(path, record)
+    continua devolvendo `True`; candidato inexistente devolve `False`."""
+    nome = _journal_filename(candidate_id)
+    with _raiz_journal(journal_dir) as cm:
+        record, _err = _ler_registro(cm, nome)
+        if record is None:
+            return False
+        if record.get("state") == STATE_DONE:
+            return True
+        record["state"] = STATE_DONE
+        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _gravar_registro(cm, nome, record)
     return True
 
 
+@_converte_recusa
 def remove_candidate(journal_dir, candidate_id):
-    """Remove o registro do disco (alternativa a `mark_done` na secao
-    "ciclo de vida" do brief: 'vira concluido OU e removido com
-    seguranca'). Idempotente: candidato ja removido/inexistente devolve
-    `False` sem levantar excecao."""
-    path = candidate_path(journal_dir, candidate_id)
-    try:
-        os.remove(path)
-        return True
-    except FileNotFoundError:
-        return False
-    except OSError as exc:
-        raise IntakeJournalError(
-            f"falha removendo candidato {candidate_id!r} "
-            f"({type(exc).__name__}: {exc})"
-        ) from exc
+    """Remove o registro do disco (alternativa a `mark_done`). Idempotente:
+    candidato ja removido/inexistente devolve `False` sem levantar excecao."""
+    with _raiz_journal(journal_dir) as cm:
+        return es.remover(cm, f"{_REL_JOURNAL}/{_journal_filename(candidate_id)}")
 
 
 # ---------------------------------------------------------------------------
@@ -484,14 +499,19 @@ class RecoveryReport:
 
 
 def _read_todo_text(todo_path):
-    # utf-8-sig: descarta BOM se presente -- isto e leitura de BUSCA, nao
-    # round-trip de escrita (o modulo nunca reescreve o TODO.md), entao
-    # nao ha a exigencia de preservar BOM/CRLF byte-a-byte que existe em
-    # todo_lib/todo_fix.
-    with open(todo_path, encoding="utf-8-sig", errors="replace") as fh:
-        return fh.read()
+    # Leitura de BUSCA: a raiz e a de todo_lib.raiz_do_todo (worktree ou sem_repo).
+    # BOM descartado; utf-8 estrito, sem substituicao silenciosa de bytes.
+    import todo_lib
+
+    raiz, rel = todo_lib.raiz_do_todo(todo_path)
+    with raiz:
+        texto = es.ler_texto(raiz, rel, teto=8 << 20)
+    if texto is None:
+        return None
+    return texto[1:] if texto.startswith("\ufeff") else texto
 
 
+@_converte_recusa
 def recover_orphans(journal_dir, todo_path=None, todo_text=None):
     """Reconcilia todo orfao do journal contra o estado atual do
     `TODO.md`: se o `candidate_id` ja aparece (literalmente) no texto, o
@@ -568,7 +588,14 @@ def main(argv):
         return 1
 
     if args.list_orphans:
-        return _cli_list_orphans(journal_dir)
+        try:
+            return _cli_list_orphans(journal_dir)
+        except es.Recusa as exc:  # pragma: no cover - a listagem converte em IntakeJournalError
+            print(f"intake_journal: {exc.mensagem()}")
+            return 1
+        except IntakeJournalError as exc:
+            print(f"intake_journal: {exc}")
+            return 1
 
     parser.print_help()
     return 0

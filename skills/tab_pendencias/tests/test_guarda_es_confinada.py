@@ -97,7 +97,6 @@ ENTRADAS = {
     f"{TOOLS}/todo_health.py": ("main",),
     f"{TOOLS}/todo_freshness.py": ("main",),
     f"{TOOLS}/intake_journal.py": ("main",),
-    f"{TOOLS}/wsjf.py": ("main",),
     f"{TOOLS}/hooks/no_mdash_staged.py": ("main",),
     f"{TOOLS}/hooks/no_mdash.py": ("main",),
     f"{TOOLS}/hooks/tab_pendencias_reminder.py": ("main",),
@@ -344,16 +343,9 @@ def varrer(raiz=PLUGIN):
 _PENDENTE = {
     "skills/tab_pendencias/tools/checks/chk_frescor.py": 1,
     "skills/tab_pendencias/tools/checks/chk_projeto.py": 5,
-    "skills/tab_pendencias/tools/concurrent_inbox.py": 13,
     "skills/tab_pendencias/tools/git_cru.py": 41,
     "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
     "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
-    "skills/tab_pendencias/tools/intake_journal.py": 13,
-    "skills/tab_pendencias/tools/todo_audit.py": 9,
-    "skills/tab_pendencias/tools/todo_fix.py": 9,
-    "skills/tab_pendencias/tools/todo_intake.py": 15,
-    "skills/tab_pendencias/tools/todo_migrate_inbox.py": 9,
-    "skills/tab_pendencias/tools/wsjf.py": 3,
 }
 
 

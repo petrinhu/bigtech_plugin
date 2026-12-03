@@ -13,10 +13,9 @@ import os
 import subprocess
 import threading
 
-import diretorio_seguro as DS
 import intake_journal as J
 import pytest
-from tab_helpers import git_init_isolado
+from tab_helpers import git_init_isolado, SYMLINK_OK
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -26,6 +25,21 @@ def _git(cwd, *args, check=True):
     return subprocess.run(["git", *args], cwd=str(cwd), env=ENV,
                           capture_output=True, text=True,
                           encoding="utf-8", errors="replace", check=check)
+
+
+def _jd(tmp_path):
+    """Journal de um repo git de fixture (SEC-ES1: o journal so existe dentro de um repo).
+    Pasta fora de repo e recusada pela porta; os testes usam o journal real do repo."""
+    repo = tmp_path / "repo_journal"
+    if not (repo / ".git").exists():
+        repo.mkdir(exist_ok=True)
+        git_init_isolado(repo)
+        (repo / "f.txt").write_text("x\n", encoding="utf-8")
+        _git(repo, "add", "f.txt")
+        _git(repo, "commit", "-qm", "c0")
+    from pathlib import Path
+
+    return Path(J.journal_dir_for(cwd=repo))
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +139,7 @@ def test_candidate_id_colidindo_apos_sanitize_nao_sobrescreve(tmp_path):
     """Dois candidate_id DIFERENTES que sanitizam para o MESMO nome (troca
     de caractere proibido por '_') nao podem colidir em disco -- o sufixo de
     hash do candidate_id original desambigua."""
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     id_a = "cand:x"
     id_b = "cand?x"
     assert J.sanitize_filename_component(id_a) == \
@@ -151,21 +165,22 @@ def test_candidate_id_colidindo_apos_sanitize_nao_sobrescreve(tmp_path):
 def test_write_candidate_rejeita_source_invalido(tmp_path):
     with pytest.raises(J.IntakeJournalError):
         J.write_candidate("cand-1", source="nao-existe", description="x",
-                           journal_dir=str(tmp_path / "journal"))
+                           journal_dir=_jd(tmp_path))
 
 
 def test_write_candidate_fora_de_repo_git_exige_journal_dir_explicito(tmp_path):
     with pytest.raises(J.IntakeJournalError):
         J.write_candidate("cand-1", source="test", description="x",
                            cwd=tmp_path)
-    # com journal_dir explicito funciona mesmo fora de um repo git
-    path = J.write_candidate("cand-1", source="test", description="x",
-                              cwd=tmp_path, journal_dir=str(tmp_path / "j"))
-    assert os.path.isfile(path)
+    # journal_dir explicito fora do common dir de um repo e recusado (SEC-ES1): nada gravado
+    with pytest.raises(J.IntakeJournalError):
+        J.write_candidate("cand-1", source="test", description="x",
+                          cwd=tmp_path, journal_dir=str(tmp_path / "j"))
+    assert not (tmp_path / "j").exists()
 
 
 def test_write_candidate_grava_registro_minimo_correto(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     path = J.write_candidate("cand-42", source="agent",
                               description="algo descoberto",
                               source_item="V-12", journal_dir=jd)
@@ -179,7 +194,7 @@ def test_write_candidate_grava_registro_minimo_correto(tmp_path):
 
 
 def test_write_candidate_e_atomico_sem_temporario_residual(tmp_path):
-    jd = tmp_path / "journal"
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=str(jd))
     nomes = os.listdir(jd)
@@ -187,7 +202,7 @@ def test_write_candidate_e_atomico_sem_temporario_residual(tmp_path):
 
 
 def test_write_candidate_redige_segredo_na_descricao(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     # Montado em pedacos de proposito: escrito inteiro no fonte, o detector de
     # segredos do CI reconhece o formato e reprova o build, mesmo sendo falso.
     segredo = "AKIA" + "ABCDEFGHIJ" + "KLMNOP"
@@ -201,7 +216,7 @@ def test_write_candidate_redige_segredo_na_descricao(tmp_path):
 
 
 def test_write_candidate_redige_bloco_de_chave_privada(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     # Idem: montado em pedacos para o detector de segredos do CI nao reconhecer
     # o formato no fonte. O texto que chega a funcao sob teste e o mesmo.
     marca = "-----BEGIN RSA PRIVATE" + " KEY-----"
@@ -216,7 +231,7 @@ def test_write_candidate_redige_bloco_de_chave_privada(tmp_path):
 
 
 def test_write_candidate_preserva_texto_pt_br_acentuado(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     desc = "descoberta com acentuação e emoji 🔍 não-ascii"
     path = J.write_candidate("cand-utf8", source="test", description=desc,
                               journal_dir=jd)
@@ -230,13 +245,13 @@ def test_write_candidate_preserva_texto_pt_br_acentuado(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_crash_antes_do_journal_dir_inexistente_nao_quebra_listagem(tmp_path):
-    jd = str(tmp_path / "nunca-criado")
+    jd = _jd(tmp_path)
     assert J.list_orphans(jd) == []
     assert J.list_corrupted(jd) == []
 
 
 def test_crash_apos_journal_antes_da_integracao_fica_orfao(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     orphans = J.list_orphans(jd)
@@ -244,7 +259,7 @@ def test_crash_apos_journal_antes_da_integracao_fica_orfao(tmp_path):
 
 
 def test_recovery_sem_integracao_mantem_pendente_sem_duplicar(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     todo_texto = "| ID | Descricao |\n|---|---|\n| V-1 | outra coisa |\n"
@@ -263,7 +278,7 @@ def test_recovery_sem_integracao_mantem_pendente_sem_duplicar(tmp_path):
 
 
 def test_recovery_apos_integracao_marca_done(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     # simula que o candidato ja foi integrado: o marcador do candidate_id
@@ -278,7 +293,7 @@ def test_recovery_apos_integracao_marca_done(tmp_path):
 
 
 def test_recovery_e_idempotente_rodada_dupla_nao_duplica(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     todo_texto = "cand-1 ja integrado em algum lugar do texto"
@@ -295,8 +310,8 @@ def test_recovery_e_idempotente_rodada_dupla_nao_duplica(tmp_path):
 
 
 def test_journal_corrompido_e_reportado_sem_quebrar(tmp_path):
-    jd = tmp_path / "journal"
-    jd.mkdir()
+    jd = _jd(tmp_path)
+    jd.mkdir(parents=True, exist_ok=True)
     (jd / "quebrado--abc1234567.json").write_text("{nao e json valido",
                                                     encoding="utf-8")
     corrompidos = J.list_corrupted(str(jd))
@@ -311,8 +326,8 @@ def test_journal_corrompido_e_reportado_sem_quebrar(tmp_path):
 
 
 def test_arquivo_temporario_orfao_e_ignorado_na_listagem(tmp_path):
-    jd = tmp_path / "journal"
-    jd.mkdir()
+    jd = _jd(tmp_path)
+    jd.mkdir(parents=True, exist_ok=True)
     (jd / ".intake_journal.tmp123.tmp").write_text("lixo parcial",
                                                      encoding="utf-8")
     assert J.list_orphans(str(jd)) == []
@@ -320,7 +335,7 @@ def test_arquivo_temporario_orfao_e_ignorado_na_listagem(tmp_path):
 
 
 def test_dois_processos_gravando_candidatos_diferentes_concorrentemente(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     os.makedirs(jd, exist_ok=True)
     n = 12
     erros = []
@@ -346,7 +361,7 @@ def test_dois_processos_gravando_candidatos_diferentes_concorrentemente(tmp_path
 
 
 def test_dois_processos_gravando_mesmo_candidato_concorrentemente_sem_corromper(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     os.makedirs(jd, exist_ok=True)
     resultados = []
     erros = []
@@ -384,135 +399,11 @@ def test_dois_processos_gravando_mesmo_candidato_concorrentemente_sem_corromper(
 
 
 # ---------------------------------------------------------------------------
-# retry do os.replace no Windows (sharing violation entre gravadores)
-#
-# No Windows, MoveFileEx falha com WinError 5 (PermissionError) quando o
-# destino esta aberto por outro processo/thread sem FILE_SHARE_DELETE. Dois
-# gravadores no mesmo candidate_id disputam o mesmo destino. O retry so vale
-# nesse caso: no POSIX o rename e atomico e nao falha assim, entao o gate
-# DS._IS_WINDOWS fica desligado e o erro sobe na primeira tentativa.
-# Os testes simulam o Windows no Linux: DS._IS_WINDOWS, DS._sleep e os.replace sao
-# substituidos via monkeypatch (nao se altera os.name).
-# ---------------------------------------------------------------------------
-
-def _erro_sharing_violation():
-    return PermissionError(13, "Access is denied")
-
-
-def _registra_sleeps(monkeypatch):
-    esperas = []
-    monkeypatch.setattr(DS, "_sleep", lambda s: esperas.append(s))
-    return esperas
-
-
-def test_replace_retry_windows_recupera_apos_duas_falhas(tmp_path, monkeypatch):
-    jd = tmp_path / "journal"
-    jd.mkdir()
-    real_replace = os.replace
-    chamadas = []
-
-    def replace_falha_duas_vezes(src, dst):
-        chamadas.append((src, dst))
-        if len(chamadas) <= 2:
-            raise _erro_sharing_violation()
-        return real_replace(src, dst)
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_falha_duas_vezes)
-
-    caminho = J.write_candidate("cand-retry", source="test",
-                                 description="ok", journal_dir=str(jd))
-
-    assert len(chamadas) == 3
-    assert len(esperas) == 2
-    assert all(0.010 <= e <= 0.050 for e in esperas)
-    rec = json.loads(open(caminho, encoding="utf-8").read())
-    assert rec["candidate_id"] == "cand-retry"
-    # o temporario foi consumido pelo swap; nao sobra lixo no diretorio
-    assert sorted(os.listdir(jd)) == [os.path.basename(caminho)]
-
-
-def test_replace_retry_windows_esgota_5_tentativas_e_sobe_o_erro(tmp_path, monkeypatch):
-    jd = tmp_path / "journal"
-    jd.mkdir()
-    # estado anterior valido no destino
-    caminho = J.write_candidate("cand-esgota", source="test",
-                                 description="original", journal_dir=str(jd))
-    conteudo_original = open(caminho, "rb").read()
-
-    chamadas = []
-
-    def replace_sempre_falha(src, dst):
-        chamadas.append(src)
-        raise _erro_sharing_violation()
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_sempre_falha)
-
-    with pytest.raises(J.IntakeJournalError, match="PermissionError"):
-        J.write_candidate("cand-esgota", source="test",
-                          description="novo", journal_dir=str(jd))
-
-    assert len(chamadas) == 5
-    assert len(esperas) == 4
-    # destino intocado e nenhum temporario deixado para tras
-    assert open(caminho, "rb").read() == conteudo_original
-    assert sorted(os.listdir(jd)) == [os.path.basename(caminho)]
-
-
-def test_replace_sem_gate_windows_nao_repete(tmp_path, monkeypatch):
-    # POSIX: PermissionError no rename nao e sharing violation -> 1 chamada
-    jd = tmp_path / "journal"
-    jd.mkdir()
-    chamadas = []
-
-    def replace_falha(src, dst):
-        chamadas.append(src)
-        raise _erro_sharing_violation()
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", False)
-    monkeypatch.setattr(J.os, "replace", replace_falha)
-
-    with pytest.raises(J.IntakeJournalError):
-        J.write_candidate("cand-posix", source="test",
-                          description="x", journal_dir=str(jd))
-
-    assert len(chamadas) == 1
-    assert esperas == []
-
-
-def test_replace_windows_nao_repete_outros_oserror(tmp_path, monkeypatch):
-    # so PermissionError e reintentado; ENOSPC etc. sobem na hora
-    import errno
-    jd = tmp_path / "journal"
-    jd.mkdir()
-    chamadas = []
-
-    def replace_disco_cheio(src, dst):
-        chamadas.append(src)
-        raise OSError(errno.ENOSPC, "No space left on device")
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_disco_cheio)
-
-    with pytest.raises(J.IntakeJournalError, match="ENOSPC|No space"):
-        J.write_candidate("cand-enospc", source="test",
-                          description="x", journal_dir=str(jd))
-
-    assert len(chamadas) == 1
-    assert esperas == []
-
-
-# ---------------------------------------------------------------------------
 # ciclo de vida: mark_done / remove_candidate, idempotentes
 # ---------------------------------------------------------------------------
 
 def test_mark_done_idempotente(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     assert J.mark_done(jd, "cand-1") is True
@@ -522,7 +413,7 @@ def test_mark_done_idempotente(tmp_path):
 
 
 def test_remove_candidate_seguro_e_idempotente(tmp_path):
-    jd = str(tmp_path / "journal")
+    jd = _jd(tmp_path)
     J.write_candidate("cand-1", source="test", description="x",
                        journal_dir=jd)
     assert J.remove_candidate(jd, "cand-1") is True
@@ -535,3 +426,26 @@ def test_new_candidate_id_gera_ids_unicos():
     assert len(ids) == 200
     for cid in ids:
         assert cid == J.sanitize_filename_component(cid)
+
+
+# ---------------------------------------------------------------------------
+# SEC-ES1 (achado ALTO): o journal nao grava fora do repo por symlink
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
+def test_journal_pai_symlink_nao_grava_fora_do_repo(tmp_path):
+    """`.git/tab-pendencias` apontando para pasta de fora: a gravacao e recusada
+    (Recusa) e a pasta de fora continua vazia. Prova do review 2314 (journal_pai_symlink)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    (repo / "f.txt").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "f.txt")
+    _git(repo, "commit", "-qm", "c0")
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    os.symlink(str(fora), str(repo / ".git" / "tab-pendencias"))
+
+    with pytest.raises(J.IntakeJournalError):
+        J.write_candidate("cand-symlink-1", source="user", description="d", cwd=str(repo))
+    assert os.listdir(str(fora)) == [], "gravou fora do repo por symlink"
