@@ -296,7 +296,7 @@ def _casa(p: list[str], r: list[str], prefixo: bool) -> bool:
 
 def _autorizar(tipo: str, rel: str, partes: list[str], op: str, *, prefixo: bool = False) -> None:
     # BAIXA-2 (revisao 2a): a linha worktree '**' com ler_rastreado nao alcanca .git/**.
-    if op == "ler_rastreado" and partes and partes[0] == ".git":
+    if op == "ler_rastreado" and any(p.lower() == ".git" for p in partes):
         raise _recusa("fora_da_raiz", tipo, rel)
     for entrada in REGISTRO:
         if entrada.raiz == tipo and op in entrada.ops and _casa(
@@ -559,16 +559,30 @@ def _stat_nome(cad: _Cadeia, nome: str) -> os.stat_result:
     return os.stat(os.path.join(cad.caminho, nome), follow_symlinks=False)
 
 
-def _nomes(cad: _Cadeia) -> list[str]:
-    """Nomes da pasta. Em POSIX lista por uma abertura nova de "." relativa ao fd: o
-    offset de um fd compartilhado (dup) ja pode estar no fim e devolver lista vazia."""
+TETO_ENTRADAS = 1_000_000  # M-2 (revisao final): entradas totais de uma varredura
+
+
+def _nomes(raiz: Raiz, cad: _Cadeia, rel: str, teto: int) -> list[str]:
+    """Nomes da pasta por scandir em fluxo. Passar de `teto` entradas = Recusa("muitos")
+    antes de guardar tudo (M-2). Em POSIX lista por uma abertura nova de "." relativa ao fd:
+    o offset de um fd compartilhado (dup) ja pode estar no fim e devolver lista vazia."""
     if not POSIX:
-        return os.listdir(cad.caminho)
+        return _colhe_nomes(raiz, rel, os.scandir(cad.caminho), teto)
     fd = os.open(".", os.O_RDONLY | _O_DIRECTORY | _O_CLOEXEC, dir_fd=cad.fd)
     try:
-        return os.listdir(fd)
+        return _colhe_nomes(raiz, rel, os.scandir(fd), teto)
     finally:
         _fechar_fd(fd)
+
+
+def _colhe_nomes(raiz: Raiz, rel: str, it, teto: int) -> list[str]:
+    nomes: list[str] = []
+    with it:
+        for entrada in it:
+            if len(nomes) >= teto:
+                raise _recusa("muitos", raiz.tipo, rel)
+            nomes.append(entrada.name)
+    return nomes
 
 
 def _unlink_nome(cad: _Cadeia, nome: str) -> None:
@@ -878,7 +892,7 @@ def listar(raiz: Raiz, rel_pasta: str, *, teto_entradas: int = 10_000) -> list[E
         return None
     try:
         saida: list[Entrada] = []
-        for nome in sorted(_nomes(cad)):
+        for nome in sorted(_nomes(raiz, cad, rel_pasta, teto_entradas)):
             if len(saida) >= teto_entradas:
                 raise _recusa("muitos", raiz.tipo, rel_pasta)
             saida.append(Entrada(nome, _classe(_stat_nome(cad, nome))))
@@ -890,7 +904,7 @@ def listar(raiz: Raiz, rel_pasta: str, *, teto_entradas: int = 10_000) -> list[E
 @_converte
 def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: frozenset[str],
            teto_arquivos: int = 50_000, profundidade: int = 32,
-           teto_pastas: int = 10_000) -> Varredura:
+           teto_pastas: int = 10_000, teto_entradas: int = TETO_ENTRADAS) -> Varredura:
     """Teto de pastas (MEDIA-2 da revisao): como o git, um limite duro de travessia.
     Passar dele e Recusa("muitos"), que o chamador trata como nao verificavel."""
     partes = _validar_rel(raiz.tipo, rel_pasta, raiz_ok=True)
@@ -903,7 +917,7 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
     prefixo = "/".join(partes)
     try:
         _varre(raiz, cad, prefixo, sufixos, pular, teto_arquivos, profundidade, 0,
-               arquivos, recusados, [0], teto_pastas)
+               arquivos, recusados, [0], teto_pastas, [0], teto_entradas)
     finally:
         cad.fechar()
     return Varredura(tuple(sorted(arquivos)), tuple(sorted(recusados)))
@@ -921,8 +935,12 @@ def _hard_link_objeto(tipo: str, rel: str, uid: int) -> bool:
 def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
            pular: frozenset[str], teto: int, profundidade: int, nivel: int,
            arquivos: list[str], recusados: list[tuple[str, str]],
-           pastas: list[int], teto_pastas: int) -> None:
-    for nome in sorted(_nomes(cad)):
+           pastas: list[int], teto_pastas: int, entradas: list[int],
+           teto_entradas: int) -> None:
+    for nome in sorted(_nomes(raiz, cad, prefixo, teto_entradas - entradas[0])):
+        entradas[0] += 1  # M-2: conta toda entrada (arquivo, pasta, link, especial, recusada)
+        if entradas[0] > teto_entradas:
+            raise _recusa("muitos", raiz.tipo, prefixo)
         rel = nome if not prefixo else prefixo + "/" + nome
         try:
             st = _stat_nome(cad, nome)
@@ -947,7 +965,7 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
                 continue  # sumiu entre listar e abrir
             try:
                 _varre(raiz, sub, rel, sufixos, pular, teto, profundidade, nivel + 1,
-                       arquivos, recusados, pastas, teto_pastas)
+                       arquivos, recusados, pastas, teto_pastas, entradas, teto_entradas)
             finally:
                 sub.fechar()
         elif classe == "arquivo":
@@ -1153,7 +1171,7 @@ def remover_arvore(raiz: Raiz) -> None:
 
 
 def _esvazia(raiz: Raiz, cad: _Cadeia) -> None:
-    for nome in _nomes(cad):
+    for nome in _nomes(raiz, cad, "", TETO_ENTRADAS):
         st = _stat_nome(cad, nome)
         if _classe(st) == "pasta":
             sub = _filho(raiz, cad, nome, nome)
