@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 import es_confinada as es
 import pytest
@@ -762,3 +763,61 @@ def test_w2_garantir_pasta_e_mkdtemp_saem_com_0o700():
     >= 3.11.10, 3.12.4, 3.13). Prova pela assinatura; a criacao real e do item do nt."""
     import inspect
     assert inspect.signature(es.garantir_pasta).parameters["modo"].default == 0o700
+
+
+def test_erro_win_preserva_winerror_original():
+    """W-A10 (secao 6.3): _erro_win guarda o winerror; 5, 32 e 33 viram EACCES mas
+    seguem separaveis. Funcao pura, roda em qualquer SO."""
+    import es_confinada_win as w
+    for codigo in (5, 32, 33):
+        base = OSError(codigo, "x")
+        base.winerror = codigo
+        assert w._erro_win(base).winerror == codigo
+        assert isinstance(w._erro_win(base), PermissionError)
+
+
+def test_replace_nt_repete_so_em_permissao_e_sobe_o_resto(tmp_path, monkeypatch):
+    """Item 9b (secao 8.1): no nt, replace repete em PermissionError (winerror 5 ou 32),
+    no maximo 5 vezes; outro erro sobe na primeira tentativa. Simula o nt no Linux."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(es, "POSIX", False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    cad = SimpleNamespace(caminho=str(tmp_path))
+    chamadas = []
+
+    def ocupado_duas_vezes(origem, destino):
+        chamadas.append(1)
+        if len(chamadas) <= 2:
+            erro = PermissionError(errno.EACCES, "ocupado")
+            erro.winerror = 32
+            raise erro
+
+    monkeypatch.setattr(os, "replace", ocupado_duas_vezes)
+    es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == 3
+
+    chamadas.clear()
+
+    def sempre_negado(origem, destino):
+        chamadas.append(1)
+        erro = PermissionError(errno.EACCES, "negado")
+        erro.winerror = 5
+        raise erro
+
+    monkeypatch.setattr(os, "replace", sempre_negado)
+    with pytest.raises(PermissionError):
+        es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == es._TENTATIVAS_REPLACE_NT
+
+    chamadas.clear()
+
+    def nao_existe(origem, destino):
+        chamadas.append(1)
+        erro = FileNotFoundError(errno.ENOENT, "nao existe")
+        erro.winerror = 2
+        raise erro
+
+    monkeypatch.setattr(os, "replace", nao_existe)
+    with pytest.raises(FileNotFoundError):
+        es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == 1

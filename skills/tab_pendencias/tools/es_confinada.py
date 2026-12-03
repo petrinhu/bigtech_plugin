@@ -21,6 +21,7 @@ import os
 import re
 import secrets
 import stat
+import time
 import tempfile
 import time
 from dataclasses import dataclass
@@ -493,11 +494,41 @@ def _abrir(cad: _Cadeia, tipo: str, rel: str, nome: str, kind: str,
         return _win_abrir(os.path.join(cad.caminho, nome), acesso,
                           _wflags("FILE_SHARE_READ") | _wflags("FILE_SHARE_WRITE")
                           | _wflags("FILE_SHARE_DELETE"), criacao,
-                          _wflags("FILE_FLAG_OPEN_REPARSE_POINT"))
+                          _wflags("FILE_FLAG_OPEN_REPARSE_POINT")
+                          | (_wflags("FILE_FLAG_BACKUP_SEMANTICS") if kind == "meta" else 0))
     except (FileNotFoundError, FileExistsError):
         raise
     except OSError as exc:
+        if not POSIX and kind == "ler" and getattr(exc, "winerror", None) == 5:
+            _reclassifica_eacces_nt(cad, tipo, rel, nome, exc)
         raise _recusa(_motivo_os(exc), tipo, rel, exc) from exc
+
+
+def _reclassifica_eacces_nt(cad: "_Cadeia", tipo: str, rel: str, nome: str,
+                            exc: OSError) -> None:
+    """W-A10 (secao 6.2): ERROR_ACCESS_DENIED na leitura de folha pode ser pasta, porque
+    a leitura nao usa BACKUP_SEMANTICS. Um handle so de metadado classifica e e fechado;
+    nunca e devolvido nem le dados. Pasta vira nao_regular; link vira link; o resto
+    mantem erro_es (retorna sem levantar)."""
+    try:
+        fd = _win_abrir(os.path.join(cad.caminho, nome), _wflags("FILE_READ_ATTRIBUTES"),
+                        _wflags("FILE_SHARE_READ") | _wflags("FILE_SHARE_WRITE")
+                        | _wflags("FILE_SHARE_DELETE"),
+                        _wflags("OPEN_EXISTING"),
+                        _wflags("FILE_FLAG_BACKUP_SEMANTICS")
+                        | _wflags("FILE_FLAG_OPEN_REPARSE_POINT"))
+    except OSError:
+        return
+    try:
+        classe = _classe(os.fstat(fd))
+    except OSError:
+        return
+    finally:
+        _fechar_fd(fd)
+    if classe == "link":
+        raise _recusa("link", tipo, rel, exc) from exc
+    if classe == "pasta":
+        raise _recusa("nao_regular", tipo, rel, exc) from exc
 
 
 def _stat_nome(cad: _Cadeia, nome: str) -> os.stat_result:
@@ -525,11 +556,27 @@ def _unlink_nome(cad: _Cadeia, nome: str) -> None:
         os.remove(os.path.join(cad.caminho, nome))
 
 
+_TENTATIVAS_REPLACE_NT = 5
+_ERROS_REPLACE_NT = (5, 32)  # ACCESS_DENIED, SHARING_VIOLATION (secao 8.1, item 9b)
+
+
 def _replace_nome(cad: _Cadeia, origem: str, destino: str) -> None:
+    """POSIX: renomeia pelo fd da pasta. nt: dir_fd nao existe, o caminho fica protegido
+    pelos ancestrais fixados (3.3). No nt repete ate 5 vezes so em PermissionError com
+    winerror 5 ou 32, com espera curta; qualquer outro OSError sobe na hora."""
     if POSIX:
         os.replace(origem, destino, src_dir_fd=cad.fd, dst_dir_fd=cad.fd)
-    else:
-        os.replace(os.path.join(cad.caminho, origem), os.path.join(cad.caminho, destino))
+        return
+    src, dst = os.path.join(cad.caminho, origem), os.path.join(cad.caminho, destino)
+    for tentativa in range(_TENTATIVAS_REPLACE_NT):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            ultima = tentativa == _TENTATIVAS_REPLACE_NT - 1
+            if ultima or getattr(exc, "winerror", None) not in _ERROS_REPLACE_NT:
+                raise
+            time.sleep(0.05 * (tentativa + 1))
 
 
 def _escrever_tudo(fd: int, dados: bytes) -> None:

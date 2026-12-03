@@ -55,11 +55,16 @@ _ERROS_EACCES = (5, 32, 33)   # ACCESS_DENIED, SHARING_VIOLATION, LOCK_VIOLATION
 
 
 def _erro_win(exc: OSError) -> OSError:
+    """Mapeia o winerror para errno e preserva o winerror original no atributo
+    (W-A10: 5, 32 e 33 viram o mesmo EACCES; a classificacao precisa separa-los)."""
     codigo = getattr(exc, "winerror", None)
     if codigo in _ERROS_ENOENT:
-        return FileNotFoundError(errno.ENOENT, str(exc))
-    if codigo in _ERROS_EEXIST:
-        return FileExistsError(errno.EEXIST, str(exc))
-    if codigo in _ERROS_EACCES:
-        return PermissionError(errno.EACCES, str(exc))
-    return OSError(exc.errno or errno.EIO, str(exc))
+        novo = FileNotFoundError(errno.ENOENT, str(exc))
+    elif codigo in _ERROS_EEXIST:
+        novo = FileExistsError(errno.EEXIST, str(exc))
+    elif codigo in _ERROS_EACCES:
+        novo = PermissionError(errno.EACCES, str(exc))
+    else:
+        novo = OSError(exc.errno or errno.EIO, str(exc))
+    novo.winerror = codigo
+    return novo
