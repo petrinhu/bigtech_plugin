@@ -157,8 +157,67 @@ def _cenario_no_mdash_staged(caixa):
     assert CANARIO not in proc.stdout + proc.stderr
 
 
+_DESCOBERTA_CODIGO = textwrap.dedent("""
+    import sys
+    sys.path.insert(0, {tools!r})
+    import git_cru
+    try:
+        print("OK:" + str(git_cru.raiz_verificavel(sys.argv[1])))
+    except git_cru.SemRepositorio:
+        print("SEMREPO")
+    except git_cru.GitCruErro as exc:
+        print("NAOVERIF:" + str(exc))
+""")
+
+
+def _descoberta(raiz):
+    proc = subprocess.run([sys.executable, "-c", _DESCOBERTA_CODIGO.format(tools=TOOLS), raiz],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    assert proc.returncode == 0, proc.stderr[-300:]
+    return proc.stdout.strip()
+
+
+def _cenario_git_cru_descoberta(caixa):
+    # C1: pasta .git valida, e gitfile valido (gitdir dentro da worktree), verificam.
+    r = _repo(caixa, "c1")
+    assert _descoberta(r).startswith("OK:"), _descoberta(r)
+    wt = os.path.join(caixa, "gf")
+    os.makedirs(wt)
+    _git(wt, "init", "-q")
+    os.rename(os.path.join(wt, ".git"), os.path.join(wt, "gd"))
+    with open(os.path.join(wt, ".git"), "w", encoding="utf-8") as fh:
+        fh.write("gitdir: gd\n")
+    assert _descoberta(wt).startswith("OK:"), _descoberta(wt)
+
+    # A1: .git symlink para repo de fora: nao verificavel, nunca SemRepositorio.
+    fora = _repo(caixa, "fora-link")
+    r = os.path.join(caixa, "link")
+    os.makedirs(r)
+    os.symlink(os.path.join(fora, ".git"), os.path.join(r, ".git"))
+    out = _descoberta(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # A5: .git como FIFO: nao trava, nao verificavel.
+    r = os.path.join(caixa, "fifo")
+    os.makedirs(r)
+    os.mkfifo(os.path.join(r, ".git"))
+    out = _descoberta(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # gitfile sem espaco apos o prefixo: nao verificavel.
+    r = os.path.join(caixa, "sem-espaco")
+    os.makedirs(r)
+    _git(r, "init", "-q")
+    os.rename(os.path.join(r, ".git"), os.path.join(r, "gd"))
+    with open(os.path.join(r, ".git"), "w", encoding="utf-8") as fh:
+        fh.write("gitdir:gd\n")
+    out = _descoberta(r)
+    assert out.startswith("NAOVERIF:"), out
+
+
 CENARIOS = {
     "chk21": _cenario_chk21,
     "no_mdash": _cenario_no_mdash,
     "no_mdash_staged": _cenario_no_mdash_staged,
+    "git_cru_descoberta": _cenario_git_cru_descoberta,
 }
