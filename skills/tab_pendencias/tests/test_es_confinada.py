@@ -913,8 +913,8 @@ def test_w2_pasta_0o700_recebe_dacl_protegida_no_nt(tmp_path):
     assert os.path.isfile(ps), ps
     env = dict(os.environ, ES_PASTA=str(pasta))
     res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
-                          "[System.IO.Directory]::GetAccessControl($env:ES_PASTA)"
-                          ".GetSecurityDescriptorSddlForm('Access')"],
+                          ("[System.IO.Directory]::GetAccessControl($env:ES_PASTA)"
+                           ".GetSecurityDescriptorSddlForm('Access')")],
                          capture_output=True, text=True, timeout=60, env=env)
     # .NET direto: Get-Acl nao carrega o modulo sob -NoProfile no runner (CI cc59ed5).
     # stderr e stdout vao para a mensagem: uma falha de PowerShell tem de ser diagnosticavel.
