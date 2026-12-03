@@ -881,3 +881,40 @@ def test_tabela_por_ataque_espelha_es_cenarios():
     import es_cenarios
     for codigo, motivos in MOTIVO_POR_ATAQUE.items():
         assert motivos == es_cenarios.MOTIVO_ESPERADO[codigo], codigo
+
+
+def test_substituir_conferido_recusa_divergencia_e_nao_deixa_tmp(ambiente, monkeypatch):
+    """Readback de substituir(conferir=True) (secao 8.1 item 9a): se o que volta do disco
+    nao e o que foi escrito, recusa erro_es, o destino fica intacto e o tmp some.
+    Regressao de comportamento (o caminho ja existia); o espiao antigo saiu."""
+    alvo = ambiente["repo"] / "TODO.md"
+    alvo.write_bytes(b"ORIGINAL\n")
+    monkeypatch.setattr(es, "_ler_ate", lambda fd, limite: b"DIVERGENTE")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.substituir(w, "TODO.md", b"NOVO\n", conferir=True)
+    assert info.value.motivo == "erro_es"
+    assert alvo.read_bytes() == b"ORIGINAL\n"
+    assert not [n for n in os.listdir(ambiente["repo"]) if n.endswith(".tmp")]
+
+
+@pytest.mark.skipif(POSIX, reason="DACL protegida e de Windows (W2, nt)")
+def test_w2_pasta_0o700_recebe_dacl_protegida_no_nt(tmp_path):
+    """W2 (secao 6.3, 6.5 item 3): com CPython >= 3.11.10, 3.12.4 ou 3.13, mkdir 0o700 aplica
+    a DACL protegida D:P com SY, BA e OW. Le a SDDL por powershell.exe absoluto, comando
+    constante e caminho por variavel de ambiente, sem shell. Na 3.11.9 o motivo e nominal."""
+    import re
+    if not (sys.version_info[:3] >= (3, 12, 4) or (3, 11, 10) <= sys.version_info[:3] < (3, 12)):
+        pytest.skip("Python sem gh-118486 (3.11.9): a pasta herda a DACL do perfil (W1)")
+    pasta = tmp_path / "w2"
+    os.mkdir(str(pasta), 0o700)
+    raiz = os.environ.get("SystemRoot", r"C:\Windows")
+    ps = os.path.join(raiz, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    assert os.path.isfile(ps), ps
+    env = dict(os.environ, ES_PASTA=str(pasta))
+    res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
+                          "(Get-Acl -LiteralPath $env:ES_PASTA).Sddl"],
+                         capture_output=True, text=True, timeout=20, env=env, check=True)
+    sddl = res.stdout.strip()
+    assert sddl.startswith("D:P"), sddl
+    sids = set(re.findall(r"\(A;[^;]*;[^;]*;;;([A-Z]{2})\)", sddl))
+    assert sids == {"SY", "BA", "OW"}, sddl
