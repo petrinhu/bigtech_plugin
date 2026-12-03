@@ -11,6 +11,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 
 import es_confinada as es
 import pytest
@@ -34,6 +35,9 @@ def ambiente(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(casa))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(casa / "run"))
     monkeypatch.setattr(es, "TRILHA", None)
+    tmpdir = tmp_path / "tmpdir"  # sombras (mkdtemp) ficam dentro do tmp_path
+    tmpdir.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmpdir))
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / "TODO.md").write_bytes(b"# TODO\n")
@@ -603,3 +607,77 @@ def test_tetos_espelham_git_cru_e_chk_projeto():
     assert es._L_GITFILE == git_cru._LIMITE_GITFILE
     assert es._L_ARQUIVO == git_cru._LIMITE_ARQUIVO
     assert es._MAX_BYTES_CHK == chk_projeto.MAX_BYTES
+
+
+# --- junção I1 (decisão CISO onda 1, secao 5): J1 e J3 ---------------------------------
+# Auditoria: sys.addaudithook nao pode ser removido; o gancho so grava com a flag ligada.
+_GRAVANDO_OPEN = [False]
+_EVENTOS_OPEN: list = []
+
+
+def _grava_open(evento, args):
+    if evento == "open" and _GRAVANDO_OPEN[0] and args:
+        _EVENTOS_OPEN.append(str(args[0]))
+
+
+sys.addaudithook(_grava_open)
+
+
+@pytest.mark.parametrize("caso", ["estado", "licenca", "sombra"])
+def test_componente_final_link_recusa_sem_abrir_alvo(ambiente, monkeypatch, caso):
+    """J1: o nome fixo da raiz e aberto a partir da base, sem seguir link. Link vira
+    Recusa("link") e o alvo de fora nunca e aberto (evento open ausente)."""
+    fora = ambiente["fora"]
+    run = ambiente["tmp"] / "casa" / "run"
+    run.mkdir(exist_ok=True)
+    (fora / "alvo").mkdir()
+    if caso == "sombra":
+        base = ambiente["tmp"] / "sombras"
+        base.mkdir()
+        nome = "sombra_fixa"
+        monkeypatch.setattr(es.tempfile, "mkdtemp",
+                            lambda prefix="", suffix=None, dir=None: str(base / nome))
+    else:
+        base = run
+        nome = "tab_pendencias_hook_state" if caso == "estado" else "no_mdash"
+    os.symlink(str(fora / "alvo"), str(base / nome), target_is_directory=True)
+    del _EVENTOS_OPEN[:]
+    _GRAVANDO_OPEN[0] = True
+    try:
+        with pytest.raises(es.Recusa) as info:
+            if caso == "estado":
+                es.raiz_estado(nome, criar=False)
+            elif caso == "licenca":
+                es.raiz_licenca_no_mdash()
+            else:
+                es.raiz_sombra()
+    finally:
+        _GRAVANDO_OPEN[0] = False
+    assert info.value.motivo == "link"
+    assert not any(str(fora) in evento for evento in _EVENTOS_OPEN)
+    assert (fora / "alvo").is_dir()
+
+
+def test_copiar_do_commondir_nao_e_permitido(ambiente):
+    """J3: config do commondir so e lido, nunca copiado para a sombra."""
+    repo = ambiente["repo"]
+    (repo / ".git" / "config").write_bytes(b"[core]\n")
+    with es.raiz_de_repo(str(repo / ".git"), "commondir") as c, es.raiz_sombra() as s:
+        with pytest.raises(es.Recusa) as info:
+            es.copiar_para(c, "config", s, "config", teto=1 << 20)
+        es.remover_arvore(s)
+    assert info.value.motivo == "fora_da_raiz"
+
+
+def test_sombra_aceita_head_e_refs(ambiente):
+    """J3: HEAD (criar) e refs (pasta) passam a constar na sombra."""
+    with es.raiz_sombra() as s:
+        assert es.criar_exclusivo(s, "HEAD", b"ref: refs/heads/main\n") is True
+        es.garantir_pasta(s, "refs")
+        es.remover_arvore(s)
+
+
+def test_registro_commondir_sem_copiar():
+    for entrada in es.REGISTRO:
+        if entrada.raiz == "commondir":
+            assert "copiar" not in entrada.ops, entrada.padrao
