@@ -364,3 +364,139 @@ def test_t5_runner_avisa_teto_nos_dois_canais(tmp_path, _home):
     # aviso unico: a segunda execucao na mesma sessao nao repete
     proc2 = _run("tdd_runner.py", _edit(root), _home)
     assert proc2.stdout.strip() == ""
+
+
+# --- RACE (Windows): _altera_store so tinha flock (POSIX). Sem fcntl, o
+# read-modify-write do trust store corria sem lock e last-writer-wins podia
+# reverter uma revogacao. Prova deterministica: a ordem e trava -> le -> grava
+# -> destrava, com o backend msvcrt simulado.
+def test_altera_store_pega_lock_msvcrt_sem_fcntl(tmp_path, _home, monkeypatch):
+    ordem = []
+
+    class FakeMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(fd, modo, n):
+            ordem.append("lock" if modo == FakeMsvcrt.LK_NBLCK else "unlock")
+
+    monkeypatch.setitem(sys.modules, "msvcrt", FakeMsvcrt)
+    monkeypatch.setattr(c, "fcntl", None)
+    monkeypatch.setattr(c, "trust_path",
+                        lambda: str(tmp_path / "trust" / "trust.json"))
+    le_real, grava_real = c._le_store, c._grava_store
+
+    def le():
+        ordem.append("le")
+        return le_real()
+
+    def grava(aprovados):
+        ordem.append("grava")
+        return grava_real(aprovados)
+
+    monkeypatch.setattr(c, "_le_store", le)
+    monkeypatch.setattr(c, "_grava_store", grava)
+    c._altera_store(lambda aprovados: aprovados.__setitem__("raiz", "h"))
+    assert ordem == ["lock", "le", "grava", "unlock"]
+
+
+# Sem simulacao: N escritores reais em threads. Com lock, nenhuma chave some.
+# No Linux prova a serializacao via flock; no Windows o CI (que roda
+# hooks/tests) exercita o msvcrt.locking de verdade.
+def test_altera_store_n_threads_nao_perde_atualizacao(tmp_path, _home, monkeypatch):
+    import threading
+    monkeypatch.setattr(c, "trust_path",
+                        lambda: str(tmp_path / "trust" / "trust.json"))
+    erros = []
+
+    def escreve(i):
+        try:
+            c._altera_store(lambda a: a.__setitem__(f"raiz{i}", f"h{i}"))
+        except Exception as exc:   # qualquer falha do escritor conta como erro
+            erros.append(exc)
+
+    ts = [threading.Thread(target=escreve, args=(i,)) for i in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(30)
+    assert not erros, erros
+    aprovados = c._le_store()
+    assert aprovados == {f"raiz{i}": f"h{i}" for i in range(8)}
+
+
+# --- RETRY (Windows) no trust store: os.replace do _grava_store repete.
+def test_trust_store_windows_recupera_permission_error(tmp_path, _home, monkeypatch):
+    real = os.replace
+    falhas = {"n": 2}
+
+    def flaky(src, dst):
+        if falhas["n"] > 0:
+            falhas["n"] -= 1
+            raise PermissionError(13, "sharing violation simulada")
+        return real(src, dst)
+
+    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
+    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    monkeypatch.setattr(os, "replace", flaky)
+    monkeypatch.setattr(c, "trust_path",
+                        lambda: str(tmp_path / "trust" / "trust.json"))
+    c._altera_store(lambda a: a.__setitem__("raiz", "h"))
+    assert falhas["n"] == 0
+    assert c._le_store() == {"raiz": "h"}
+
+
+# --- LEAK (Windows): timeout do lock msvcrt nao pode vazar o fd de trust.json.lock.
+def test_altera_store_fecha_fd_do_lock_no_timeout(tmp_path, _home, monkeypatch):
+    class FakeMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(fd, modo, n):
+            raise OSError(13, "lock ocupado simulado")
+
+    monkeypatch.setitem(sys.modules, "msvcrt", FakeMsvcrt)
+    monkeypatch.setattr(c, "fcntl", None)
+    monkeypatch.setattr(c, "trust_path",
+                        lambda: str(tmp_path / "trust" / "trust.json"))
+    # relogio que estoura o prazo de 10 s no primeiro cheque (sem esperar de verdade)
+    relogio = {"t": 0.0}
+
+    def monotonic():
+        relogio["t"] += 100.0
+        return relogio["t"]
+
+    monkeypatch.setattr(c.time, "monotonic", monotonic)
+    abertos = []
+    fdopen_real = os.fdopen
+
+    def fdopen_rastreado(*a, **k):
+        f = fdopen_real(*a, **k)
+        abertos.append(f)
+        return f
+
+    monkeypatch.setattr(os, "fdopen", fdopen_rastreado)
+    with pytest.raises(OSError):
+        c._altera_store(lambda a: None)
+    assert abertos and all(f.closed for f in abertos)
+
+
+def test_trust_store_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkeypatch):
+    # Falha final do os.replace no Windows: o .tmp do trust store nao pode ficar no disco.
+    chamadas = {"n": 0}
+
+    def sempre_falha(src, dst):
+        chamadas["n"] += 1
+        raise PermissionError(13, "sharing violation simulada")
+
+    pasta = tmp_path / "trust"
+    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
+    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    monkeypatch.setattr(os, "replace", sempre_falha)
+    monkeypatch.setattr(c, "trust_path", lambda: str(pasta / "trust.json"))
+    with pytest.raises(PermissionError):
+        c._grava_store({})
+    assert chamadas["n"] == 5
+    assert not [f for f in os.listdir(pasta) if f.endswith(".tmp")]

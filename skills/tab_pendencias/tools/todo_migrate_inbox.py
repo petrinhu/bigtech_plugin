@@ -63,6 +63,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import todo_lib as L  # noqa: E402
+import todo_lock as TL  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -367,6 +368,22 @@ def main(argv) -> int:
         print("TODO.md nao encontrado (passe o caminho ou rode dentro de um "
               "repositorio git com TODO.md na raiz).", file=sys.stderr)
         return 1
+    if not args.apply:
+        return _executa(path, args)
+    # RACE: o --apply faz leitura -> reordena -> regrava. Sem o TodoWriteLock,
+    # uma edicao concorrente de intake/fix entre a leitura e a troca era
+    # sobrescrita. O lock cobre a leitura TAMBEM (o texto lido e o escrito
+    # tem que ser o mesmo estado).
+    try:
+        with TL.TodoWriteLock(path):
+            return _executa(path, args)
+    except TL.TodoLockError as exc:
+        print(f"nao consegui o lock de escrita do TODO.md: {exc}",
+              file=sys.stderr)
+        return 1
+
+
+def _executa(path: str, args) -> int:
     try:
         text = read_text(path)
     except OSError as exc:

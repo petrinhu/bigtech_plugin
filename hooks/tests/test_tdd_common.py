@@ -482,3 +482,75 @@ def test_load_config_sem_aprovacao_devolve_pendente(tmp_path):
 def test_exibivel_escapa_controle():
     assert c.exibivel("a\x1b[2Kb\rc\u202ed") == "a\\x1b[2Kb\\rc\\u202ed"
     assert c.exibivel("ação ok") == "ação ok"
+
+
+# --- RACE: write_state usava tmp fixo (p + ".tmp"); dois escritores no mesmo
+# projeto truncavam o temporario um do outro. Aqui o outro escritor grava NO
+# MEIO da nossa escrita (deterministico, sem sleep).
+def test_write_state_nao_compartilha_tmp_entre_escritores(tmp_path, monkeypatch):
+    root = str(tmp_path / "proj")
+    os.makedirs(root)
+    original_dump = json.dump
+    concorrente = []
+
+    def dump_com_concorrente(obj, fp, *a, **k):
+        if not concorrente:
+            concorrente.append(True)
+            # outro hook do mesmo projeto grava enquanto o nosso fp esta aberto
+            c.write_state(root, {"ran": False, "reason": "outro"})
+        return original_dump(obj, fp, *a, **k)
+
+    monkeypatch.setattr(json, "dump", dump_com_concorrente)
+    c.write_state(root, {"ran": True, "has_red": True})
+    assert c.read_state(root) == {"ran": True, "has_red": True}
+
+
+# --- RETRY (Windows): os.replace do write_state falha com PermissionError
+# (sharing violation) quando outro processo tem last-run.json aberto. Espelha
+# o retry do intake_journal: so Windows, so PermissionError, 5 tentativas.
+def _replace_que_falha(n_falhas, monkeypatch):
+    real = os.replace
+    chamadas = {"n": 0}
+
+    def flaky(src, dst):
+        chamadas["n"] += 1
+        if chamadas["n"] <= n_falhas:
+            raise PermissionError(13, "sharing violation simulada")
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky)
+    return chamadas
+
+
+def test_write_state_windows_recupera_apos_permission_error(tmp_path, monkeypatch):
+    root = str(tmp_path / "proj")
+    os.makedirs(root)
+    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
+    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    chamadas = _replace_que_falha(2, monkeypatch)
+    c.write_state(root, {"ran": True, "has_red": True})
+    assert chamadas["n"] == 3
+    assert c.read_state(root) == {"ran": True, "has_red": True}
+
+
+def test_write_state_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkeypatch):
+    root = str(tmp_path / "proj")
+    os.makedirs(root)
+    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
+    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    chamadas = _replace_que_falha(99, monkeypatch)
+    with pytest.raises(PermissionError):
+        c.write_state(root, {"ran": True})
+    assert chamadas["n"] == 5
+    pasta = os.path.dirname(c.state_path(root))
+    assert not [f for f in os.listdir(pasta) if f.endswith(".tmp")]
+
+
+def test_write_state_posix_nao_repete_permission_error(tmp_path, monkeypatch):
+    root = str(tmp_path / "proj")
+    os.makedirs(root)
+    monkeypatch.setattr(c, "_IS_WINDOWS", False, raising=False)
+    chamadas = _replace_que_falha(99, monkeypatch)
+    with pytest.raises(PermissionError):
+        c.write_state(root, {"ran": True})
+    assert chamadas["n"] == 1

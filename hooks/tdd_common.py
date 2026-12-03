@@ -4,14 +4,16 @@ import hashlib
 import json
 import math
 import os
+import random
 import re
 import sys
+import tempfile
 import time
 from typing import NamedTuple
 
 try:
     import fcntl
-except ImportError:          # Windows: sem flock; last-writer-wins no trust store
+except ImportError:          # Windows: sem flock; usa msvcrt.locking (ver _trava_msvcrt)
     fcntl = None
 
 
@@ -414,16 +416,74 @@ def _grava_store(aprovados: dict) -> None:
         os.unlink(tmp)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(tmp, flags, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"version": TRUST_VERSAO, "approved": aprovados}, f,
-                  indent=2, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, p)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": TRUST_VERSAO, "approved": aprovados}, f,
+                      indent=2, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        _replace_com_retry(tmp, p)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+# Retry do os.replace SOMENTE no Windows, SOMENTE para PermissionError: o
+# destino pode estar aberto por outro processo sem FILE_SHARE_DELETE (sharing
+# violation). O temporario segue integro apos a falha, entao repetir e seguro.
+# POSIX: rename e atomico e nao produz esse erro -> sem retry.
+_IS_WINDOWS = os.name == "nt"
+_REPLACE_TENTATIVAS = 5
+_REPLACE_ESPERA_MIN_S = 0.010
+_REPLACE_ESPERA_MAX_S = 0.050
+_TRAVA_TIMEOUT_S = 10.0
+_sleep = time.sleep  # indirecao para teste (monkeypatch)
+
+
+def _replace_com_retry(origem: str, destino: str) -> None:
+    """os.replace com retry limitado a PermissionError no Windows (jitter)."""
+    tentativa = 1
+    while True:
+        try:
+            os.replace(origem, destino)
+            return
+        except PermissionError:
+            if not _IS_WINDOWS or tentativa >= _REPLACE_TENTATIVAS:
+                raise
+            _sleep(random.uniform(_REPLACE_ESPERA_MIN_S, _REPLACE_ESPERA_MAX_S))
+            tentativa += 1
+
+
+def _trava_msvcrt(fh, timeout: float | None = None) -> None:
+    """Windows: lock exclusivo de 1 byte no offset 0 (mesmo padrao do
+    todo_lock.py), com nova tentativa ate `timeout`."""
+    import msvcrt
+    fh.seek(0)
+    limite = time.monotonic() + (_TRAVA_TIMEOUT_S if timeout is None else timeout)
+    while True:
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if time.monotonic() >= limite:
+                raise
+            time.sleep(0.05)
+
+
+def _destrava_msvcrt(fh) -> None:
+    fh.seek(0)
+    import msvcrt
+    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def _altera_store(mudanca) -> None:
-    """Le, aplica `mudanca(aprovados)` e grava, sob flock (POSIX)."""
+    """Le, aplica `mudanca(aprovados)` e grava, sob lock exclusivo do arquivo
+    trust.json.lock: flock (POSIX) ou msvcrt.locking (Windows). Sem lock no
+    Windows, dois processos faziam last-writer-wins e podiam reverter uma
+    revogacao."""
     d = os.path.dirname(trust_path())
     os.makedirs(d, mode=0o700, exist_ok=True)
     trava = None
@@ -432,6 +492,15 @@ def _altera_store(mudanca) -> None:
                      os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         trava = os.fdopen(fd, "r+")
         fcntl.flock(trava, fcntl.LOCK_EX)
+    else:
+        fd = os.open(os.path.join(d, "trust.json.lock"),
+                     os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        trava = os.fdopen(fd, "r+")
+        try:
+            _trava_msvcrt(trava)
+        except BaseException:
+            trava.close()          # timeout: nao vaza o fd do lock
+            raise
     try:
         aprovados = _le_store()
         if aprovados is None:
@@ -441,6 +510,8 @@ def _altera_store(mudanca) -> None:
         return resultado
     finally:
         if trava is not None:
+            if fcntl is None:
+                _destrava_msvcrt(trava)
             trava.close()
 
 
@@ -551,12 +622,25 @@ def read_state(project_root: str):
 
 
 def write_state(project_root: str, state: dict) -> None:
+    """Grava o estado por tmp UNICO no mesmo diretorio + os.replace (atomico).
+    Nao ha leitura-modificacao-escrita aqui (o runner so grava), entao sem lock:
+    cada escritor troca o arquivo inteiro e o ultimo a trocar vence, sem JSON
+    misturado. Tmp fixo (p + ".tmp") deixava dois escritores truncarem o mesmo
+    arquivo."""
     p = state_path(project_root)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f)
-    os.replace(tmp, p)   # escrita atomica
+    d = os.path.dirname(p)
+    os.makedirs(d, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".last-run.", suffix=".tmp", dir=d)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        _replace_com_retry(tmp, p)   # escrita atomica
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def sessao(data: dict) -> str:
