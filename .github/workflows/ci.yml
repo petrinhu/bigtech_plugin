@@ -101,8 +101,8 @@ jobs:
     if: needs.mudanca.outputs.testes == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
-      # fail-fast: true (L-35, parar no primeiro erro): a primeira falha cancela o resto da matriz.
-      fail-fast: true
+      # fail-fast: false: uma falha em um SO nao cancela o resto da matriz; o Windows sempre roda.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]

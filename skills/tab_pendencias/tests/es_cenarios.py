@@ -760,9 +760,39 @@ def executor(payload):
     return {"resultados": resultados, "eventos_fora": eventos, "trilha": trilha}
 
 
+# Windows (ordem 6.6, W-SABOT): alvo e o backend es._win; so existe no nt. Lido em tempo de
+# chamada por _wflags, entao trocar o atributo atinge o CreateFile real.
+SABOTAGENS_NT = {
+    "reparse_desligado": ("_win", "FILE_FLAG_OPEN_REPARSE_POINT", 0),
+}
+# No nt estas duas nao tem efeito (getattr(os, "O_NOFOLLOW", 0) ja e 0): ficam nomeadas e puladas.
+GATE_NT_SABOTAGEM = {
+    "nofollow_zero": "constante POSIX sem uso no backend Windows (o equivalente e reparse_desligado)",
+    "nonblock_zero": "sem FIFO no NTFS (A5 no GATE_NT)",
+}
+
+
+def sabotagens_da_plataforma(nt):
+    """Nomes de sabotagem que rodam nesta plataforma (tabela nominal, nunca por os.name solto)."""
+    if not nt:
+        return sorted(SABOTAGENS)
+    return sorted([n for n in SABOTAGENS if n not in GATE_NT_SABOTAGEM] + list(SABOTAGENS_NT))
+
+
+def sabotagens_puladas(nt):
+    return sorted(GATE_NT_SABOTAGEM) if nt else []
+
+
 def aplicar_sabotagem(es, nome):
     """Sabotagem no filho: troca um nome do modulo por um substituto que enfraquece a guarda.
     Nome inexistente falha alto (L-27): setattr criaria o atributo e a sabotagem nao faria nada."""
+    if nome in SABOTAGENS_NT:
+        alvo, atributo, valor = SABOTAGENS_NT[nome]
+        modulo = getattr(es, alvo, None)
+        assert modulo is not None and hasattr(modulo, atributo), (
+            f"sabotagem {nome}: o modulo {alvo} nao tem o nome {atributo}")
+        setattr(modulo, atributo, valor)
+        return
     atributo, valor = SABOTAGENS[nome]
     assert hasattr(es, atributo), f"sabotagem {nome}: o modulo nao tem o nome {atributo}"
     if nome == "recusa_herda_exception":
