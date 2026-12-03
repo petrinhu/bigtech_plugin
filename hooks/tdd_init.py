@@ -7,6 +7,7 @@
 
 Never approves the config and never writes to the Claude config directory's state.
 """
+import contextlib
 import json
 import os
 import re
@@ -88,10 +89,24 @@ def _git_cru():
     return mod
 
 
+@contextlib.contextmanager
+def _tools_no_sys_path():
+    """git_cru importa es_confinada por nome simples (lazy, dentro das funcoes). Com a
+    pasta tools no sys.path so durante a chamada, o carregamento por caminho funciona
+    sem deixar estado global depois."""
+    tools = os.path.join(os.path.dirname(HOOKS_DIR), "skills", "tab_pendencias", "tools")
+    sys.path.insert(0, tools)
+    try:
+        yield
+    finally:
+        sys.path.remove(tools)
+
+
 def _files(root):
     if os.path.exists(os.path.join(root, ".git")):
         try:
-            out = _git_cru().git_cru_texto(["ls-files", "-z"], cwd=root, timeout=30)
+            with _tools_no_sys_path():
+                out = _git_cru().git_cru_texto(["ls-files", "-z"], cwd=root, timeout=30)
             return [x for x in out.split("\0") if x]
         except (OSError, ImportError, RuntimeError, subprocess.SubprocessError):
             # GitCruErro e RuntimeError: cai na listagem do disco (sem executar nada)

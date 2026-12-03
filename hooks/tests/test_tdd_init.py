@@ -565,3 +565,24 @@ def test_cmake_without_ctest_message_names_the_fix(tmp_path):
     assert r.returncode == 3
     for trecho in ("enable_testing()", "add_test()", "gtest_discover_tests()", "rode de novo"):
         assert trecho in r.stderr, r.stderr
+
+
+def _modulo_init():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tdd_init_files_t", INIT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_files_com_git_lista_so_rastreados(tmp_path):
+    """Defeito achado no ramo de integracao: o inicializador nao conseguia carregar o
+    gate git_cru (git_cru importa es_confinada por nome simples, fora de sys.path) e
+    caia na listagem do disco, incluindo arquivos fora do git. Com .git presente, so
+    os arquivos rastreados (git ls-files -z) podem entrar na lista."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    _touch(tmp_path, "a.py", "x = 1\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "a.py"], check=True)
+    _touch(tmp_path, "solto.py", "y = 2\n")  # no disco, fora do indice
+    achados = _modulo_init()._files(str(tmp_path))
+    assert achados == ["a.py"], achados
