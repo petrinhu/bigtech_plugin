@@ -37,7 +37,8 @@ Prova antes de escrever (mesma politica de ``todo_fix.py``): o texto novo e
 reparseado e comparado com o original -- multiset de linhas identico, IDs e
 status dos itens identicos e na mesma ordem, entradas da INBOX identicas e
 na mesma ordem. Qualquer divergencia ABORTA sem tocar o arquivo real.
-Escrita atomica (tmp no mesmo diretorio + fsync + releitura + os.replace).
+Escrita atomica pela porta es_confinada (es.substituir: temporario no mesmo descritor,
+fsync, releitura de conferencia e rename; link no lugar e trocado, nunca seguido).
 
 Cross-platform: so stdlib, ``encoding``/``newline`` sempre explicitos,
 ``os.path.join``, nada de permissao POSIX nem de shell.
@@ -58,13 +59,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import es_confinada as es  # noqa: E402
 import todo_lib as L  # noqa: E402
 import todo_lock as TL  # noqa: E402
-from diretorio_seguro import replace_com_retry  # noqa: E402
+
+TETO_TODO = 8 << 20  # teto do TODO.md (todo_lib/TETOS["todo"])
 
 
 # ---------------------------------------------------------------------------
@@ -294,42 +296,17 @@ def _provar(antigo: str, novo: str) -> None:
 # disco
 # ---------------------------------------------------------------------------
 
-def read_text(path: str) -> str:
-    with open(path, encoding="utf-8", newline="") as fh:
-        return fh.read()
+def _ler_texto(raiz, rel: str) -> str | None:
+    """Texto do TODO pela raiz do alvo (SEC-ES1). None = ausente. Link, FIFO,
+    nao-UTF-8 ou grande levanta es.Recusa."""
+    return es.ler_texto(raiz, rel, teto=TETO_TODO)
 
 
-def _ler_de_volta(tmp_path: str) -> str:
-    with open(tmp_path, encoding="utf-8", newline="") as fh:
-        return fh.read()
-
-
-def escrever_atomico(path: str, novo_texto: str) -> tuple[bool, str | None]:
-    """tmp no MESMO diretorio + fsync + releitura byte-a-byte + os.replace.
-    Falha em qualquer passo => arquivo real intocado."""
-    d = os.path.dirname(os.path.abspath(path)) or "."
-    tmp_path = None
-    try:
-        fd, tmp_path = tempfile.mkstemp(prefix=".todo_migrate_inbox.",
-                                        suffix=".tmp", dir=d)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(novo_texto)
-            fh.flush()
-            os.fsync(fh.fileno())
-        if _ler_de_volta(tmp_path) != novo_texto:
-            return False, ("conteudo lido de volta do temporario diverge do "
-                           "que foi escrito -- abortado antes do swap")
-        replace_com_retry(tmp_path, path)  # RACE-WR1: retry so no Windows
-        tmp_path = None
-    except OSError as exc:
-        return False, f"falha de I/O ({type(exc).__name__}: {exc})"
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-    return True, None
+def escrever_atomico(raiz, rel: str, novo_texto: str) -> None:
+    """Substitui o TODO por `novo_texto` com es.substituir: temporario no mesmo
+    descritor, fsync, releitura de conferencia e rename. Falha em qualquer passo
+    deixa o arquivo real intocado; link no lugar e trocado, nunca seguido."""
+    es.substituir(raiz, rel, novo_texto.encode("utf-8"), conferir=True)
 
 
 # ---------------------------------------------------------------------------
@@ -355,40 +332,61 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _resolver_todo(arg: str | None) -> str | None:
+def _resolver_todo(arg: str | None):
+    """(raiz, rel, caminho) do TODO alvo, ou None se nao existe.
+
+    Argumento do operador: raiz `operador` (ler/substituir) sobre a pasta dele.
+    Sem argumento: o TODO do repo atual, pela raiz de todo_lib.raiz_do_todo.
+    A raiz devolvida e aberta: quem chama a fecha (with)."""
     if arg:
-        return arg if os.path.isfile(arg) else None
+        raiz, rel = es.raiz_operador(arg)
+        if es.tipo(raiz, rel) == "ausente":
+            raiz.fechar()
+            return None
+        return raiz, rel, os.path.abspath(arg)
     root = L.repo_root()
-    return L.find_todo(root) if root else None
+    todo = L.find_todo(root) if root else None
+    if not todo:
+        return None
+    raiz, rel = L.raiz_do_todo(todo)
+    return raiz, rel, os.path.abspath(todo)
 
 
 def main(argv) -> int:
     args = _build_parser().parse_args(argv)
-    path = _resolver_todo(args.todo)
-    if not path:
+    try:
+        alvo = _resolver_todo(args.todo)
+    except es.Recusa as exc:
+        print(f"TODO recusado: {exc.mensagem()}", file=sys.stderr)
+        return 1
+    if alvo is None:
         print("TODO.md nao encontrado (passe o caminho ou rode dentro de um "
               "repositorio git com TODO.md na raiz).", file=sys.stderr)
         return 1
-    if not args.apply:
-        return _executa(path, args)
-    # RACE: o --apply faz leitura -> reordena -> regrava. Sem o TodoWriteLock,
-    # uma edicao concorrente de intake/fix entre a leitura e a troca era
-    # sobrescrita. O lock cobre a leitura TAMBEM (o texto lido e o escrito
-    # tem que ser o mesmo estado).
-    try:
-        with TL.TodoWriteLock(path):
-            return _executa(path, args)
-    except TL.TodoLockError as exc:
-        print(f"nao consegui o lock de escrita do TODO.md: {exc}",
-              file=sys.stderr)
-        return 1
+    raiz, rel, path = alvo
+    with raiz:
+        try:
+            if not args.apply:
+                return _executa(raiz, rel, path, args)
+            # RACE: o --apply faz leitura -> reordena -> regrava. Sem o TodoWriteLock,
+            # uma edicao concorrente de intake/fix entre a leitura e a troca era
+            # sobrescrita. O lock cobre a leitura TAMBEM (o texto lido e o escrito
+            # tem que ser o mesmo estado).
+            with TL.TodoWriteLock(path):
+                return _executa(raiz, rel, path, args)
+        except TL.TodoLockError as exc:
+            print(f"nao consegui o lock de escrita do TODO.md: {exc}",
+                  file=sys.stderr)
+            return 1
+        except es.Recusa as exc:
+            print(f"TODO recusado: {exc.mensagem()}", file=sys.stderr)
+            return 1
 
 
-def _executa(path: str, args) -> int:
-    try:
-        text = read_text(path)
-    except OSError as exc:
-        print(f"nao consegui ler {path}: {exc}", file=sys.stderr)
+def _executa(raiz, rel: str, path: str, args) -> int:
+    text = _ler_texto(raiz, rel)
+    if text is None:
+        print(f"nao consegui ler {path}: arquivo ausente", file=sys.stderr)
         return 1
 
     info = plan(text)
@@ -423,10 +421,7 @@ def _executa(path: str, args) -> int:
     if not mudou:
         print("ja esta na ordem canonica -- nada a fazer.")
         return 0
-    ok, motivo = escrever_atomico(path, novo)
-    if not ok:
-        print(f"falha ao escrever: {motivo}", file=sys.stderr)
-        return 1
+    escrever_atomico(raiz, rel, novo)
     print("migrado: INBOX movida para antes da tabela; arquivo termina na "
           "tabela.")
     return 0
