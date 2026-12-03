@@ -8,6 +8,7 @@ import pytest
 
 
 def test_write_discovery_path_shape(tmp_path):
+    repo = _repo_git(tmp_path)
     body = (
         "DISCOVERED_WORK\n"
         "source_item: A\n"
@@ -17,7 +18,7 @@ def test_write_discovery_path_shape(tmp_path):
         "blast_radius: local\n"
     )
     path = CI.write_discovery(
-        str(tmp_path),
+        str(repo),
         session_id="sess/1",
         slug="hatch latch!",
         body_md=body,
@@ -42,32 +43,35 @@ def test_sanitize_slug_reserved_and_empty():
 
 
 def test_list_pending_and_count(tmp_path):
-    assert CI.list_pending(str(tmp_path)) == []
-    assert CI.count_pending(str(tmp_path)) == 0
-    CI.write_discovery(str(tmp_path), "s1", "one", "a\n", timestamp="20260101-010101")
-    CI.write_discovery(str(tmp_path), "s2", "two", "b\n", timestamp="20260101-010102")
+    repo = _repo_git(tmp_path)
+    assert CI.list_pending(str(repo)) == []
+    assert CI.count_pending(str(repo)) == 0
+    CI.write_discovery(str(repo), "s1", "one", "a\n", timestamp="20260101-010101")
+    CI.write_discovery(str(repo), "s2", "two", "b\n", timestamp="20260101-010102")
     # lixo
-    (tmp_path / "inbox" / "note.txt").write_text("x", encoding="utf-8")
-    (tmp_path / "inbox" / ".hidden.md").write_text("x", encoding="utf-8")
-    pending = CI.list_pending(str(tmp_path))
+    (repo / "inbox" / "note.txt").write_text("x", encoding="utf-8")
+    (repo / "inbox" / ".hidden.md").write_text("x", encoding="utf-8")
+    pending = CI.list_pending(str(repo))
     assert len(pending) == 2
-    assert CI.count_pending(str(tmp_path)) == 2
+    assert CI.count_pending(str(repo)) == 2
     assert all(p.endswith(".md") for p in pending)
     assert pending == sorted(pending)
 
 
 def test_write_collision_suffix(tmp_path):
+    repo = _repo_git(tmp_path)
     p1 = CI.write_discovery(
-        str(tmp_path), "s", "slug", "one\n", timestamp="20260101-000000"
+        str(repo), "s", "slug", "one\n", timestamp="20260101-000000"
     )
     p2 = CI.write_discovery(
-        str(tmp_path), "s", "slug", "two\n", timestamp="20260101-000000"
+        str(repo), "s", "slug", "two\n", timestamp="20260101-000000"
     )
     assert p1 != p2
     assert os.path.isfile(p1) and os.path.isfile(p2)
 
 
 def test_read_discovery_with_discovered_work(tmp_path):
+    repo = _repo_git(tmp_path)
     body = (
         "DISCOVERED_WORK\n"
         "source_item: #01\n"
@@ -77,7 +81,7 @@ def test_read_discovery_with_discovered_work(tmp_path):
         "blast_radius: component\n"
     )
     path = CI.write_discovery(
-        str(tmp_path), "main", "wire", body, timestamp="20260816-180000"
+        str(repo), "main", "wire", body, timestamp="20260816-180000"
     )
     info = CI.read_discovery(path)
     assert info["path"] == os.path.abspath(path)
@@ -87,6 +91,7 @@ def test_read_discovery_with_discovered_work(tmp_path):
 
 
 def test_read_discovery_frontmatter(tmp_path):
+    repo = _repo_git(tmp_path)
     body = (
         "---\n"
         "session: abc\n"
@@ -97,7 +102,7 @@ def test_read_discovery_frontmatter(tmp_path):
         "blast_radius: unknown\n"
     )
     path = CI.write_discovery(
-        str(tmp_path), "abc", "fm", body, timestamp="20260816-190000"
+        str(repo), "abc", "fm", body, timestamp="20260816-190000"
     )
     info = CI.read_discovery(path)
     assert info["frontmatter"].get("session") == "abc"

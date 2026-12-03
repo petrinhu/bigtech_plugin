@@ -23,12 +23,13 @@ stdlib only; encoding utf-8 e newline explicitos.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
-import tempfile
 from datetime import datetime, timezone
 
-from diretorio_seguro import DiretorioInseguro, garantir_diretorio_proprio
+import es_confinada as es
+import git_cru
 
 _WINDOWS_FORBIDDEN = '<>:"/\\|?*'
 _RESERVED = frozenset(
@@ -52,10 +53,6 @@ _FRONTMATTER = re.compile(
 
 class ConcurrentInboxError(Exception):
     """Erro de uso deste modulo."""
-
-
-def inbox_dir(root: str) -> str:
-    return os.path.join(os.path.abspath(root), _INBOX_DIRNAME)
 
 
 def sanitize_slug(raw: str) -> str:
@@ -91,6 +88,40 @@ def _timestamp_compact() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
 
 
+TETO_DESCOBERTA = 1 << 20  # teto da leitura de um arquivo de descoberta (1 MiB)
+
+
+def inbox_dir(root: str) -> str:
+    return os.path.join(os.path.abspath(root), _INBOX_DIRNAME)
+
+
+@contextlib.contextmanager
+def _worktree(root: str):
+    """Raiz `worktree` do repo, fixada por `git_cru.raizes` (SEC-ES1).
+
+    `root` tem de ser a raiz do worktree: o inbox e `<raiz>/inbox`, e uma pasta
+    interna do repo daria outro inbox. As outras duas raizes do repo sao
+    fechadas aqui, para nao vazar descritor."""
+    if root is None or not str(root).strip():
+        raise ConcurrentInboxError("root obrigatorio")
+    try:
+        topo = git_cru.raiz_verificavel(root)
+    except git_cru.GitCruErro as exc:
+        raise ConcurrentInboxError(f"inbox: repo nao verificavel ({exc})") from exc
+    if topo is None or es.caminho_canonico(topo) != es.caminho_canonico(root):
+        raise ConcurrentInboxError("inbox: root nao e a raiz do worktree do repo")
+    try:
+        r = git_cru.raizes(root)
+    except git_cru.GitCruErro as exc:
+        raise ConcurrentInboxError(f"inbox: repo nao verificavel ({exc})") from exc
+    try:
+        yield r.worktree
+    finally:
+        r.worktree.fechar()
+        r.gitdir.fechar()
+        r.commondir.fechar()
+
+
 def write_discovery(
     root: str,
     session_id: str,
@@ -101,65 +132,65 @@ def write_discovery(
 ) -> str:
     """Grava `inbox/YYYYMMDD-HHMMSS-<session>-<slug>.md` e devolve o path.
 
-    `timestamp` so para testes (formato YYYYMMDD-HHMMSS). Se o path colidir,
-    acrescenta sufixo -2, -3, ...
+    `timestamp` so para testes (formato YYYYMMDD-HHMMSS). Se o nome colidir,
+    acrescenta sufixo -2, -3, ... A publicacao e `criar_exclusivo` (O_EXCL no
+    descritor da pasta): o nome e reservado sem janela de sobrescrita.
     """
-    if root is None or not str(root).strip():
-        raise ConcurrentInboxError("root obrigatorio")
     body = body_md if body_md is not None else ""
     sess = sanitize_session(session_id)
     slug_s = sanitize_slug(slug)
     ts = timestamp or _timestamp_compact()
     # so digitos e hifen no ts
     ts = re.sub(r"[^0-9-]", "", ts) or _timestamp_compact()
-
-    d = inbox_dir(root)
-    try:
-        garantir_diretorio_proprio(d, mode=0o755)
-    except DiretorioInseguro as exc:
-        raise ConcurrentInboxError(f"write_discovery: {exc}") from exc
-
     base = f"{ts}-{sess}-{slug_s}.md"
     texto = body if body.endswith("\n") or body == "" else body + "\n"
-    fd, tmp = tempfile.mkstemp(prefix=f".{base}.", suffix=".tmp", dir=d)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(texto)
-        path = _publicar_sem_sobrescrever(tmp, d, base)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    return path
+    dados = texto.encode("utf-8")
+
+    with _worktree(root) as wt:
+        es.garantir_pasta(wt, _INBOX_DIRNAME, modo=0o755)
+        for n in range(1, 1001):
+            nome = base if n == 1 else f"{base[:-3]}-{n}.md"
+            if es.criar_exclusivo(wt, f"{_INBOX_DIRNAME}/{nome}", dados, modo=0o644):
+                return os.path.join(inbox_dir(root), nome)
+    raise ConcurrentInboxError(f"write_discovery: colisao excessiva em {inbox_dir(root)!r}")
+
+
+def _eh_pendente(nome: str) -> bool:
+    if not nome.endswith(".md") or nome.startswith("."):
+        return False
+    return not (nome.endswith(".tmp.md") or nome.endswith(".tmp"))
+
+
+def varredura_pending(root: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """(pendentes, recusados) de `inbox/*.md`.
+
+    Pendentes: arquivos comuns, em ordem. Recusados: (nome, motivo) para link,
+    FIFO, socket ou pasta com nome de `.md`. Nada e descartado em silencio: o
+    chamador decide se a recusa e aviso ou falha. Inbox ausente = vazio."""
+    d_abs = inbox_dir(root)
+    with _worktree(root) as wt:
+        entradas = es.listar(wt, _INBOX_DIRNAME)
+        if entradas is None:
+            return [], []
+        pendentes: list[str] = []
+        recusados: list[tuple[str, str]] = []
+        for entrada in entradas:
+            if not _eh_pendente(entrada.nome):
+                continue
+            if entrada.tipo == "arquivo":
+                pendentes.append(os.path.join(d_abs, entrada.nome))
+            else:
+                recusados.append((entrada.nome, entrada.tipo))
+    pendentes.sort()
+    return pendentes, recusados
 
 
 def list_pending(root: str) -> list[str]:
-    """Lista paths absolutos de `inbox/*.md` pendentes (ordenados).
+    """Paths absolutos de `inbox/*.md` pendentes (ordenados).
 
-    Ignora `*.tmp` e arquivos ocultos. Diretorio ausente = lista vazia.
-    """
-    d = inbox_dir(root)
-    if not os.path.isdir(d):
-        return []
-    out: list[str] = []
-    try:
-        names = os.listdir(d)
-    except OSError:
-        return []
-    for name in names:
-        if not name.endswith(".md"):
-            continue
-        if name.startswith("."):
-            continue
-        if name.endswith(".tmp.md") or name.endswith(".tmp"):
-            continue
-        full = os.path.join(d, name)
-        if os.path.isfile(full):
-            out.append(os.path.abspath(full))
-    out.sort()
-    return out
+    Ignora `*.tmp`, ocultos e entradas recusadas (link, FIFO, pasta): a lista
+    dos recusados vem de `varredura_pending`. Inbox ausente = lista vazia."""
+    return varredura_pending(root)[0]
 
 
 def count_pending(root: str) -> int:
@@ -180,19 +211,26 @@ def _parse_simple_frontmatter(text: str) -> tuple[dict, str]:
 
 
 def read_discovery(path: str) -> dict:
-    """Le um arquivo de descoberta.
+    """Le um arquivo de descoberta `<raiz>/inbox/<nome>.md`.
+
+    A raiz sai do caminho (dois niveis acima do arquivo) e a leitura e feita pela
+    raiz do worktree com o nome `inbox/<nome>`: o conteudo vem so do arquivo
+    comum dentro do inbox. Link, FIFO ou arquivo grande levanta `es.Recusa`.
 
     Devolve dict com:
-      path, body, frontmatter (dict), discovered (list[dict] do DISCOVERED_WORK)
+      path, body, frontmatter (dict), discovered (list[dict] do DISCOVERED_WORK),
+      text
     Se o corpo tiver blocos DISCOVERED_WORK, `discovered` e preenchido via
     intake_agent_bridge (quando importavel).
     """
     p = os.path.abspath(path)
-    try:
-        with open(p, encoding="utf-8", newline="") as fh:
-            text = fh.read()
-    except OSError as exc:
-        raise ConcurrentInboxError(f"read_discovery: {exc}") from exc
+    pasta, nome = os.path.split(p)
+    if os.path.basename(pasta) != _INBOX_DIRNAME or not _eh_pendente(nome):
+        raise ConcurrentInboxError(f"read_discovery: {nome!r} nao esta em inbox/*.md")
+    with _worktree(os.path.dirname(pasta)) as wt:
+        text = es.ler_texto(wt, f"{_INBOX_DIRNAME}/{nome}", teto=TETO_DESCOBERTA)
+    if text is None:
+        raise ConcurrentInboxError(f"read_discovery: {nome!r} ausente")
 
     meta, body = _parse_simple_frontmatter(text)
     discovered: list[dict] = []
@@ -213,42 +251,3 @@ def read_discovery(path: str) -> dict:
         "discovered": discovered,
         "text": text,
     }
-
-
-def _publicar_sem_sobrescrever(tmp, d, base):
-    """RACE-WR1: publica `tmp` com um nome que NAO existe, sem sobrescrever.
-
-    O lexists antigo + os.replace tinha TOCTOU: outro escritor podia criar o
-    nome entre a checagem e a troca, e o replace o apagava em silencio. Aqui
-    o nome e reservado atomicamente: os.link(tmp, dst) falha com
-    FileExistsError se dst existe, e tenta-se o proximo sufixo. Sem hardlink
-    no filesystem (EPERM/ENOTSUP/...), cai para uma reserva O_EXCL do nome
-    seguida de os.replace (que troca so a reserva, sempre nossa).
-    """
-    n = 1
-    while True:
-        nome = base if n == 1 else f"{base[:-3]}-{n}.md"
-        dst = os.path.join(d, nome)
-        try:
-            os.link(tmp, dst)
-        except FileExistsError:
-            n += 1
-            if n > 1000:
-                raise ConcurrentInboxError(
-                    f"write_discovery: colisao excessiva em {d!r}")
-            continue
-        except OSError:
-            # sem hardlink neste filesystem: reserva exclusiva + replace
-            try:
-                fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-            except FileExistsError:
-                n += 1
-                if n > 1000:
-                    raise ConcurrentInboxError(
-                        f"write_discovery: colisao excessiva em {d!r}")
-                continue
-            os.close(fd)
-            os.replace(tmp, dst)
-            return dst
-        os.unlink(tmp)
-        return dst
