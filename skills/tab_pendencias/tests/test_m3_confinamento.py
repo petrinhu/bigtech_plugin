@@ -193,3 +193,56 @@ def test_baseline_todo_sync_ref_symlink_nao_conta_como_presente(tmp_path):
     os.symlink(fora, repo / ".git" / "todo-sync-ref")
     existe, msg = F._baseline_message(str(repo))
     assert existe is False, msg
+
+
+# --- git_cru: descoberta do .git (SEC-ES1 M3, decisao onda1 secao 9) -------
+
+def _worktree_gitfile(tmp_path, conteudo_bruto):
+    """Worktree cujo .git e arquivo (conteudo_bruto), com o gitdir REAL dentro dela
+    (gd/), para o parser ser o que decide e nao o confinamento de caminho."""
+    wt = tmp_path / "wt"
+    fonte = wt / "fonte"
+    fonte.mkdir(parents=True)
+    _git(fonte, "init", "-q")
+    os.rename(fonte / ".git", wt / "gd")
+    (wt / ".git").write_bytes(conteudo_bruto)
+    return wt
+
+
+def test_gitfile_sem_espaco_apos_dois_pontos_nao_verificavel(tmp_path):
+    """Parser igual ao git: o prefixo e 'gitdir: ' exato (com espaco)."""
+    wt = _worktree_gitfile(tmp_path, b"gitdir:gd\n")
+    with pytest.raises(git_cru.GitCruErro) as exc:
+        git_cru.raiz_verificavel(str(wt))
+    assert not isinstance(exc.value, git_cru.SemRepositorio)
+
+
+def test_gitfile_duas_linhas_nao_verificavel(tmp_path):
+    wt = _worktree_gitfile(tmp_path, b"gitdir: gd\nextra\n")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.raiz_verificavel(str(wt))
+
+
+def test_gitfile_com_nul_nao_verificavel(tmp_path):
+    wt = _worktree_gitfile(tmp_path, b"gitdir: gd\x00\n")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.raiz_verificavel(str(wt))
+
+
+def test_gitfile_vazio_nao_verificavel(tmp_path):
+    wt = _worktree_gitfile(tmp_path, b"gitdir: \n")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.raiz_verificavel(str(wt))
+
+
+def test_gitfile_com_hard_link_nao_verificavel(tmp_path):
+    wt = _worktree_gitfile(tmp_path, b"gitdir: gd\n")
+    os.link(wt / ".git", tmp_path / "outro-nome")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.raiz_verificavel(str(wt))
+
+
+def test_gitfile_valido_controle_positivo(tmp_path):
+    """C1: gitfile 'gitdir: gd' de uma linha, sem link, e verificavel."""
+    wt = _worktree_gitfile(tmp_path, b"gitdir: gd\n")
+    assert git_cru.raiz_verificavel(str(wt)) is not None
