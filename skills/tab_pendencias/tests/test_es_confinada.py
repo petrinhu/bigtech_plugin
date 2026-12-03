@@ -1107,3 +1107,19 @@ def test_procurar_acima_canoniza_o_inicio_por_realpath(ambiente):
     fora.mkdir()
     os.symlink(str(fundo), str(fora / "link"), target_is_directory=True)
     assert es.procurar_acima(str(fora / "link"), ".git") == os.path.realpath(str(repo))
+
+
+def test_hard_link_objeto_so_em_commondir_objects_e_na_varredura(monkeypatch):
+    """Secao 14 (hard link em objects/ no NT): aceito so em commondir/objects/**. No NT o
+    dono nao e verificavel (W4), entao a regra e por caminho. No POSIX continua exigindo
+    dono igual (D2). Controles: worktree, gitdir e commondir fora de objects seguem recusados."""
+    monkeypatch.setattr(es, "POSIX", False)
+    assert es._hard_link_objeto("commondir", "objects/ab/cdef", 0)
+    assert es._hard_link_objeto("commondir", "objects", 0)
+    assert not es._hard_link_objeto("worktree", "TODO.md", 0)
+    assert not es._hard_link_objeto("gitdir", "index", 0)
+    assert not es._hard_link_objeto("commondir", "config", 0)
+    monkeypatch.setattr(es, "POSIX", True)
+    assert es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid())
+    assert not es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid() + 1)
+    assert not es._hard_link_objeto("worktree", "TODO.md", os.getuid())

@@ -909,6 +909,15 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
     return Varredura(tuple(sorted(arquivos)), tuple(sorted(recusados)))
 
 
+def _hard_link_objeto(tipo: str, rel: str, uid: int) -> bool:
+    """Secao 14 (hard link em objects/ no NT): aceito so em commondir/objects/** e so na
+    varredura (_varre). No POSIX exige dono igual ao do processo (D2). No NT o dono nao e
+    verificavel (W4), entao a regra e por caminho. Leitura e escrita nao passam por aqui."""
+    if tipo != "commondir" or not (rel == "objects" or rel.startswith("objects/")):
+        return False
+    return uid == _UID if POSIX else True
+
+
 def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
            pular: frozenset[str], teto: int, profundidade: int, nivel: int,
            arquivos: list[str], recusados: list[tuple[str, str]],
@@ -944,8 +953,7 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
         elif classe == "arquivo":
             if not nome.endswith(sufixos):
                 continue
-            objeto = raiz.tipo == "commondir" and POSIX and st.st_uid == _UID
-            if st.st_nlink > 1 and not objeto:
+            if st.st_nlink > 1 and not _hard_link_objeto(raiz.tipo, rel, st.st_uid):
                 recusados.append((rel, "hard_link"))
                 continue
             arquivos.append(rel)
