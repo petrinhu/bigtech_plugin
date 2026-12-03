@@ -91,8 +91,10 @@ def _via_git(root):
     import es_confinada as es  # local: o modulo nao precisa existir para importar o check (py3.9)
     try:
         wt = git_cru.raiz_verificavel(root)
-    except git_cru.GitCruErro:
-        return None      # repo que nao se verifica: a rota sem git decide (nunca lista vazia)
+    except git_cru.SemRepositorio:
+        return None      # sem .git nenhum acima: a rota sem git decide (decisao 8.1 item 4)
+    # Repo que existe e nao se verifica (M-1): GitCruErro sobe e vira achado
+    # "nao verificavel" em _chk21/run, sem varrer o disco.
     if wt is None:
         return None
     prefixo = os.path.relpath(es.caminho_canonico(root), es.caminho_canonico(wt))
