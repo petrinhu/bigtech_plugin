@@ -23,7 +23,7 @@ TOOLS = os.path.normpath(os.path.join(TESTS, "..", "tools"))
 PLUGIN = os.path.normpath(os.path.join(TESTS, "..", "..", ".."))
 HOOK_TOPO = os.path.join(PLUGIN, "hooks", "tab_pendencias_reminder.py")
 HOOK_SKILL = os.path.join(TOOLS, "hooks", "tab_pendencias_reminder.py")
-TODO_LINHA = "| V-01 | W1 | Core | Fund | Alta | — | Média | ⏳ Pendente | — |\n"
+TODO_LINHA = "| V-01 | W1 | Core | Fund | Alta | - | Média | ⏳ Pendente | - |\n"
 TODO_TABELA = (
     "| ID | Onda | Grupo | Descrição | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado |\n"
     "| :- | :- | :- | :- | :- | :- | :- | :- | :- |\n" + TODO_LINHA

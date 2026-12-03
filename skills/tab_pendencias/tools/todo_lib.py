@@ -286,7 +286,7 @@ def parse_table(text):
                               "expected_ncols": ncols, "got_ncols": len(cells)})
             continue
         iid = cells[id_idx]
-        if not iid or iid in ("-", "—"):
+        if not iid or iid in ("-", "\u2014"):
             continue
         items.append({"id": iid, "status": cells[status_idx], "line_no": n})
     if id_idx is None:
@@ -717,7 +717,7 @@ def table_blocks(text):
         # Sem isto, um TODO.md que mostre o schema num bloco de codigo no
         # cabecalho (uso legitimo e comum) seria acusado de ter 2 tabelas.
         if cerca is None:
-            if s.startswith("```") or s.startswith("~~~"):
+            if s.startswith(("```", "~~~")):
                 cerca = s[:3]
                 if cur is not None:
                     blocos.append(cur)
@@ -879,7 +879,7 @@ def inbox_region(text):
     end = len(lines)
     for j in range(heading + 1, len(lines)):
         s = lines[j].lstrip(BOM).strip()
-        if s.startswith("#") or s.startswith("|"):
+        if s.startswith(("#", "|")):
             end = j
             break
     return (heading, end)
@@ -944,10 +944,10 @@ def legacy_layout_warning(text, table=None):
                 "convert with `python3 tools/todo_migrate_inbox.py "
                 "--apply`.".format(lay["inbox_line"] + 1))
     n, _txt = lay["trailing"][0]
-    return ("WARNING: there is text AFTER the end of the table (line {}); "
+    return (f"WARNING: there is text AFTER the end of the table (line {n + 1}); "
             "the canonical order ends the file at the table. Reading still "
             "works; convert with `python3 tools/todo_migrate_inbox.py "
-            "--apply`.".format(n + 1))
+            "--apply`.")
 
 
 # ADR-0002 secao (f): vocabulario fechado de motivos residuais e origens
@@ -1160,7 +1160,7 @@ def _signals_legado(root, cfg):
 def ler_ini_texto(root):
     """Texto de .tab_pendencias.ini da raiz (es_confinada), ou None se ausente.
     Recusa atravessa: um ini recusado nao vira defaults em silencio."""
-    raiz, rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    raiz, _rel = raiz_do_todo(os.path.join(root, "TODO.md"))
     try:
         if es.tipo(raiz, ".tab_pendencias.ini") == "ausente":
             return None  # link/especial nao sao ausentes: a leitura abaixo recusa

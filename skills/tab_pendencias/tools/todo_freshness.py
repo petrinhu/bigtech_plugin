@@ -25,7 +25,6 @@ para nao contaminar a metrica de _adesao do todo_health.py). --verbose
 acrescenta o traceback completo em stderr, sem mudar o exit code.
 """
 import argparse
-import os
 import sys
 import traceback
 from datetime import datetime, timezone

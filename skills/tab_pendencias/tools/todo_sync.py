@@ -30,7 +30,6 @@ mensagem CLARA em stderr + exit 1 (erro de execucao, D-6/CLI-1) -- nunca
 traceback cru. --verbose acrescenta o traceback completo.
 """
 import argparse
-import os
 import sys
 import traceback
 
@@ -118,21 +117,39 @@ def _last_sync_ref(root):
 
 
 def _save_sync_ref(root):
-    """Grava o HEAD sincronizado pela raiz gitdir (substituicao conferida). Recusa
-    e erro de E/S atravessam: run() devolve rc 1, nunca aviso com rc 0."""
+    """Grava o HEAD sincronizado pela raiz gitdir (substituicao conferida).
+    Retorna True se gravou (ou nao havia HEAD a gravar) e False se recusou ou
+    falhou: quem chama converte False em rc 1, nunca em sucesso silencioso."""
     try:
         head = git_cru.git_cru_texto(["rev-parse", "HEAD"], cwd=root).strip()
     except git_cru.GitCruErro as exc:
-        sys.stderr.write(f"todo_sync: ref nao gravado: repositorio git nao "
-                         f"pode ser verificado com seguranca: {exc}.\n")
-        return
+        _avisa_ref(f"repositorio git nao pode ser verificado com seguranca: {exc}")
+        return False
     if not head:
-        return
-    r = git_cru.raizes(root)
+        return True
+    try:
+        r = git_cru.raizes(root)
+    except git_cru.GitCruErro as exc:
+        _avisa_ref(f"repositorio git nao pode ser verificado com seguranca: {exc}")
+        return False
+    except es.Recusa as exc:
+        _avisa_ref(exc.mensagem())
+        return False
     try:
         es.substituir(r.gitdir, REF, head.encode("utf-8"))
+    except es.Recusa as exc:
+        _avisa_ref(exc.mensagem())
+        return False
+    except OSError as exc:
+        _avisa_ref(f"erro de E/S ao gravar a ref: {exc}")
+        return False
     finally:
         _fechar(r)
+    return True
+
+
+def _avisa_ref(motivo):
+    sys.stderr.write(f"todo_sync: ref nao gravado: {motivo}\n")
 
 
 def _parse_log(raw):
@@ -197,7 +214,15 @@ def run(argv, root=None):
               "Nada foi gravado.", file=sys.stderr)
         return 1, [], False
     except es.Recusa as exc:
-        print(f"{exc.mensagem()} Nada foi gravado.", file=sys.stderr)
+        # ENC-1: nomeia a causa encadeada (ex.: UnicodeDecodeError) e, em
+        # --verbose, imprime o traceback completo, como o caminho de Exception.
+        causa = (f", causa: {type(exc.__cause__).__name__}"
+                 if exc.__cause__ is not None else "")
+        print(f"Falha ao ler TODO.md ({exc.motivo}{causa}): {exc.mensagem()} "
+              "Nada foi gravado.", file=sys.stderr)
+        if "--verbose" in argv or "-v" in argv:
+            traceback.print_exception(type(exc), exc, exc.__traceback__,
+                                      file=sys.stderr)
         return 1, [], False
 
 
@@ -292,8 +317,8 @@ def _sincronizar(todo, root, since, apply, verbose):
 
     if not to_flip:
         print("Nada a sincronizar: nenhum item citado esta ⏳/🔄.")
-        if apply:
-            _save_sync_ref(root)
+        if apply and not _save_sync_ref(root):
+            return 1, [], False
         return 0, [], False
 
     head = "Aplicando" if apply else "Proposto (rode com --apply para escrever)"
@@ -312,7 +337,8 @@ def _sincronizar(todo, root, since, apply, verbose):
         if not ok:
             print(f"TODO.md NAO atualizado: {motivo}", file=sys.stderr)
             return 1, [], False
-        _save_sync_ref(root)
+        if not _save_sync_ref(root):
+            return 1, [], False
         print("TODO.md atualizado. ✅ nunca e setado aqui; reordenar continua "
               "sendo /bigtech:tab_pendencias --reorder (julgamento).")
     return 0, to_flip, apply

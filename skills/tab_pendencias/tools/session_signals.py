@@ -315,7 +315,12 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     if now_ts is None:
         now_ts = time.time()
     root = os.path.abspath(root) if root else ""
-    todo = L.find_todo(root) if root else None
+    try:
+        todo = L.find_todo(root) if root else None
+    except (git_cru.GitCruErro, es.Recusa):
+        # Repo nao verificavel ou caminho recusado: o contrato e nunca levantar
+        # para o hook. Sem TODO confiavel nao ha sinal de tabela a emitir.
+        todo = None
     if cfg is None:
         cfg = L.load_signals_config(todo)
 

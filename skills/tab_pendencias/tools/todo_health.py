@@ -22,14 +22,13 @@ traceback cru. --verbose acrescenta o traceback completo.
 """
 import argparse
 import datetime
-import os
 import sys
 import traceback
 
 import es_confinada as es
 import git_cru
-import todo_lib as L
 import session_signals as SS
+import todo_lib as L
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -140,6 +139,12 @@ def _residual_summary(entries, now=None):
 ERRO_LEITURA = object()
 
 
+def _causa(exc):
+    """Nome da exceção encadeada (', causa: X') ou '' quando não há causa."""
+    c = exc.__cause__
+    return f", causa: {type(c).__name__}" if c is not None else ""
+
+
 def run(root=None, verbose=False, now=None):
     """Nucleo testavel. Retorna um dict com as metricas, None (estado valido
     sem dado: nao e repo git / sem TODO.md / sem tabela) ou ERRO_LEITURA
@@ -157,8 +162,13 @@ def run(root=None, verbose=False, now=None):
         todo = L.find_todo(root)
         text = L.ler_todo_texto(root) if todo else None
     except es.Recusa as exc:
-        print(f"Falha ao ler TODO.md ({exc.motivo}): {exc.mensagem()}",
-              file=sys.stderr)
+        # ENC-1: a causa original (ex.: UnicodeDecodeError) fica em __cause__
+        # do Recusa; nomeia-la aqui e o que diz ao usuario o que quebrou.
+        print(f"Falha ao ler TODO.md ({exc.motivo}{_causa(exc)}): "
+              f"{exc.mensagem()}", file=sys.stderr)
+        if verbose:
+            traceback.print_exception(type(exc), exc, exc.__traceback__,
+                                      file=sys.stderr)
         return ERRO_LEITURA
     except Exception as exc:
         print(f"Falha ao ler TODO.md ({type(exc).__name__}): {exc}",

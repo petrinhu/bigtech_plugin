@@ -24,8 +24,8 @@ _TOOLS_DIR = os.path.dirname(_HOOKS_DIR)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 
-import es_confinada as es  # noqa: E402
-import session_signals as SS  # noqa: E402
+import es_confinada as es
+import session_signals as SS
 
 
 def parse_hook_stdin(raw):

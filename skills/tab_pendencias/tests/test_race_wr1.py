@@ -23,8 +23,8 @@ TABELA = (
     "| ID | Onda | Grupo | Descrição | Prioridade | Pré-requisito | "
     "Dificuldade | Status | Estado Auditado |\n"
     "| :- | :- | :- | :- | :- | :- | :- | :- | :- |\n"
-    "| V-12 | W2 | Auth | Login | Alta | — | Média | ⏳ Pendente | — |\n"
-    "| V-20 | W3 | UI | Tela | Baixa | — | Baixa | ⏳ Pendente | — |\n"
+    "| V-12 | W2 | Auth | Login | Alta | - | Média | ⏳ Pendente | - |\n"
+    "| V-20 | W3 | UI | Tela | Baixa | - | Baixa | ⏳ Pendente | - |\n"
 )
 
 
@@ -97,25 +97,42 @@ def test_apply_sob_lock_de_outro_processo_nao_escreve(tmp_path, monkeypatch,
     assert "lock" in capsys.readouterr().err.lower()
 
 
+def _temporario_no_mesmo_dir_e_fs(src, kwargs, destino):
+    """Prova comportamental da troca atomica: o temporario esta no MESMO
+    diretorio e no MESMO filesystem do destino (rename so e atomico assim).
+    Resolve o src pelo dir_fd quando o chamador o passa; nao depende de quais
+    kwargs a implementacao escolhe, so de onde o arquivo de fato esta."""
+    pasta = os.path.dirname(os.path.abspath(destino))
+    dir_fd = kwargs.get("src_dir_fd")
+    if dir_fd is not None:
+        mesmo_dir = os.path.samestat(os.fstat(dir_fd), os.stat(pasta))
+        st_src = os.stat(src, dir_fd=dir_fd)
+    else:
+        mesmo_dir = os.path.dirname(os.path.abspath(src)) == pasta
+        st_src = os.stat(src)
+    return mesmo_dir and st_src.st_dev == os.stat(pasta).st_dev
+
+
 def test_apply_grava_por_tmp_no_mesmo_dir_e_os_replace(tmp_path, monkeypatch):
     todo, base = _repo(tmp_path / "repo")
     _entrega_v12(tmp_path / "repo")
-    trocas = []
+    antes = todo.read_bytes()
+    provas = []
     real = os.replace
 
-    def espia(src, dst):
-        trocas.append((src, dst))
-        return real(src, dst)
+    def espia(src, dst, **kwargs):
+        # A prova roda AQUI, no instante da troca: depois, o temporario ja sumiu.
+        if os.path.realpath(dst) == os.path.realpath(str(todo)):
+            provas.append(_temporario_no_mesmo_dir_e_fs(src, kwargs, str(todo)))
+        return real(src, dst, **kwargs)
 
     monkeypatch.setattr(os, "replace", espia)
     rc, _flip, applied = S.run(["--apply", "--since", base],
                                root=str(tmp_path / "repo"))
     assert rc == 0 and applied
-    na_todo = [(s, d) for s, d in trocas
-               if os.path.realpath(d) == os.path.realpath(str(todo))]
-    assert na_todo, "TODO.md deve ser trocado por os.replace de um temporario"
-    assert os.path.dirname(os.path.abspath(na_todo[0][0])) == \
-        os.path.dirname(os.path.abspath(str(todo)))
+    assert provas, "TODO.md deve ser trocado por os.replace de um temporario"
+    assert all(provas), "temporario fora do diretorio/FS do TODO.md"
+    assert todo.read_bytes() != antes, "a troca tem que efetivar a escrita"
 
 
 def test_falha_na_troca_deixa_todo_intacto_e_sem_tmp(tmp_path, monkeypatch):
@@ -158,14 +175,35 @@ def test_todo_symlink_para_fora_nao_e_gravado(tmp_path):
 def test_save_ref_avisa_quando_a_troca_falha(tmp_path, monkeypatch, capsys):
     _repo(tmp_path / "repo")
 
-    def falha(src, dst):
+    def falha(src, dst, **kwargs):
         raise OSError("falha simulada")
 
     monkeypatch.setattr(os, "replace", falha)
-    S._save_sync_ref(str(tmp_path / "repo"))
+    gravou = S._save_sync_ref(str(tmp_path / "repo"))
+    assert gravou is False
     assert "ref nao gravado" in capsys.readouterr().err
     gd = tmp_path / "repo" / ".git"
+    assert not (gd / S.REF).exists()
     assert not [f for f in os.listdir(gd) if f.endswith(".tmp")]
+
+
+def test_ref_que_nao_grava_vira_rc1_no_apply(tmp_path, monkeypatch, capsys):
+    """O TODO e gravado, mas a ref nao: a execucao nao pode terminar com rc 0
+    (a proxima rodada releria a linha de base errada)."""
+    todo, base = _repo(tmp_path / "repo")
+    _entrega_v12(tmp_path / "repo")
+    real = os.replace
+
+    def falha_so_na_ref(src, dst, **kwargs):
+        if os.path.basename(dst) == S.REF:
+            raise OSError("falha simulada na ref")
+        return real(src, dst, **kwargs)
+
+    monkeypatch.setattr(os, "replace", falha_so_na_ref)
+    rc, _flip, _applied = S.run(["--apply", "--since", base],
+                                root=str(tmp_path / "repo"))
+    assert rc == 1
+    assert "ref nao gravado" in capsys.readouterr().err
 
 
 def test_save_ref_recusa_gitdir_alheio(tmp_path, capsys):

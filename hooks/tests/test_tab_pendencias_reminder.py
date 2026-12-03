@@ -9,7 +9,7 @@ import tab_pendencias_reminder as t
 # Fixture de repo git sem subprocess neste arquivo: o helper da skill (ja auditado).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "skills", "tab_pendencias", "tests"))
-from tab_helpers import git_init_isolado  # noqa: E402
+from tab_helpers import git_init_isolado
 
 # Apos CONS-14 o plugin so emite o gatilho 4 (tempo de sessao) e carimba a
 # sessao. CRIAR e STALENESS sao do produto `tab_pendencias`, registrado
@@ -139,18 +139,32 @@ def _modulo_tools():
     return mod
 
 
-def test_save_emitted_avisa_quando_a_troca_falha(tmp_path, monkeypatch, capsys):
-    """RACE-WR1: OSError no replace nao some em silencio; segue fail-open."""
+def test_dedupe_com_troca_falha_e_fail_open_e_avisa(tmp_path, estado, monkeypatch, capsys):
+    """RACE-WR1, comportamental: se a troca do estado falha (OSError no replace),
+    (a) o relatorio volta INTACTO (fail-open: emitir de novo e melhor que engolir
+    o sinal), (b) a recusa aparece em stderr, (c) nada fica gravado nem
+    temporario sobra no diretorio de estado. Nao depende de assinatura interna."""
     R = _modulo_tools()
-    alvo = tmp_path / "state.json"
+    SS = R.SS
+    report = SS.SignalReport(
+        signals=[SS.Signal(id="sinal-x", active=True, reasons=["motivo"])],
+        metrics={}, root="", now=None,
+    )
+    nome = R.session_state_path("sess-falha")
 
-    def falha(src, dst):
+    def falha(src, dst, **kwargs):
         raise OSError("falha simulada")
 
     monkeypatch.setattr(os, "replace", falha)
-    R._save_emitted(str(alvo), {"x"})  # nao levanta (fail-open)
-    assert "nao gravado" in capsys.readouterr().err
-    assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]
+    saida = R.dedupe_for_session(report, SS.EVENT_USER_PROMPT_SUBMIT,
+                                 "sess-falha", now_ts=1.0)
+
+    assert [s.id for s in saida.signals] == ["sinal-x"], "sinal nao pode sumir sem gravacao"
+    assert "estado de dedupe recusado" in capsys.readouterr().err
+    assert R._load_emitted(nome) == set(), "nada foi gravado"
+    achados = [f for _raiz, _dirs, arqs in os.walk(str(tmp_path)) for f in arqs
+               if f.endswith(".tmp")]
+    assert not achados, f"temporario sobrou: {achados}"
 
 
 # --- SEC-ES1 achado ALTO 4: .tab-staleness.json FIFO nao trava o hook ----------
