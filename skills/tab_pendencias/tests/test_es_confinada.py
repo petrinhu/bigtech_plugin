@@ -554,3 +554,31 @@ def test_windows_junction_no_pai_e_recusada(ambiente):
                    check=True, capture_output=True, timeout=20)
     with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa):
         es.ler_texto(w, "junc/x.md", teto=1 << 20)
+
+
+@pytest.mark.skipif(not POSIX, reason="FIFO e O_PATH: POSIX")
+def test_meta_sem_o_path_nao_trava_em_fifo(ambiente):
+    """Sem O_PATH (macOS, Windows), o modo meta cai no O_RDONLY: precisa ser nao bloqueante,
+    senao um FIFO trava a leitura de metadado. Simula a ausencia de O_PATH."""
+    repo = ambiente["repo"]
+    _limpa(repo / "TODO.md")
+    os.mkfifo(str(repo / "TODO.md"))
+    script = (
+        "import sys, time, es_confinada as es\n"
+        "es._O_PATH = 0\n"
+        "inicio = time.monotonic()\n"
+        "w = es.raiz_de_repo(sys.argv[1], 'worktree')\n"
+        "try:\n"
+        "    es.info(w, 'TODO.md')\n"
+        "    print('SEM_RECUSA')\n"
+        "except es.Recusa as rec:\n"
+        "    print('RECUSA', rec.motivo, '%.2f' % (time.monotonic() - inicio))\n"
+        "w.fechar()\n"
+    )
+    res = subprocess.run([sys.executable, "-c", script, str(repo)], timeout=10,
+                         capture_output=True, text=True,
+                         env=dict(os.environ, PYTHONPATH=TOOLS_DIR))
+    assert res.returncode == 0, res.stderr
+    partes = res.stdout.split()
+    assert partes[:2] == ["RECUSA", "nao_regular"], res.stdout
+    assert float(partes[2]) < 2.0
