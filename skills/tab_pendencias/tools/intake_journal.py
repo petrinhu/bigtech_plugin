@@ -114,7 +114,6 @@ import os
 import random
 import re
 import secrets
-import subprocess
 
 import git_cru
 import tempfile

@@ -198,7 +198,18 @@ def main() -> int:
         )
         return 1
 
-    repo_root = git_cru.raiz_do_repo()
+    # Fail-open SO sem .git nenhum acima (SemRepositorio). Repo que existe e
+    # nao se verifica (reftable, gitfile externo, symlink...) bloqueia com o
+    # motivo: liberar aqui seria passar em-dash em silencio.
+    try:
+        repo_root = git_cru.raiz_verificavel()
+    except git_cru.GitCruErro as exc:
+        print(
+            f"no_mdash_staged: FAILED. repositorio nao verificavel ({exc}). "
+            "O gate nao libera commit sem conseguir ler o repo.",
+            file=sys.stderr,
+        )
+        return 1
     if not repo_root:
         print(
             "no_mdash_staged: not inside a git repository; "
@@ -330,4 +341,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except git_cru.GitCruErro as exc:
+        # Qualquer recusa do git_cru que escape de main() reprova com motivo.
+        print(
+            f"no_mdash_staged: FAILED. repositorio nao verificavel ({exc}). "
+            "Commit bloqueado.",
+            file=sys.stderr,
+        )
+        sys.exit(1)

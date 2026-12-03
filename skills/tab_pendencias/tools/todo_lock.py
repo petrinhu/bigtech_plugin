@@ -26,7 +26,6 @@ Timeout default 10s; em falha levanta TodoLockError com mensagem clara.
 from __future__ import annotations
 
 import os
-import subprocess
 
 import git_cru
 import threading
