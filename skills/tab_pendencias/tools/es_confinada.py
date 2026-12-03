@@ -71,6 +71,15 @@ _ACOES = {
 }
 
 
+def _detalhe_causa(causa: BaseException) -> str:
+    """Classe e errno da causa, nunca str(exc) (pode trazer caminho de fora, O2)."""
+    num = getattr(causa, "errno", None)
+    nome = errno.errorcode.get(num) if isinstance(num, int) else None
+    if nome is None:
+        return f"({type(causa).__name__})"
+    return f"({type(causa).__name__}, {nome})"
+
+
 class Recusa(BaseException):
     """Recusa de confinamento. motivo: link | nao_regular | nao_pasta | hard_link |
     grande | dono | modo | nome | muitos | fora_da_raiz | plataforma | erro_es |
@@ -84,9 +93,8 @@ class Recusa(BaseException):
 
     def mensagem(self) -> str:
         acao = _ACOES.get(self.motivo, _ACOES["erro_es"])
-        if self.motivo == "erro_es" and self.__cause__ is not None:
-            nome = errno.errorcode.get(getattr(self.__cause__, "errno", None) or 0, "?")
-            acao = f"Erro de E/S ({nome}); nada foi assumido no lugar do arquivo."
+        if self.motivo in ("erro_es", "nao_utf8") and self.__cause__ is not None:
+            acao = f"{_ACOES[self.motivo]} {_detalhe_causa(self.__cause__)}"
         return (f"tab_pendencias: RECUSADO {self.raiz}:{self.rel} ({self.motivo}). Nada foi lido nem gravado nesse caminho. {acao}")
 
 

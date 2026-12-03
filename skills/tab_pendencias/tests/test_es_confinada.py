@@ -4,6 +4,7 @@ Cada primitiva e confrontada com os ataques A1 a A10 (secao 7.2), com os oraculo
 O1 (pasta de fora intacta) e O2 (canario de fora nao vaza). Os cenarios de FIFO,
 socket e dispositivo rodam em subprocesso com timeout (O3).
 """
+import errno
 import hashlib
 import os
 import shutil
@@ -712,3 +713,22 @@ def test_sem_repo_autoriza_ini_todo_metadado_e_inbox(ambiente):
         assert es.ler_texto(sem, "inbox/a.md", teto=1000) == "ok\n"
         es.criar_exclusivo(sem, "inbox/b.md", b"# b\n")
         es.remover(sem, "inbox/b.md")
+
+
+def test_mensagem_erro_traz_classe_e_errno_sem_caminho_de_fora():
+    """Secao 8.1 item 6: erro_es mostra (Classe, ERRNO); sem errno, so a classe.
+    Nunca "?" e nunca str(exc), que pode trazer o caminho de fora (O2)."""
+    causa = PermissionError(errno.EACCES, "negado", "/fora/segredo.txt")
+    msg = es._recusa("erro_es", "worktree", "TODO.md", causa).mensagem()
+    assert "(PermissionError, EACCES)" in msg
+    assert "?" not in msg and "/fora" not in msg and "segredo" not in msg
+    sem_errno = es._recusa("erro_es", "worktree", "TODO.md", OSError("sem numero")).mensagem()
+    assert "(OSError)" in sem_errno and "?" not in sem_errno and "sem numero" not in sem_errno
+
+
+def test_mensagem_nao_utf8_traz_so_a_classe(ambiente):
+    (ambiente["repo"] / "TODO.md").write_bytes(b"\xff\xfe\x00bad")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_texto(w, "TODO.md", teto=100)
+    msg = info.value.mensagem()
+    assert "(UnicodeDecodeError)" in msg and "bad" not in msg
