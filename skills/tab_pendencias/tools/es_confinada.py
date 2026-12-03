@@ -435,11 +435,13 @@ def _abrir(cad: _Cadeia, tipo: str, rel: str, nome: str, kind: str,
     try:
         if POSIX:
             base = {
-                "meta": _O_PATH or os.O_RDONLY,
+                # Nenhum open pode bloquear em FIFO nem virar terminal de controle,
+                # com ou sem O_PATH: o fallback de "meta" tambem e nao bloqueante.
+                "meta": _O_PATH or (os.O_RDONLY | _O_NONBLOCK | _O_NOCTTY),
                 "ler": os.O_RDONLY | _O_NONBLOCK | _O_NOCTTY,
-                "criar": os.O_RDWR | os.O_CREAT | os.O_EXCL,
-                "anexar": os.O_RDWR | os.O_APPEND | os.O_CREAT | _O_NONBLOCK,
-                "trava": os.O_RDWR | os.O_CREAT | _O_NONBLOCK,
+                "criar": os.O_RDWR | os.O_CREAT | os.O_EXCL | _O_NONBLOCK | _O_NOCTTY,
+                "anexar": os.O_RDWR | os.O_APPEND | os.O_CREAT | _O_NONBLOCK | _O_NOCTTY,
+                "trava": os.O_RDWR | os.O_CREAT | _O_NONBLOCK | _O_NOCTTY,
             }[kind]
             return os.open(nome, base | _O_NOFOLLOW | _O_CLOEXEC,
                            mode if kind in ("criar", "anexar", "trava") else 0,
