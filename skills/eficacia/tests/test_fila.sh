@@ -63,7 +63,7 @@ assert_has "$(cat "$DEC" 2>/dev/null)" "Escolhi o indice B, ratificar" "registra
 assert_has "$(cat "$DEC" 2>/dev/null)" "alfa" "registrar grava a sessao casada pelo cwd"
 
 echo "== acordar: imprime e move (nao apaga)"
-out="$(bash "$VIGIA" acordar 2>&1)"
+out="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
 if [ ! -e "$FLAG" ]; then pass "acordar apaga a bandeira"; else fail "acordar nao apagou a bandeira"; fi
 assert_has "$out" "Trocar o banco agora?" "acordar imprime a fila"
 assert_has "$out" "Escolhi o indice B" "acordar imprime as decisoes"

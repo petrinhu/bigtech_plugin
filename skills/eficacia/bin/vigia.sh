@@ -588,10 +588,10 @@ cmd_registrar() {
   texto="$(printf '%s' "$texto" | python3 -I "$LIMPA" | tr '\n' ' ')"
   hora="$(date +%Y-%m-%d\ %H:%M)"
   ( umask 077; mkdir -p "$STATE_DIR" )
-  (
-    flock 9
-    printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" >> "$STATE_DIR/decisoes_clevel.md"
-  ) 9>"$STATE_DIR/.fila.lock"
+  local ESCREVE
+  ESCREVE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py"
+  printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" | python3 -I "$ESCREVE" "$STATE_DIR/decisoes_clevel.md" \
+    || die "decisao nao gravada (escreve_fila recusou)" 1
   printf 'decisao registrada (%s)\n' "$nome"
 }
 
@@ -640,25 +640,28 @@ cmd_acordar() {
   rm -f "$STATE_DIR/lider_dormindo"
   printf 'bandeira lider_dormindo apagada\n'
   [ -d "$STATE_DIR" ] || { printf 'fila vazia\n'; return 0; }
-  (
-    flock 9
-    local f dest="" tem=0
-    for f in fila.md decisoes_clevel.md desvios_noite.md; do
-      [ -s "$STATE_DIR/$f" ] && tem=1
-    done
-    if [ "$tem" = 0 ]; then
-      printf 'fila vazia\n'
-    else
-      # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
-      python3 -I -c "$PY_AGRUPA" "$STATE_DIR" | python3 -I "$LIMPA" || true
-      dest="$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)"
-      ( umask 077; mkdir -p "$dest" )
+  # Secao critica (leitura e mv da fila) roda como filho do escreve_fila --com-lock: o lock e
+  # tomado pelo helper (sem 9> no shell, que seguia symlink e truncava o alvo).
+  python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py" --com-lock "$STATE_DIR/.fila.lock" -- \
+    bash -c '
+      STATE_DIR="$1"; LIMPA="$2"; PY_AGRUPA="$3"
+      f=""; dest=""; tem=0
       for f in fila.md decisoes_clevel.md desvios_noite.md; do
-        [ -e "$STATE_DIR/$f" ] && mv -f "$STATE_DIR/$f" "$dest/$f"
+        [ -s "$STATE_DIR/$f" ] && tem=1
       done
-      printf '\nmovido para %s\n' "$dest"
-    fi
-  ) 9>"$STATE_DIR/.fila.lock"
+      if [ "$tem" = 0 ]; then
+        printf "fila vazia\n"
+      else
+        # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
+        python3 -I -c "$PY_AGRUPA" "$STATE_DIR" | python3 -I "$LIMPA" || true
+        dest="$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)"
+        ( umask 077; mkdir -p "$dest" ) || exit 1
+        for f in fila.md decisoes_clevel.md desvios_noite.md; do
+          if [ -e "$STATE_DIR/$f" ]; then mv -f "$STATE_DIR/$f" "$dest/$f" || exit 1; fi
+        done
+        printf "\nmovido para %s\n" "$dest"
+      fi
+    ' _ "$STATE_DIR" "$LIMPA" "$PY_AGRUPA"
 }
 
 usage() {

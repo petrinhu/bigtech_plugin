@@ -86,7 +86,7 @@ bash "$VIGIA" dormir >/dev/null
 printf '%s\n' $(( EPOCHSECONDS - 40*60 )) > "$ST/lock_desde"
 PATH="$SANDBOX/bin:$PATH" LOCKED=no bash "$VIGIA" check >/dev/null 2>&1
 if [ -e "$ST/lider_dormindo" ]; then pass "bandeira manual sobrevive ao desbloqueio"; else fail "bandeira manual foi apagada sozinha"; fi
-bash "$VIGIA" acordar >/dev/null 2>&1
+bash "$VIGIA" acordar < /dev/null >/dev/null 2>&1
 echo "== 4c. bandeira_auto_min 0 desliga"
 mkdir -p "$XDG_CONFIG_HOME/bigtech"; printf '{"bandeira_auto_min":0}\n' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 printf '%s\n' $(( EPOCHSECONDS - 40*60 )) > "$ST/lock_desde"
@@ -111,7 +111,7 @@ printf '%s' "$EVT_P" | bash "$PERM" >/dev/null
 rm -f "$ST/desvios.txt"
 bash "$VIGIA" check >/dev/null 2>&1
 bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 || true
-out="$(bash "$VIGIA" acordar 2>&1)"
+out="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
 assert_has "$out" "== sessao: alfa ==" "acordar agrupa por sessao"
 assert_has "$out" "PERMISSAO: Bash: rm (+2 args)" "acordar imprime a permissao barrada"
 assert_has "$out" "ESPERANDO" "acordar imprime os desvios da noite"
@@ -125,7 +125,7 @@ bash "$VIGIA" dormir >/dev/null
 EVT_Q='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/work/alfa"'","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"oi\u001b]0;x\u0007\u001b[2J","options":[{"label":"Sim"}]}]}}'
 printf '%s' "$EVT_Q" | bash "$HOOK" >/dev/null
 bash "$VIGIA" registrar "$ESC$CLR decisao" >/dev/null 2>&1 || true
-out_raw="$(bash "$VIGIA" acordar 2>&1)"
+out_raw="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\033')"; then fail "acordar imprimiu ESC"; else pass "acordar nao imprime ESC (\\e)"; fi
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\007')"; then fail "acordar imprimiu BEL"; else pass "acordar nao imprime BEL (\\a)"; fi
 if LC_ALL=C grep -rq "$(printf '\033')" "$ST/arquivo" 2>/dev/null; then fail "arquivo guardou ESC"; else pass "arquivo nao guarda ESC"; fi

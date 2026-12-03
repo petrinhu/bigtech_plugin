@@ -139,7 +139,8 @@ echo "== permissao: .fila.lock symlink nao e seguido nem truncado"
 rm -f "$FILA"; printf 'ALVO-LOCK\n' > "$SANDBOX/alvo_lock"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock" "$STATE/.fila.lock"
 printf '%s' "$EVT_SEG" | bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err"
 assert_eq "$(cat "$SANDBOX/alvo_lock")" "ALVO-LOCK" "lock symlink: alvo nao truncado nem alterado"
-assert_has "$(cat "$SANDBOX/err")" "symlink" "lock symlink: caminho exercitado (aviso emitido)"
+assert_has "$(cat "$SANDBOX/err")" "eficacia: .fila.lock" "lock symlink: recusado pelo helper (aviso do helper emitido)"
+if [ ! -e "$FILA" ]; then pass "lock symlink: fila nao gravada"; else fail "lock symlink: gravou fila"; fi
 rm -f "$STATE/.fila.lock" "$FILA"
 
 echo "== permissao: pasta de estado fora do modo 700 falha fechado"
@@ -205,8 +206,10 @@ printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err4"
 assert_has "$(cat "$SANDBOX/err4")" "symlink" "lider_dormindo symlink nao vazio: caminho exercitado (aviso emitido)"
 assert_eq "$(cat "$SANDBOX/alvo3")" "ALVO-ORIGINAL" "lider_dormindo symlink nao vazio: alvo intacto"
 rm -f "$FILA" "$STATE/.fila.lock"; printf 'ALVO-LOCK2\n' > "$SANDBOX/alvo_lock2"; rm -f "$STATE/.fila.lock"; ln -s "$SANDBOX/alvo_lock2" "$STATE/.fila.lock"
-printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
+printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>"$SANDBOX/err5"
 assert_eq "$(cat "$SANDBOX/alvo_lock2")" "ALVO-LOCK2" "lider lock symlink: alvo nao truncado"
+assert_has "$(cat "$SANDBOX/err5")" "eficacia: .fila.lock" "lider lock symlink: recusado pelo helper (aviso do helper emitido)"
+if [ ! -e "$FILA" ]; then pass "lider lock symlink: fila nao gravada"; else fail "lider lock symlink: gravou fila"; fi
 rm -f "$STATE/.fila.lock" "$FILA"
 rm -f "$FILA"; ln -s "$SANDBOX/novo_alvo2" "$FILA"
 printf '%s' "$EVQ" | bash "$HOOK_DORM" >/dev/null 2>/dev/null
@@ -219,6 +222,38 @@ assert_eq "$rc" "0" "lider_dormindo com fila nao regular: exit 0"
 assert_eq "$out" "$DENY_DORM" "lider_dormindo com fila nao regular: saida deny identica"
 assert_has "$(cat "$SANDBOX/err3")" "fila.md" "lider_dormindo com fila nao regular: aviso em stderr"
 rmdir "$FILA"
+
+echo "== SEC-EF1 follow-up: FIFO nao trava o hook (falha fechada, sem leitor)"
+# Sem leitor, abrir um FIFO para escrita bloqueia. timeout 5 mede o travamento (rc 124).
+# Ao fim, um leitor curto destrava o processo pendurado, que recusa o FIFO e sai.
+rm -f "$FILA" "$STATE/.fila.lock"; mkfifo "$STATE/.fila.lock"
+out="$(printf '%s' "$EVT_SEG" | timeout 5 bash "$HOOK_PERM" 2>"$SANDBOX/err_ff1")"; rc=$?
+timeout 2 cat "$STATE/.fila.lock" >/dev/null 2>&1 || true
+assert_eq "$rc" "0" "FIFO em .fila.lock: hook nao trava (rc 0)"
+assert_eq "$out" "$DENY_PERM" "FIFO em .fila.lock: saida deny identica"
+assert_has "$(cat "$SANDBOX/err_ff1")" "eficacia: .fila.lock" "FIFO em .fila.lock: aviso do helper emitido"
+if [ -p "$STATE/.fila.lock" ]; then pass "FIFO em .fila.lock: FIFO nao foi trocado"; else fail "FIFO em .fila.lock: alterou o FIFO"; fi
+rm -f "$STATE/.fila.lock" "$FILA"
+
+echo "== SEC-EF1 follow-up: FIFO em fila.md nao trava o hook segurando o flock"
+rm -f "$STATE/.fila.lock" "$FILA"; mkfifo "$FILA"
+out="$(printf '%s' "$EVT_SEG" | timeout 5 bash "$HOOK_PERM" 2>"$SANDBOX/err_ff2")"; rc=$?
+timeout 2 cat "$FILA" >/dev/null 2>&1 || true
+assert_eq "$rc" "0" "FIFO em fila.md: hook nao trava (rc 0)"
+assert_eq "$out" "$DENY_PERM" "FIFO em fila.md: saida deny identica"
+assert_has "$(cat "$SANDBOX/err_ff2")" "eficacia: fila.md" "FIFO em fila.md: aviso do helper emitido"
+if [ -p "$FILA" ]; then pass "FIFO em fila.md: FIFO nao foi trocado"; else fail "FIFO em fila.md: alterou o FIFO"; fi
+rm -f "$FILA"
+
+echo "== SEC-EF1 follow-up: pasta de estado symlink e recusada (nada gravado no alvo)"
+REAL2="$SANDBOX/real_state"; XDG2="$SANDBOX/state2"
+mkdir -m 700 "$REAL2"; : > "$REAL2/lider_dormindo"; mkdir -p "$XDG2"
+ln -s "$REAL2" "$XDG2/bigtech-eficacia"
+printf '%s' "$EVT_SEG" | XDG_STATE_HOME="$XDG2" bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err_sd"
+if [ ! -e "$REAL2/fila.md" ]; then pass "pasta symlink: fila.md nao gravado no alvo"; else fail "pasta symlink: gravou fila.md pelo symlink"; fi
+if [ ! -e "$REAL2/.fila.lock" ]; then pass "pasta symlink: .fila.lock nao criado no alvo"; else fail "pasta symlink: criou .fila.lock pelo symlink"; fi
+assert_has "$(cat "$SANDBOX/err_sd")" "symlink" "pasta symlink: aviso de pasta symlink em stderr"
+rm -rf "$XDG2" "$REAL2"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi

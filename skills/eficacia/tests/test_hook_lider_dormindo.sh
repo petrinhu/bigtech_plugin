@@ -40,7 +40,7 @@ else
 fi
 
 echo "== acordar apaga a bandeira; hook volta ao silencio"
-bash "$VIGIA" acordar >/dev/null
+bash "$VIGIA" acordar < /dev/null >/dev/null
 if [ ! -e "$FLAG" ]; then pass "acordar apaga a bandeira"; else fail "acordar nao apagou a bandeira"; fi
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "sem bandeira de novo: exit 0"
