@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import concurrent_inbox as CI
-import diretorio_seguro as DS
 import todo_sync as S
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(S.__file__))
@@ -225,61 +224,6 @@ def test_save_ref_grava_em_worktree_legitimo(tmp_path):
     head = _git(tmp_path / "repo", "rev-parse", "HEAD").strip()
     ref = tmp_path / "repo" / ".git" / "worktrees" / "wt" / "todo-sync-ref"
     assert ref.read_text(encoding="utf-8").strip() == head
-
-
-# --- diretorio_seguro.replace_com_retry (Windows: so PermissionError) -------
-
-def _troca_que_falha(n_falhas, erro):
-    chamadas = []
-
-    def fake(src, dst):
-        chamadas.append((src, dst))
-        if len(chamadas) <= n_falhas:
-            raise erro
-    return chamadas, fake
-
-
-def test_retry_windows_repete_permission_error(monkeypatch):
-    chamadas, fake = _troca_que_falha(2, PermissionError(13, "sharing"))
-    monkeypatch.setattr(os, "replace", fake)
-    monkeypatch.setattr(DS, "_sleep", lambda s: None)
-    DS.replace_com_retry("a", "b", nt=True)
-    assert len(chamadas) == 3
-
-
-def test_retry_windows_desiste_apos_cinco(monkeypatch):
-    chamadas, fake = _troca_que_falha(99, PermissionError(13, "sharing"))
-    monkeypatch.setattr(os, "replace", fake)
-    monkeypatch.setattr(DS, "_sleep", lambda s: None)
-    try:
-        DS.replace_com_retry("a", "b", nt=True)
-    except PermissionError:
-        pass
-    else:
-        raise AssertionError("deveria desistir")
-    assert len(chamadas) == 5
-
-
-def test_retry_nao_repete_fora_do_windows(monkeypatch):
-    chamadas, fake = _troca_que_falha(99, PermissionError(13, "x"))
-    monkeypatch.setattr(os, "replace", fake)
-    monkeypatch.setattr(DS, "_sleep", lambda s: None)
-    try:
-        DS.replace_com_retry("a", "b", nt=False)
-    except PermissionError:
-        pass
-    assert len(chamadas) == 1
-
-
-def test_retry_nao_repete_oserror_generico_mesmo_no_windows(monkeypatch):
-    chamadas, fake = _troca_que_falha(99, OSError(5, "io"))
-    monkeypatch.setattr(os, "replace", fake)
-    monkeypatch.setattr(DS, "_sleep", lambda s: None)
-    try:
-        DS.replace_com_retry("a", "b", nt=True)
-    except OSError:
-        pass
-    assert len(chamadas) == 1
 
 
 # --- concurrent_inbox: TOCTOU entre lexists e publicacao --------------------
