@@ -732,10 +732,8 @@ def test_build_plan_roda_read_only_em_fixture_real(env_path, tmp_path):
 
 
 def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
-    """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa (es.Recusa)
-    na leitura, antes de planejar, e o arquivo de fora fica intacto."""
-    import es_confinada as es
-
+    """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa na leitura,
+    antes de planejar: rc 1 com a mensagem de recusa, sem vazar o canario, arquivo intacto."""
     root, todo = _repo(tmp_path, TODO_8_PIPE_CRU)
     fora = tmp_path.parent / "fora_todo_fix_link.md"
     fora.write_text(TODO_8_PIPE_CRU + "<!-- CANARIO-ES1-fix-7f3c9a -->\n", encoding="utf-8")
@@ -743,6 +741,9 @@ def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
     todo.unlink()
     todo.symlink_to(fora)
 
-    with pytest.raises(es.Recusa):
-        F.run_fix(str(root))
+    result = F.run_fix(str(root))
+    assert result.rc == 1
+    assert result.applied is False
+    assert "RECUSADO" in result.report_text
+    assert "CANARIO-ES1-fix-7f3c9a" not in result.report_text
     assert fora.read_bytes() == antes

@@ -147,7 +147,7 @@ class FixResult:
 def _read_todo(todo_path):
     """Leitura pela raiz do TODO (SEC-ES1): utf-8 estrito, `newline` preservado (CRLF/LF).
     Ausente vira FixError; link, FIFO, nao-UTF-8 ou grande levanta es.Recusa, que segue
-    ate o `main`, onde vira mensagem e rc 1."""
+    ate `run_fix`, que devolve rc 1 com a mensagem de recusa."""
     raiz, rel = L.raiz_do_todo(todo_path)
     with raiz:
         texto = es.ler_texto(raiz, rel, teto=TETO_TODO)
@@ -536,6 +536,9 @@ def run_fix(root, todo_path=None, apply_classes=None, lock_timeout=None):
         text, table = _ler_e_parsear(todo_path)
     except FixError as exc:
         return FixResult(rc=1, applied=False, plan=None, report_text=str(exc))
+    except es.Recusa as exc:
+        # Leitura recusada (link, FIFO, nao-UTF-8, grande): resultado rc 1, nunca seguido.
+        return FixResult(rc=1, applied=False, plan=None, report_text=exc.mensagem())
 
     if not table:
         plan = FixPlan(todo_path=todo_path, items=[], notices=[
