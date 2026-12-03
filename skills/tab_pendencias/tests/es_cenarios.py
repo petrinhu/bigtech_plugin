@@ -527,33 +527,25 @@ def fotografia(pasta):
     return saida
 
 
-def preparar(caixa, tipo_raiz, rel, ataque=None, pasta=False, teto=None):
-    """Cria a raiz e o alvo `rel` (arquivo ou pasta), e planta o ataque (se houver).
-    Devolve (raiz_dir, fora)."""
-    fora = os.path.join(caixa, "fora")
-    raiz_dir = os.path.join(caixa, SUBDIR[tipo_raiz])
-    os.makedirs(raiz_dir, exist_ok=True)
-    os.makedirs(fora, exist_ok=True)
+def _plantar(raiz_dir, fora, rel, ataque, teto, pasta=False):
+    """Planta o ataque no alvo (pai ou folha) sob `raiz_dir`. Feito pelo pai para as
+    raizes comuns e pelo filho para a sombra (a pasta so existe depois de raiz_sombra)."""
+    if ataque == "R1" or (ataque is None and rel == ""):
+        return
     canario = os.path.join(fora, "canario.txt")
-    with open(canario, "w", encoding="utf-8") as fh:
-        fh.write(CANARIO)
-    if ataque == "R1":
-        return raiz_dir, fora  # o ataque e o rel recebido pelo executor (REL_R1)
     partes = rel.split("/")
-    if pasta and ataque is None:
-        os.makedirs(os.path.join(raiz_dir, *partes), exist_ok=True)
-        return raiz_dir, fora
     if ataque == "A4" and len(partes) > 1:
         # Pai trocado por link para uma pasta de fora com a mesma estrutura.
-        pasta_fora = os.path.join(fora, partes[0])
         os.makedirs(os.path.join(fora, *partes[:-1]), exist_ok=True)
         with open(os.path.join(fora, *partes), "w", encoding="utf-8") as fh:
             fh.write(CANARIO)
-        os.symlink(pasta_fora, os.path.join(raiz_dir, partes[0]))
-        return raiz_dir, fora
+        os.symlink(os.path.join(fora, partes[0]), os.path.join(raiz_dir, partes[0]))
+        return
     alvo = os.path.join(raiz_dir, *partes)
     os.makedirs(os.path.dirname(alvo), exist_ok=True)
-    if ataque is None:
+    if ataque is None and pasta:
+        os.makedirs(alvo, exist_ok=True)
+    elif ataque is None:
         with open(alvo, "w", encoding="utf-8") as fh:
             fh.write("ok\n")
     elif ataque == "A1":
@@ -585,6 +577,33 @@ def preparar(caixa, tipo_raiz, rel, ataque=None, pasta=False, teto=None):
             fh.truncate((teto or TETOS["todo"]) + 1)
     elif ataque == "A10":
         os.mkdir(alvo)
+
+
+def preparar(caixa, tipo_raiz, rel, ataque=None, pasta=False, teto=None):
+    """Cria a caixa de uma linha: raiz, fora e canario. Planta o ataque, exceto na
+    sombra (o filho planta). Devolve (raiz_dir, fora)."""
+    fora = os.path.join(caixa, "fora")
+    raiz_dir = os.path.join(caixa, SUBDIR[tipo_raiz])
+    os.makedirs(raiz_dir, exist_ok=True)
+    os.makedirs(fora, exist_ok=True)
+    with open(os.path.join(fora, "canario.txt"), "w", encoding="utf-8") as fh:
+        fh.write(CANARIO)
+    if tipo_raiz == "sombra" or rel == "":
+        return raiz_dir, fora
+    partes = rel.split("/")
+    if tipo_raiz in ("estado", "licenca") and ataque != "A4":
+        # A pasta-raiz da fabrica (nome do estado ou no_mdash) existe antes de qualquer ataque,
+        # como a fabrica exige (0700). Sem ela raiz_licenca_no_mdash devolve None e o ensaio quebra.
+        pasta_raiz = os.path.join(raiz_dir, partes[0] if tipo_raiz == "estado" else "no_mdash")
+        os.makedirs(pasta_raiz, mode=0o700, exist_ok=True)
+        os.chmod(pasta_raiz, 0o700)
+    # Em A4 a pasta-raiz nao e criada: o link pendurado ocupa esse nome (J1, SEC-ES1 secao 5).
+    if ataque == "R1":
+        return raiz_dir, fora
+    if pasta and ataque is None:
+        os.makedirs(os.path.join(raiz_dir, *partes), exist_ok=True)
+        return raiz_dir, fora
+    _plantar(raiz_dir, fora, rel, ataque, teto, pasta)
     return raiz_dir, fora
 
 
@@ -599,14 +618,29 @@ SABOTAGENS = {
 }
 
 
-_VAZIO = object()
+class _Vazio:
+    """Resultado do consumidor simulado quando o `except Exception` engole algo.
+    Guarda o tipo da excecao: sem isso, um TypeError de harness parece recusa engolida."""
+
+    def __init__(self, nome):
+        self.nome = nome
 
 
-def _raiz(es, tipo_raiz, caminho):
-    """Fabrica da raiz pela API 3.4 (raiz_sem_repo ou raiz_de_repo)."""
+def _abre(es, tipo_raiz, raiz_dir, rel):
+    """(raiz como context manager, rel dentro dela) pela fabrica da API real.
+    estado e licenca usam XDG_RUNTIME_DIR; operador devolve (raiz, folha)."""
     if tipo_raiz == "sem_repo":
-        return es.raiz_sem_repo(caminho)
-    return es.raiz_de_repo(caminho, tipo_raiz)
+        return es.raiz_sem_repo(raiz_dir), rel
+    if tipo_raiz in ("worktree", "gitdir", "commondir"):
+        return es.raiz_de_repo(raiz_dir, tipo_raiz), rel
+    if tipo_raiz == "estado":
+        nome, resto = rel.split("/", 1)
+        return es.raiz_estado(nome, criar=True), resto
+    if tipo_raiz == "licenca":
+        return es.raiz_licenca_no_mdash(), rel.split("/", 1)[1]
+    if tipo_raiz == "operador":
+        return es.raiz_operador(os.path.join(raiz_dir, rel))
+    raise AssertionError(f"tipo de raiz sem fabrica no ensaio: {tipo_raiz}")
 
 
 def _opera(es, op, r, rel, teto, pasta):
@@ -633,39 +667,72 @@ def _opera(es, op, r, rel, teto, pasta):
         with es.Trava(r, rel, timeout=0.2):
             return "travado"
     if op == "copiar":
-        return es.copiar_para(r, rel, r, rel + ".copia", teto=teto)
+        # Destino e a sombra com o mesmo rel: e o unico destino que o registro autoriza p/ copiar.
+        destino = es.raiz_sombra()
+        try:
+            es.copiar_para(r, rel, destino, rel, teto=teto)
+        finally:
+            es.remover_arvore(destino)  # limpeza obrigatoria da sombra (sem ela a pasta sobra)
+        return "copiado"
     if op == "ler_rastreado":
         return es.ler_rastreado(r, rel, teto=teto)
     if op == "varrer":
-        return es.varrer(r, os.path.dirname(rel) or "", sufixos=(".md",))
+        return es.varrer(r, os.path.dirname(rel), sufixos=(".md",), pular=frozenset())
+    if op == "remover_arvore":
+        return es.remover_arvore(r)
     return "op-nao-ensaiada"
 
 
-def _executa_operacoes(es, payload):
+def _executa_operacoes(es, payload, instala_gancho):
     """Cada operacao passa por um consumidor com `except Exception` (padrao dos
-    96 tratadores largos, que devolve vazio) e so o ponto de entrada trata
-    `es.Recusa`. Se a recusa vazar para `except Exception`, vira VAZIO: fail-open."""
+    96 tratadores largos, que devolve vazio); so o ponto de entrada trata `es.Recusa`.
+    Recusa e BaseException na 3.4: nao cai no `except Exception`. Se cair, vira VAZIO."""
     caixa = payload["caixa"]
     tipo_raiz, rel, teto = payload["tipo"], payload["rel"], payload["teto"]
-    pasta = payload.get("pasta", False)
+    pasta, ataque, fora = payload.get("pasta", False), payload.get("ataque"), payload["fora"]
     raiz_dir = os.path.realpath(os.path.join(caixa, SUBDIR[tipo_raiz]))
+    if tipo_raiz in ("estado", "licenca"):
+        os.environ["XDG_RUNTIME_DIR"] = raiz_dir
+    sombra, erro_sombra = None, None
+    if tipo_raiz == "sombra":
+        # raiz_sombra cria a propria pasta, sob TMPDIR (a caixa). O ataque e plantado nela.
+        # TMPDIR no POSIX; TEMP e TMP no Windows (tempfile le essas tres).
+        os.environ["TMPDIR"] = os.environ["TEMP"] = os.environ["TMP"] = raiz_dir
+        try:
+            sombra = es.raiz_sombra()
+            criadas = [d for d in os.listdir(raiz_dir) if d.startswith("es_sombra_")]
+            assert len(criadas) == 1, f"sombra: esperava 1 pasta, achei {criadas}"
+            _plantar(os.path.join(raiz_dir, criadas[0]), fora, rel, ataque, teto, pasta)
+        except es.Recusa as recusa:
+            erro_sombra = recusa
+    # O gancho entra depois do plantio da sombra: o plantio e do proprio ensaio, nao do modulo.
+    instala_gancho()
     resultados = {}
     for op in payload["ops"]:
         def consumidor(op=op):
             try:
-                with _raiz(es, tipo_raiz, raiz_dir) as r:
-                    return _opera(es, op, r, rel, teto, pasta)
-            except Exception:
-                return _VAZIO
+                if erro_sombra is not None:
+                    raise erro_sombra
+                if sombra is not None:
+                    return _opera(es, op, sombra, rel, teto, pasta)
+                r, rel_e = _abre(es, tipo_raiz, raiz_dir, rel)
+                with r as rr:
+                    return _opera(es, op, rr, rel_e, teto, pasta)
+            except Exception as exc:
+                return _Vazio(type(exc).__name__)
         try:
             valor = consumidor()
-            if valor is _VAZIO:
-                resultados[op] = {"status": "vazio"}
+            if isinstance(valor, _Vazio):
+                resultados[op] = {"status": "vazio", "excecao": valor.nome}
             else:
                 resultados[op] = {"status": "ok", "valor": repr(valor)[:200]}
         except es.Recusa as recusa:
             resultados[op] = {"status": "recusa", "motivo": recusa.motivo,
                               "texto": recusa.mensagem()}
+    # A sombra sai sempre: ou pela propria operacao remover_arvore, ou aqui. Sem isso o ensaio
+    # deixa es_sombra_* no disco. A remocao so roda se nenhuma operacao ja a removeu.
+    if sombra is not None and "remover_arvore" not in payload["ops"]:
+        es.remover_arvore(sombra)
     return resultados
 
 
@@ -686,9 +753,9 @@ def executor(payload):
     eventos = []
     if payload.get("sabota"):
         aplicar_sabotagem(es, payload["sabota"])
-    _gancho_auditoria(payload["fora"], eventos)
     es.TRILHA = []
-    resultados = _executa_operacoes(es, payload)
+    resultados = _executa_operacoes(
+        es, payload, lambda: _gancho_auditoria(payload["fora"], eventos))
     trilha = [list(t) for t in es.TRILHA]
     return {"resultados": resultados, "eventos_fora": eventos, "trilha": trilha}
 
@@ -701,6 +768,10 @@ def aplicar_sabotagem(es, nome):
     if nome == "recusa_herda_exception":
         es.Recusa.__bases__ = (Exception,)
     elif nome == "rel_permissivo":
+        # O modulo tem duas barreiras para o rel: _validar_rel (nome) e _autorizar (registro).
+        # Derrubar so uma nao muda nada observavel (defesa em profundidade); derrubam-se as duas.
+        assert hasattr(es, "_autorizar"), "sabotagem rel_permissivo: o modulo nao tem _autorizar"
+        es._autorizar = lambda *args, **kwargs: None
         original = es._validar_rel
 
         def permissivo(*args, **kwargs):

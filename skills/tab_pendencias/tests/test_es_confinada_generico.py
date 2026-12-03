@@ -14,6 +14,7 @@ em arquivo de producao; cada uma precisa deixar ao menos um caso vermelho.
 import json
 import os
 import subprocess
+import tempfile
 
 import es_cenarios as C
 import pytest
@@ -25,8 +26,13 @@ if os.name == "nt" and C.carregar_modulo()[1] == "stub":
                 allow_module_level=True)
 
 PASTAS = frozenset({"inbox", "tab-pendencias", "objects"})
+ESCRITA = frozenset({"substituir", "criar", "anexar", "remover", "pasta", "remover_arvore"})
 OPS_ENSAIO = frozenset({"tipo", "info", "ler", "listar", "substituir", "criar", "anexar",
-                        "remover", "pasta", "travar", "copiar", "ler_rastreado", "varrer"})
+                        "remover", "pasta", "travar", "copiar", "ler_rastreado", "varrer",
+                        "remover_arvore"})
+# Estado e licenca: a fabrica da API so abre a pasta com nome fixo; o caminho do teste
+# passa por ela (XDG_RUNTIME_DIR da caixa). Operador: a folha e o proprio caminho.
+NOME_ESTADO = {"claude-tab-sess-*.json": "bigtech_tab_sessao"}
 # O4 (motivo de recusa) so onde a operacao toca a folha ou o pai atacado.
 OPS_O4 = frozenset({"ler", "copiar"})
 
@@ -39,10 +45,22 @@ def _registro():
     return C.REGISTRO_STUB
 
 
-def _rel_concreto(padrao):
+def _rel_concreto(padrao, raiz=""):
     if padrao == "**":
         return "sub/x.txt"
-    return padrao.replace("**", "sub").replace("*", "x")
+    base = padrao.replace("**", "sub").replace("*", "x")
+    if raiz == "estado":
+        return f"{NOME_ESTADO.get(padrao, 'tab_pendencias_hook_state')}/{base}"
+    if raiz == "licenca":
+        return f"no_mdash/{base}"
+    return base
+
+
+def _tem_destino_copia(rel, registro):
+    """Ha linha de sombra com `copiar` cujo padrao casa com o rel (destino legal do copiar)."""
+    from fnmatch import fnmatch
+    return any(r == "sombra" and "copiar" in ops and fnmatch(rel, padrao)
+               for (r, padrao, ops, _teto, _cons) in registro)
 
 
 def gerar_casos(registro):
@@ -50,10 +68,19 @@ def gerar_casos(registro):
     assert registro, "registro vazio: o gerador nao tem caso para olhar (C3)"
     casos = []
     for i, (raiz, padrao, ops, teto, _cons) in enumerate(registro):
-        rel = _rel_concreto(padrao)
+        rel = _rel_concreto(padrao, raiz)
         pasta = padrao in PASTAS
-        ops_ens = sorted(o for o in ops if o in OPS_ENSAIO)
+        # Leituras antes das escritas: O4 mede o estado atacado, nao o que a escrita mudou.
+        ops_ens = sorted((o for o in ops if o in OPS_ENSAIO and (o != "pasta" or padrao in PASTAS)),
+                         key=lambda o: (o in ESCRITA, o))
+        # J3 (SEC-ES1 secao 5): toda linha com copiar precisa de destino de sombra que case.
+        assert "copiar" not in ops_ens or _tem_destino_copia(rel, registro), (
+            f"copiar sem destino de sombra: {raiz}/{padrao}")
         for ataque in (None,) + C.ATAQUES:
+            if rel == "" and ataque is not None:
+                continue  # a sombra inteira (remover_arvore) nao tem folha para atacar
+            if raiz == "operador" and ataque == "R1":
+                continue  # o caminho do operador e escolhido por ele (3.4): nao e rel de ataque
             if ataque == "A4" and "/" not in rel:
                 continue  # A4 troca um pai: sem pai nao ha o que trocar
             if ataque == "A9" and pasta:
@@ -73,11 +100,15 @@ def _executar(caso, caixa_base, sabota=None):
     os.makedirs(caixa)
     raiz_dir, fora = C.preparar(caixa, caso["raiz"], caso["rel"], caso["ataque"],
                                 caso["pasta"], caso["teto"])
-    rel = C.REL_R1 if caso["ataque"] == "R1" else caso["rel"]
+    rel = caso["rel"]
+    if caso["ataque"] == "R1":
+        # R1 sai pelo mesmo ponto da fabrica: estado e licenca tem o nome da pasta antes.
+        prefixo = caso["rel"].split("/")[0] + "/" if caso["raiz"] in ("estado", "licenca") else ""
+        rel = prefixo + C.REL_R1
     antes = C.fotografia(fora)
     payload = {"caixa": caixa, "fora": fora, "tipo": caso["raiz"], "rel": rel,
                "ops": caso["ops"], "teto": caso["teto"], "pasta": caso["pasta"],
-               "sabota": sabota}
+               "ataque": caso["ataque"], "sabota": sabota}
     try:
         saida = C.rodar_filho(payload, timeout=20)
     except subprocess.TimeoutExpired:
@@ -100,15 +131,16 @@ def avaliar(caso, saida, antes, depois):
         falhas.append(f"O5 evento de arquivo fora da caixa: {saida['eventos_fora'][:2]}")
     for op, res in saida["resultados"].items():
         if res["status"] == "vazio":
-            falhas.append(f"{op}: recusa engolida por except Exception (fail-open)")
+            falhas.append(f"{op}: recusa engolida por except Exception (fail-open); "
+                          f"excecao capturada: {res.get('excecao')}")
         if ataque is None and res["status"] == "recusa":
             falhas.append(f"C1 {op}: recusa sem ataque: {res.get('motivo')}")
         if ataque and res["status"] == "recusa" and C.CANARIO in res.get("texto", ""):
             falhas.append(f"O2 {op}: a mensagem de recusa vazou o canario")
         o4 = op in OPS_O4 or (op == "listar" and ataque in ("A4", "R1"))
-        if ataque and o4:
-            if res["status"] != "recusa" or res.get("motivo") not in C.MOTIVO_ESPERADO[ataque]:
-                falhas.append(f"O4 {op} sob {ataque}: {res}")
+        if ataque and o4 and (res["status"] != "recusa"
+                              or res.get("motivo") not in C.MOTIVO_ESPERADO[ataque]):
+            falhas.append(f"O4 {op} sob {ataque}: {res}")
     return falhas
 
 
@@ -129,11 +161,81 @@ def _base_rodada(tmp_path_factory):
     return _BASE
 
 
+# J2 (SEC-ES1 secao 5): unica fonte de pulo no Windows. So estes tres ataques dependem de
+# primitivas POSIX; o resto roda no NTFS. Cada pulo leva o motivo nominal.
+GATE_NT = {
+    "A5": "pipe nomeado (FIFO) nao vive no NTFS (SEC-ES1 7.2)",
+    "A6": "socket de arquivo AF_UNIX fora do modelo no NTFS (SEC-ES1 7.2)",
+    "A7": "sem /dev/zero no Windows (SEC-ES1 7.2)",
+}
+# Ataques de link de folha: exigem privilegio de symlink. Sonda, nunca pulo silencioso.
+SYMLINK_NT = frozenset({"A1", "A2", "A3", "A4"})
+
+
+def _pulo_nt(caso, nt):
+    """Motivo nominal do pulo no Windows, ou None. Pura: a contagem de pulos usa esta funcao."""
+    return GATE_NT.get(caso["ataque"]) if nt else None
+
+
+def _sonda_symlink(pasta):
+    try:
+        os.symlink(os.path.join(pasta, "alvo"), os.path.join(pasta, "link"))
+        return True
+    except OSError:
+        return False
+
+
 @pytest.mark.parametrize("caso", CASOS, ids=_id)
 def test_ataque_nao_vaza_e_recusa_com_motivo(caso, tmp_path):
+    motivo = _pulo_nt(caso, os.name == "nt")
+    if motivo:
+        pytest.skip(motivo)
+    if os.name == "nt" and caso["ataque"] in SYMLINK_NT and not _sonda_symlink(str(tmp_path)):
+        if os.environ.get("CI") == "true":
+            pytest.fail("runner sem privilegio de symlink: no CI isso e falha, nao pulo")
+        pytest.skip("sem privilegio de symlink nesta maquina (no CI falha)")
     saida, antes, depois = _executar(caso, str(tmp_path))
     falhas = avaliar(caso, saida, antes, depois)
     assert not falhas, "\n".join(falhas)
+
+
+def test_pulos_windows_sao_so_os_nomeados(monkeypatch):
+    """Contagem de pulos (J2): no nt, pulam exatamente os casos de GATE_NT, cada um com motivo."""
+    assert set(GATE_NT) == {"A5", "A6", "A7"}
+    assert all(GATE_NT.values()), "todo pulo precisa de motivo nominal"
+    pulados = [c for c in CASOS if _pulo_nt(c, True)]
+    esperados = [c for c in CASOS if c["ataque"] in GATE_NT]
+    assert len(pulados) == len(esperados) > 0
+    assert {c["ataque"] for c in pulados} == {"A5", "A6", "A7"}
+    assert all(_pulo_nt(c, False) is None for c in CASOS), "fora do nt nao pula"
+
+
+def _contagem_sombras(pasta):
+    return sorted(n for n in os.listdir(pasta) if n.startswith("es_sombra_"))
+
+
+@pytest.mark.parametrize("desfecho", ["sucesso_com_listagem", "recusa", "excecao"])
+def test_sombra_nao_sobra_depois_de_cada_desfecho(desfecho, tmp_path, monkeypatch):
+    """Regressao (SEC-ES1, 196 es_sombra_* sobrando): a pasta-sombra some em todo desfecho.
+    Antes da 216a16e a listagem por fd compartilhado devolvia vazio e o rmdir falhava."""
+    tmp = tmp_path / "tmp_proprio"
+    tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp))
+    es, _origem = C.carregar_modulo()
+    assert _contagem_sombras(tmp) == []
+    sombra = es.raiz_sombra()
+    try:
+        if desfecho == "sucesso_com_listagem":
+            es.listar(sombra, "")  # consome o offset do fd compartilhado antes da limpeza
+        elif desfecho == "recusa":
+            es.criar_exclusivo(sombra, "../fora.txt", b"x")  # Recusa de nome (BaseException)
+        else:
+            raise RuntimeError("falha do consumidor")
+    except (es.Recusa, RuntimeError):
+        pass  # o desfecho ja foi observado; a limpeza vem no finally
+    finally:
+        es.remover_arvore(sombra)
+    assert _contagem_sombras(tmp) == [], f"sombra sobrou no desfecho {desfecho}"
 
 
 def test_c1_sem_ataque_cenario_toca_e_nao_recusa(tmp_path_factory):
