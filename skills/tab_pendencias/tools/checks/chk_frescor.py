@@ -84,6 +84,7 @@ import re
 import subprocess
 import sys
 
+import es_confinada as es
 import git_cru
 import todo_lib as L
 
@@ -550,10 +551,23 @@ def _baseline_message(root):
     isoladamente) porque a PRESENCA do achado de CHK-10 (ver `chk10` abaixo)
     e condicional, mas a LOGICA de detectar/descrever o baseline nao
     precisa ficar acoplada a essa condicional pra ser verificada."""
-    gd = L.git_dir(root)
-    ref_path = os.path.join(gd, "todo-sync-ref") if gd else None
-    if ref_path and os.path.isfile(ref_path):
-        return True, f"baseline 'todo-sync-ref' presente ({ref_path})."
+    try:
+        raizes = git_cru.raizes(root)
+    except git_cru.SemRepositorio:
+        raizes = None
+    except es.Recusa as exc:
+        return False, (f"baseline 'todo-sync-ref' RECUSADO ({exc.motivo}): "
+                       "nao foi lido; nada foi assumido sobre ele.")
+    if raizes is not None:
+        try:
+            if es.tipo(raizes.gitdir, "todo-sync-ref") == "arquivo":
+                return True, "baseline 'todo-sync-ref' presente (gitdir)."
+        except es.Recusa as exc:
+            return False, (f"baseline 'todo-sync-ref' RECUSADO ({exc.motivo}): "
+                           "nao foi lido; nada foi assumido sobre ele.")
+        finally:
+            for r in (raizes.worktree, raizes.gitdir, raizes.commondir):
+                r.fechar()
     return False, (
         "SEM baseline 'todo-sync-ref' -- esta execução tem semântica de 1ª "
         "execução (linha de base = HEAD, o histórico NÃO é varrido; use "

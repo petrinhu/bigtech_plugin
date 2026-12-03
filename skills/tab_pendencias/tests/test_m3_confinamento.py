@@ -169,3 +169,18 @@ def test_head_symlink_nao_vira_arvore_vazia(tmp_path):
     os.symlink(fora, head)
     with pytest.raises(es.Recusa):
         git_cru.entradas_head(str(repo))
+
+
+# --- chk_frescor: baseline todo-sync-ref ----------------------------------
+
+def test_baseline_todo_sync_ref_symlink_nao_conta_como_presente(tmp_path):
+    from checks import chk_frescor as F
+    repo = _repo(tmp_path / "repo")
+    (repo / "a.txt").write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-qm", "base")
+    fora = tmp_path / "fora-ref"
+    fora.write_text("0" * 40 + "\n", encoding="utf-8")
+    os.symlink(fora, repo / ".git" / "todo-sync-ref")
+    existe, msg = F._baseline_message(str(repo))
+    assert existe is False, msg
