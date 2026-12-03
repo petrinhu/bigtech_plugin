@@ -880,6 +880,42 @@ def _encerra(threads, proc):
             pipe.close()
 
 
+def _dentro(caminho, pasta):
+    """True se `caminho` for `pasta` ou estiver sob ela (ambos ja canonicos)."""
+    return os.path.join(caminho, "") == os.path.join(pasta, "") or \
+        os.path.join(caminho, "").startswith(os.path.join(pasta, ""))
+
+
+def git_executavel(repo=None):
+    """Caminho absoluto do git, sem diretorio atual nem entradas relativas (A-1, CWE-427).
+
+    No Windows o CreateProcess procura o executavel no diretorio da aplicacao e no
+    diretorio atual antes do PATH: um git.exe plantado no repositorio rodaria no lugar
+    do git real (mesma classe do CVE-2020-27955 no git-lfs). Por isso: so entradas
+    absolutas do PATH valem; o diretorio atual e o repositorio sao excluidos; e a
+    presenca do arquivo e checada pela porta (es.procurar_acima, so lstat), aceita so
+    quando o git esta na propria entrada, nunca num ancestral. Sem git: GitCruErro.
+    """
+    import es_confinada as es  # local, como nas demais funcoes deste modulo
+    nome = "git.exe" if os.name == "nt" else "git"
+    proibidos = [os.path.normcase(es.caminho_canonico(os.getcwd()))]
+    if repo:
+        proibidos.append(os.path.normcase(es.caminho_canonico(repo)))
+    for entrada in os.environ.get("PATH", "").split(os.pathsep):
+        if not entrada or not os.path.isabs(entrada):
+            continue
+        try:
+            real = os.path.normcase(es.caminho_canonico(entrada))
+            if any(_dentro(real, p) for p in proibidos):
+                continue
+            achada = es.procurar_acima(entrada, nome)
+        except es.Recusa as exc:
+            raise GitCruErro(f"PATH com entrada recusada pela porta: {exc.motivo}") from exc
+        if achada is not None and os.path.normcase(achada) == real:
+            return os.path.join(achada, nome)
+    raise GitCruErro("git nao encontrado por caminho absoluto no PATH (diretorio atual e repositorio nao contam)")
+
+
 def _executa(argv, cwd, env, timeout):
     """Roda o git com a saida limitada: estourou o teto, o processo e morto e
     nada e devolvido. Timeout mata o processo. Retorna (rc, stdout, stderr).
@@ -940,7 +976,7 @@ def git_cru(args, cwd=None, timeout=15):
         # O git le uma COPIA validada do index, dentro da sombra privada: a
         # validacao e a leitura usam o mesmo descritor (sem janela de troca).
         copia = _copia_indice(gd, os.path.basename(index), sombra, fmt)
-        argv = ["git", *_flags_neutras(), *traduzidos]
+        argv = [git_executavel(repo.wt), *_flags_neutras(), *traduzidos]
         rc, out, err = _executa(argv, sombra.caminho,
                                 _ambiente(sombra.caminho, repo, copia), timeout)
     if rc != 0:

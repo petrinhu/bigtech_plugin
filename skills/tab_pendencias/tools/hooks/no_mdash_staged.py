@@ -41,7 +41,6 @@ roda).
 import os
 import posixpath
 import re
-import shutil
 import sys
 
 _AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -171,14 +170,13 @@ def _escapar_caminho(caminho: str) -> str:
 
 
 def _executa() -> int:
-    # shutil.which acha git.exe no Windows; os.access(".../git") nao acha.
-    if shutil.which("git") is None:
-        print(
-            "no_mdash_staged: git not found in PATH; gate disabled "
-            "(documented fail-open).",
-            file=sys.stderr,
-        )
-        return 0
+    # B-2 (fail secure): sem git por caminho absoluto o gate reprova, nao libera.
+    # A resolucao e a do git_cru (A-1): nunca o diretorio atual nem entrada relativa.
+    try:
+        git_cru.git_executavel()
+    except git_cru.GitCruErro as exc:
+        print(f"no_mdash_staged: FAILED. {exc}. Commit bloqueado.", file=sys.stderr)
+        return 1
 
     modulo = _carregar_no_mdash()
     if modulo is None:

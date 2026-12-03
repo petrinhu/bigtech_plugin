@@ -213,8 +213,10 @@ def _tem(raiz, nome):
     Sem repo ou repo nao verificavel: False (o hook fica inerte)."""
     try:
         r = git_cru.raizes(raiz)
-    except git_cru.GitCruErro:
+    except git_cru.SemRepositorio:
         return False
+    # Repo que existe e nao se verifica (B-3) levanta GitCruErro: avaliar_userprompt
+    # transforma em nota factual, nunca em silencio.
     try:
         return es.tipo(r.worktree, nome) == "arquivo"
     finally:
@@ -232,8 +234,14 @@ def avaliar_userprompt(data, agora):
     if estado is None or estado.get("avisado"):
         return None
     raiz = _cwd(data)
-    if not raiz or not _tem(raiz, PORTE_MARKER) or not _tem(raiz, TODO_FILE):
+    if not raiz:
         return None
+    try:
+        if not _tem(raiz, PORTE_MARKER) or not _tem(raiz, TODO_FILE):
+            return None
+    except git_cru.GitCruErro as exc:
+        return (f"tab_pendencias: repositorio nao verificavel ({exc}); sinais "
+                "deste repo suspensos nesta sessao.")
     try:
         cfg = carregar_config(raiz)
     except es.Recusa as exc:

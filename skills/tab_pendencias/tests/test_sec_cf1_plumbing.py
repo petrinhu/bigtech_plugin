@@ -220,7 +220,7 @@ def _spy_run(monkeypatch):
     original = subprocess.Popen
 
     def spy(argv, *a, **kw):
-        if argv and argv[0] == "git":
+        if argv and os.path.basename(argv[0]) in ("git", "git.exe"):
             env = kw.get("env") or {}
             gd = env.get("GIT_DIR", "")
             cfg = ""
@@ -291,7 +291,7 @@ def test_git_nunca_abre_o_gitdir_do_repo(tmp_path, monkeypatch):
         assert not os.path.realpath(c["cwd"]).startswith(os.path.realpath(str(repo)))
         assert "fsmonitor" not in c["cfg"] and "hook" not in c["cfg"]
         assert "filter" not in c["cfg"] and "includeIf" not in c["cfg"]
-        assert c["argv"][0] == "git"
+        assert os.path.basename(c["argv"][0]) in ("git", "git.exe")
 
 
 def test_sombra_e_apagada_no_finally(tmp_path, monkeypatch):
@@ -1091,7 +1091,7 @@ def test_git_recebe_copia_privada_do_indice(tmp_path, monkeypatch):
     original = subprocess.Popen
 
     def espia(argv, *a, **kw):
-        if argv and argv[0] == "git":
+        if argv and os.path.basename(argv[0]) in ("git", "git.exe"):
             capturado.append(kw.get("env", {}).get("GIT_INDEX_FILE", ""))
         return original(argv, *a, **kw)
 

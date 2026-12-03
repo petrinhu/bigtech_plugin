@@ -350,7 +350,9 @@ def test_consumidor_reftable_nunca_vira_sucesso(tmp_path):
     ok, _out = chk_frescor._git(str(r), ["rev-parse", "HEAD"], 5)
     assert ok is False
 
-    assert chk_projeto._via_git(str(r)) is None, "cai na varredura, nao em lista vazia"
+    # M-1 (decisao 8.1 item 4): repo que existe e nao se verifica levanta, sem varrer.
+    with pytest.raises(git_cru.GitCruErro):
+        chk_projeto._via_git(str(r))
     assert todo_lock.resolve_git_common_dir(str(r)) is None
     assert git_cru.diretorio_comum(str(r)) is None
 
