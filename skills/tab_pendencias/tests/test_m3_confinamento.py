@@ -246,3 +246,15 @@ def test_gitfile_valido_controle_positivo(tmp_path):
     """C1: gitfile 'gitdir: gd' de uma linha, sem link, e verificavel."""
     wt = _worktree_gitfile(tmp_path, b"gitdir: gd\n")
     assert git_cru.raiz_verificavel(str(wt)) is not None
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="dono POSIX")
+def test_gitdir_de_outro_dono_recusa_pela_porta(tmp_path, monkeypatch):
+    """SEC-ES1 M3: as leituras de gitdir/commondir passam pela porta, que exige o
+    dono do processo. Controle (L-36): com o dono certo o repo e aceito; com outro
+    uid o mesmo repo vira 'nao verificavel'."""
+    repo = _repo(tmp_path / "r")
+    git_cru._repo(str(repo))
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._repo(str(repo))
