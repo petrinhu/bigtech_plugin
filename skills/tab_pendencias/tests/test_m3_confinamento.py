@@ -257,3 +257,17 @@ def test_gitdir_de_outro_dono_recusa_pela_porta(tmp_path, monkeypatch):
     monkeypatch.setattr(es, "_UID", os.getuid() + 1)
     with pytest.raises(git_cru.GitCruErro):
         git_cru._repo(str(repo))
+
+
+@pytest.mark.parametrize("nome", ["outro.idx", "index.bak", "sub/index"])
+def test_git_index_file_fora_dos_nomes_do_gitdir_nao_verificavel(tmp_path, monkeypatch, nome):
+    """SEC-ES1 M3 (CISO 11.2): GIT_INDEX_FILE so aceita index, index.lock e
+    next-index-<digitos>.lock na raiz do gitdir. Controle (L-36): index.lock e
+    aceito; os outros nomes viram 'nao verificavel'."""
+    repo = _repo(tmp_path / "r")
+    gd = repo / ".git"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(gd / "index.lock"))
+    git_cru._repo(str(repo))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(gd / nome))
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._repo(str(repo))
