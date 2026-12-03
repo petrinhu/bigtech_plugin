@@ -185,10 +185,20 @@ def _pula_se_inaplicavel(codigo, rel, tipo_alvo):
         pytest.skip("A10 e pasta no lugar de arquivo")
 
 
-def _afirma_seguro(valor_ou_recusa, canario_text, fora):
+# Motivo aceito por ataque (secao 6.4, L-17): exato por codigo, sem coringa. erro_es
+# nunca entra: um ataque que vira erro de E/S mascara defeito real. Espelha
+# es_cenarios.MOTIVO_ESPERADO; test_tabela_por_ataque_espelha_es_cenarios prova a igualdade.
+MOTIVO_POR_ATAQUE = {
+    "A1": {"link"}, "A2": {"link"}, "A3": {"link"}, "A4": {"link", "nao_pasta"},
+    "A5": {"nao_regular"}, "A6": {"nao_regular"}, "A7": {"link", "nao_regular"},
+    "A8": {"hard_link"}, "A9": {"grande"}, "A10": {"nao_regular"},
+}
+
+
+def _afirma_seguro(valor_ou_recusa, canario_text, fora, codigo):
     if isinstance(valor_ou_recusa, es.Recusa):
         rec = valor_ou_recusa
-        assert rec.motivo in MOTIVOS_DE_ATAQUE | {"fora_da_raiz", "nome", "ausente"}
+        assert rec.motivo in MOTIVO_POR_ATAQUE[codigo] | {"fora_da_raiz", "nome", "ausente"}
         assert "CANARIO" not in rec.mensagem()
         assert str(fora) not in rec.mensagem()
     else:
@@ -207,9 +217,9 @@ def test_primitiva_contra_ataque_sem_vazamento_e_sem_escrita_fora(
         try:
             valor = prim(w, rel)
         except es.Recusa as rec:
-            _afirma_seguro(rec, CANARIO.decode(), fora)
+            _afirma_seguro(rec, CANARIO.decode(), fora, codigo)
         else:
-            _afirma_seguro(valor, CANARIO.decode(), fora)
+            _afirma_seguro(valor, CANARIO.decode(), fora, codigo)
     assert _foto(str(fora)) == antes  # O1
 
 
@@ -855,3 +865,19 @@ def test_w4_dono_e_nao_verificavel_no_nt(monkeypatch):
     assert es._dono_de(st) == 1000
     monkeypatch.setattr(es, "POSIX", False)
     assert es._dono_de(st) is None
+
+
+def test_oraculo_por_ataque_nao_aceita_erro_es_como_coringa(ambiente):
+    """Secao 6.4 (L-17): erro_es nao e motivo aceito de ataque. Um ataque que vira
+    erro de E/S reprova; o oraculo exige o motivo da tabela do proprio ataque."""
+    causa = OSError(errno.EIO, "io")
+    with pytest.raises(AssertionError):
+        _afirma_seguro(es._recusa("erro_es", "worktree", "TODO.md", causa), "C",
+                       ambiente["fora"], "A1")
+
+
+def test_tabela_por_ataque_espelha_es_cenarios():
+    """Igualdade com es_cenarios.MOTIVO_ESPERADO (importado so para leitura)."""
+    import es_cenarios
+    for codigo, motivos in MOTIVO_POR_ATAQUE.items():
+        assert motivos == es_cenarios.MOTIVO_ESPERADO[codigo], codigo
