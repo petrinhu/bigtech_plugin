@@ -61,6 +61,9 @@ def _staged(raiz, ambiente, arquivos):
         [sys.executable, str(STAGED)], cwd=str(raiz), env=ambiente,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
     )
+    # Diagnostico: o stderr do gate vai para a saida capturada do pytest, que
+    # aparece no log do CI quando o teste falha (ex.: recusa de estado no Windows).
+    print(p.stderr, file=sys.stderr)
     return p.returncode, p.stdout, p.stderr
 
 
