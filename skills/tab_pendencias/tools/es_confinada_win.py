@@ -1,4 +1,4 @@
-"""Backend Windows de es_confinada (decisao D1, opcao 1; secao 3.3).
+"""Backend Windows de es_confinada (SEC-ES1, decisao D1 opcao 1, secao 3.3).
 
 Unico modulo do plugin autorizado a usar _winapi, e so com CreateFile, CloseHandle e
 GetFileType, mais constantes numericas definidas aqui com o valor da documentacao da
@@ -6,11 +6,12 @@ Microsoft. Importado apenas quando os.name == "nt".
 """
 from __future__ import annotations
 
+import errno
 import os
 
 if os.name == "nt":  # import condicionado: Linux nunca carrega estes modulos
-    import _winapi  # noqa: F401
-    import msvcrt  # noqa: F401
+    import _winapi
+    import msvcrt
 
 # Constantes (documentacao Microsoft, CreateFileW e GetFileType).
 GENERIC_READ = 0x80000000
@@ -34,4 +35,31 @@ def abrir(caminho: str, acesso: int, compartilha: int, criacao: int, atributos: 
     Depois de open_osfhandle o fd e dono do handle: nao chamar CloseHandle.
     Erros viram OSError com errno (ENOENT, EEXIST, EACCES) para a camada de cima.
     """
-    raise NotImplementedError("SEC-ES1 F1: es_confinada_win.abrir")
+    try:
+        handle = _winapi.CreateFile(caminho, acesso, compartilha, 0, criacao, atributos, 0)
+    except OSError as exc:
+        raise _erro_win(exc) from exc
+    try:
+        if _winapi.GetFileType(handle) != FILE_TYPE_DISK:
+            raise OSError(errno.ENODEV, "tipo de arquivo nao e disco")
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+    except BaseException:
+        _winapi.CloseHandle(handle)
+        raise
+    return fd
+
+
+_ERROS_ENOENT = (2, 3)        # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+_ERROS_EEXIST = (80, 183)     # ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+_ERROS_EACCES = (5, 32, 33)   # ACCESS_DENIED, SHARING_VIOLATION, LOCK_VIOLATION
+
+
+def _erro_win(exc: OSError) -> OSError:
+    codigo = getattr(exc, "winerror", None)
+    if codigo in _ERROS_ENOENT:
+        return FileNotFoundError(errno.ENOENT, str(exc))
+    if codigo in _ERROS_EEXIST:
+        return FileExistsError(errno.EEXIST, str(exc))
+    if codigo in _ERROS_EACCES:
+        return PermissionError(errno.EACCES, str(exc))
+    return OSError(exc.errno or errno.EIO, str(exc))

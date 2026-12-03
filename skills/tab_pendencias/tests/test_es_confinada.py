@@ -6,6 +6,7 @@ socket e dispositivo rodam em subprocesso com timeout (O3).
 """
 import hashlib
 import os
+import shutil
 import socket
 import stat
 import subprocess
@@ -63,11 +64,11 @@ def _foto(pasta):
 
 
 def _limpa(caminho):
-    if os.path.lexists(str(caminho)):
-        if os.path.isdir(str(caminho)) and not os.path.islink(str(caminho)):
-            os.rmdir(str(caminho))
-        else:
-            os.unlink(str(caminho))
+    """Remove o alvo do ataque: arquivo, link ou pasta com conteudo."""
+    if os.path.islink(str(caminho)) or os.path.isfile(str(caminho)):
+        os.unlink(str(caminho))
+    elif os.path.isdir(str(caminho)):
+        shutil.rmtree(str(caminho))
 
 
 def _ataque(codigo, repo, fora, rel, tipo_alvo):
@@ -390,16 +391,24 @@ def test_remover_arquivo_regular_e_recusa_link(ambiente):
 
 
 def test_garantir_pasta_cria_e_recusa_pai_link(ambiente):
+    """Usa as entradas registradas de commondir (pasta). Fora do registro: fora_da_raiz."""
     repo, fora = ambiente["repo"], ambiente["fora"]
-    with es.raiz_de_repo(str(repo), "worktree") as w:
+    commondir = repo / ".git"
+    with es.raiz_de_repo(str(commondir), "commondir") as c:
+        es.garantir_pasta(c, "tab-pendencias/intake-journal")
+    assert (commondir / "tab-pendencias" / "intake-journal").is_dir()
+    with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
         es.garantir_pasta(w, "novo/sub")
-    assert (repo / "novo" / "sub").is_dir()
+    assert info.value.motivo == "fora_da_raiz"
     if POSIX:
-        _ataque("A4", repo, fora, "inbox/x", "arquivo")
-        with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa):
-            es.garantir_pasta(w, "inbox/sub")
-        assert not (fora / "inbox" / "sub").exists()
-
+        _limpa(commondir / "tab-pendencias")
+        os.symlink(str(fora / "inbox"), str(commondir / "tab-pendencias"),
+                   target_is_directory=True)
+        with es.raiz_de_repo(str(commondir), "commondir") as c:
+            with pytest.raises(es.Recusa) as info:
+                es.garantir_pasta(c, "tab-pendencias/intake-journal")
+        assert info.value.motivo == "link"
+        assert not (fora / "inbox" / "intake-journal").exists()
 
 def test_listar_classifica_entradas(ambiente):
     repo = ambiente["repo"]
@@ -452,6 +461,7 @@ def test_recusa_nao_e_exception_e_atravessa_except_exception(ambiente):
     assert issubclass(es.Recusa, BaseException)
     assert not issubclass(es.Recusa, Exception)
     repo = ambiente["repo"]
+    _limpa(repo / "TODO.md")
     os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "TODO.md"))
 
     def trecho():
@@ -467,6 +477,7 @@ def test_recusa_nao_e_exception_e_atravessa_except_exception(ambiente):
 
 def test_mensagem_cita_motivo_e_rel_sem_alvo_do_link(ambiente):
     repo = ambiente["repo"]
+    _limpa(repo / "TODO.md")
     os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "TODO.md"))
     with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
         es.ler_texto(w, "TODO.md", teto=10)
