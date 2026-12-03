@@ -48,7 +48,7 @@ def _registro():
 
 def _nome_que_casa(padrao, curinga, primeira):
     """Um nome real que casa com o glob: curinga literal, e cada classe [..] vira um membro.
-    primeira=True escolhe o primeiro membro; False escolhe o ultimo, em maiusculas."""
+    primeira=True escolhe o primeiro membro; False escolhe o ultimo membro da classe."""
     saida, i = [], 0
     while i < len(padrao):
         if padrao.startswith("**", i):
@@ -60,7 +60,8 @@ def _nome_que_casa(padrao, curinga, primeira):
         elif padrao[i] == "[":
             fim = padrao.index("]", i)
             membros = padrao[i + 1:fim]
-            saida.append(membros[0] if primeira else membros[-1].upper())
+            # Sem .upper(): a classe e a regra. [0-9a-f] e so minuscula; a maiuscula seria ataque.
+            saida.append(membros[0] if primeira else membros[-1])
             i = fim + 1
         else:
             saida.append(padrao[i])
