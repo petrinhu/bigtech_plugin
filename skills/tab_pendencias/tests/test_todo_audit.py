@@ -590,16 +590,13 @@ def test_uniao_pep604_so_aparece_em_posicao_de_anotacao():
 
 
 def test_modulo_importa_em_outras_versoes_de_python_instaladas():
-    """Prova adicional (proxy, nao substitui um piso 3.9 real -- esta
-    maquina so tem 3.11+): importa o modulo e constroi 1 Check por
-    subprocess em toda versao de python3.X !=  a corrente que estiver no
-    PATH. Se nenhuma outra versao estiver instalada, skip (nao e falha:
-    so significa que a maquina nao oferece mais nenhum proxy de
-    compatibilidade alem do interpretador default)."""
+    """Prova adicional: importa o modulo e constroi 1 Check por subprocess em
+    outras versoes de python3.X, so de 3.11 para cima (PYFLOOR-2: o piso oficial
+    e 3.11; 3.9 e 3.10 ficaram abaixo do piso e saem do teste, decisao CISO item 10).
+    Se nenhuma outra versao estiver instalada, skip (nao e falha)."""
     import shutil
 
-    candidatos = ["python3.9", "python3.10", "python3.11", "python3.12",
-                  "python3.13"]
+    candidatos = ["python3.11", "python3.12", "python3.13"]
     encontrados = [c for c in candidatos if shutil.which(c)
                    and shutil.which(c) != sys.executable]
     if not encontrados:
@@ -890,3 +887,31 @@ def test_ini_link_para_fora_e_recusado(tmp_path):
     os.symlink(str(fora), str(root / ".tab_pendencias.ini"))
     with pytest.raises(es.Recusa):
         A.load_config(str(root))
+
+
+def test_output_hard_link_para_o_todo_e_recusado_sem_tocar_o_todo(tmp_path):
+    """SEC-ES1 (decisao CISO, item 5), versao observada na M1: --output apontando para um
+    hard link do TODO.md, fora do repo (mesmo sistema de arquivos). O TODO passa a ter
+    nlink 2, e a leitura recusa `hard_link` antes de chegar ao --output. Pedido: rc 1 com
+    a recusa da porta, bytes e inode do TODO intactos, e o alias continua o mesmo (nao
+    foi substituido). O rename do --output, que troca so o nome, fica provado no modulo."""
+    root, todo = _repo(tmp_path, TODO_OK)
+    antes = todo.read_bytes()
+    ino = todo.stat().st_ino
+    fora = tmp_path.parent / f"fora-hardlink-{tmp_path.name}"
+    fora.mkdir()
+    alias = fora / "relatorio.md"
+    try:
+        os.link(todo, alias)
+    except OSError:
+        pytest.skip("sistema de arquivos sem hard link")
+    assert todo.stat().st_nlink == 2
+
+    r = _run(["--output", str(alias)], cwd=root)
+
+    assert r.returncode == 1, (r.stdout, r.stderr)
+    assert "RECUSADO" in r.stderr and "hard_link" in r.stderr, r.stderr
+    assert todo.read_bytes() == antes, "o TODO.md foi alterado pelo audit"
+    assert todo.stat().st_ino == ino, "o inode do TODO.md mudou"
+    assert alias.read_bytes() == antes, "o alias foi escrito"
+    assert todo.stat().st_nlink == 2

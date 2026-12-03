@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 
 import es_confinada as es
 import git_cru
+import todo_lib as L
 
 _WINDOWS_FORBIDDEN = '<>:"/\\|?*'
 _RESERVED = frozenset(
@@ -97,29 +98,23 @@ def inbox_dir(root: str) -> str:
 
 @contextlib.contextmanager
 def _worktree(root: str):
-    """Raiz `worktree` do repo, fixada por `git_cru.raizes` (SEC-ES1).
-
-    `root` tem de ser a raiz do worktree: o inbox e `<raiz>/inbox`, e uma pasta
-    interna do repo daria outro inbox. As outras duas raizes do repo sao
-    fechadas aqui, para nao vazar descritor."""
+    """Raiz da inbox pela raiz do TODO (SEC-ES1, decisao CISO item 11): `raiz_do_todo`
+    devolve o worktree do repo, ou a raiz `sem_repo` fora de git (o registro cobre o
+    `inbox` nas duas). `root` tem de ser a raiz do TODO: uma pasta interna do repo daria
+    outro inbox, e raiz_do_todo recusa esse caso. Recusa e GitCruErro viram
+    ConcurrentInboxError, para o fail-open de quem conta (session_signals)."""
     if root is None or not str(root).strip():
         raise ConcurrentInboxError("root obrigatorio")
     try:
-        topo = git_cru.raiz_verificavel(root)
-    except git_cru.GitCruErro as exc:
-        raise ConcurrentInboxError(f"inbox: repo nao verificavel ({exc})") from exc
-    if topo is None or es.caminho_canonico(topo) != es.caminho_canonico(root):
-        raise ConcurrentInboxError("inbox: root nao e a raiz do worktree do repo")
-    try:
-        r = git_cru.raizes(root)
+        raiz, _folha = L.raiz_do_todo(os.path.join(root, "TODO.md"))
+    except es.Recusa as exc:
+        raise ConcurrentInboxError(f"inbox recusada: {exc.mensagem()}") from exc
     except git_cru.GitCruErro as exc:
         raise ConcurrentInboxError(f"inbox: repo nao verificavel ({exc})") from exc
     try:
-        yield r.worktree
+        yield raiz
     finally:
-        r.worktree.fechar()
-        r.gitdir.fechar()
-        r.commondir.fechar()
+        raiz.fechar()
 
 
 def write_discovery(

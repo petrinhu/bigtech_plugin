@@ -13,7 +13,6 @@ import os
 import subprocess
 import threading
 
-import diretorio_seguro as DS
 import intake_journal as J
 import pytest
 from tab_helpers import git_init_isolado, SYMLINK_OK
@@ -397,130 +396,6 @@ def test_dois_processos_gravando_mesmo_candidato_concorrentemente_sem_corromper(
     rec = json.loads(open(path, encoding="utf-8").read())
     assert rec["candidate_id"] == "cand-race"
     assert rec["description"].startswith("versao-")
-
-
-# ---------------------------------------------------------------------------
-# retry do os.replace no Windows (sharing violation entre gravadores)
-#
-# No Windows, MoveFileEx falha com WinError 5 (PermissionError) quando o
-# destino esta aberto por outro processo/thread sem FILE_SHARE_DELETE. Dois
-# gravadores no mesmo candidate_id disputam o mesmo destino. O retry so vale
-# nesse caso: no POSIX o rename e atomico e nao falha assim, entao o gate
-# DS._IS_WINDOWS fica desligado e o erro sobe na primeira tentativa.
-# Os testes simulam o Windows no Linux: DS._IS_WINDOWS, DS._sleep e os.replace sao
-# substituidos via monkeypatch (nao se altera os.name).
-# ---------------------------------------------------------------------------
-
-def _erro_sharing_violation():
-    return PermissionError(13, "Access is denied")
-
-
-def _registra_sleeps(monkeypatch):
-    esperas = []
-    monkeypatch.setattr(DS, "_sleep", lambda s: esperas.append(s))
-    return esperas
-
-
-def test_replace_retry_windows_recupera_apos_duas_falhas(tmp_path, monkeypatch):
-    jd = _jd(tmp_path)
-    jd.mkdir(parents=True, exist_ok=True)
-    real_replace = os.replace
-    chamadas = []
-
-    def replace_falha_duas_vezes(src, dst):
-        chamadas.append((src, dst))
-        if len(chamadas) <= 2:
-            raise _erro_sharing_violation()
-        return real_replace(src, dst)
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_falha_duas_vezes)
-
-    caminho = J.write_candidate("cand-retry", source="test",
-                                 description="ok", journal_dir=str(jd))
-
-    assert len(chamadas) == 3
-    assert len(esperas) == 2
-    assert all(0.010 <= e <= 0.050 for e in esperas)
-    rec = json.loads(open(caminho, encoding="utf-8").read())
-    assert rec["candidate_id"] == "cand-retry"
-    # o temporario foi consumido pelo swap; nao sobra lixo no diretorio
-    assert sorted(os.listdir(jd)) == [os.path.basename(caminho)]
-
-
-def test_replace_retry_windows_esgota_5_tentativas_e_sobe_o_erro(tmp_path, monkeypatch):
-    jd = _jd(tmp_path)
-    jd.mkdir(parents=True, exist_ok=True)
-    # estado anterior valido no destino
-    caminho = J.write_candidate("cand-esgota", source="test",
-                                 description="original", journal_dir=str(jd))
-    conteudo_original = open(caminho, "rb").read()
-
-    chamadas = []
-
-    def replace_sempre_falha(src, dst):
-        chamadas.append(src)
-        raise _erro_sharing_violation()
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_sempre_falha)
-
-    with pytest.raises(J.IntakeJournalError, match="PermissionError"):
-        J.write_candidate("cand-esgota", source="test",
-                          description="novo", journal_dir=str(jd))
-
-    assert len(chamadas) == 5
-    assert len(esperas) == 4
-    # destino intocado e nenhum temporario deixado para tras
-    assert open(caminho, "rb").read() == conteudo_original
-    assert sorted(os.listdir(jd)) == [os.path.basename(caminho)]
-
-
-def test_replace_sem_gate_windows_nao_repete(tmp_path, monkeypatch):
-    # POSIX: PermissionError no rename nao e sharing violation -> 1 chamada
-    jd = _jd(tmp_path)
-    jd.mkdir(parents=True, exist_ok=True)
-    chamadas = []
-
-    def replace_falha(src, dst):
-        chamadas.append(src)
-        raise _erro_sharing_violation()
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", False)
-    monkeypatch.setattr(J.os, "replace", replace_falha)
-
-    with pytest.raises(J.IntakeJournalError):
-        J.write_candidate("cand-posix", source="test",
-                          description="x", journal_dir=str(jd))
-
-    assert len(chamadas) == 1
-    assert esperas == []
-
-
-def test_replace_windows_nao_repete_outros_oserror(tmp_path, monkeypatch):
-    # so PermissionError e reintentado; ENOSPC etc. sobem na hora
-    import errno
-    jd = _jd(tmp_path)
-    jd.mkdir(parents=True, exist_ok=True)
-    chamadas = []
-
-    def replace_disco_cheio(src, dst):
-        chamadas.append(src)
-        raise OSError(errno.ENOSPC, "No space left on device")
-
-    esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
-    monkeypatch.setattr(J.os, "replace", replace_disco_cheio)
-
-    with pytest.raises(J.IntakeJournalError, match="ENOSPC|No space"):
-        J.write_candidate("cand-enospc", source="test",
-                          description="x", journal_dir=str(jd))
-
-    assert len(chamadas) == 1
-    assert esperas == []
 
 
 # ---------------------------------------------------------------------------

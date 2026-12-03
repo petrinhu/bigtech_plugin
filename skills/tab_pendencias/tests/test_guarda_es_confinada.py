@@ -97,7 +97,6 @@ ENTRADAS = {
     f"{TOOLS}/todo_health.py": ("main",),
     f"{TOOLS}/todo_freshness.py": ("main",),
     f"{TOOLS}/intake_journal.py": ("main",),
-    f"{TOOLS}/wsjf.py": ("main",),
     f"{TOOLS}/hooks/no_mdash_staged.py": ("main",),
     f"{TOOLS}/hooks/no_mdash.py": ("main",),
     f"{TOOLS}/hooks/tab_pendencias_reminder.py": ("main",),
@@ -356,7 +355,6 @@ _PENDENTE = {
     "skills/tab_pendencias/tools/todo_lib.py": 3,
     "skills/tab_pendencias/tools/todo_lock.py": 19,
     "skills/tab_pendencias/tools/todo_sync.py": 17,
-    "skills/tab_pendencias/tools/wsjf.py": 1,
 }
 
 

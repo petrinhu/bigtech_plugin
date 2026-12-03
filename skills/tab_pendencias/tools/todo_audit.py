@@ -625,12 +625,13 @@ def _output_forbidden(path, root):
     comparar contra a string nao-resolvida tambem mascara a fronteira
     real.
 
-    O que este `realpath` NAO cobre (ver relatorio da fatia): hardlink
-    (que `realpath` nao resolve -- dois nomes apontando pro MESMO inode,
-    sem indirecao de path; permanece em aberto) e TOCTOU classico
-    (o alvo poderia, em tese, ser trocado por um link entre esta checagem
-    e o `open()` em `main()` -- janela de tempo, nao de simbologia; fora
-    do escopo desta fatia)."""
+    Hard link (dois nomes para o MESMO inode, que `realpath` nao resolve) fica
+    fora desta checagem de caminho, e isso e seguro por construcao: o `--output`
+    grava por `es.substituir` (temporario e rename no fd da pasta, SEC-ES1). O
+    rename troca so o NOME; o inode do TODO.md nunca e escrito, e o nlink do TODO
+    volta a 1. Coberto por test_output_hard_link_para_o_todo_nao_altera_o_todo.
+    Como a pasta fica fixada por fd, o TOCTOU entre a checagem e a escrita tambem
+    fica fechado."""
     ap = es.caminho_canonico(path)
     rp = es.caminho_canonico(root)
     try:

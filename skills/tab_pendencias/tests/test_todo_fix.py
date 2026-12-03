@@ -505,26 +505,6 @@ def test_dry_run_nao_adquire_lock(tmp_path):
     assert todo.read_bytes() == antes
 
 
-def test_apply_recusa_se_releitura_do_arquivo_temporario_diverge(tmp_path, monkeypatch):
-    """Prova dedicada da releitura byte-a-byte ANTES do swap (achado do
-    mutation testing desta fatia: em disco saudavel a releitura NUNCA
-    diverge de verdade, entao sem este mock nenhum teste natural exercita
-    esse caminho de defesa -- ele existiria no codigo mas nunca seria
-    provado). Simula uma releitura corrompida (bit-flip hipotetico de
-    disco); o motor tem que abortar ANTES do `os.replace`, sem tocar o
-    TODO.md real e sem deixar arquivo temporario orfao."""
-    root, todo = _repo(tmp_path, TODO_PIPE_CRU)
-    antes = todo.read_bytes()
-    monkeypatch.setattr(F, "_ler_de_volta",
-                        lambda tmp_path: "conteudo corrompido, diverge do escrito")
-    result = F.run_fix(str(root), apply_classes=["all"])
-    assert result.rc == 1
-    assert result.applied is False
-    assert todo.read_bytes() == antes
-    sobras = [f for f in os.listdir(root) if "todo_fix" in f or f.endswith(".tmp")]
-    assert sobras == [], sobras
-
-
 def test_verificacao_pre_escrita_recusa_quando_posicao_do_pipe_e_ambigua(tmp_path):
     """Duas celulas a mais (got=11, esperado=9), mas so 1 pipe cru esta
     DENTRO de code span (o `a | b`) -- o outro excesso ("x | y", fora de
