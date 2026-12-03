@@ -93,6 +93,9 @@ class Recusa(BaseException):
 
     def mensagem(self) -> str:
         acao = _ACOES.get(self.motivo, _ACOES["erro_es"])
+        if self.motivo == "modo" and not POSIX:
+            acao = ("Pasta de estado fora do perfil do usuario; no Windows o tab_pendencias "
+                    "so usa pastas dentro do perfil (ACL privada).")
         if self.motivo in ("erro_es", "nao_utf8") and self.__cause__ is not None:
             acao = f"{_ACOES[self.motivo]} {_detalhe_causa(self.__cause__)}"
         return (f"tab_pendencias: RECUSADO {self.raiz}:{self.rel} ({self.motivo}). Nada foi lido nem gravado nesse caminho. {acao}")
@@ -118,6 +121,32 @@ if hasattr(errno, "EFTYPE"):  # NetBSD: mesma leitura do open_nofollow do git
 
 def _motivo_os(exc: OSError) -> str:
     return _MAPA_ERRNO.get(exc.errno, "erro_es")
+
+
+def _perfil_canonico() -> str:
+    """Perfil do usuario, canonico (W1, secao 6.3). Isolado para o teste injetar."""
+    return os.path.realpath(os.path.expanduser("~"))
+
+
+def _no_perfil(caminho: str, perfil: str) -> bool:
+    """True se `caminho` esta dentro de `perfil`, comparando por componente e sem
+    diferenca de caixa. Nunca por prefixo de string (C:\\Users\\ana != C:\\Users\\ana2)."""
+    drv_a, resto_a = os.path.splitdrive(os.path.normcase(caminho))
+    drv_b, resto_b = os.path.splitdrive(os.path.normcase(perfil))
+    if drv_a != drv_b:
+        return False
+    partes_a = [p for p in resto_a.split(os.sep) if p]
+    partes_b = [p for p in resto_b.split(os.sep) if p]
+    return partes_a[:len(partes_b)] == partes_b
+
+
+def _exige_no_perfil(caminho: str, tipo: str) -> None:
+    """W1 (secao 6.3): no nt a base de estado, licenca e sombra precisa estar dentro do
+    perfil (ACL privada). Fora dele, Recusa("modo") antes de qualquer criacao."""
+    if POSIX:
+        return
+    if not _no_perfil(os.path.realpath(caminho), _perfil_canonico()):
+        raise _recusa("modo", tipo, "")
 
 
 def _converte(fn):
@@ -334,7 +363,7 @@ def _abrir_raiz(caminho: str, tipo: str, *, exige_dono: bool = False,
         raise _recusa(_motivo_os(exc), tipo, "", exc) from exc
     try:
         st = _verificar_pasta(fd, tipo, "", exige_dono=exige_dono)
-        if proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
+        if POSIX and proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
             raise _recusa("modo", tipo, "")
     except BaseException:
         _fechar_fd(fd)
@@ -541,6 +570,7 @@ def _abrir_raiz_em_base(base: str, nome: str, tipo: str, *, exige_dono: bool = F
     """J1 (decisao CISO onda 1, secao 5): o nome fixo da raiz e aberto a partir do fd da
     base, sem seguir link. A base segue por realpath (~/.cache pode ser link legitimo).
     Link no componente final vira Recusa("link") sem abrir o alvo."""
+    _exige_no_perfil(base, tipo)
     with _abrir_raiz(base, "base") as b:
         base_fd, base_cam = b._aberta(), b._caminho
         canon = os.path.join(base_cam, nome)
@@ -562,7 +592,7 @@ def _abrir_raiz_em_base(base: str, nome: str, tipo: str, *, exige_dono: bool = F
             raise _recusa(motivo, tipo, nome, exc) from exc
         try:
             st = _verificar_pasta(fd, tipo, nome, exige_dono=exige_dono)
-            if proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
+            if POSIX and proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
                 raise _recusa("modo", tipo, nome)
         except BaseException:
             _fechar_fd(fd)
@@ -611,6 +641,7 @@ def raiz_operador(caminho_arquivo: str) -> tuple[Raiz, str]:
 
 
 def raiz_sombra() -> Raiz:
+    _exige_no_perfil(tempfile.gettempdir(), "sombra")  # W1: antes de criar a pasta
     pasta = tempfile.mkdtemp(prefix="es_sombra_")
     base, nome = os.path.split(pasta)
     return _abrir_raiz_em_base(base, nome, "sombra", exige_dono=True, proibido_modo=0o077)

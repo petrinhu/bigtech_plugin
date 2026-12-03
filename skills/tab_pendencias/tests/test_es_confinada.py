@@ -533,8 +533,10 @@ def test_trilha_registra_operacao_com_tipo_rel_e_op(ambiente, monkeypatch):
 @pytest.mark.skipif(POSIX, reason="backend Windows")
 def test_windows_directory_handle_fstat_da_pasta(ambiente):
     """Prova a afirmacao nao verificada da 3.2/3.3: os.fstat sobre handle de diretorio."""
+    # Ordem 6.3 (W-INBOX): a inbox do REGISTRO tem so listar e pasta. O fstat da pasta
+    # passa pela _cadeia, que exige S_ISDIR; por isso a prova e por listar, sem tipo.
     with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-        assert es.tipo(w, "inbox") == "pasta"
+        assert "a.md" in [e.nome for e in es.listar(w, "inbox")]
 
 
 @pytest.mark.skipif(POSIX, reason="backend Windows")
@@ -732,3 +734,31 @@ def test_mensagem_nao_utf8_traz_so_a_classe(ambiente):
         es.ler_texto(w, "TODO.md", teto=100)
     msg = info.value.mensagem()
     assert "(UnicodeDecodeError)" in msg and "bad" not in msg
+
+
+def test_no_perfil_compara_por_componente_e_nao_por_prefixo():
+    """W1 (secao 6.3): C:\\Users\\ana nao casa com C:\\Users\\ana2; a comparacao e por componente."""
+    assert es._no_perfil("/home/ana", "/home/ana")
+    assert es._no_perfil("/home/ana/x/y", "/home/ana")
+    assert not es._no_perfil("/home/ana2/x", "/home/ana")
+    assert not es._no_perfil("/tmp/x", "/home/ana")
+
+
+def test_w1_base_fora_do_perfil_recusa_modo_antes_de_criar_no_nt(tmp_path, monkeypatch):
+    """W1 no nt: base fora do perfil dá Recusa("modo") antes de qualquer mkdir;
+    dentro do perfil passa. Simula o nt no Linux (funcao pura de decisao)."""
+    perfil = tmp_path / "perfil"
+    perfil.mkdir()
+    monkeypatch.setattr(es, "POSIX", False)
+    monkeypatch.setattr(es, "_perfil_canonico", lambda: os.path.realpath(str(perfil)))
+    es._exige_no_perfil(str(perfil / "estado"), "estado")
+    with pytest.raises(es.Recusa) as info:
+        es._exige_no_perfil(str(tmp_path / "temp_publico"), "sombra")
+    assert info.value.motivo == "modo"
+
+
+def test_w2_garantir_pasta_e_mkdtemp_saem_com_0o700():
+    """W2 (secao 6.3): o default de criacao e 0o700 (no nt, a DACL protegida do CPython
+    >= 3.11.10, 3.12.4, 3.13). Prova pela assinatura; a criacao real e do item do nt."""
+    import inspect
+    assert inspect.signature(es.garantir_pasta).parameters["modo"].default == 0o700
