@@ -70,10 +70,10 @@ After installing, **ask the user to restart the session** (or restart it once yo
 
 What you need to know to make the plugin work on the user's operating system. Two layers: a hard prerequisite (`python3`) and a runtime convention you already follow.
 
-**Hard prerequisite: `python3` resolvable on the PATH.** The plugin's hooks are declared in `hooks/hooks.json` with `"command": "python3"`, so Claude Code spawns the interpreter by that exact name. If `python3` does not resolve, the hooks fail silently and the plugin is inert (no docs-bootstrap, no mode reinforcement). Verify with `python3 --version`, then per OS:
+**Hard prerequisite: `python3` 3.11 or newer, resolvable on the PATH.** The plugin's hooks are declared in `hooks/hooks.json` with `"command": "python3"`, so Claude Code spawns the interpreter by that exact name. If `python3` does not resolve, the hooks fail silently and the plugin is inert (no docs-bootstrap, no mode reinforcement). Verify with `python3 --version` (it must show 3.11 or newer), then per OS:
 
 - **Linux:** `python3` is almost always present. If missing, offer to install it via the system manager (`sudo apt install python3` / `dnf` / `pacman` / `zypper`); this is a privileged system action, so ask first.
-- **macOS:** ships via the Xcode Command Line Tools (`xcode-select --install`) or Homebrew (`brew install python`). Confirm `python3 --version` resolves.
+- **macOS:** `brew install python` or the installer from [python.org](https://www.python.org/downloads/); the `python3` of the Xcode Command Line Tools is still 3.9, too old. Confirm `python3 --version` shows 3.11 or newer.
 - **Windows (native):** the hooks call `python3`. (a) **Microsoft Store Python** (recommended) registers the `python3` and `python` aliases automatically. (b) The **python.org installer** provides `python` and the `py` launcher but does **not** guarantee `python3`; the fix is to put the plugin's `bin/python3.cmd` shim (it forwards to `py -3` or `python`) on a PATH directory such as `%LOCALAPPDATA%\Microsoft\WindowsApps`, or create an alias. (c) **WSL** is the simplest alternative: inside WSL the Linux instructions apply verbatim. Always verify `python3 --version`.
 
 **Linux with systemd only (`manter_ligado`).** The skill keeps the connection alive with the lid closed and depends on systemd. Do not enable it on other systems.
@@ -216,10 +216,10 @@ Depois de instalar, **peça ao usuário para reiniciar a sessão** (ou reinicie 
 
 O que você precisa saber para o plugin funcionar no sistema operacional do usuário. Duas camadas: um pré-requisito rígido (`python3`) e uma convenção de runtime que você já segue.
 
-**Pré-requisito rígido: `python3` resolvível no PATH.** Os hooks do plugin estão declarados em `hooks/hooks.json` com `"command": "python3"`, então o Claude Code chama o interpretador por esse nome exato. Se `python3` não resolve, os hooks falham em silêncio e o plugin fica inerte (sem docs-bootstrap, sem reforço de modo). Verifique com `python3 --version` e, por SO:
+**Pré-requisito rígido: `python3` 3.11 ou mais novo, resolvível no PATH.** Os hooks do plugin estão declarados em `hooks/hooks.json` com `"command": "python3"`, então o Claude Code chama o interpretador por esse nome exato. Se `python3` não resolve, os hooks falham em silêncio e o plugin fica inerte (sem docs-bootstrap, sem reforço de modo). Verifique com `python3 --version` (precisa mostrar 3.11 ou mais novo) e, por SO:
 
 - **Linux:** o `python3` quase sempre já está presente. Se faltar, ofereça instalar pelo gerenciador do sistema (`sudo apt install python3` / `dnf` / `pacman` / `zypper`); isso é ação com privilégio de sistema, então pergunte antes.
-- **macOS:** vem via Xcode Command Line Tools (`xcode-select --install`) ou Homebrew (`brew install python`). Confirme que `python3 --version` resolve.
+- **macOS:** `brew install python` ou o instalador do [python.org](https://www.python.org/downloads/); o `python3` das Xcode Command Line Tools ainda é o 3.9, antigo demais. Confirme que `python3 --version` mostra 3.11 ou mais novo.
 - **Windows (nativo):** os hooks chamam `python3`. (a) **Python da Microsoft Store** (recomendado) registra os aliases `python3` e `python` automaticamente. (b) O **instalador do python.org** dá `python` e o launcher `py`, mas **não** garante `python3`; a solução é colocar o shim `bin/python3.cmd` do plugin (ele encaminha para `py -3` ou `python`) num diretório do PATH, como `%LOCALAPPDATA%\Microsoft\WindowsApps`, ou criar um alias. (c) **WSL** é a alternativa mais simples: dentro do WSL valem as instruções de Linux na íntegra. Sempre verifique `python3 --version`.
 
 **Só Linux com systemd (`manter_ligado`).** A skill mantém a conexão viva com a tampa fechada e depende do systemd. Não ative em outros sistemas.
