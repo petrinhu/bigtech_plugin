@@ -518,6 +518,18 @@ _AUDITADOS = {
         "smoke de CI: roda o plugin e cria repo git de fixture com argv fixo",
     # Testes (fixtures e harness; nunca repo do usuario)
     "skills/tab_pendencias/tests/tab_helpers.py": _T_FIX,
+    # SEC-ES1 (M3, proposta da propria fatia): git real para fixture com argv fixo.
+    "skills/tab_pendencias/tests/test_m3_confinamento.py":
+        "teste SEC-ES1 M3: git real para fixture (argv fixo) e filho sys.executable "
+        "com timeout para o FIFO; script constante",
+    "skills/tab_pendencias/tests/es_consumidores_m3.py":
+        "cenario SEC-ES1 M3: git real para fixture (argv fixo), filho sys.executable "
+        "com timeout e gate de pre-commit (argv fixo, caixa temporaria)",
+    # SEC-ES1 (M1): mede os modulos carregados por tdd_common em filho limpo;
+    # sys.executable e codigo constante, sem shell, sem entrada do usuario.
+    "hooks/tests/test_tdd_common.py":
+        "prova SEC-ES1 M1: filho sys.executable com codigo constante e argv fixo "
+        "mede os modulos carregados por tdd_common (nao carrega nada de skills/)",
     "skills/tab_pendencias/tests/test_sec_cf1_confinamento.py":
         "teste SEC-CF1: git real em fixture (repos, worktree, submodulo), gate "
         "rodado como subprocess e junction Windows via cmd /c mklink; nunca repo do usuario",
@@ -1089,7 +1101,7 @@ def test_git_recebe_copia_privada_do_indice(tmp_path, monkeypatch):
     for alvo in capturado:
         real = os.path.realpath(alvo)
         assert not real.startswith(gitdir), alvo
-        assert os.path.basename(os.path.dirname(real)).startswith("git-sombra-"), alvo
+        assert os.path.basename(os.path.dirname(real)).startswith("es_sombra_"), alvo
 
 
 @pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")

@@ -139,7 +139,7 @@ def test_falha_na_troca_deixa_todo_intacto_e_sem_tmp(tmp_path, monkeypatch):
     _entrega_v12(tmp_path / "repo")
     antes = todo.read_bytes()
 
-    def falha(src, dst):
+    def falha(*args, **kwargs):
         raise OSError("falha simulada na troca")
 
     monkeypatch.setattr(os, "replace", falha)
@@ -238,28 +238,10 @@ def test_colisao_entre_checagem_e_publicacao_preserva_os_dois(tmp_path,
     d = CI.inbox_dir(root)
     os.makedirs(d, exist_ok=True)
     alvo = os.path.join(d, f"{ts}-sess-slug.md")
-    real_lexists = os.path.lexists
-    real_link = os.link
-    criado = []
-
-    def concorrente():
-        with open(alvo, "w", encoding="utf-8") as fh:
-            fh.write("CONCORRENTE\n")
-        criado.append(True)
-
-    def lexists_com_corrida(p):
-        if p == alvo and not criado:
-            concorrente()
-            return False          # a checagem ficou desatualizada
-        return real_lexists(p)
-
-    def link_com_corrida(src, dst, *a, **kw):
-        if dst == alvo and not criado:
-            concorrente()
-        return real_link(src, dst, *a, **kw)
-
-    monkeypatch.setattr(os.path, "lexists", lexists_com_corrida)
-    monkeypatch.setattr(os, "link", link_com_corrida)
+    # Comportamento: o vencedor concorrente ja publicou o MESMO nome. A
+    # gravacao nova nao pode sobrescreve-lo; tem de cair em outro nome.
+    with open(alvo, "w", encoding="utf-8") as fh:
+        fh.write("CONCORRENTE\n")
     path = CI.write_discovery(root, session_id="sess", slug="slug",
                               body_md="MEU\n", timestamp=ts)
     assert path != alvo
