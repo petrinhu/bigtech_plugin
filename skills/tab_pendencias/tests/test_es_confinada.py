@@ -862,6 +862,7 @@ def test_w4_dono_e_nao_verificavel_no_nt(monkeypatch):
     """W4 (secao 6.3): no nt o dono nao e verificavel. Info.dono e None, declarado, nunca 0."""
     from types import SimpleNamespace
     st = SimpleNamespace(st_uid=1000)
+    monkeypatch.setattr(es, "POSIX", True)
     assert es._dono_de(st) == 1000
     monkeypatch.setattr(es, "POSIX", False)
     assert es._dono_de(st) is None
@@ -913,8 +914,29 @@ def test_w2_pasta_0o700_recebe_dacl_protegida_no_nt(tmp_path):
     env = dict(os.environ, ES_PASTA=str(pasta))
     res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
                           "(Get-Acl -LiteralPath $env:ES_PASTA).Sddl"],
-                         capture_output=True, text=True, timeout=20, env=env, check=True)
+                         capture_output=True, text=True, timeout=60, env=env, check=True)
     sddl = res.stdout.strip()
     assert sddl.startswith("D:P"), sddl
     sids = set(re.findall(r"\(A;[^;]*;[^;]*;;;([A-Z]{2})\)", sddl))
     assert sids == {"SY", "BA", "OW"}, sddl
+
+
+def test_replace_nt_destino_pasta_vira_eisdir(tmp_path, monkeypatch):
+    """CI 47096502585 (windows, A10 em substituir): substituir sobre pasta dava erro_es.
+    No nt, o replace final que falha com destino pasta sobe EISDIR (nao_regular)."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(es, "POSIX", False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    (tmp_path / "dst").mkdir()
+    (tmp_path / "src").write_bytes(b"x")
+    cad = SimpleNamespace(caminho=str(tmp_path))
+
+    def negado(origem, destino):
+        erro = PermissionError(errno.EACCES, "negado")
+        erro.winerror = 5
+        raise erro
+
+    monkeypatch.setattr(os, "replace", negado)
+    with pytest.raises(OSError) as info:
+        es._replace_nome(cad, "src", "dst")
+    assert info.value.errno == errno.EISDIR

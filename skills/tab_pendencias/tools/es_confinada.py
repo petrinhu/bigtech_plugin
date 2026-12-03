@@ -503,7 +503,8 @@ def _abrir(cad: _Cadeia, tipo: str, rel: str, nome: str, kind: str,
     except (FileNotFoundError, FileExistsError):
         raise
     except OSError as exc:
-        if not POSIX and kind == "ler" and getattr(exc, "winerror", None) == 5:
+        if not POSIX and kind in ("ler", "criar", "anexar", "trava") \
+                and getattr(exc, "winerror", None) == 5:
             _reclassifica_eacces_nt(cad, tipo, rel, nome, exc)
         raise _recusa(_motivo_os(exc), tipo, rel, exc) from exc
 
@@ -577,10 +578,28 @@ def _replace_nome(cad: _Cadeia, origem: str, destino: str) -> None:
             os.replace(src, dst)
             return
         except PermissionError as exc:
-            ultima = tentativa == _TENTATIVAS_REPLACE_NT - 1
-            if ultima or getattr(exc, "winerror", None) not in _ERROS_REPLACE_NT:
+            if getattr(exc, "winerror", None) not in _ERROS_REPLACE_NT:
+                raise
+            if tentativa == _TENTATIVAS_REPLACE_NT - 1:
+                codigo = _classe_destino_nt(dst)
+                if codigo is not None:
+                    raise OSError(codigo, "destino e pasta ou link") from exc
                 raise
             time.sleep(0.05 * (tentativa + 1))
+
+
+def _classe_destino_nt(caminho: str) -> int | None:
+    """Errno do destino que bloqueou o replace: ELOOP para reparse (link), EISDIR para
+    pasta; None para qualquer outra coisa (o PermissionError original sobe)."""
+    try:
+        st = os.lstat(caminho)
+    except OSError:
+        return None
+    if getattr(st, "st_file_attributes", 0) & 0x400:  # FILE_ATTRIBUTE_REPARSE_POINT
+        return errno.ELOOP
+    if stat.S_ISDIR(st.st_mode):
+        return errno.EISDIR
+    return None
 
 
 def _escrever_tudo(fd: int, dados: bytes) -> None:
