@@ -744,7 +744,8 @@ def test_repo_de_outro_dono_git_nao_abre_config(tmp_path, monkeypatch):
     # O index e o commondir sao do MESMO dono (a regra exige igualdade); o fake
     # so troca o uid visto por stat/lstat, entao o dono real do index vale aqui.
     uid_real = real_stat(os.path.join(raiz, ".git", "index")).st_uid
-    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: uid_real)
+    import es_confinada as es
+    monkeypatch.setattr(es, "_UID", uid_real)
     monkeypatch.setattr(git_cru.os, "stat", stat_falso)
     monkeypatch.setattr(git_cru.os, "lstat", lstat_falso)
     chamadas = _spy_run(monkeypatch)
@@ -1094,7 +1095,8 @@ def test_git_recebe_copia_privada_do_indice(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")
 def test_index_de_outro_dono_recusa(tmp_path, monkeypatch):
     b = _repo_b(tmp_path / "b")
-    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: os.getuid() + 1)
+    import es_confinada as es
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
     with pytest.raises(git_cru.GitCruErro) as info:
         git_cru.entradas_indice(str(b))
     assert "nao verificavel" in str(info.value)

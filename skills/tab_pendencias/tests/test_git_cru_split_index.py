@@ -137,10 +137,11 @@ def test_split_index_gate_pre_commit_nao_recusa(tmp_path):
 
 
 def test_split_index_com_git_index_file_no_gitdir(tmp_path, monkeypatch):
-    """GIT_INDEX_FILE apontando para uma copia do index dentro do gitdir (caso do
-    pre-commit com `commit -a`): o sharedindex fica ao lado dessa copia."""
+    """GIT_INDEX_FILE apontando para uma copia do index na raiz do gitdir, com o nome
+    que o git usa no pre-commit com `commit -a` (index.lock, CISO 11.2): o sharedindex
+    fica ao lado dessa copia."""
     repo = _repo_dividido(tmp_path / "r", 4)
-    alvo = repo / ".git" / "index.copia-f3"
+    alvo = repo / ".git" / "index.lock"
     alvo.write_bytes((repo / ".git" / "index").read_bytes())
     monkeypatch.setenv("GIT_INDEX_FILE", str(alvo))
     assert len(git_cru.entradas_indice(str(repo))) == 2
@@ -316,7 +317,8 @@ def test_trailer_divergente_recusa(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="dono por st_uid: so POSIX")
 def test_index_de_outro_dono_recusa_com_split(tmp_path, monkeypatch):
     repo = _repo_dividido(tmp_path / "r", 4)
-    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: os.getuid() + 1)
+    import es_confinada as es
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
     msg = _recusa(git_cru.entradas_indice, str(repo))
     assert "nao verificavel" in msg
 

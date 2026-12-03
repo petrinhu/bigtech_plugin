@@ -97,6 +97,7 @@ _LIMITE_ENTRADAS_INDICE = 10_000_000  # teto de entradas no parse do index (SEC-
 _LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC-ES1)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
 _ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
+_NOME_INDICE_RE = re.compile(r"^(index|index\.lock|next-index-[0-9]+\.lock)$")
 _ALTERNATES_ARQUIVOS = ("objects/info/alternates", "objects/info/http-alternates")
 _HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
 _REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
@@ -106,9 +107,6 @@ _CFG_SECAO_RE = re.compile(
     r'^\[([A-Za-z][A-Za-z0-9-]*)(?: "((?:[^"\\\n]|\\["\\])*)")?\]\s*(?:[#;].*)?$')
 _CFG_CHAVE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$")
 
-_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-_O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
-_O_BINARIO = getattr(os, "O_BINARY", 0)
 # openat por componente so onde o SO oferece (POSIX). Windows: fallback lstat.
 
 
@@ -201,19 +199,6 @@ def _dentro(caminho, raiz):
 
 def _mesmo(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
-
-
-def _ler_fd(fd, limite):
-    pedacos, total = [], 0
-    while True:
-        bloco = os.read(fd, min(65536, limite + 1 - total))
-        if not bloco:
-            break
-        total += len(bloco)
-        pedacos.append(bloco)
-        if total > limite:
-            raise GitCruErro("nao verificavel: arquivo grande demais")
-    return b"".join(pedacos)
 
 
 def _porta_bytes(caminho, tipo, rel, teto):
@@ -586,27 +571,6 @@ def _loja_confinada(common):
     _varre_objetos(obj, 0, [0])
 
 
-def _indice_confinado(caminho):
-    """Index escolhido (gitdir/index ou GIT_INDEX_FILE), pelo caminho BRUTO: lstat,
-    nunca so realpath. Ausente pode (repo sem index). Link, ponto de reparse ou
-    nao-arquivo regular recusa."""
-    try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: indice ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or _reparse(st):
-        raise GitCruErro("nao verificavel: indice nao e arquivo regular (link ou especial)")
-
-
-def _dono_do_commondir(common):
-    """uid do dono do commondir (POSIX); None no Windows, sem st_uid."""
-    if not hasattr(os, "getuid"):
-        return None
-    return os.stat(common).st_uid
-
-
 def _erro_indice(motivo):
     return GitCruErro(f"nao verificavel: indice {motivo}")
 
@@ -632,41 +596,27 @@ def _erro_link(motivo):
                       "para desligar: git update-index --no-split-index")
 
 
-def _ler_validado(caminho, common, limite, erro):
-    """Bytes de um index ou sharedindex, validados: lstat antes (link, ponto de
-    reparse e nao-regular recusam: e o que vale no Windows, onde O_NOFOLLOW e 0);
-    depois open com O_NOFOLLOW e O_NONBLOCK, e fstat NO PROPRIO DESCRITOR
-    (regular, nlink == 1, dono do commondir, teto). Os bytes lidos desse
-    descritor sao os usados, sem janela. None se o arquivo nao existe."""
+# Motivo da porta -> motivo de sempre (CISO 11.3: as mensagens nao mudam).
+_MOTIVOS_INDICE = {
+    "link": "nao e arquivo regular (link ou especial)",
+    "nao_regular": "nao e arquivo regular (link ou especial)",
+    "hard_link": "tem hard link (nlink != 1)",
+    "dono": "e de outro dono",
+    "grande": "grande demais",
+}
+
+
+def _ler_validado(gd, nome, limite, erro):
+    """Bytes de gitdir/<nome> (index ou sharedindex) por UMA leitura da porta de E/S
+    (SEC-ES1, CISO 11.1): a porta confere regular, nlink == 1, dono e teto no
+    proprio descritor; os bytes lidos sao os validados e os copiados, sem janela.
+    None se o arquivo nao existe."""
+    import es_confinada as es
     try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise erro(f"ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or _reparse(st) or not stat.S_ISREG(st.st_mode):
-        raise erro("nao e arquivo regular (link ou especial)")
-    flags = os.O_RDONLY | _O_BINARIO | _O_NOFOLLOW | _O_NONBLOCK
-    try:
-        fd = os.open(caminho, flags)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise erro(f"ilegivel ({type(exc).__name__})") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise erro("nao e arquivo regular (link ou especial)")
-        if st.st_nlink != 1:
-            raise erro("tem hard link (nlink != 1)")
-        dono = _dono_do_commondir(common)
-        if dono is not None and st.st_uid != dono:
-            raise erro("e de outro dono")
-        if st.st_size > limite:
-            raise erro("grande demais")
-        return _ler_fd(fd, limite)
-    finally:
-        os.close(fd)
+        with es.raiz_de_repo(gd, "gitdir") as raiz:
+            return es.ler_bytes(raiz, nome, teto=limite)
+    except es.Recusa as exc:
+        raise erro(_MOTIVOS_INDICE.get(exc.motivo, "ilegivel")) from exc
 
 
 def _tam_hash(fmt):
@@ -797,16 +747,16 @@ def _escreve_na_sombra(pasta, nome, dados):
     return os.path.join(pasta, nome)
 
 
-def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
-    """Copia o sharedindex.<hex> para a sombra, ao lado da copia do index (e onde
-    o git procura, medido). O nome vem do index e so e aceito com hex do tamanho
-    do hash; o conteudo tem de hashar para o proprio nome."""
+def _copia_compartilhado(gd, pasta_destino, hexa, fmt):
+    """Copia o gitdir/sharedindex.<hex> para a sombra, ao lado da copia do index (e
+    onde o git procura, medido). O nome vem do index e so e aceito com hex do
+    tamanho do hash; o conteudo tem de hashar para o proprio nome."""
     nome = "sharedindex." + hexa
     def erro(motivo):
         return _erro_split(hexa, motivo)
     if not _hex_ok(hexa, fmt):
         raise erro("nome invalido")
-    dados = _ler_validado(os.path.join(pasta_origem, nome), common, _LIMITE_INDICE, erro)
+    dados = _ler_validado(gd, nome, _LIMITE_INDICE, erro)
     if dados is None:
         raise erro("ausente")
     h = _tam_hash(fmt)
@@ -817,20 +767,20 @@ def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
     _escreve_na_sombra(pasta_destino, nome, dados)
 
 
-def _copia_indice(caminho, common, pasta, fmt):
-    """Copia validada do index para a pasta-sombra (privada, modo 700). Ver
-    _ler_validado: os bytes validados do descritor viram a copia que o git le.
-    Com split index (extensao link de hash nao zero), o sharedindex vai junto,
-    validado da mesma forma. Ausente: devolve o caminho da copia, sem arquivo
-    (repo sem index, como antes). Qualquer falha e recusa, nunca fail-open."""
+def _copia_indice(gd, nome, pasta, fmt):
+    """Copia validada do index (gitdir/<nome>) para a pasta-sombra (privada, modo
+    700). Os bytes validados pela porta viram a copia que o git le. Com split index
+    (extensao link de hash nao zero), o sharedindex vai junto, validado da mesma
+    forma. Ausente: devolve o caminho da copia, sem arquivo (repo sem index, como
+    antes). Qualquer falha e recusa, nunca fail-open."""
     destino = os.path.join(pasta, "index")
-    dados = _ler_validado(caminho, common, _LIMITE_INDICE, _erro_indice)
+    dados = _ler_validado(gd, nome, _LIMITE_INDICE, _erro_indice)
     if dados is None:
         return destino
     hexa = _analisa_indice(dados, fmt)
     _escreve_na_sombra(pasta, "index", dados)
     if hexa is not None:
-        _copia_compartilhado(os.path.dirname(caminho), common, pasta, hexa, fmt)
+        _copia_compartilhado(gd, pasta, hexa, fmt)
     return destino
 
 
@@ -858,14 +808,15 @@ def _repo(cwd):
     fmt = _formato_e_extensoes(common)
     _loja_confinada(common)
     index = os.path.join(gd_real, "index")
-    _indice_confinado(index)
     alvo = os.environ.get("GIT_INDEX_FILE", "")
     if alvo:
         alvo_bruto = alvo if os.path.isabs(alvo) else os.path.join(wt, alvo)
         alvo_real = os.path.realpath(alvo_bruto)
-        if _dentro(alvo_real, gd_real):
-            _indice_confinado(alvo_bruto)
-            index = alvo_real
+        if os.path.dirname(alvo_real) != gd_real \
+                or not _NOME_INDICE_RE.fullmatch(os.path.basename(alvo_real)):
+            raise GitCruErro("nao verificavel: GIT_INDEX_FILE fora dos nomes do gitdir "
+                             "(index, index.lock ou next-index-N.lock na raiz do gitdir)")
+        index = alvo_real
     return gd_real, wt, index, common, fmt
 
 
@@ -995,7 +946,7 @@ def git_cru(args, cwd=None, timeout=15):
     with _sombra(fmt, shallow) as sombra:
         # O git le uma COPIA validada do index, dentro da sombra privada: a
         # validacao e a leitura usam o mesmo descritor (sem janela de troca).
-        copia = _copia_indice(index, common, sombra, fmt)
+        copia = _copia_indice(gd, os.path.basename(index), sombra, fmt)
         argv = ["git", *_flags_neutras(), *traduzidos]
         rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, copia), timeout)
     if rc != 0:

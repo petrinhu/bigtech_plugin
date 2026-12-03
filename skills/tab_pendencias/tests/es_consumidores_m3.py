@@ -215,9 +215,67 @@ def _cenario_git_cru_descoberta(caixa):
     assert out.startswith("NAOVERIF:"), out
 
 
+_INDICE_CODIGO = textwrap.dedent("""
+    import sys
+    sys.path.insert(0, {tools!r})
+    import git_cru
+    try:
+        print("OK:" + str(len(git_cru.entradas_indice(sys.argv[1]))))
+    except git_cru.SemRepositorio:
+        print("SEMREPO")
+    except git_cru.GitCruErro as exc:
+        print("NAOVERIF:" + str(exc))
+""")
+
+
+def _indice(raiz, env_extra=None):
+    env = dict(os.environ)
+    env.update(env_extra or {})
+    proc = subprocess.run([sys.executable, "-c", _INDICE_CODIGO.format(tools=TOOLS), raiz],
+                          capture_output=True, text=True, timeout=TIMEOUT, env=env)
+    assert proc.returncode == 0, proc.stderr[-300:]
+    return proc.stdout.strip()
+
+
+def _cenario_git_cru_sombra(caixa):
+    # C1: index regular na raiz do gitdir: lido pela porta e aceito.
+    r = _repo(caixa, "c1")
+    assert _indice(r).startswith("OK:"), _indice(r)
+    gd = os.path.join(r, ".git")
+
+    # A1: index que e symlink para arquivo de fora: nao verificavel.
+    fora = os.path.join(caixa, "fora-index")
+    with open(os.path.join(gd, "index"), "rb") as src, open(fora, "wb") as fh:
+        fh.write(src.read())
+    r = _repo(caixa, "link")
+    gd = os.path.join(r, ".git")
+    os.remove(os.path.join(gd, "index"))
+    os.symlink(fora, os.path.join(gd, "index"))
+    out = _indice(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # A5: index que e FIFO: nao trava, nao verificavel.
+    r = _repo(caixa, "fifo")
+    gd = os.path.join(r, ".git")
+    os.remove(os.path.join(gd, "index"))
+    os.mkfifo(os.path.join(gd, "index"))
+    out = _indice(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # A10: GIT_INDEX_FILE com nome fora de index, index.lock, next-index-N.lock.
+    r = _repo(caixa, "nome")
+    gd = os.path.join(r, ".git")
+    with open(os.path.join(gd, "index"), "rb") as src, \
+            open(os.path.join(gd, "outro.idx"), "wb") as fh:
+        fh.write(src.read())
+    out = _indice(r, {"GIT_INDEX_FILE": os.path.join(gd, "outro.idx")})
+    assert out.startswith("NAOVERIF:"), out
+
+
 CENARIOS = {
     "chk21": _cenario_chk21,
     "no_mdash": _cenario_no_mdash,
     "no_mdash_staged": _cenario_no_mdash_staged,
     "git_cru_descoberta": _cenario_git_cru_descoberta,
+    "git_cru_sombra": _cenario_git_cru_sombra,
 }
