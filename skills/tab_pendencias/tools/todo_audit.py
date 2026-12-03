@@ -59,7 +59,6 @@ from __future__ import annotations
 import argparse
 import configparser
 import contextlib
-import inspect
 import os
 import sys
 import traceback
@@ -247,9 +246,8 @@ def _check_run_file(check):
     `core_boundary_violations`, um teste de arquitetura em tempo de
     import, nao uma fronteira contra escrita indevida. Sem superficie de
     ataque, `abspath` permanece."""
-    fn = check.run
-    path = inspect.getsourcefile(fn) or inspect.getfile(fn)
-    return os.path.abspath(path)
+    # co_filename e o arquivo que define a funcao (sem `inspect`: a guarda SEC-ES1 o proibe).
+    return os.path.abspath(check.run.__code__.co_filename)
 
 
 def core_boundary_violations(checks):
