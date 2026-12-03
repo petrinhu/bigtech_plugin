@@ -84,7 +84,6 @@ import re
 import subprocess
 import sys
 
-import es_confinada as es
 import git_cru
 import todo_lib as L
 
@@ -551,6 +550,7 @@ def _baseline_message(root):
     isoladamente) porque a PRESENCA do achado de CHK-10 (ver `chk10` abaixo)
     e condicional, mas a LOGICA de detectar/descrever o baseline nao
     precisa ficar acoplada a essa condicional pra ser verificada."""
+    import es_confinada as es  # local: o check importa sem o modulo de E/S (py3.9)
     try:
         raizes = git_cru.raizes(root)
     except git_cru.SemRepositorio:

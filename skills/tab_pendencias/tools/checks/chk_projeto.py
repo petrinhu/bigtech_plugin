@@ -39,7 +39,6 @@ from __future__ import annotations
 import fnmatch
 import os
 
-import es_confinada as es
 import git_cru
 import todo_lib as L
 
@@ -89,6 +88,7 @@ def _via_git(root):
     trocado pelo indice lido por git_cru (SEC-ES1): sem a porta de saida vazia.
     Repo que existe e nao se verifica: None (a rota sem git decide); erro do indice
     depois de verificado levanta GitCruErro (vira achado no chk21)."""
+    import es_confinada as es  # local: o modulo nao precisa existir para importar o check (py3.9)
     try:
         wt = git_cru.raiz_verificavel(root)
     except git_cru.GitCruErro:
@@ -118,6 +118,7 @@ def _raiz_sem_git(ctx):
 
     Sem git, so varre se a pasta do TODO e a propria raiz do projeto: senao nao
     ha raiz que a guarda deixe abrir, e o achado diz isso (nada e varrido)."""
+    import es_confinada as es
     if not ctx.todo_path:
         return None
     if es.caminho_canonico(os.path.dirname(os.path.abspath(ctx.todo_path))) != es.caminho_canonico(ctx.root):
@@ -152,6 +153,7 @@ def chk21(ctx):
     Leitura confinada (SEC-ES1): nada de open() cru. Arquivo recusado (link,
     FIFO, de outro dono, grande ou nao UTF-8) vira achado e o resto continua;
     nunca segue link para fora da raiz e nunca trava em FIFO."""
+    import es_confinada as es
     try:
         return _chk21(ctx)
     except es.Recusa as exc:
@@ -167,6 +169,7 @@ def chk21(ctx):
 
 def _chk21(ctx):
     from todo_audit import Finding
+    import es_confinada as es
     if _cfg(ctx.config, "checklist_scan", "on").strip().lower() in (
             "off", "false", "0", "no"):
         return []
