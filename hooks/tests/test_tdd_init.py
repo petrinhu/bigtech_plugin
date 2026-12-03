@@ -3,6 +3,7 @@ import os
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -583,11 +584,16 @@ def _modulo_init():
     return mod
 
 
-def test_files_com_git_lista_so_rastreados(tmp_path):
+def test_files_com_git_lista_so_rastreados(tmp_path, monkeypatch):
     """Defeito achado no ramo de integracao: o inicializador nao conseguia carregar o
     gate git_cru (git_cru importa es_confinada por nome simples, fora de sys.path) e
     caia na listagem do disco, incluindo arquivos fora do git. Com .git presente, so
     os arquivos rastreados (git ls-files -z) podem entrar na lista."""
+    # Processo de teste (in-process): o perfil e o tmp_path, como nos subprocessos (W-MODO).
+    # tempfile guarda o diretorio temporario em cache, por isso tambem se fixa tempfile.tempdir.
+    for nome, valor in _perfil_no_tmp(tmp_path).items():
+        monkeypatch.setenv(nome, valor)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "AppData" / "Local"))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     _touch(tmp_path, "a.py", "x = 1\n")
     subprocess.run(["git", "-C", str(tmp_path), "add", "a.py"], check=True)
