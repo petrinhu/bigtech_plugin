@@ -41,7 +41,8 @@ def _perfil_no_tmp(home):
 def _env(tmp_path):
     env = dict(os.environ)
     env["HOME"] = str(tmp_path / "home")
-    env.update(_perfil_no_tmp(tmp_path / "home"))
+    # Perfil = tmp_path inteiro: HOME, XDG_RUNTIME_DIR e TMPDIR ficam dentro dele (W1, NT).
+    env.update(_perfil_no_tmp(tmp_path))
     env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "cfg")
     env["XDG_RUNTIME_DIR"] = str(tmp_path / "xdg")
     env["TMPDIR"] = str(tmp_path / "tmp")
