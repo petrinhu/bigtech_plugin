@@ -142,7 +142,11 @@ def write_discovery(
     dados = texto.encode("utf-8")
 
     with _worktree(root) as wt:
-        es.garantir_pasta(wt, _INBOX_DIRNAME, modo=0o755)
+        try:
+            es.garantir_pasta(wt, _INBOX_DIRNAME, modo=0o755)
+        except es.Recusa as exc:
+            # inbox/ recusada (link, nao pasta): erro de inbox, nao BaseException (fronteira).
+            raise ConcurrentInboxError(f"inbox recusada: {exc.mensagem()}") from exc
         for n in range(1, 1001):
             nome = base if n == 1 else f"{base[:-3]}-{n}.md"
             if es.criar_exclusivo(wt, f"{_INBOX_DIRNAME}/{nome}", dados, modo=0o644):
