@@ -6,7 +6,7 @@
 
 ## English
 
-**Effective date:** 2026-11-24
+**Effective date:** 2026-12-03
 
 This Privacy Policy describes how the **bigtech** plugin for Claude Code handles
 data. The summary in one sentence: **the plugin does not collect personal data,
@@ -109,10 +109,12 @@ you run:
   how many minutes the session has waited or been stuck. While the "leader
   asleep" flag exists, the watcher sends nothing and writes the deviation to a
   local file instead.
-- **`tab_pendencias` skill, `--audit` command.** To check claims in the table
-  such as "not pushed yet" or "on branch X", it queries the git remote of your
-  project with `git ls-remote`, which only reads the remote and changes nothing,
-  locally or remotely.
+- **`tab_pendencias` skill, `--audit` command.** Up to version 2.3.13, it
+  queried the git remote of your project with `git ls-remote` to check claims
+  in the table such as "not pushed yet" or "on branch X". Since 2.3.14 it no
+  longer does: the address of the remote lives in the repository's settings,
+  which the plugin does not read, and those claims come out as "not
+  verifiable".
 - **Dependencies of the `bigtech-completo` bundle.** They are third-party
   plugins with their own behavior. For example, `playwright` downloads the
   `@playwright/mcp` package from the internet every time its server starts.
@@ -133,7 +135,10 @@ is hard-coded; each is resolved at run time from your environment:
   session, the notices it has already shown in `tab_pendencias_hook_state`.
   Both folders live in `$XDG_RUNTIME_DIR`, or in `$HOME/.cache` when that
   variable is not set, are created with mode `0700`, and are pruned by age.
-  Neither hook writes to the shared temporary directory (`/tmp`). See
+  The hook in `hooks/` never writes to the shared temporary directory (`/tmp`).
+  Since 2.3.14, the hook of the `tab_pendencias` skill creates in the system
+  temporary directory, for each `git` query, a private folder (`es_sombra_*`,
+  mode `0700`) and deletes it when the query ends; on Windows, only inside your user profile. See
   [SECURITY.md](./SECURITY.md).
 - `bigtech` skill: once the project size is classified, the `.bigtech-porte`
   marker at the root of the project.
@@ -201,7 +206,7 @@ Maintainer handle: `petrinhu`.
 
 ## Português
 
-**Data de vigência:** 2026-11-24
+**Data de vigência:** 2026-12-03
 
 Esta Política de Privacidade descreve como o plugin **bigtech** para o Claude
 Code lida com dados. O resumo em uma frase: **o plugin não coleta dados
@@ -306,10 +311,11 @@ comando que você roda:
   sessão e, quando cabe, o número do processo e há quantos minutos a sessão
   espera ou está travada. Enquanto a bandeira "líder dormindo" existir, o vigia
   não manda nada e grava o desvio num arquivo local.
-- **Skill `tab_pendencias`, comando `--audit`.** Para conferir afirmações da
-  tabela como "não pushado" ou "na branch X", ela consulta o remoto git do seu
-  projeto com `git ls-remote`, que só lê o remoto e não altera nada, nem local
-  nem remoto.
+- **Skill `tab_pendencias`, comando `--audit`.** Até a versão 2.3.13, ela
+  consultava o remoto git do seu projeto com `git ls-remote` para conferir
+  afirmações da tabela como "não pushado" ou "na branch X". Desde a 2.3.14,
+  não consulta mais: o endereço do remoto fica na configuração do repositório,
+  que o plugin não lê, e essas afirmações saem como "não verificável".
 - **Dependências do pacote `bigtech-completo`.** São plugins de terceiros, com
   comportamento próprio. Por exemplo, o `playwright` baixa o pacote
   `@playwright/mcp` da internet toda vez que o servidor dele inicia.
@@ -332,8 +338,11 @@ do seu ambiente:
   sessão, os avisos que já mostrou em `tab_pendencias_hook_state`. As duas
   pastas ficam em `$XDG_RUNTIME_DIR` ou, quando essa variável não existe, em
   `$HOME/.cache`, são criadas com permissão `0700` e são podadas por idade.
-  Nenhum dos dois grava no diretório temporário compartilhado (`/tmp`). Veja o
-  [SECURITY.md](./SECURITY.md).
+  O hook em `hooks/` nunca grava no diretório temporário compartilhado
+  (`/tmp`). Desde a 2.3.14, o hook da skill `tab_pendencias` cria no diretório
+  temporário do sistema, a cada consulta ao `git`, uma pasta privada (`es_sombra_*`, permissão `0700`) e a
+  apaga quando a consulta termina; no Windows, só dentro do seu perfil de
+  usuário. Veja o [SECURITY.md](./SECURITY.md).
 - Skill `bigtech`: depois que o porte do projeto é classificado, o marcador
   `.bigtech-porte` na raiz do projeto.
 - Skill `tab_pendencias`: quando você a roda, ela grava o `TODO.md` no seu

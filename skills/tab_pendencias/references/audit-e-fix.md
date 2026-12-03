@@ -40,7 +40,7 @@ injection of tests and audits above (that one covers the *planning* of the proje
   (it aborts with `exit 1` if it points there); use a scratchpad path.
 - **`-v` / `--verbose`**: adds the full traceback when a check or the reading of the `TODO.md` fails (default: only the type and message of the exception).
 - **Exit codes** (fixed; no check invents a new one): `0` = successful run and zero
-  findings; `1` = execution error (not a git repository when required, unreadable `TODO.md`, invalid or unknown flag); `2` = successful run with 1+ findings, **of
+  findings; `1` = execution error (not a git repository when required, a repository that cannot be verified (since 2.3.14), unreadable `TODO.md`, invalid or unknown flag); `2` = successful run with 1+ findings, **of
   any severity, including COSMÉTICO only**. This is what allows using
   `--audit` in automation/CI: a pipeline that wants to tolerate cosmetic findings filters by severity inside the report, not by the exit code.
 - **Catalog of checks today** (14 core + 3 casa = 17 registered;
@@ -71,9 +71,19 @@ injection of tests and audits above (that one covers the *planning* of the proje
   inviolable order of test/audit (see "Tests and audits: floor and order" above), the hygiene of the INBOX section,
   and the house rule of a fixed Wiki+beginner-doc item as the last wave after the tag.
 
+  Since 2.3.14, `CHK-09` never consults the remote: `git ls-remote` needs the remote URL, which
+  lives in the repository's config, and the git gate does not read that config. A claim checked
+  against the remote ("não pushado", "commit local", "está na branch X") therefore comes out as
+  COSMÉTICO "não verificável" in any repository. Only a "não pushado"/"commit local" claim that
+  cites, in backticks, a file already identical on the local main branch still comes out as
+  possibly obsolete (offline evidence).
+
   Target (`--todo`) outside any resolvable git repository: `CHK-09`/`CHK-10`
   (the only ones that depend on `git`) degrade on their own per finding ("desconhecido"/erro), and the engine adds a single systemic warning
-  explaining the common cause, instead of N loose findings without context.
+  explaining the common cause, instead of N loose findings without context. There, `CHK-21` scans
+  the folder of the `TODO.md` on disk instead of the git index; past the scan caps (10,000 folders,
+  1,000,000 entries or 50,000 `.md` files; since 2.3.14) it reports COSMÉTICO
+  `CHK-21 nao verificavel (muitos)` and the rest of the audit runs.
 
 ## `--fix` (`tools/todo_fix.py`)
 
@@ -87,12 +97,12 @@ Rule: audit never marks `fixable=True` without a corrector in the engine. **Neve
 - **`--apply <class...>`**: applies only the named classes (`escapar_pipe_cru`,
   `remover_fragmento_duplicado`), or `--apply all` for all those detected
   in this run -- confirmation is always **separate per class**, never an implicit global "yes".
-- **Mandatory precondition**: the working tree of the `TODO.md` must be clean (`git status --porcelain` empty for the file) before any
+- **Mandatory precondition**: the working tree of the `TODO.md` must be clean (index equal to `HEAD` and the file equal to the index, compared by blob hash without running `git status`; since 2.3.14) before any
   `--apply`; a dirty working tree, or the absence of a resolvable git repository, aborts with `exit 1` without touching the file.
 - **Writing is always atomic**: temporary file in the same directory, round-trip proof (untouched lines byte by byte) and
   proof of the item count BEFORE replacing the real file (`os.replace`); any failure in the proof or in the writing aborts without leaving the `TODO.md` touched.
 - A correction marked `[auto-fixável]` by `--audit`, but whose exact position the fix engine cannot locate without ambiguity (for example, a raw pipe
   outside any *code span*), appears in the plan as **not applicable**, with the reason -- the engine never writes by guessing.
-- Exit codes (D-6): `0` = nothing to fix; `1` = execution error (not a git repository, unreadable `TODO.md`, dirty working tree when applying, write failure); `2` = 1+ correction available (shown in dry-run or applied).
+- Exit codes (D-6): `0` = nothing to fix; `1` = execution error (not a git repository, a repository that cannot be verified (since 2.3.14), unreadable `TODO.md`, dirty working tree when applying, write failure); `2` = 1+ correction available (shown in dry-run or applied).
 
 Fixed rule: at the end of every `--audit`, suggest `--fix`, listing what it would do. The conversational hook (the automatic suggestion inside the `--audit` report) belongs to another slice; the engine (`todo_fix.build_plan`) already exposes the necessary hook.

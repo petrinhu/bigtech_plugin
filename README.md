@@ -41,10 +41,10 @@ Install on **Claude Code** (native plugin). Each step below is a command you run
 
 #### Claude Code (native plugin)
 
-**Prerequisite:** `python3` on your PATH (`python3 --version`). Hooks spawn as `python3`.
+**Prerequisite:** `python3` 3.11 or newer on your PATH (`python3 --version`). Hooks spawn as `python3`.
 
 - **Linux:** usually present; else `sudo apt install python3` (or `dnf` / `pacman` / `zypper`).
-- **macOS:** `xcode-select --install` or `brew install python`.
+- **macOS:** `brew install python` or the installer from [python.org](https://www.python.org/downloads/); the `python3` of the Xcode Command Line Tools is still 3.9, too old.
 - **Windows (native):** Microsoft Store Python registers the `python3` alias (recommended). The python.org installer may only provide `python`/`py`; use the plugin's `bin/python3.cmd` shim on PATH, or **WSL**.
 
 #### Python 3.11 or newer
@@ -192,6 +192,8 @@ claude plugin update bigtech-completo@petrinhu
 The first line refreshes the catalog. The second updates the core, which you have with either install. Run the third only if you installed the full bundle. Then run `/reload-plugins` in a session that is already open, or restart it; new sessions start with the new version.
 
 The `eficacia` timer runs a copy kept in a fixed folder, so an update of the plugin does not break it. After updating the plugin, the status warns if the timer's copy is old; then run `vigia.sh instalar` again (see **Optional: eficacia** below).
+
+If you copied the `tab_pendencias` freshness hook into a project (the "Per project" recipe in [skills/tab_pendencias/tools/README.md](skills/tab_pendencias/tools/README.md#per-project-recommended)), copy its files again after updating to 2.3.14 or newer: they are five now, and an old copy keeps running without the 2.3.14 protections.
 
 #### Optional: manter_ligado (Linux with systemd only)
 
@@ -346,7 +348,7 @@ The plugin declares 12 hook entries across 6 events (SessionStart, UserPromptSub
 
 ### Compatibility
 
-**Platform.** Works on Linux, macOS, and Windows (native or WSL). The governance and TDD hooks are pure Python and run cross-platform; the hard prerequisite on Claude Code is `python3` on the PATH (see [Claude Code (native plugin)](#claude-code-native-plugin), notably the Windows note). The three hooks of the `eficacia` skill run with `bash` and also call `python3` and `flock`; the skill's timer and automatic flag need Linux with systemd (`systemctl --user` and `loginctl`). When the `tab_pendencias` skill plans tests or audits that need external tools, each tool is offered for installation with your confirmation, using the command that fits your OS (apt/dnf/brew/winget/choco/scoop) and preferring cross-platform managers (pip/uv, cargo, npm). Nothing is installed silently.
+**Platform.** Works on Linux, macOS, and Windows (native or WSL). The governance and TDD hooks are pure Python and run cross-platform; the hard prerequisite on Claude Code is `python3` 3.11 or newer on the PATH (see [Claude Code (native plugin)](#claude-code-native-plugin), notably the Windows note). The three hooks of the `eficacia` skill run with `bash` and also call `python3` and `flock`; the skill's timer and automatic flag need Linux with systemd (`systemctl --user` and `loginctl`). When the `tab_pendencias` skill plans tests or audits that need external tools, each tool is offered for installation with your confirmation, using the command that fits your OS (apt/dnf/brew/winget/choco/scoop) and preferring cross-platform managers (pip/uv, cargo, npm). Nothing is installed silently.
 
 **Built for Claude Code (Anthropic).** The official install path is the Claude Code plugin/marketplace format (life-cycle hooks, skills, subagent protocol). Other assistants or code CLIs (Gemini CLI, GitHub Copilot CLI, OpenAI Codex, Cursor, Aider, etc.) are not supported without their own adaptation.
 
@@ -413,10 +415,10 @@ Instale no **Claude Code** (plugin nativo). Cada passo abaixo é um comando que 
 
 #### Claude Code (plugin nativo)
 
-**Pré-requisito:** `python3` no PATH (`python3 --version`). Os hooks são invocados como `python3`.
+**Pré-requisito:** `python3` 3.11 ou mais novo no PATH (`python3 --version`). Os hooks são invocados como `python3`.
 
 - **Linux:** em geral já presente; senão `sudo apt install python3` (ou `dnf` / `pacman` / `zypper`).
-- **macOS:** `xcode-select --install` ou `brew install python`.
+- **macOS:** `brew install python` ou o instalador do [python.org](https://www.python.org/downloads/); o `python3` das Xcode Command Line Tools ainda é o 3.9, antigo demais.
 - **Windows (nativo):** o Python da Microsoft Store registra o alias `python3` (recomendado). O instalador do python.org pode oferecer só `python`/`py`; use o shim `bin/python3.cmd` do plugin no PATH, ou **WSL**.
 
 #### Python 3.11 ou mais novo
@@ -564,6 +566,8 @@ claude plugin update bigtech-completo@petrinhu
 A primeira linha atualiza o catálogo. A segunda atualiza o núcleo, que você tem nas duas formas de instalação. Rode a terceira só se instalou o pacote completo. Depois, rode `/reload-plugins` na sessão que já estiver aberta, ou reinicie-a; as sessões novas já começam com a versão nova.
 
 O timer da `eficacia` roda uma cópia guardada numa pasta fixa, então a atualização do plugin não o quebra. Depois de atualizar o plugin, o status avisa se a cópia do timer ficou velha; aí rode `vigia.sh instalar` de novo (veja **Opcional: eficacia**, abaixo).
+
+Se você copiou o hook de frescor do `tab_pendencias` para um projeto (a receita "Per project" do [skills/tab_pendencias/tools/README.md](skills/tab_pendencias/tools/README.md#per-project-recommended)), copie os arquivos de novo depois de atualizar para a 2.3.14 ou mais nova: agora são cinco, e uma cópia antiga continua rodando sem as proteções da 2.3.14.
 
 #### Opcional: manter_ligado (só Linux com systemd)
 
@@ -718,7 +722,7 @@ O plugin declara 12 entradas de hook em 6 eventos (SessionStart, UserPromptSubmi
 
 ### Compatibilidade
 
-**Plataforma.** Funciona em Linux, macOS e Windows (nativo ou WSL). Os hooks de governança e TDD são Python puro e rodam de forma cross-platform; o pré-requisito rígido no Claude Code é `python3` no PATH (veja [Claude Code (plugin nativo)](#claude-code-plugin-nativo), em especial a nota de Windows). Os três hooks da skill `eficacia` rodam com `bash` e também chamam `python3` e `flock`; o timer e a bandeira automática da skill exigem Linux com systemd (`systemctl --user` e `loginctl`). Quando a skill `tab_pendencias` planeja testes ou auditorias que precisam de ferramentas externas, cada ferramenta é oferecida para instalação com a sua confirmação, no comando adequado ao seu SO (apt/dnf/brew/winget/choco/scoop) e preferindo gerenciadores cross-platform (pip/uv, cargo, npm). Nada é instalado em silêncio.
+**Plataforma.** Funciona em Linux, macOS e Windows (nativo ou WSL). Os hooks de governança e TDD são Python puro e rodam de forma cross-platform; o pré-requisito rígido no Claude Code é `python3` 3.11 ou mais novo no PATH (veja [Claude Code (plugin nativo)](#claude-code-plugin-nativo), em especial a nota de Windows). Os três hooks da skill `eficacia` rodam com `bash` e também chamam `python3` e `flock`; o timer e a bandeira automática da skill exigem Linux com systemd (`systemctl --user` e `loginctl`). Quando a skill `tab_pendencias` planeja testes ou auditorias que precisam de ferramentas externas, cada ferramenta é oferecida para instalação com a sua confirmação, no comando adequado ao seu SO (apt/dnf/brew/winget/choco/scoop) e preferindo gerenciadores cross-platform (pip/uv, cargo, npm). Nada é instalado em silêncio.
 
 **Feito para o Claude Code (Anthropic).** O caminho oficial de instalação é o formato de plugin/marketplace do Claude Code (hooks de ciclo de vida, skills, protocolo de subagents). Outros assistentes ou CLIs de código (Gemini CLI, GitHub Copilot CLI, OpenAI Codex, Cursor, Aider, etc.) não são suportados sem adaptação própria.
 

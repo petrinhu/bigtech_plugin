@@ -248,6 +248,8 @@ Structural audit of the `TODO.md` itself (`tools/todo_audit.py`): offline, no LL
 
 Fixed exit codes; no check invents another: `0` = ok and zero findings; `1` = execution error; `2` = ok and there are 1+ findings, **of any severity, including COSMETICO only** (that is why automation filters by severity in the report, never by exit code). A CRITICO finding is **never** truncated by `--max-per-check`, and whatever was left out is always counted and declared ("no silent caps"). The `casa` profile is **additive, never a substitute** (14 core checks + 3 house checks); under `core`, each `casa` check is declared as not run, never silenced.
 
+Since 2.3.14 the audit never consults the remote (CHK-09 claims about the remote come out as COSMETICO "nao verificavel", in any repository), and a repository that cannot be verified safely exits `1` with `Repositorio git nao pode ser verificado com seguranca: nao verificavel: <motivo>.`
+
 > Catalog of the 17 checks (CHK-01..14, CHK-19..21) with severity and profile, flags (`--todo`, `--profile`, `--max-per-check`, `--output`, `-v`) and degradation outside a git repository: [`references/audit-e-fix.md`](references/audit-e-fix.md).
 
 ### `--fix` (`tools/todo_fix.py`)

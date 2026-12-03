@@ -29,6 +29,8 @@ Monorepo layout (D-4): Python scripts here; POSIX shims + `_chain.sh` in
 | `wsjf.py` | WSJF Fibonacci `(1,2,3,5,8,13,20)`; topology **before** score |
 | `bus_contract.py` | Bus message contract (the sender does not score) |
 | `concurrent_inbox.py` | Fallback `inbox/*.md` between sessions with no orchestrator |
+| `es_confinada.py` + `es_confinada_win.py` | Single I/O module (POSIX + Windows backend): every read and write of the tools goes through it; never follows a link; refuses FIFO, hard link, foreign owner, oversized file and too many entries |
+| `git_cru.py` | Read-only git gate: plumbing only, run in a private shadow folder without the repository's config and hooks; git resolved by absolute `PATH` entry |
 | `hooks/` | Git shims + `tab_pendencias_reminder.py` (SessionStart + UserPromptSubmit adapter, routed by event) |
 | `checks/` | Core checks used by `todo_audit` |
 | `casa/` | Opt-in checks of the `casa` profile |
@@ -95,6 +97,14 @@ Local and **deterministic** scripts (Python stdlib). The "mechanical half" of fr
 They can be run by hand, by alias, by hook, or by a local scheduler
 (systemd/launchd/Task Scheduler).
 
+**Repository that cannot be verified (since 2.3.14):** a `.git` that the gate cannot read
+safely (reftable refs, objects outside the repository, a `.git` that is a link, another
+user's repository) stops `todo_sync.py` and `todo_health.py`, as well as `todo_audit.py`
+and `todo_fix.py`, with exit code 1 and nothing written:
+`Repositorio git nao pode ser verificado com seguranca: nao verificavel: <reason>.`
+The session adapter emits no signal there. Reasons and fixes are on the wiki page of the
+skill ([Skill-tab_pendencias](https://github.com/petrinhu/bigtech_plugin/wiki/Skill-tab_pendencias)).
+
 ## Intake and drain (`todo_intake.py`)
 
 ```sh
@@ -137,8 +147,8 @@ path = J.write_candidate(
 J.mark_done(J.journal_dir_for(), candidate_id)
 ```
 
-- **Where it lives**: `<git-common-dir>/tab-pendencias/intake-journal/`, obtained via
-  `git rev-parse --git-common-dir` (never `.git` as a physical directory -- in a
+- **Where it lives**: `<git-common-dir>/tab-pendencias/intake-journal/`, read from the
+  git folder on disk by `git_cru`, without running git (never `.git` as a physical directory -- in a
   `git worktree`, `.git` is a FILE that points to the main repo). It stays outside
   `TODO.md`, outside versioning, and is **shared** among all worktrees of the same repository.
 - **Minimal record** (JSON, one file per candidate): `candidate_id`,
@@ -176,6 +186,11 @@ Minimal diagnostic CLI (read-only, never mutates `TODO.md`):
 ```sh
 python3 tools/intake_journal.py --list-orphans [--journal-dir <caminho>]
 ```
+
+Since 2.3.14, `--journal-dir` accepts only a repository's own journal
+(`<git-common-dir>/tab-pendencias/intake-journal`). Any other folder exits with code 1 and
+nothing is read: `intake_journal: journal_dir fora de tab-pendencias/intake-journal: '<path>'`,
+or `intake_journal: journal sem repositorio verificavel (<reason>)`.
 
 ## How to enable
 
@@ -263,6 +278,14 @@ repository can declare more of its public documents with an opt-in file:
   counter line is printed. No warning is printed. The opt-in is an addition, never a
   requirement.
 - **Invalid JSON or wrong format:** the default rule applies and stderr names the file.
+- **Refused file (since 2.3.14):** a `.no_mdash.json` that is a link, a FIFO or a hard link,
+  is larger than 64 KiB, belongs to another user or is not UTF-8 blocks the commit (exit 1)
+  with a `RECUSADO` line; the default rule is not used in its place.
+- **Fail-closed cases (since 2.3.14):** the gate also blocks the commit (exit 1) when git is
+  not found in an absolute `PATH` entry (`git nao encontrado por caminho absoluto no PATH`;
+  before, a missing git let the commit pass) and when the repository cannot be verified
+  (`repositorio nao verificavel (<reason>)`). Outside any git repository it still passes, with
+  a warning.
 - **Listing of excluded files:** when no staged file was scanned, the gate prints on stdout,
   after the counter line, the staged files it left outside the gate with the reason (up to
   20 lines, then `+N`). Control characters in a path (a newline, for example) are shown
@@ -271,10 +294,16 @@ repository can declare more of its public documents with an opt-in file:
 
 ## Cross-platform
 
-- **Python >= 3.11** (official floor, `pyproject.toml` / PYFLOOR-2).
+- **Python >= 3.11** (official floor, `pyproject.toml` / PYFLOOR-2). Since 2.3.14 an older
+  Python stops every tool with an `ImportError` (`typing.Self`): the dash gate then blocks
+  every commit, and the post-commit warning fails after the commit.
 - **Linux / macOS:** native `sh` runs the shim; `python3` does the work.
 - **Windows:** requires Git for Windows (brings the `bash` that runs `#!/bin/sh` hooks)
   and `python`/`python3` on the PATH. The shim tries `python3` and then `python`.
+- **git lookup (since 2.3.14, every OS):** only absolute `PATH` entries count; the current
+  folder and the repository never do, so a `git.exe` left in a project is never run.
+- **Windows state and temporary folders (since 2.3.14):** only inside the user profile.
+  A `TEMP` outside it (such as `C:\Temp`) is refused with reason `modo`.
 - The output is plain text (no emoji) and stderr is reconfigured to UTF-8 with
   `errors="replace"`, so it does not break on a console with a legacy encoding.
 - No external dependencies (stdlib only). Where there is no Python, the shim exits with

@@ -55,7 +55,11 @@ hooks", mais abaixo.
   tempo de execução. Nenhum caminho é fixado no código.
 - **`tab_pendencias` (cópia da skill):** diretório `$XDG_RUNTIME_DIR/tab_pendencias_hook_state`
   ou, na falta dele, `$HOME/.cache/tab_pendencias_hook_state`, criado com
-  permissão `0700`. Guarda um arquivo por sessão e é podado por idade.
+  permissão `0700`. Guarda um arquivo por sessão e é podado por idade. Desde a
+  versão 2.3.14, cada consulta ao `git` cria também uma pasta-sombra privada
+  (`es_sombra_*`) no diretório temporário do sistema, apagada no fim da
+  consulta. No Windows, as pastas de estado e a temporária só são usadas dentro
+  do perfil do usuário; fora dele, são recusadas com o motivo `modo`.
 - **Carimbo de sessão do hook da raiz (`hooks/tab_pendencias_reminder.py`):**
   diretório `$XDG_RUNTIME_DIR/bigtech_tab_sessao` ou, na falta dele,
   `$HOME/.cache/bigtech_tab_sessao`, criado com permissão `0700`. Nunca grava
@@ -73,17 +77,35 @@ hooks", mais abaixo.
 ## O `git` dentro do hook de pendências
 
 Para medir a defasagem da tabela de pendências, o hook da skill executa o `git`
-no projeto que você abriu **em modo somente-leitura**: apenas `git log` e
-`git rev-list`, com argumentos fixos, sem interpolar entrada do projeto e
-**sem passar por um shell** (a chamada usa lista de argumentos, com tempo
-limite de 15 segundos). Ele só conta quantos commits e quantos dias se
+no projeto que você abriu **em modo somente-leitura**: só os comandos de
+consulta que o gate da skill aceita (`rev-list`, `rev-parse`, `ls-files`,
+`ls-tree` e `cat-file`), com argumentos fixos, sem interpolar entrada do
+projeto e **sem passar por um shell** (a chamada usa lista de argumentos, com
+tempo limite de 15 segundos). Ele só conta quantos commits e quantos dias se
 passaram desde o último toque no `TODO.md`; não escreve no repositório, não
-acessa a rede e não altera nenhum arquivo. É benigno e **fail-open**: qualquer
-erro (sem `git`, fora de um repositório, saída inesperada) faz o hook
-simplesmente não avisar, nunca interromper o turno.
+acessa a rede e não altera nenhum arquivo.
 
-O comando `--audit` da skill, que só roda quando é chamado, é outro caso: ele
-consulta o remoto do projeto com `git ls-remote` (ver "Rede fora dos hooks").
+Desde a versão 2.3.14, cada chamada roda numa pasta-sombra: um `GIT_DIR`
+temporário, criado pelo plugin com uma configuração mínima e apagado no fim.
+O `git` não lê a configuração nem os hooks do repositório, nem a sua
+configuração global ou a do sistema, e as variáveis `GIT_*` herdadas são
+descartadas. O executável do `git` é procurado só nas entradas absolutas do
+`PATH`; a pasta atual e a do repositório nunca contam. Os arquivos do projeto
+passam por um único módulo de leitura e gravação, que nunca segue link
+simbólico. Um repositório que o plugin não lê com segurança (refs em reftable,
+objetos fora do repositório, `.git` que é link, repositório de outro usuário)
+é tratado como não verificável: as ferramentas param e dizem o motivo.
+
+É benigno e **fail-open**: fora de um repositório ou com saída inesperada, o
+hook simplesmente não avisa; sem o `git`, ele ainda reconhece o repositório
+pela pasta `.git` e mede a defasagem só pela data do `TODO.md`; diante de um
+arquivo recusado, deixa uma nota curta para o assistente. Num repositório não
+verificável, ele fica em silêncio, e quem deixa a nota é o hook da raiz
+(`hooks/tab_pendencias_reminder.py`). Nunca interrompe o turno.
+
+O comando `--audit` da skill, que só roda quando é chamado, também não usa a
+rede desde a versão 2.3.14: ele não consulta mais o remoto do projeto (ver
+"Rede fora dos hooks").
 
 ## Paridade de confiança do `tdd_runner`
 
@@ -164,9 +186,11 @@ depende de um recurso que você liga ou de um comando que você roda:
   local (`notify-send`). O aviso leva o nome da sessão e, quando cabe, o número
   do processo e os minutos de espera. Enquanto a bandeira "líder dormindo"
   existir, ele não manda nada e grava o desvio num arquivo local.
-- **`tab_pendencias`, comando `--audit`:** para conferir afirmações da tabela
-  como "não pushado" ou "na branch X", consulta o remoto git do projeto com
-  `git ls-remote`, que só lê o remoto e não altera nada, nem local nem remoto.
+- **`tab_pendencias`, comando `--audit`:** até a versão 2.3.13, consultava o
+  remoto git do projeto com `git ls-remote` para conferir afirmações como "não
+  pushado" ou "na branch X". Desde a 2.3.14, não consulta mais: o endereço do
+  remoto fica na configuração do repositório, que o plugin não lê, e essas
+  afirmações saem como "não verificável".
 - **Dependências do `bigtech-completo`:** são plugins de terceiros, com
   comportamento próprio. Por exemplo, o `playwright` baixa o pacote
   `@playwright/mcp` da internet toda vez que o servidor dele inicia.

@@ -26,7 +26,9 @@
 | `status_sync_min_days` | 3 | or days since the last touch >= N |
 
 Read by `todo_lib.load_signals_config(todo_path)`. Absence of the file or of the section
-returns the defaults (fail-open).
+returns the defaults (fail-open). A refused file (a link, FIFO, hard link, another user's
+file or one over the 64 KiB cap; since 2.3.14) is not treated as absent: the hook emits the
+refusal note instead of signals (see "Output formats").
 
 ## Aging predicate (INTAKE-AGE-1)
 
@@ -120,6 +122,8 @@ emitted again -- dedup never silences new information.
   symlink, owned by someone else, or writable by group or others. **Never** `tempfile.gettempdir()`
   (/tmp is shared between users) and **never** inside the user's repository. The `session_id` becomes
   a hex digest (no path traversal); atomic write via `os.replace`; cleanup by a 7-day TTL and a file cap.
+  On Windows (since 2.3.14) the state folder must be inside the user profile; outside it, it is
+  refused with reason `modo` and dedup falls back to emitting (fail-open).
 - `SessionStart` is **not** deduplicated on purpose: it fires a few times per session and each firing
   (`startup`/`resume`/`clear`/`compact`) follows a context reset -- suppressing it there would erase the
   injection exactly when it matters most.
@@ -133,6 +137,10 @@ emitted again -- dedup never silences new information.
   `hookSpecificOutput.additionalContext`. It emits only the prose line; with no active signal, it does
   not emit `hookSpecificOutput`. The machine line (`format_machine`) is for the `todo_health.py` CLI,
   which does not go through the hook.
+- **Refusal** (since 2.3.14): when the I/O module refuses a file of the repository that the
+  engine reads (`TODO.md` or `.tab_pendencias.ini`, for example), `additionalContext` carries only
+  `tab_pendencias: <file> recusado (<reason>); sinais deste repo suspensos nesta sessao.` In a
+  repository that cannot be verified, the adapter emits no signal (`{"continue": true}`).
 
 ## Boundaries
 
