@@ -13,6 +13,7 @@ Patch: correção de segurança contra repositório hostil, ou seja, uma pasta d
 
 ### Fixed
 
+- **tab_pendencias: recusa do git vira aviso e saída diferente de zero.** Quando o repositório existe e não pode ser verificado com segurança, o `todo_sync` para com a mensagem "Repositório git não pode ser verificado com segurança: <motivo>.", sai com código 1 e não grava nada nem avança a ref de sincronização. Antes, a recusa virava lista vazia e o sync avançava "nada" em silêncio. O `todo_health` usa a mesma mensagem; a frase "Não é um repositório git." fica só para pastas sem `.git`.
 - **tab_pendencias: últimas corridas de gravação fechadas.** O `todo_sync --apply` lê, calcula e grava sob a trava de escrita do `TODO.md`, e grava por arquivo temporário único, com releitura e troca atômica; recusa um `TODO.md` que seja symlink e só grava a ref de sincronização dentro do próprio repositório. A publicação de registros da caixa de entrada (`concurrent_inbox`) não tem mais a janela entre checar e publicar: dois registros no mesmo segundo ficam os dois, cada um com seu nome. O aviso do lembrete grava o registro de emissão com erro visível no stderr, em vez de engolir o erro. No Windows, as trocas de arquivo do `tab_pendencias` tentam de novo, até 5 vezes, só quando o Windows nega a troca porque o arquivo está aberto ou o acesso foi negado; essa repetição agora fica no módulo único de E/S, e a da guarda de TDD fica num ajudante próprio (veja Security) (RACE-WR1).
 
 ### Security
