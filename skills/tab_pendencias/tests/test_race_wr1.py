@@ -121,7 +121,10 @@ def test_apply_grava_por_tmp_no_mesmo_dir_e_os_replace(tmp_path, monkeypatch):
 
     def espia(src, dst, **kwargs):
         # A prova roda AQUI, no instante da troca: depois, o temporario ja sumiu.
-        if os.path.realpath(dst) == os.path.realpath(str(todo)):
+        # Com dst_dir_fd (troca pelo fd da pasta, POSIX) o destino e nome relativo.
+        alvo = os.path.realpath(dst) == os.path.realpath(str(todo)) or (
+            kwargs.get("dst_dir_fd") is not None and dst == todo.name)
+        if alvo:
             provas.append(_temporario_no_mesmo_dir_e_fs(src, kwargs, str(todo)))
         return real(src, dst, **kwargs)
 
