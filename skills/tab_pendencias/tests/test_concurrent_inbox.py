@@ -148,3 +148,19 @@ def test_inbox_link_fica_fora_da_fila_de_pendentes(tmp_path):
     os.symlink(str(fora), str(inbox / "20260101-000000-s-x.md"))
 
     assert CI.list_pending(str(repo)) == []
+
+
+def test_inbox_pasta_link_recusada_vira_erro_de_contagem_e_nao_base_exception(tmp_path):
+    """SEC-ES1: `inbox/` que e link. A contagem usada pelo hook (session_signals, `except
+    Exception`) precisa ver ConcurrentInboxError; um es.Recusa (BaseException) derrubaria
+    o hook. Sem o link, a contagem funciona."""
+    import es_confinada as es
+
+    repo = _repo_git(tmp_path)
+    fora = tmp_path / "fora_inbox"
+    fora.mkdir()
+    (fora / "x.md").write_text("pendencia\n", encoding="utf-8")
+    os.symlink(str(fora), str(repo / "inbox"))
+    with pytest.raises(CI.ConcurrentInboxError) as info:
+        CI.count_pending(str(repo))
+    assert not isinstance(info.value, es.Recusa)

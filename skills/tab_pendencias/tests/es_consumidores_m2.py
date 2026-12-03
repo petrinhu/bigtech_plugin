@@ -17,6 +17,7 @@ cada consumidor (test_todo_intake, test_todo_fix, test_intake_journal, ...).
 """
 
 import contextlib
+import fnmatch
 import io
 import os
 
@@ -32,17 +33,23 @@ from es_cenarios import CANARIO
 from tab_helpers import git_init_isolado
 
 TODO_MINIMO = "# TODO\n\n## Tabela\n\n| ID | Status |\n| --- | --- |\n"
+# Conteudo do alvo de fora: TODO valido com o canario dentro de um item. O consumidor
+# antigo (sem a porta) le e expoe o canario; o novo recusa antes de ler.
+TODO_COM_CANARIO = (
+    "# TODO\n\n## Tabela\n\n"
+    "| ID | Status | Descricao |\n| --- | --- | --- |\n"
+    f"| T-1 | ⏳ Pendente | {CANARIO} |\n")
 
 
-def _repo_com_alvo(base, rel_alvo):
-    """Repo git isolado em `base/repo`. `rel_alvo` vira link para um canario fora do repo.
-    Devolve (repo, caminho_do_canario)."""
+def _repo_com_alvo(base, rel_alvo, conteudo=TODO_COM_CANARIO):
+    """Repo git isolado em `base/repo`. `rel_alvo` vira link para um arquivo de fora
+    com `conteudo` (com o canario). Devolve (repo, caminho_do_arquivo_de_fora)."""
     repo = os.path.join(base, "repo")
     os.makedirs(repo)
     git_init_isolado(repo)
     fora = os.path.join(base, "fora_canario.txt")
     with open(fora, "w", encoding="utf-8") as fh:
-        fh.write(CANARIO)
+        fh.write(conteudo)
     destino = os.path.join(repo, rel_alvo)
     os.makedirs(os.path.dirname(destino), exist_ok=True)
     os.symlink(fora, destino)
@@ -75,11 +82,14 @@ def _em_cwd(cwd, chamada):
     return (rc if rc is not None else 0), out.getvalue(), err.getvalue()
 
 
-def _afirma_recusa(rc, out, err, fora):
+def _afirma_recusa(rc, out, err, fora, conteudo=TODO_COM_CANARIO):
+    """Recusa EXPLICITA: rc != 0 e a mensagem de recusa da porta (nao um erro qualquer)."""
     assert CANARIO not in out + err, "canario vazou para a saida do consumidor"
     with open(fora, encoding="utf-8") as fh:
-        assert fh.read() == CANARIO, "arquivo de fora foi alterado"
+        assert fh.read() == conteudo, "arquivo de fora foi alterado"
     assert rc != 0, f"consumidor aceitou o link (rc=0): {out!r}"
+    assert "RECUSADO" in out + err, (
+        f"rc {rc} sem a mensagem de recusa da porta (erro qualquer nao conta): {out!r} {err!r}")
 
 
 def _cenario_todo_intake(base):
@@ -108,19 +118,21 @@ def _cenario_todo_migrate_inbox(base):
 
 
 def _cenario_wsjf(base):
-    repo, fora = _repo_com_alvo(base, ".tab_pendencias.ini")
+    repo, fora = _repo_com_alvo(base, ".tab_pendencias.ini",
+                                conteudo=f"[wsjf]\nprofile = {CANARIO}\n")
     todo = os.path.join(repo, "TODO.md")
     with open(todo, "w", encoding="utf-8") as fh:
         fh.write(TODO_MINIMO)
     rc, out, err = _em_cwd(repo, lambda: W.resolve_wsjf_config(todo_path=todo))
-    _afirma_recusa(rc, out, err, fora)
+    _afirma_recusa(rc, out, err, fora, conteudo=f"[wsjf]\nprofile = {CANARIO}\n")
 
 
 def _cenario_concurrent_inbox(base):
-    repo, fora = _repo_com_alvo(base, os.path.join("inbox", "descoberta.md"))
+    repo, fora = _repo_com_alvo(base, os.path.join("inbox", "descoberta.md"),
+                                conteudo=f"# achado\n{CANARIO}\n")
     alvo = os.path.join(repo, "inbox", "descoberta.md")
     rc, out, err = _em_cwd(repo, lambda: C.read_discovery(alvo))
-    _afirma_recusa(rc, out, err, fora)
+    _afirma_recusa(rc, out, err, fora, conteudo=f"# achado\n{CANARIO}\n")
 
 
 def _cenario_journal_escrever(base):
@@ -140,6 +152,8 @@ def _cenario_journal_escrever(base):
     assert rc != 0, f"gravou pelo link do journal (rc=0): {out!r}"
     assert sorted(os.listdir(fora_dir)) == antes, "journal gravou fora do repo"
     assert CANARIO not in out + err
+    assert "RECUSADO" in out + err, (
+        f"rc {rc} sem a mensagem de recusa da porta: {out!r} {err!r}")
 
 
 def _cenario_journal_listar(base):
@@ -156,7 +170,96 @@ def _cenario_journal_listar(base):
     rc, out, err = _em_cwd(repo, lambda: J.main(["--list-orphans"]))
     assert rc != 0, f"listou o journal pelo link (rc=0): {out!r}"
     assert CANARIO not in out + err
+    assert "RECUSADO" in out + err, (
+        f"rc {rc} sem a mensagem de recusa da porta: {out!r} {err!r}")
 
+
+# --- Positivos (7.2): TODO limpo; a leitura/escrita passa pela porta (TRILHA) e nao e recusada.
+
+TODO_LIMPO = (
+    "# TODO\n\n## Tabela\n\n"
+    "| ID | Status | Descricao |\n| --- | --- | --- |\n"
+    "| T-1 | ⏳ Pendente | item limpo |\n")
+
+
+def _positivo(base, chamada, esperado):
+    """Roda `chamada` num repo com TODO limpo, com TRILHA ligada. Espera: sem recusa e
+    cada (raiz, rel, op) de `esperado` registrado pela porta."""
+    repo = os.path.join(base, "repo")
+    os.makedirs(repo)
+    git_init_isolado(repo)
+    with open(os.path.join(repo, "TODO.md"), "w", encoding="utf-8") as fh:
+        fh.write(TODO_LIMPO)
+    antigo = es.TRILHA
+    es.TRILHA = trilha = []
+    try:
+        rc, out, err = _em_cwd(repo, lambda: chamada(repo))
+    finally:
+        es.TRILHA = antigo
+    assert "RECUSADO" not in out + err, f"positivo recusado (rc {rc}): {out!r} {err!r}"
+    for raiz, padrao, op in esperado:  # padrao casa o caminho concreto registrado
+        ok = any(r == raiz and o == op and fnmatch.fnmatch(rel, padrao)
+                 for r, rel, o in trilha)
+        assert ok, f"porta nao registrou ({raiz}, {padrao}, {op}): {trilha}"
+
+
+def _pos_todo_intake(base):
+    _positivo(base, lambda r: I.main(
+        ["--todo", "TODO.md", "--candidate-id", "c1", "--description", "x"]),
+        [("worktree", "TODO.md", "ler")])
+
+
+def _pos_todo_fix(base):
+    _positivo(base, lambda r: F.main([]), [("worktree", "TODO.md", "ler")])
+
+
+def _pos_todo_audit(base):
+    _positivo(base, lambda r: A.main([]), [("worktree", "TODO.md", "ler")])
+
+
+def _pos_todo_migrate_inbox(base):
+    _positivo(base, lambda r: M.main(["--check"]), [("worktree", "TODO.md", "ler")])
+
+
+def _pos_wsjf(base):
+    _positivo(base, lambda r: W.resolve_wsjf_config(
+        todo_path=os.path.join(r, "TODO.md")), [("worktree", ".tab_pendencias.ini", "ler")])
+
+
+def _pos_concurrent_inbox(base):
+    def chamada(r):
+        caminho = C.write_discovery(r, "s1", "achado", "corpo\n",
+                                    timestamp="20260101-000000")
+        assert C.read_discovery(caminho), "leitura da descoberta voltou vazia"
+        return 0
+    _positivo(base, chamada, [("worktree", "inbox/*.md", "criar"),
+                              ("worktree", "inbox/*.md", "ler")])
+
+
+def _pos_journal_escrever(base):
+    def chamada(r):
+        caminho = J.write_candidate("c1", source="user", description="x", cwd=r)
+        assert os.path.exists(caminho), "candidato nao foi gravado"
+        return 0
+    _positivo(base, chamada, [("commondir", "tab-pendencias/intake-journal/*.json",
+                               "substituir")])
+
+
+def _pos_journal_listar(base):
+    _positivo(base, lambda r: J.main(["--list-orphans"]),
+              [("commondir", "tab-pendencias/intake-journal", "listar")])
+
+
+POSITIVOS = {
+    "todo_intake": _pos_todo_intake,
+    "todo_fix": _pos_todo_fix,
+    "todo_audit": _pos_todo_audit,
+    "todo_migrate_inbox": _pos_todo_migrate_inbox,
+    "wsjf": _pos_wsjf,
+    "concurrent_inbox": _pos_concurrent_inbox,
+    "journal_escrever": _pos_journal_escrever,
+    "journal_listar": _pos_journal_listar,
+}
 
 CENARIOS = {
     "todo_intake": _cenario_todo_intake,

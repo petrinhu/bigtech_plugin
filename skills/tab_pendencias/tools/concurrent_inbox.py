@@ -169,7 +169,14 @@ def varredura_pending(root: str) -> tuple[list[str], list[tuple[str, str]]]:
     chamador decide se a recusa e aviso ou falha. Inbox ausente = vazio."""
     d_abs = inbox_dir(root)
     with _worktree(root) as wt:
-        entradas = es.listar(wt, _INBOX_DIRNAME)
+        try:
+            entradas = es.listar(wt, _INBOX_DIRNAME)
+        except es.Recusa as exc:
+            # A pasta inbox/ em si recusada (link, nao pasta). Vira ConcurrentInboxError
+            # (Exception) para o chamador de contagem fazer fail-open como nos outros erros:
+            # um BaseException escaparia do `except Exception` do session_signals e do hook.
+            raise ConcurrentInboxError(
+                f"inbox recusada: {exc.mensagem()}") from exc
         if entradas is None:
             return [], []
         pendentes: list[str] = []
