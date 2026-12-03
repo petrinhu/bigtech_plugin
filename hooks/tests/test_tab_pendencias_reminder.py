@@ -1,8 +1,15 @@
 import json
 import os
+import sys
+import threading
 
 import pytest
 import tab_pendencias_reminder as t
+
+# Fixture de repo git sem subprocess neste arquivo: o helper da skill (ja auditado).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "skills", "tab_pendencias", "tests"))
+from tab_helpers import git_init_isolado
 
 # Apos CONS-14 o plugin so emite o gatilho 4 (tempo de sessao) e carimba a
 # sessao. CRIAR e STALENESS sao do produto `tab_pendencias`, registrado
@@ -15,7 +22,18 @@ def _modo_padrao(monkeypatch):
     monkeypatch.delenv(t.MODO_ENV, raising=False)
 
 
+@pytest.fixture
+def estado(tmp_path, monkeypatch):
+    """Raiz de estado do hook dentro de tmp_path (XDG_RUNTIME_DIR da caixa, SEC-ES1):
+    nunca toca o estado real da maquina. Devolve o diretorio do estado."""
+    xdg = tmp_path / "xdg"
+    xdg.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(xdg))
+    return xdg / t.STATE_DIRNAME
+
+
 def _proj(tmp_path, porte=True, todo=True):
+    git_init_isolado(tmp_path)
     if porte:
         (tmp_path / t.PORTE_MARKER).write_text("early\n")
     if todo:
@@ -25,80 +43,72 @@ def _proj(tmp_path, porte=True, todo=True):
 
 # ------------------------------ carimbo de sessao ---------------------------
 
-def test_carimbo_roundtrip_e_nao_sobrescreve(tmp_path):
-    sd = str(tmp_path)
-    t.carimbar_sessao("sess-1", 100.0, state_dir=sd)
-    t.carimbar_sessao("sess-1", 999.0, state_dir=sd)  # nao sobrescreve start
-    estado = t.ler_sessao("sess-1", state_dir=sd)
-    assert estado["start"] == 100.0
-    assert estado["avisado"] is False
+def test_carimbo_roundtrip_e_nao_sobrescreve(estado):
+    t.carimbar_sessao("sess-1", 100.0)
+    t.carimbar_sessao("sess-1", 999.0)  # nao sobrescreve start
+    estado_lido = t.ler_sessao("sess-1")
+    assert estado_lido["start"] == 100.0
+    assert estado_lido["avisado"] is False
 
 
-def test_limpa_sessoes_antigas(tmp_path):
-    sd = str(tmp_path)
-    t.carimbar_sessao("velha", 0.0, state_dir=sd)
-    p = t.caminho_sessao("velha", state_dir=sd)
+def test_limpa_sessoes_antigas(estado):
+    t.carimbar_sessao("velha", 0.0)
+    p = estado / t.nome_sessao("velha")
     os.utime(p, (0, 0))  # mtime epoch -> bem antiga
-    t.limpar_sessoes_antigas(t.STATE_TTL_S + 10, state_dir=sd)
-    assert not os.path.isfile(p)
+    t.limpar_sessoes_antigas(t.STATE_TTL_S + 10)
+    assert not p.is_file()
 
 
 # ------------------------------ gatilho 4: tempo de sessao ------------------
 
-def test_userprompt_avisa_apos_limiar_uma_vez(tmp_path):
-    sd = str(tmp_path)
+def test_userprompt_avisa_apos_limiar_uma_vez(tmp_path, estado):
     data = _proj(tmp_path)
     data["session_id"] = "abc"
-    t.carimbar_sessao("abc", 0.0, state_dir=sd)
+    t.carimbar_sessao("abc", 0.0)
     # 3h depois (> default 2h): avisa
-    msg = t.avaliar_userprompt(data, 3 * 3600.0, state_dir=sd)
+    msg = t.avaliar_userprompt(data, 3 * 3600.0)
     assert msg and "hygiene" in msg
     assert "user's decision" in msg
     assert "only if the priority" not in msg
     assert "/bigtech:tab_pendencias --reorder" in msg
     # segunda chamada na mesma sessao: silencioso (avisado=True)
-    assert t.avaliar_userprompt(data, 4 * 3600.0, state_dir=sd) is None
+    assert t.avaliar_userprompt(data, 4 * 3600.0) is None
 
 
-def test_userprompt_silencioso_antes_do_limiar(tmp_path):
-    sd = str(tmp_path)
+def test_userprompt_silencioso_antes_do_limiar(tmp_path, estado):
     data = _proj(tmp_path)
     data["session_id"] = "abc"
-    t.carimbar_sessao("abc", 0.0, state_dir=sd)
-    assert t.avaliar_userprompt(data, 1 * 3600.0, state_dir=sd) is None
+    t.carimbar_sessao("abc", 0.0)
+    assert t.avaliar_userprompt(data, 1 * 3600.0) is None
 
 
-def test_userprompt_sem_estado_e_inerte(tmp_path):
+def test_userprompt_sem_estado_e_inerte(tmp_path, estado):
     data = _proj(tmp_path)
     data["session_id"] = "nunca-carimbada"
-    assert t.avaliar_userprompt(data, 9e9, state_dir=str(tmp_path)) is None
+    assert t.avaliar_userprompt(data, 9e9) is None
 
 
-def test_userprompt_exige_porte_e_todo(tmp_path):
-    sd = str(tmp_path)
+def test_userprompt_exige_porte_e_todo(tmp_path, estado):
     data = _proj(tmp_path, porte=True, todo=False)  # sem TODO.md
     data["session_id"] = "abc"
-    t.carimbar_sessao("abc", 0.0, state_dir=sd)
-    assert t.avaliar_userprompt(data, 9e9, state_dir=sd) is None
+    t.carimbar_sessao("abc", 0.0)
+    assert t.avaliar_userprompt(data, 9e9) is None
 
 
-def test_off_em_config_silencia_gatilho_4(tmp_path):
-    sd = str(tmp_path)
+def test_off_em_config_silencia_gatilho_4(tmp_path, estado):
     data = _proj(tmp_path, porte=True, todo=True)
     (tmp_path / t.CONFIG_FILE).write_text(json.dumps({"off": True}))
     data["session_id"] = "abc"
-    t.carimbar_sessao("abc", 0.0, state_dir=sd)
-    assert t.avaliar_userprompt(data, 10 * 3600.0, state_dir=sd) is None
+    t.carimbar_sessao("abc", 0.0)
+    assert t.avaliar_userprompt(data, 10 * 3600.0) is None
 
 
-def test_modo_off_silencia_tudo(tmp_path, monkeypatch):
+def test_modo_off_silencia_tudo(tmp_path, estado, monkeypatch):
     monkeypatch.setenv(t.MODO_ENV, "off")
-    sd = str(tmp_path / "state2")
-    os.makedirs(sd, exist_ok=True)
     data = _proj(tmp_path, porte=True, todo=True)
     data["session_id"] = "s-off-1"
-    t.carimbar_sessao("s-off-1", 0.0, state_dir=sd)
-    assert t.avaliar_userprompt(data, 10 * 3600.0, state_dir=sd) is None
+    t.carimbar_sessao("s-off-1", 0.0)
+    assert t.avaliar_userprompt(data, 10 * 3600.0) is None
 
 
 def test_modo_invalido_cai_em_auto(monkeypatch):
@@ -108,26 +118,11 @@ def test_modo_invalido_cai_em_auto(monkeypatch):
 
 # ------------------- lembrete unico: texto sempre com prefixo -----------------
 
-def test_plugin_nao_emite_criar_nem_staleness(tmp_path):
+def test_plugin_nao_emite_criar_nem_staleness():
     """CRIAR e STALENESS sao do produto; o plugin nao tem mais esses gatilhos."""
     assert not hasattr(t, "avaliar_sessionstart")
     assert not hasattr(t, "msg_staleness")
     assert not hasattr(t, "produto_registrado")
-
-
-# ------------- CONS-R11: Windows nao tem bits de modo POSIX -----------------
-
-def test_estado_legivel_em_sistema_sem_bits_posix(tmp_path, monkeypatch):
-    """No Windows os.stat devolve 0o777: o bit de grupo/outros nao diz nada
-    sobre o dono. O hook precisa ler o proprio carimbo mesmo assim."""
-    monkeypatch.setattr(t, "_modo_posix", lambda: False)
-    sd = tmp_path / "estado"
-    sd.mkdir()
-    os.chmod(sd, 0o777)
-    t.carimbar_sessao("win", 100.0, state_dir=str(sd))
-    estado = t.ler_sessao("win", state_dir=str(sd))
-    assert estado is not None
-    assert estado["start"] == 100.0
 
 
 def _modulo_tools():
@@ -144,15 +139,64 @@ def _modulo_tools():
     return mod
 
 
-def test_save_emitted_avisa_quando_a_troca_falha(tmp_path, monkeypatch, capsys):
-    """RACE-WR1: OSError no replace nao some em silencio; segue fail-open."""
+def test_dedupe_com_troca_falha_e_fail_open_e_avisa(tmp_path, estado, monkeypatch, capsys):
+    """RACE-WR1, comportamental: se a troca do estado falha (OSError no replace),
+    (a) o relatorio volta INTACTO (fail-open: emitir de novo e melhor que engolir
+    o sinal), (b) a recusa aparece em stderr, (c) nada fica gravado nem
+    temporario sobra no diretorio de estado. Nao depende de assinatura interna."""
     R = _modulo_tools()
-    alvo = tmp_path / "state.json"
+    SS = R.SS
+    report = SS.SignalReport(
+        signals=[SS.Signal(id="sinal-x", active=True, reasons=["motivo"])],
+        metrics={}, root="", now=None,
+    )
+    nome = R.session_state_path("sess-falha")
 
-    def falha(src, dst):
+    def falha(src, dst, **kwargs):
         raise OSError("falha simulada")
 
     monkeypatch.setattr(os, "replace", falha)
-    R._save_emitted(str(alvo), {"x"})  # nao levanta (fail-open)
-    assert "nao gravado" in capsys.readouterr().err
-    assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]
+    saida = R.dedupe_for_session(report, SS.EVENT_USER_PROMPT_SUBMIT,
+                                 "sess-falha", now_ts=1.0)
+
+    assert [s.id for s in saida.signals] == ["sinal-x"], "sinal nao pode sumir sem gravacao"
+    assert "estado de dedupe recusado" in capsys.readouterr().err
+    assert R._load_emitted(nome) == set(), "nada foi gravado"
+    achados = [f for _raiz, _dirs, arqs in os.walk(str(tmp_path)) for f in arqs
+               if f.endswith(".tmp")]
+    assert not achados, f"temporario sobrou: {achados}"
+
+
+# --- SEC-ES1 achado ALTO 4: .tab-staleness.json FIFO nao trava o hook ----------
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem mkfifo nesta plataforma (Windows)")
+def test_staleness_fifo_nao_trava_o_hook(tmp_path):
+    git_init_isolado(tmp_path)
+    os.mkfifo(os.path.join(str(tmp_path), t.CONFIG_FILE))
+    saida = {}
+
+    def alvo():
+        try:
+            saida["cfg"] = t.carregar_config(str(tmp_path))
+        except t.es.Recusa as exc:
+            saida["recusa"] = exc.motivo
+
+    th = threading.Thread(target=alvo, daemon=True)
+    th.start()
+    th.join(timeout=10)
+    assert not th.is_alive(), "hook travou no .tab-staleness.json FIFO"
+    assert saida.get("recusa") == "nao_regular", saida
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="sem symlink nesta plataforma")
+def test_staleness_symlink_para_fora_nao_e_lido(tmp_path):
+    git_init_isolado(tmp_path)
+    fora = tmp_path.parent / (tmp_path.name + "-fora.json")
+    fora.write_text(json.dumps({"off": True}), encoding="utf-8")
+    try:
+        os.symlink(str(fora), str(tmp_path / t.CONFIG_FILE))
+        with pytest.raises(t.es.Recusa) as ei:
+            t.carregar_config(str(tmp_path))
+        assert ei.value.motivo == "link"
+    finally:
+        fora.unlink()

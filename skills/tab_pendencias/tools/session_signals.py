@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import datetime
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 
+import es_confinada as es
 import git_cru
 import todo_lib as L
 
@@ -233,6 +235,18 @@ def _is_todo_work_pending(status):
     return s.startswith(("⏳", "🔄"))
 
 
+def _mtime_todo(todo):
+    """mtime do TODO.md pela porta (es.info, seguindo nada), nas duas raizes
+    (worktree e sem_repo tem `info` no REGISTRO). None se ausente ou nao medivel.
+    Recusa (link, FIFO) atravessa como es.Recusa, como nas demais leituras."""
+    raiz, rel = L.raiz_do_todo(todo)
+    try:
+        inf = es.info(raiz, rel)
+        return inf.mtime if inf is not None else None
+    finally:
+        raiz.fechar()
+
+
 def todo_touch_stats(root, now_ts=None):
     """(commits_since_touch, days_since_touch) do ultimo commit em TODO.md.
 
@@ -246,9 +260,8 @@ def todo_touch_stats(root, now_ts=None):
         return None, None
 
     if L.repo_root(root) is None:
-        try:
-            m = os.path.getmtime(todo)
-        except OSError:
+        m = _mtime_todo(todo)
+        if m is None:
             return None, None
         return None, max(0.0, (now_ts - m) / 86400.0)
 
@@ -258,14 +271,16 @@ def todo_touch_stats(root, now_ts=None):
     except git_cru.GitCruErro:
         h = ""
     if not h:
-        try:
-            m = os.path.getmtime(todo)
-        except OSError:
+        m = _mtime_todo(todo)
+        if m is None:
             return None, None
         return None, max(0.0, (now_ts - m) / 86400.0)
 
     commits = None
-    c = L.git(["rev-list", "--count", f"{h}..HEAD"], cwd=root).strip()
+    try:
+        c = git_cru.git_cru_texto(["rev-list", "--count", f"{h}..HEAD"], cwd=root).strip()
+    except git_cru.GitCruErro:
+        c = ""  # desconhecido (None): nao e zero, e nao vira "" silencioso no caminho do repo
     if c.isdigit():
         commits = int(c)
 
@@ -277,11 +292,8 @@ def todo_touch_stats(root, now_ts=None):
     if ct is not None:
         days = max(0.0, (now_ts - ct) / 86400.0)
     else:
-        try:
-            m = os.path.getmtime(todo)
-            days = max(0.0, (now_ts - m) / 86400.0)
-        except OSError:
-            days = None
+        m = _mtime_todo(todo)
+        days = max(0.0, (now_ts - m) / 86400.0) if m is not None else None
     return commits, days
 
 
@@ -298,7 +310,12 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     if now_ts is None:
         now_ts = time.time()
     root = os.path.abspath(root) if root else ""
-    todo = L.find_todo(root) if root else None
+    try:
+        todo = L.find_todo(root) if root else None
+    except (git_cru.GitCruErro, es.Recusa):
+        # Repo nao verificavel ou caminho recusado: o contrato e nunca levantar
+        # para o hook. Sem TODO confiavel nao ha sinal de tabela a emitir.
+        todo = None
     if cfg is None:
         cfg = L.load_signals_config(todo)
 
@@ -344,11 +361,7 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     text = ""
     items = []
     if todo:
-        try:
-            with open(todo, encoding="utf-8") as fh:
-                text = fh.read()
-        except OSError:
-            text = ""
+        text = L.ler_todo_texto(root) or ""  # Recusa atravessa: nada de "" silencioso
         tbl = L.parse_table(text) if text else None
         if tbl:
             items = tbl["items"]
@@ -387,6 +400,13 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     if CI is not None and root:
         try:
             concurrent_count = CI.count_pending(root)
+        except (es.Recusa, CI.ConcurrentInboxError) as exc:
+            # SEC-ES1 (item 11): recusa da inbox nao vira zero em silencio.
+            # A contagem fica 0 no contrato, mas a nota diz que NAO foi feita.
+            # so o motivo curto: o texto da excecao pode trazer caminho de fora (O2)
+            motivo = exc.motivo if isinstance(exc, es.Recusa) else type(exc).__name__
+            sys.stderr.write(f"tab_pendencias: inbox/ recusada ({motivo}), "
+                             "contagem nao feita\n")
         except Exception:
             concurrent_count = 0
     metrics["concurrent_inbox_count"] = concurrent_count

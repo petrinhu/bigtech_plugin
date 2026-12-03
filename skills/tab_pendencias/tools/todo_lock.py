@@ -6,37 +6,36 @@
 """
 todo_lock -- lock exclusivo de escrita do TODO.md (stdlib only).
 
-Preferencia de local do lockfile:
+Lugar do lockfile (o registro de es_confinada, SEC-ES1):
   1. <git-common-dir>/tab-pendencias/todo.write.lock  (compartilhado entre
      worktrees do mesmo repo)
-  2. fallback: <dir-do-TODO>/.TODO.md.lock
+  2. fora de repo: <dir-do-TODO>/.TODO.md.lock
 
-Mecanismos (nessa ordem, o que estiver disponivel):
-  - POSIX: fcntl.flock (LOCK_EX | LOCK_NB em loop ate timeout)
-  - Windows: msvcrt.locking no mesmo arquivo
-  - fallback universal: create exclusive (O_CREAT|O_EXCL) do lockfile com
-    conteudo "pid\\ttimestamp"; stale apos `stale_seconds` (default 120s)
-    e reclaimavel (apaga e tenta de novo)
+A trava e `es_confinada.Trava`: flock em POSIX, msvcrt.locking no Windows.
+O kernel solta a trava quando o dono morre, por isso nao ha arquivo de
+"stale" nem reclaim por idade. A folha do lock nunca e seguida por link e
+nunca e truncada antes da trava (SEC-ES1, achado 1).
 
 Reentrant no mesmo thread: aninhamento (ex.: drain que chama intake) so
-incrementa contador; so a saida mais externa libera o SO.
+incrementa contador; so a saida mais externa libera a trava.
 
 Timeout default 10s; em falha levanta TodoLockError com mensagem clara.
 """
 from __future__ import annotations
 
 import os
-
-import git_cru
 import threading
-import time
-from datetime import datetime, timezone
 
-from diretorio_seguro import DiretorioInseguro, garantir_diretorio_proprio
+import es_confinada as es
+import git_cru
+import todo_lib as L
 
 DEFAULT_TIMEOUT = 10.0
+# Sem efeito desde a trava por flock (SEC-ES1): o kernel libera a trava quando o
+# dono morre, nao existe mais arquivo "stale" por idade. Mantido na assinatura.
 DEFAULT_STALE_SECONDS = 120.0
-_LOCK_SUBPATH = ("tab-pendencias", "todo.write.lock")
+_LOCK_DIR = "tab-pendencias"
+_LOCK_NAME = "todo.write.lock"
 _SIDE_CAR_NAME = ".TODO.md.lock"
 
 # reentrancy por path absoluto do lockfile, por thread
@@ -47,8 +46,6 @@ class TodoLockError(Exception):
     """Nao conseguiu adquirir o lock a tempo (ou erro de SO)."""
 
 
-
-
 def resolve_git_common_dir(cwd=None):
     """Caminho absoluto do git common dir, ou None."""
     base = cwd if cwd is not None else os.getcwd()
@@ -56,160 +53,35 @@ def resolve_git_common_dir(cwd=None):
 
 
 def default_lock_path(todo_path: str) -> str:
-    """Resolve o caminho do lockfile para um TODO.md."""
+    """Caminho (texto) do lockfile de um TODO.md: o lugar do registro, sem tocar
+    no disco. A abertura e feita pela raiz em `_alvo_do_lock`."""
     abs_todo = os.path.abspath(todo_path)
     parent = os.path.dirname(abs_todo) or os.getcwd()
     common = resolve_git_common_dir(cwd=parent)
     if common:
-        lock_dir = os.path.join(common, _LOCK_SUBPATH[0])
-        # diretorio do lock recusado (symlink ou dono alheio): falha explicita,
-        # sem cair no fallback, que seria um caminho menos confiavel ainda
-        try:
-            garantir_diretorio_proprio(lock_dir)
-        except DiretorioInseguro as exc:
-            raise TodoLockError(f"lock recusado: {exc}") from exc
-        except OSError:
-            pass
-        return os.path.join(common, *_LOCK_SUBPATH)
+        return os.path.join(common, _LOCK_DIR, _LOCK_NAME)
     return os.path.join(parent, _SIDE_CAR_NAME)
+
+
+def _alvo_do_lock(todo_path: str):
+    """(raiz, rel) do lock pelo modulo de E/S. Repo: commondir, rel do registro.
+    Fora de repo: a raiz do proprio TODO (sem_repo) com o sidecar. A raiz devolvida
+    e aberta: quem chama a fecha. Repo nao verificavel e recusa atravessam."""
+    parent = os.path.dirname(os.path.abspath(todo_path)) or os.getcwd()
+    try:
+        raizes = git_cru.raizes(parent)
+    except git_cru.SemRepositorio:
+        raiz, _folha = L.raiz_do_todo(todo_path)
+        return raiz, _SIDE_CAR_NAME
+    raizes.worktree.fechar()
+    raizes.gitdir.fechar()
+    return raizes.commondir, f"{_LOCK_DIR}/{_LOCK_NAME}"
 
 
 def _held_map():
     if not hasattr(_local, "held"):
         _local.held = {}
     return _local.held
-
-
-def _utc_now() -> float:
-    return datetime.now(timezone.utc).timestamp()
-
-
-def _fcntl_available() -> bool:
-    try:
-        import fcntl  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def _msvcrt_available() -> bool:
-    try:
-        import msvcrt  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def _try_fcntl(fh) -> bool:
-    try:
-        import fcntl
-    except ImportError:
-        return False
-    try:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except (OSError, BlockingIOError):
-        return False
-
-
-def _release_fcntl(fh) -> None:
-    try:
-        import fcntl
-        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-    except (ImportError, OSError):
-        pass
-
-
-def _try_msvcrt(fh) -> bool:
-    try:
-        import msvcrt
-    except ImportError:
-        return False
-    try:
-        # 1 byte lock at offset 0
-        fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-        return True
-    except OSError:
-        return False
-
-
-def _release_msvcrt(fh) -> None:
-    try:
-        import msvcrt
-        fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-    except (ImportError, OSError):
-        pass
-
-
-def _is_stale(lock_path: str, stale_seconds: float) -> bool:
-    try:
-        with open(lock_path, encoding="utf-8", errors="replace") as fh:
-            body = fh.read().strip()
-    except OSError:
-        return True
-    # formato: "pid\ttimestamp" ou so timestamp
-    ts = None
-    parts = body.split("\t")
-    if len(parts) >= 2:
-        try:
-            ts = float(parts[1])
-        except ValueError:
-            ts = None
-    if ts is None:
-        try:
-            ts = float(parts[0])
-        except ValueError:
-            # sem timestamp legivel: usa mtime
-            try:
-                ts = os.path.getmtime(lock_path)
-            except OSError:
-                return True
-    return (_utc_now() - ts) >= stale_seconds
-
-
-def _try_exclusive_create(lock_path: str, stale_seconds: float) -> bool:
-    """Create exclusive lockfile; reclaim if stale."""
-    payload = f"{os.getpid()}\t{_utc_now():.6f}\n"
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-    try:
-        fd = os.open(lock_path, flags, 0o600)
-    except FileExistsError:
-        if _is_stale(lock_path, stale_seconds):
-            try:
-                os.unlink(lock_path)
-            except OSError:
-                return False
-            try:
-                fd = os.open(lock_path, flags, 0o600)
-            except FileExistsError:
-                return False
-        else:
-            return False
-    except OSError:
-        return False
-    try:
-        os.write(fd, payload.encode("utf-8"))
-    finally:
-        os.close(fd)
-    return True
-
-
-def _release_exclusive(lock_path: str) -> None:
-    try:
-        with open(lock_path, encoding="utf-8", errors="replace") as fh:
-            body = fh.read().strip()
-        pid_s = body.split("\t", 1)[0]
-        if pid_s.isdigit() and int(pid_s) != os.getpid():
-            # nao apagar lock de outro processo
-            return
-    except OSError:
-        pass
-    try:
-        os.unlink(lock_path)
-    except OSError:
-        pass
 
 
 class TodoWriteLock:
@@ -222,9 +94,11 @@ class TodoWriteLock:
     timeout:
         Segundos maximos esperando o lock (default 10).
     stale_seconds:
-        Idade apos a qual lockfile exclusive e reclaimavel (default 120).
+        Sem efeito (ver DEFAULT_STALE_SECONDS). Mantido por compatibilidade.
     lock_path:
-        Override do caminho do lockfile (testes).
+        Aceito por compatibilidade, mas so o caminho do registro e valido
+        (`default_lock_path`). Outro caminho reprova na entrada (SEC-ES1: o
+        lock nao sai do registro).
     poll_interval:
         Intervalo entre tentativas (default 0.05s).
     """
@@ -242,13 +116,11 @@ class TodoWriteLock:
         self.timeout = float(timeout)
         self.stale_seconds = float(stale_seconds)
         self.poll_interval = float(poll_interval)
-        self.lock_path = (
-            os.path.abspath(lock_path)
-            if lock_path
-            else default_lock_path(self.todo_path)
-        )
-        self._fh = None
-        self._mode = None  # "fcntl" | "msvcrt" | "file"
+        self.lock_path = default_lock_path(self.todo_path)
+        self._pedido_lock_path = os.path.abspath(lock_path) if lock_path else None
+        self._raiz = None
+        self._trava = None
+        self._mode = None  # "trava" enquanto segurado
         self._nested = False
 
     def __enter__(self):
@@ -276,96 +148,38 @@ class TodoWriteLock:
         return False
 
     def _acquire(self) -> None:
-        parent = os.path.dirname(self.lock_path)
-        if parent:
-            try:
-                os.makedirs(parent, mode=0o700, exist_ok=True)
-            except OSError as exc:
-                raise TodoLockError(
-                    f"todo_lock: nao criou dir do lock {parent!r}: {exc}"
-                ) from exc
-
-        deadline = time.monotonic() + max(0.0, self.timeout)
-        # Nunca misturar fcntl/msvcrt com exclusive-create: um holder em
-        # modo "file" deixaria o segundo writer adquirir flock no mesmo
-        # path e os dois "teriam" o lock.
-        if _fcntl_available():
-            backend = "fcntl"
-        elif _msvcrt_available():
-            backend = "msvcrt"
-        else:
-            backend = "file"
-
-        while True:
-            ok = self._try_once(backend=backend)
-            if ok:
-                return
-            if time.monotonic() >= deadline:
-                raise TodoLockError(
-                    f"todo_lock: timeout ({self.timeout}s) ao adquirir "
-                    f"lock {self.lock_path!r} para {self.todo_path!r}"
-                )
-            time.sleep(self.poll_interval)
-
-    def _try_once(self, *, backend: str) -> bool:
-        if backend == "fcntl":
-            try:
-                fh = open(self.lock_path, "a+b")
-            except OSError:
-                return False
-            if _try_fcntl(fh):
-                try:
-                    fh.seek(0)
-                    fh.truncate()
-                    fh.write(
-                        f"{os.getpid()}\t{_utc_now():.6f}\n".encode("utf-8")
-                    )
-                    fh.flush()
-                except OSError:
-                    pass
-                self._fh = fh
-                self._mode = "fcntl"
-                return True
-            fh.close()
-            return False
-
-        if backend == "msvcrt":
-            try:
-                fh = open(self.lock_path, "a+b")
-            except OSError:
-                return False
-            if _try_msvcrt(fh):
-                self._fh = fh
-                self._mode = "msvcrt"
-                return True
-            fh.close()
-            return False
-
-        # backend == "file": exclusive create + stale reclaim
-        if _try_exclusive_create(self.lock_path, self.stale_seconds):
-            self._fh = None
-            self._mode = "file"
-            return True
-        return False
+        if self._pedido_lock_path is not None and self._pedido_lock_path != self.lock_path:
+            raise TodoLockError(
+                f"todo_lock: lock_path {self._pedido_lock_path!r} fora do registro "
+                f"({self.lock_path!r}); o lock nao sai da raiz confinada")
+        try:
+            raiz, rel = _alvo_do_lock(self.todo_path)
+        except (es.Recusa, git_cru.GitCruErro) as exc:
+            raise TodoLockError(f"lock recusado: {_texto(exc)}") from exc
+        try:
+            if "/" in rel:
+                es.garantir_pasta(raiz, _LOCK_DIR)
+            trava = es.Trava(raiz, rel, timeout=self.timeout, intervalo=self.poll_interval)
+            trava.__enter__()
+        except TimeoutError as exc:
+            raiz.fechar()
+            raise TodoLockError(
+                f"todo_lock: timeout ({self.timeout}s) ao adquirir "
+                f"lock {self.lock_path!r} para {self.todo_path!r}"
+            ) from exc
+        except (es.Recusa, git_cru.GitCruErro) as exc:
+            raiz.fechar()
+            raise TodoLockError(f"lock recusado: {_texto(exc)}") from exc
+        self._raiz, self._trava, self._mode = raiz, trava, "trava"
 
     def _release(self) -> None:
-        mode = self._mode
-        fh = self._fh
-        self._fh = None
-        self._mode = None
-        if mode == "fcntl" and fh is not None:
-            _release_fcntl(fh)
-            try:
-                fh.close()
-            except OSError:
-                pass
-            return
-        if mode == "msvcrt" and fh is not None:
-            _release_msvcrt(fh)
-            try:
-                fh.close()
-            except OSError:
-                pass
-            return
-        if mode == "file":
-            _release_exclusive(self.lock_path)
+        trava, raiz = self._trava, self._raiz
+        self._trava = self._raiz = self._mode = None
+        if trava is not None:
+            trava.__exit__(None, None, None)
+        if raiz is not None:
+            raiz.fechar()
+
+
+def _texto(exc: BaseException) -> str:
+    return exc.mensagem() if isinstance(exc, es.Recusa) else str(exc)

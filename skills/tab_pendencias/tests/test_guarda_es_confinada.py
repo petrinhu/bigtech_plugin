@@ -342,7 +342,6 @@ def varrer(raiz=PLUGIN):
 # Catraca: contagem de violacoes por arquivo medida pela guarda em 8a5af2b
 # (release/2.3.14, tip 8a5af2b). Pode so cair. Nenhuma fatia edita isto para subir.
 _PENDENTE = {
-    "hooks/tab_pendencias_reminder.py": 22,
     "skills/tab_pendencias/tools/checks/chk_frescor.py": 1,
     "skills/tab_pendencias/tools/checks/chk_projeto.py": 5,
     "skills/tab_pendencias/tools/concurrent_inbox.py": 13,
@@ -350,18 +349,11 @@ _PENDENTE = {
     "skills/tab_pendencias/tools/git_cru.py": 41,
     "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
     "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
-    "skills/tab_pendencias/tools/hooks/tab_pendencias_reminder.py": 16,
     "skills/tab_pendencias/tools/intake_journal.py": 13,
-    "skills/tab_pendencias/tools/session_signals.py": 4,
     "skills/tab_pendencias/tools/todo_audit.py": 9,
     "skills/tab_pendencias/tools/todo_fix.py": 9,
-    "skills/tab_pendencias/tools/todo_freshness.py": 4,
-    "skills/tab_pendencias/tools/todo_health.py": 3,
     "skills/tab_pendencias/tools/todo_intake.py": 15,
-    "skills/tab_pendencias/tools/todo_lib.py": 3,
-    "skills/tab_pendencias/tools/todo_lock.py": 19,
     "skills/tab_pendencias/tools/todo_migrate_inbox.py": 9,
-    "skills/tab_pendencias/tools/todo_sync.py": 17,
     "skills/tab_pendencias/tools/wsjf.py": 3,
 }
 

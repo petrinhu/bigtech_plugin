@@ -30,6 +30,7 @@ import datetime
 import os
 import re
 
+import es_confinada as es
 import git_cru
 
 BOM = "﻿"
@@ -47,12 +48,11 @@ SIGNALS_DEFAULTS = {
 
 
 def git(args, cwd=None):
-    """Saida do gate (git_cru) como texto, ou "" se recusado/falhou.
-    SEC-CF1: so plumbing; porcelana e recusada pelo gate."""
-    try:
-        return git_cru.git_cru_texto(args, cwd=cwd)
-    except git_cru.GitCruErro:
-        return ""
+    """Saida do gate (git_cru) como texto. SEC-CF1: so plumbing; porcelana e
+    recusada pelo gate. SEC-ES1 (achado 7): a recusa (GitCruErro, inclusive
+    SemRepositorio) PROPAGA; "" so significa saida vazia de verdade. Devolver
+    "" em recusa fazia repo nao verificavel virar varredura."""
+    return git_cru.git_cru_texto(args, cwd=cwd)
 
 
 def repo_root(cwd=None):
@@ -96,9 +96,49 @@ def touched_code(files):
     return False
 
 
+def raiz_do_todo(todo_path):
+    """(raiz, rel) do TODO.md pelo modulo de E/S confinada (SEC-ES1, 9.1.1 item 4).
+
+    Dentro de repo: raiz worktree, sem fechar a do repo. Fora de repo
+    (SemRepositorio, e so ele): raiz sem_repo. Repo que existe e nao se verifica
+    (GitCruErro) e recusa do modulo (es.Recusa) atravessam: nunca viram "fora
+    de repo", senao seria fail-open. Quem chama fecha a raiz (with ou fechar())."""
+    pasta, folha = os.path.split(os.path.abspath(todo_path))
+    try:
+        raizes = git_cru.raizes(pasta)
+    except git_cru.SemRepositorio:
+        return es.raiz_sem_repo(pasta), folha
+    raizes.gitdir.fechar()
+    raizes.commondir.fechar()
+    wt = git_cru.raiz_do_repo(pasta)
+    if wt is None or os.path.relpath(pasta, wt).replace(os.sep, "/") != ".":
+        raizes.worktree.fechar()
+        raise es.Recusa("fora_da_raiz", "worktree", folha)
+    return raizes.worktree, folha
+
+
 def find_todo(root):
+    """Caminho do TODO.md, ou None se ausente. Link, FIFO ou pasta NAO e ausente:
+    devolve o caminho e a leitura recusa com motivo (SEC-ES1, achado 1b/2)."""
     p = os.path.join(root, "TODO.md")
-    return p if os.path.isfile(p) else None
+    raiz, rel = raiz_do_todo(p)
+    try:
+        # `tipo` existe nas duas raizes (worktree e sem_repo); link, FIFO e pasta
+        # continuam sendo "nao ausente" e a leitura recusa com motivo.
+        existe = es.tipo(raiz, rel) != "ausente"
+    finally:
+        raiz.fechar()
+    return p if existe else None
+
+
+def ler_todo_texto(root):
+    """Texto do TODO.md da raiz pelo modulo de E/S, ou None se ausente.
+    Link, FIFO, arquivo grande ou nao-UTF-8 levantam es.Recusa (nunca vazio)."""
+    raiz, rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    try:
+        return es.ler_texto(raiz, rel, teto=es.TETOS["todo"])
+    finally:
+        raiz.fechar()
 
 
 # Separador de celula = pipe NAO escapado. No GFM, "\|" dentro de uma celula e
@@ -241,7 +281,7 @@ def parse_table(text):
                               "expected_ncols": ncols, "got_ncols": len(cells)})
             continue
         iid = cells[id_idx]
-        if not iid or iid in ("-", "—"):
+        if not iid or iid in ("-", "\u2014"):
             continue
         items.append({"id": iid, "status": cells[status_idx], "line_no": n})
     if id_idx is None:
@@ -672,7 +712,7 @@ def table_blocks(text):
         # Sem isto, um TODO.md que mostre o schema num bloco de codigo no
         # cabecalho (uso legitimo e comum) seria acusado de ter 2 tabelas.
         if cerca is None:
-            if s.startswith("```") or s.startswith("~~~"):
+            if s.startswith(("```", "~~~")):
                 cerca = s[:3]
                 if cur is not None:
                     blocos.append(cur)
@@ -834,7 +874,7 @@ def inbox_region(text):
     end = len(lines)
     for j in range(heading + 1, len(lines)):
         s = lines[j].lstrip(BOM).strip()
-        if s.startswith("#") or s.startswith("|"):
+        if s.startswith(("#", "|")):
             end = j
             break
     return (heading, end)
@@ -899,10 +939,10 @@ def legacy_layout_warning(text, table=None):
                 "convert with `python3 tools/todo_migrate_inbox.py "
                 "--apply`.".format(lay["inbox_line"] + 1))
     n, _txt = lay["trailing"][0]
-    return ("WARNING: there is text AFTER the end of the table (line {}); "
+    return (f"WARNING: there is text AFTER the end of the table (line {n + 1}); "
             "the canonical order ends the file at the table. Reading still "
             "works; convert with `python3 tools/todo_migrate_inbox.py "
-            "--apply`.".format(n + 1))
+            "--apply`.")
 
 
 # ADR-0002 secao (f): vocabulario fechado de motivos residuais e origens
@@ -1066,22 +1106,40 @@ def load_signals_config(todo_path=None):
     if not todo_path:
         return cfg
     root = os.path.dirname(os.path.abspath(todo_path))
-    ini_path = os.path.join(root, ".tab_pendencias.ini")
-    if not os.path.isfile(ini_path):
+    # SEC-ES1 (item 1, decisao da onda 2): o ini e lido pela porta nas duas
+    # raizes (worktree e sem_repo tem `tipo` e `ler` no REGISTRO). Sem legado.
+    ini = ler_ini_texto(root)
+    if ini is None:
         return cfg
+    cp = configparser.ConfigParser()
     try:
-        cp = configparser.ConfigParser()
-        cp.read(ini_path, encoding="utf-8")
-        if not cp.has_section("signals"):
-            return cfg
-        for key in SIGNALS_DEFAULTS:
-            if not cp.has_option("signals", key):
-                continue
-            raw = cp.get("signals", key).strip()
-            try:
-                cfg[key] = int(raw)
-            except (TypeError, ValueError):
-                pass
-    except (configparser.Error, OSError):
+        cp.read_string(ini)
+    except configparser.Error:
         return dict(SIGNALS_DEFAULTS)
+    return _aplica_signals(cp, cfg)
+
+
+def _aplica_signals(cp, cfg):
+    if not cp.has_section("signals"):
+        return cfg
+    for key in SIGNALS_DEFAULTS:
+        if not cp.has_option("signals", key):
+            continue
+        raw = cp.get("signals", key).strip()
+        try:
+            cfg[key] = int(raw)
+        except (TypeError, ValueError):
+            pass
     return cfg
+
+
+def ler_ini_texto(root):
+    """Texto de .tab_pendencias.ini da raiz (es_confinada), ou None se ausente.
+    Recusa atravessa: um ini recusado nao vira defaults em silencio."""
+    raiz, _rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    try:
+        if es.tipo(raiz, ".tab_pendencias.ini") == "ausente":
+            return None  # link/especial nao sao ausentes: a leitura abaixo recusa
+        return es.ler_texto(raiz, ".tab_pendencias.ini", teto=es.TETOS["config"])
+    finally:
+        raiz.fechar()

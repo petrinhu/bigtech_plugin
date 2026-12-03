@@ -82,6 +82,11 @@ def test_receita_por_projeto_do_readme_dispara_o_hook_de_verdade(tmp_path):
     shutil.copy(os.path.join(TOOLS_DIR, "todo_lib.py"), root / ".githooks" / "todo_lib.py")
     # SEC-CF1: o gate de git (todo_lib importa git_cru) vai junto
     shutil.copy(os.path.join(TOOLS_DIR, "git_cru.py"), root / ".githooks" / "git_cru.py")
+    # SEC-ES1: a E/S confinada (todo_lib e todo_freshness importam es_confinada;
+    # no Windows, es_confinada importa o backend _win). Sem eles o hook morre no
+    # import, e como e warn-only a falha some: a receita quebrava em silencio.
+    for modulo in ("es_confinada.py", "es_confinada_win.py"):
+        shutil.copy(os.path.join(TOOLS_DIR, modulo), root / ".githooks" / modulo)
 
     # chmod +x .githooks/hooks/post-commit
     _exec_bit(hooks_dir / "post-commit")

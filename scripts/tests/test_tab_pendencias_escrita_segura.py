@@ -26,6 +26,7 @@ if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
 import concurrent_inbox as CI
+import es_confinada as es
 import intake_journal as IJ
 import todo_lock as TL
 import todo_sync as TS
@@ -42,9 +43,18 @@ def _md5(path: Path) -> str:
 
 
 def _outro_uid(monkeypatch) -> None:
-    """Faz o processo parecer outro usuario: todo dono existente diverge."""
+    """Faz o processo parecer outro usuario: todo dono existente diverge.
+    Usado pelos modulos que ainda leem os.getuid (concurrent_inbox, intake_journal)."""
     uid_real = os.getuid()
     monkeypatch.setattr(os, "getuid", lambda: uid_real + 1)
+
+
+def _outro_dono_es(monkeypatch) -> None:
+    """Faz SO o es_confinada enxergar outro usuario (patcha `es._UID`, que o
+    modulo le na importacao). os.getuid fica real de proposito: o git_cru tem a
+    propria conferencia de dono com os.getuid; patchar la faria a recusa vir do
+    git_cru, e o teste passaria sem provar nada sobre o es_confinada."""
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -150,8 +160,9 @@ def test_lock_dir_symlink_para_fora_e_recusado(tmp_path):
     todo = repo / "TODO.md"
     todo.write_text("x\n", encoding="utf-8")
 
-    with pytest.raises(TL.TodoLockError):
-        TL.default_lock_path(str(todo))
+    # A recusa acontece na AQUISICAO do lock (nao no calculo do caminho).
+    with pytest.raises(TL.TodoLockError), TL.TodoWriteLock(str(todo), timeout=0.5):
+        pass
 
     assert list(fora.iterdir()) == [], "o lock nao pode nascer no alvo do symlink"
 
@@ -160,10 +171,14 @@ def test_lock_dir_de_outro_dono_e_recusado(tmp_path, monkeypatch):
     repo = _repo_com_commit(tmp_path)
     todo = repo / "TODO.md"
     todo.write_text("x\n", encoding="utf-8")
+    lock_dir = repo / ".git" / "tab-pendencias"
+    lock_dir.mkdir()  # existe, dono = usuario real
 
-    _outro_uid(monkeypatch)
-    with pytest.raises(TL.TodoLockError):
-        TL.default_lock_path(str(todo))
+    _outro_dono_es(monkeypatch)
+    with pytest.raises(TL.TodoLockError), TL.TodoWriteLock(str(todo), timeout=0.5):
+        pass
+
+    assert list(lock_dir.iterdir()) == [], "nenhum lock pode ser criado no diretorio alheio"
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +201,8 @@ def test_ref_de_git_dir_de_outro_dono_nao_e_gravado(tmp_path, monkeypatch):
     repo = _repo_com_commit(tmp_path)
     ref = repo / ".git" / "todo-sync-ref"
 
-    _outro_uid(monkeypatch)
-    TS._save_sync_ref(str(repo))
+    _outro_dono_es(monkeypatch)
+    gravou = TS._save_sync_ref(str(repo))
 
+    assert gravou is False, "com dono alheio a ref nao e gravada (rc 1 no sync)"
     assert not ref.exists(), "com dono alheio nada pode ser gravado"

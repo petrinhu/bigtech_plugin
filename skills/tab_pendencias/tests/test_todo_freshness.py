@@ -98,3 +98,21 @@ def test_silencioso_quando_cita_e_status_ok():
     items = t.parse_todo(TODO_9COL)
     warns, _ = t.build_warnings("done V-01", ["src/core.py"], items)
     assert warns == []  # V-01 ja Concluído -> nenhum aviso
+
+
+# --- SEC-ES1 achado ALTO 2: o log de adesao nao anexa no alvo de link ---------
+
+def test_log_adesao_symlink_nao_anexa_no_alvo_de_fora(tmp_path, monkeypatch):
+    import os
+
+    from tab_helpers import git_init_isolado
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    (repo / "TODO.md").write_text(TODO_9COL, encoding="utf-8")
+    fora = tmp_path / "fora.log"
+    fora.write_text("INTACTO\n", encoding="utf-8")
+    os.symlink(str(fora), str(repo / ".git" / "todo-freshness.log"))
+    monkeypatch.chdir(repo)
+    assert t.main([]) == 0  # post-commit: warn-only, rc 0 sempre
+    assert fora.read_text(encoding="utf-8") == "INTACTO\n", "anexou no alvo de fora"

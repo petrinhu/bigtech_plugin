@@ -25,13 +25,15 @@ para nao contaminar a metrica de _adesao do todo_health.py). --verbose
 acrescenta o traceback completo em stderr, sem mudar o exit code.
 """
 import argparse
-import os
 import sys
 import traceback
 from datetime import datetime, timezone
 
+import es_confinada as es
 import git_cru
 import todo_lib as L
+
+LOG_ADESAO = "todo-freshness.log"  # na raiz gitdir (registro de es_confinada)
 
 try:
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -100,18 +102,56 @@ def build_warnings(message, files, items):
     return warns, cited
 
 
-def _log_adesao(root, touched, n_cited, n_warns):
-    gd = L.git_dir(root)
-    if not gd:
+def _raizes_do_repo(root):
+    """RaizesRepo do repo (SEC-ES1 9.1.1), ou None com aviso se nao verificavel."""
+    try:
+        return git_cru.raizes(root)
+    except git_cru.SemRepositorio:
+        return None
+    except git_cru.GitCruErro as exc:
+        print(f"[todo-fresh] repo nao verificavel ({exc}); nada lido nem gravado.",
+              file=sys.stderr)
+        return None
+
+
+def _fechar_raizes(r):
+    r.worktree.fechar()
+    r.gitdir.fechar()
+    r.commondir.fechar()
+
+
+def _anexar_log(root, linha):
+    """Anexa ao log de adesao pela raiz gitdir confinada. Seguir link ou gravar em
+    alvo de fora e recusado (SEC-ES1, achado 2); a recusa vira aviso em stderr e o
+    post-commit segue com rc 0, como manda o contrato warn-only."""
+    r = _raizes_do_repo(root)
+    if r is None:
         return
     try:
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(os.path.join(gd, "todo-freshness.log"), "a",
-                  encoding="utf-8") as fh:
-            fh.write(f"{stamp} code={int(touched)} cited={n_cited} "
-                     f"warns={n_warns}\n")
-    except Exception:
-        pass
+        es.anexar(r.gitdir, LOG_ADESAO, linha.encode("utf-8"),
+                  teto_arquivo=es.TETOS["log"])
+    except es.Recusa as exc:
+        print(f"[todo-fresh] log de adesao: {exc.mensagem()}", file=sys.stderr)
+    finally:
+        _fechar_raizes(r)
+
+
+def _log_adesao(root, touched, n_cited, n_warns):
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _anexar_log(root, f"{stamp} code={int(touched)} cited={n_cited} "
+                      f"warns={n_warns}\n")
+
+
+def _tipo_da_falha(exc):
+    """Nome da falha de verdade: a causa de uma recusa do modulo (ex.: UnicodeDecodeError
+    de um nao_utf8) ou o proprio tipo da excecao."""
+    if isinstance(exc, es.Recusa) and exc.__cause__ is not None:
+        return type(exc.__cause__).__name__
+    return type(exc).__name__
+
+
+def _texto_da_falha(exc):
+    return exc.mensagem() if isinstance(exc, es.Recusa) else str(exc)
 
 
 def _warn_leitura_falhou(root, exc, verbose):
@@ -123,20 +163,13 @@ def _warn_leitura_falhou(root, exc, verbose):
     deliberadamente sem os campos "code="/"cited="/"warns=" para o
     todo_health.py._adesao no filtrar por "code=1" continuar ignorando-a sem
     contorno especial). --verbose acrescenta o traceback completo."""
-    print(f"[todo-fresh] reading TODO.md failed ({type(exc).__name__}: "
-          f"{exc}); freshness warnings skipped for this commit.", file=sys.stderr)
+    print(f"[todo-fresh] reading TODO.md failed ({_tipo_da_falha(exc)}: "
+          f"{_texto_da_falha(exc)}); freshness warnings skipped for this commit.",
+          file=sys.stderr)
     if verbose:
         traceback.print_exc(file=sys.stderr)
-    gd = L.git_dir(root)
-    if not gd:
-        return
-    try:
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(os.path.join(gd, "todo-freshness.log"), "a",
-                  encoding="utf-8") as fh:
-            fh.write(f"{stamp} erro=leitura_todo:{type(exc).__name__}\n")
-    except Exception:
-        pass
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _anexar_log(root, f"{stamp} erro=leitura_todo:{_tipo_da_falha(exc)}\n")
 
 
 def main(argv=None):
@@ -144,14 +177,17 @@ def main(argv=None):
     root = L.repo_root()
     if not root:
         return 0
-    todo = L.find_todo(root)
-    if not todo:
+    r = _raizes_do_repo(root)
+    if r is None:
         return 0
     try:
-        with open(todo, encoding="utf-8") as fh:
-            text = fh.read()
-    except Exception as exc:
+        text = es.ler_texto(r.worktree, "TODO.md", teto=es.TETOS["todo"])
+    except (Exception, es.Recusa) as exc:
+        _fechar_raizes(r)
         _warn_leitura_falhou(root, exc, args.verbose)
+        return 0
+    _fechar_raizes(r)
+    if text is None:
         return 0
     items = L.parse_status_map(text)
     if not items:

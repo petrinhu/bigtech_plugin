@@ -30,20 +30,16 @@ mensagem CLARA em stderr + exit 1 (erro de execucao, D-6/CLI-1) -- nunca
 traceback cru. --verbose acrescenta o traceback completo.
 """
 import argparse
-import os
 import sys
-import tempfile
 import traceback
 
+import es_confinada as es
 import git_cru
 import todo_lib as L
 import todo_lock as TL
 import todo_migrate_inbox as MI
-from diretorio_seguro import (
-    DiretorioInseguro,
-    garantir_diretorio_proprio,
-    replace_com_retry,
-)
+
+REF = "todo-sync-ref"  # na raiz gitdir (registro de es_confinada, teto ref)
 
 try:
     # WIN-CLI-1: no Windows a codepage padrao do console e cp1252 (nao
@@ -102,113 +98,58 @@ def _build_parser():
     return p
 
 
-def _contido(caminho, raiz):
-    try:
-        return os.path.commonpath([caminho, raiz]) == raiz
-    except ValueError:      # Windows: drives diferentes
-        return False
-
-
-def _gitdir_confiavel(root):
-    """Gitdir onde o todo-sync-ref pode ser gravado, ou None (RACE-WR1 / SEC).
-
-    Aceita: gitdir REAL dentro da raiz do repo (.git/ normal, ou symlink que
-    aponta para dentro dele); ou worktree ligado cujo commondir tem back-link
-    (`worktrees/<nome>/gitdir`) apontando para ESTE repo, e (POSIX) dono igual
-    ao do processo. Recusa gitfile/symlink/commondir para repo alheio: sem
-    isso o ref escreve no .git de outro projeto.
-    """
-    gd = L.git_dir(root)
-    if not gd:
-        return None
-    gd_r = os.path.realpath(gd)
-    root_r = os.path.realpath(root)
-    if _contido(gd_r, root_r):
-        return gd
-    try:
-        with open(os.path.join(gd, "commondir"), encoding="utf-8") as fh:
-            common = os.path.realpath(os.path.join(gd, fh.read().strip()))
-        with open(os.path.join(common, "worktrees",
-                               os.path.basename(gd_r), "gitdir"),
-                  encoding="utf-8") as fh:
-            volta = os.path.realpath(fh.read().strip())
-    except OSError:
-        return None
-    if volta != os.path.realpath(os.path.join(root, ".git")):
-        return None
-    if os.name != "nt":
-        uid = os.getuid()
-        try:
-            if os.stat(gd_r).st_uid != uid or os.stat(common).st_uid != uid:
-                return None
-        except OSError:
-            return None
-    return gd
-
-
-def _ref_path(root):
-    gd = _gitdir_confiavel(root)
-    return os.path.join(gd, "todo-sync-ref") if gd else None
+def _fechar(r):
+    r.worktree.fechar()
+    r.gitdir.fechar()
+    r.commondir.fechar()
 
 
 def _last_sync_ref(root):
-    p = _ref_path(root)
-    # symlink no ref nao e seguido: sem ref confiavel, nao ha ponto de partida
-    if not p or os.path.islink(p):
-        return None
+    """Ultimo HEAD sincronizado, lido pela raiz gitdir confinada. Ausente = None
+    (1a execucao). FIFO, link, grande ou sem permissao: es.Recusa atravessa e
+    run() devolve rc 1; nunca vira 1a execucao (SEC-ES1, achados 2 e 7)."""
+    r = git_cru.raizes(root)
     try:
-        with open(p, encoding="utf-8") as fh:
-            return fh.read().strip() or None
-    except Exception:
-        return None
+        texto = es.ler_texto(r.gitdir, REF, teto=es.TETOS["ref"])
+    finally:
+        _fechar(r)
+    return (texto or "").strip() or None
 
 
 def _save_sync_ref(root):
-    """Grava o HEAD sincronizado (tmp unico + replace). Falha NUNCA e silenciosa:
-    avisa em stderr e segue (o ref e so o ponto de partida incremental)."""
+    """Grava o HEAD sincronizado pela raiz gitdir (substituicao conferida).
+    Retorna True se gravou (ou nao havia HEAD a gravar) e False se recusou ou
+    falhou: quem chama converte False em rc 1, nunca em sucesso silencioso."""
     try:
         head = git_cru.git_cru_texto(["rev-parse", "HEAD"], cwd=root).strip()
     except git_cru.GitCruErro as exc:
-        sys.stderr.write(f"todo_sync: ref nao gravado: repositorio git nao "
-                         f"pode ser verificado com seguranca: {exc}.\n")
-        return
+        _avisa_ref(f"repositorio git nao pode ser verificado com seguranca: {exc}")
+        return False
     if not head:
-        return
-    gd = _gitdir_confiavel(root)
-    if gd is None:
-        sys.stderr.write(
-            "todo_sync: ref nao gravado: gitdir do repo fora da raiz do "
-            "repo ou nao verificavel (worktree sem back-link do mesmo dono)\n")
-        return
-    p = os.path.join(gd, "todo-sync-ref")
-    # o git dir e conferido antes de gravar; recusa com aviso, nunca em silencio
+        return True
     try:
-        garantir_diretorio_proprio(gd)
-    except DiretorioInseguro as exc:
-        sys.stderr.write(f"todo_sync: ref nao gravado: {exc}\n")
-        return
-    except OSError as exc:
-        sys.stderr.write(f"todo_sync: ref nao gravado ({type(exc).__name__}): "
-                         f"{exc}\n")
-        return
-    # temporario imprevisivel + replace: troca o link, nunca segue o alvo
-    tmp = None
+        r = git_cru.raizes(root)
+    except git_cru.GitCruErro as exc:
+        _avisa_ref(f"repositorio git nao pode ser verificado com seguranca: {exc}")
+        return False
+    except es.Recusa as exc:
+        _avisa_ref(exc.mensagem())
+        return False
     try:
-        fd, tmp = tempfile.mkstemp(prefix=".todo-sync-ref.", suffix=".tmp",
-                                   dir=gd)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(head)
-        replace_com_retry(tmp, p)
-        tmp = None
+        es.substituir(r.gitdir, REF, head.encode("utf-8"))
+    except es.Recusa as exc:
+        _avisa_ref(exc.mensagem())
+        return False
     except OSError as exc:
-        sys.stderr.write(f"todo_sync: ref nao gravado ({type(exc).__name__}): "
-                         f"{exc}\n")
+        _avisa_ref(f"erro de E/S ao gravar a ref: {exc}")
+        return False
     finally:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
+        _fechar(r)
+    return True
+
+
+def _avisa_ref(motivo):
+    sys.stderr.write(f"todo_sync: ref nao gravado: {motivo}\n")
 
 
 def _parse_log(raw):
@@ -272,6 +213,17 @@ def run(argv, root=None):
         print(f"Repositorio git nao pode ser verificado com seguranca: {exc}. "
               "Nada foi gravado.", file=sys.stderr)
         return 1, [], False
+    except es.Recusa as exc:
+        # ENC-1: nomeia a causa encadeada (ex.: UnicodeDecodeError) e, em
+        # --verbose, imprime o traceback completo, como o caminho de Exception.
+        causa = (f", causa: {type(exc.__cause__).__name__}"
+                 if exc.__cause__ is not None else "")
+        print(f"Falha ao ler TODO.md ({exc.motivo}{causa}): {exc.mensagem()} "
+              "Nada foi gravado.", file=sys.stderr)
+        if "--verbose" in argv or "-v" in argv:
+            traceback.print_exception(type(exc), exc, exc.__traceback__,
+                                      file=sys.stderr)
+        return 1, [], False
 
 
 def _run(argv, root=None):
@@ -291,12 +243,16 @@ def _run(argv, root=None):
     if not todo:
         print("Sem TODO.md na raiz; nada a sincronizar.")
         return 0, [], False
-    if os.path.islink(todo):
-        # RACE-WR1 / SEC: nao le nem grava atraves de symlink (o alvo pode ser
-        # arquivo fora do repo). Recusa com mensagem clara, sem tocar nada.
-        print("TODO.md e um symlink: recusado (nao e lido nem gravado por "
-              "link). Substitua o link por um arquivo real.", file=sys.stderr)
-        return 1, [], False
+    r = git_cru.raizes(root)
+    try:
+        if es.tipo(r.worktree, "TODO.md") == "link":
+            # RACE-WR1 / SEC: nao le nem grava atraves de symlink (o alvo pode ser
+            # arquivo fora do repo). Recusa com mensagem clara, sem tocar nada.
+            print("TODO.md e um symlink: recusado (nao e lido nem gravado por "
+                  "link). Substitua o link por um arquivo real.", file=sys.stderr)
+            return 1, [], False
+    finally:
+        _fechar(r)
     if apply:
         try:
             with TL.TodoWriteLock(todo):
@@ -312,8 +268,16 @@ def _sincronizar(todo, root, since, apply, verbose):
     """Corpo do sync. Com apply, roda SOB TodoWriteLock (leitura incluida):
     leitura, calculo e gravacao formam um unico RMW serializado."""
     try:
-        with open(todo, encoding="utf-8", newline="") as fh:  # preserva CRLF/LF
-            text = fh.read()
+        r = git_cru.raizes(root)
+        try:
+            text = es.ler_texto(r.worktree, "TODO.md", teto=es.TETOS["todo"])  # preserva CRLF/LF
+        finally:
+            _fechar(r)
+        if text is None:
+            print("Sem TODO.md na raiz; nada a sincronizar.")
+            return 0, [], False
+    except (es.Recusa, git_cru.GitCruErro):
+        raise
     except Exception as exc:
         # ENC-1: erro de execucao (D-6/CLI-1) -- mensagem clara em stderr,
         # nunca o traceback cru do Python. --verbose acrescenta o traceback.
@@ -353,8 +317,8 @@ def _sincronizar(todo, root, since, apply, verbose):
 
     if not to_flip:
         print("Nada a sincronizar: nenhum item citado esta ⏳/🔄.")
-        if apply:
-            _save_sync_ref(root)
+        if apply and not _save_sync_ref(root):
+            return 1, [], False
         return 0, [], False
 
     head = "Aplicando" if apply else "Proposto (rode com --apply para escrever)"
@@ -373,7 +337,8 @@ def _sincronizar(todo, root, since, apply, verbose):
         if not ok:
             print(f"TODO.md NAO atualizado: {motivo}", file=sys.stderr)
             return 1, [], False
-        _save_sync_ref(root)
+        if not _save_sync_ref(root):
+            return 1, [], False
         print("TODO.md atualizado. ✅ nunca e setado aqui; reordenar continua "
               "sendo /bigtech:tab_pendencias --reorder (julgamento).")
     return 0, to_flip, apply
@@ -385,7 +350,11 @@ def main(argv):
     O exit code de 'achados' (2) e decidido aqui, sem mudar o contrato
     interno de run() (rc 0/1), que outros testes/consumidores ja dependem."""
     _build_parser().parse_args(argv)
-    rc, to_flip, _ = run(argv)
+    try:
+        rc, to_flip, _ = run(argv)
+    except es.Recusa as exc:  # run() ja trata; o main e ponto de entrada (6.1)
+        print(f"{exc.mensagem()} Nada foi gravado.", file=sys.stderr)
+        return 1
     if rc != 0:
         return rc
     return 2 if to_flip else 0

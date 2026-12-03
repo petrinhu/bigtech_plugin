@@ -21,20 +21,21 @@ mensagem, por isso este arquivo nao emite CRIAR nem STALENESS.
 Config opcional `.tab-staleness.json` na raiz: {"off": true} desliga o
 gatilho 4. Defaults: horas_sessao 2.
 
-Estado do carimbo (CONS-14B): diretorio `$XDG_RUNTIME_DIR/bigtech_tab_sessao`
-ou, na falta dele, `~/.cache/bigtech_tab_sessao`, modo 0700. Symlink e
-diretorio de outro dono sao recusados: nada e gravado (fail-open).
+Toda E/S passa pelo modulo es_confinada (SEC-ES1): o estado vive na raiz
+`bigtech_tab_sessao` (XDG_RUNTIME_DIR ou ~/.cache, modo 0700, dono do usuario) e
+o repo e lido pela raiz worktree. Link, FIFO ou arquivo grande viram recusa:
+nada e lido nem gravado nesse caminho, e o hook avisa em additionalContext.
 
 A skill /bigtech:tab_pendencias so e iniciada pela THREAD PRINCIPAL (agents nao
 tem a ferramenta Skill). Este hook apenas lembra; nunca reordena a tabela.
 
 Saida: JSON com hookSpecificOutput.additionalContext quando dispara; nada caso
-contrario. Fail-open: qualquer erro -> exit 0 sem avisar (nunca bloqueia).
+contrario. Fail-open: nunca bloqueia (exit 0 sempre). Modulo de E/S ausente:
+hook inerte, com aviso em additionalContext.
 """
 import json
 import os
 import re
-import stat
 import sys
 import time
 
@@ -49,6 +50,19 @@ DEFAULTS = {"off": False, "horas_sessao": 2}
 
 MODO_ENV = "BIGTECH_TAB_REMINDER"
 
+# Modulo de E/S confinada (SEC-ES1). O hook fica em hooks/; o modulo, em
+# skills/tab_pendencias/tools/ (caminho relativo a este arquivo, nunca ao cwd).
+_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "skills", "tab_pendencias", "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+try:
+    import es_confinada as es
+    import git_cru
+    _ES_OK = True
+except ImportError:
+    _ES_OK = False
+
 
 def modo_operacao():
     """auto (default) | full | off (nao emite nada deste hook)."""
@@ -56,217 +70,174 @@ def modo_operacao():
     return v if v in ("auto", "full", "off") else "auto"
 
 
+def _fechar(r):
+    r.worktree.fechar()
+    r.gitdir.fechar()
+    r.commondir.fechar()
+
+
+def _nota_recusa(exc):
+    """additionalContext curto e factual para uma recusa (nunca o alvo do link)."""
+    return (f"tab_pendencias: {exc.rel} recusado ({exc.motivo}); sinais deste repo "
+            "suspensos nesta sessao.")
+
+
 # ----------------------------- config ---------------------------------------
 
 def carregar_config(raiz):
-    """Defaults + merge raso do .tab-staleness.json (tolerante a lixo)."""
+    """Defaults + merge raso do .tab-staleness.json (tolerante a lixo).
+
+    Repo ausente ou nao verificavel: defaults (o hook nao tem repo para ler).
+    Arquivo recusado (link, FIFO, grande, sem permissao): es.Recusa atravessa e
+    avaliar_userprompt devolve a nota; o arquivo nunca e lido por fora da raiz."""
     cfg = dict(DEFAULTS)
     try:
-        with open(os.path.join(raiz, CONFIG_FILE), encoding="utf-8") as fh:
-            bruto = json.load(fh)
-        if isinstance(bruto, dict):
-            for k in DEFAULTS:
-                if k in bruto:
-                    cfg[k] = bruto[k]
-    except Exception:
-        pass
+        r = git_cru.raizes(raiz)
+    except git_cru.GitCruErro:
+        return cfg
+    try:
+        texto = es.ler_texto(r.worktree, CONFIG_FILE, teto=es.TETOS["config"])
+    finally:
+        _fechar(r)
+    if texto is None:
+        return cfg
+    try:
+        bruto = json.loads(texto)
+    except ValueError:
+        return cfg
+    if isinstance(bruto, dict):
+        for k in DEFAULTS:
+            if k in bruto:
+                cfg[k] = bruto[k]
     return cfg
 
 
 # --------------------------- tempo de sessao --------------------------------
 
-def default_state_dir():
-    """Diretorio de estado do carimbo, PRIVADO DO USUARIO. Nunca o tempdir.
-
-    /tmp e compartilhado entre usuarios; um nome fixo ali permite ataque por
-    symlink. Ordem: `$XDG_RUNTIME_DIR` (ja e por usuario) e, se ausente,
-    `~/.cache`. Devolve None se nao ha HOME absoluto (fail-open, nao grava).
-    """
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime and os.path.isdir(runtime):
-        return os.path.join(runtime, STATE_DIRNAME)
-    home = os.path.expanduser("~")
-    if not home or not os.path.isabs(home):
-        return None
-    return os.path.join(home, ".cache", STATE_DIRNAME)
+def _raiz_estado(criar):
+    """Raiz de estado do carimbo (es.raiz_estado): None se ausente e criar=False."""
+    return es.raiz_estado(STATE_DIRNAME, criar=criar)
 
 
-def _modo_posix():
-    """Bits de modo POSIX (dono/grupo/outros) so existem fora do Windows.
-    No Windows o os.stat devolve 0o777 e o bit de grupo nao diz nada (CONS-R11)."""
-    return hasattr(os, "getuid")
-
-
-def _dono_e_proprio(st):
-    return not _modo_posix() or st.st_uid == os.getuid()
-
-
-def verificar_diretorio_privado(base):
-    """True se `base` existe, nao e symlink, e do usuario, sem escrita de
-    grupo/outros (so onde o modo POSIX existe). Nunca cria nada e nunca
-    segue symlink (lstat)."""
-    try:
-        st = os.lstat(base)
-    except OSError:
-        return False
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        return False
-    if not _dono_e_proprio(st):
-        return False
-    return not (_modo_posix() and st.st_mode & 0o022)
-
-
-def garantir_diretorio_privado(base):
-    """Cria `base` com 0700 se faltar; se ja existir e for do usuario, fecha
-    permissao de grupo/outros. Levanta PermissionError (symlink, nao-diretorio
-    ou dono alheio). Nunca segue symlink."""
-    try:
-        os.makedirs(base, mode=0o700)
-    except FileExistsError:
-        pass  # symlink pendurado ou arquivo: a conferencia abaixo recusa
-    st = os.lstat(base)
-    if stat.S_ISLNK(st.st_mode):
-        raise PermissionError("estado: diretorio e symlink; recusado")
-    if not stat.S_ISDIR(st.st_mode):
-        raise PermissionError("estado: caminho nao e diretorio; recusado")
-    if not _dono_e_proprio(st):
-        raise PermissionError("estado: diretorio pertence a outro usuario")
-    if _modo_posix() and st.st_mode & 0o077:
-        os.chmod(base, 0o700)  # e nosso: fecha o modo
-    return base
-
-
-def _base_para_escrita(state_dir=None):
-    base = state_dir or default_state_dir()
-    if not base:
-        return None
-    try:
-        return garantir_diretorio_privado(base)
-    except OSError:
-        return None
-
-
-def _base_para_leitura(state_dir=None):
-    base = state_dir or default_state_dir()
-    if not base or not verificar_diretorio_privado(base):
-        return None
-    return base
-
-
-def caminho_sessao(session_id, state_dir=None):
-    """Caminho do carimbo da sessao dentro de `state_dir` (ou do padrao), ou
-    None sem session_id. Nao cria diretorio."""
+def nome_sessao(session_id):
+    """Nome do carimbo da sessao dentro da raiz de estado, ou None sem session_id."""
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))[:128]
     if not sid:
         return None
-    base = state_dir or default_state_dir()
-    if not base:
-        return None
-    return os.path.join(base, f"{STATE_PREFIX}{sid}.json")
+    return f"{STATE_PREFIX}{sid}.json"
 
 
-def _escrever_json_seguro(path, payload):
-    """Grava JSON sem seguir symlink (O_NOFOLLOW): symlink vira OSError."""
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh)
+def caminho_sessao(session_id):
+    """Nome do carimbo (antes era o caminho; o caminho agora e da raiz confinada)."""
+    return nome_sessao(session_id)
 
 
-def carimbar_sessao(session_id, agora, state_dir=None):
+def carimbar_sessao(session_id, agora):
     """Grava {start, avisado:false} 1x por sessao (nao sobrescreve start).
-    Fail-open: diretorio recusado ou erro de IO -> nao grava, nao levanta."""
-    base = _base_para_escrita(state_dir)
-    if not base:
+    Recusa da raiz de estado atravessa (o chamador decide o aviso)."""
+    nome = nome_sessao(session_id)
+    if not nome:
         return
-    p = caminho_sessao(session_id, base)
-    if not p or os.path.lexists(p):
+    raiz = _raiz_estado(criar=True)
+    if raiz is None:
         return
     try:
-        _escrever_json_seguro(p, {"start": agora, "avisado": False})
-    except OSError:
-        pass
+        es.criar_exclusivo(raiz, nome,
+                           json.dumps({"start": agora, "avisado": False}).encode("utf-8"))
+    finally:
+        raiz.fechar()
 
 
-def ler_sessao(session_id, state_dir=None):
-    base = _base_para_leitura(state_dir)
-    if not base:
+def ler_sessao(session_id):
+    nome = nome_sessao(session_id)
+    if not nome:
         return None
-    p = caminho_sessao(session_id, base)
-    if not p or os.path.islink(p):
+    raiz = _raiz_estado(criar=False)
+    if raiz is None:
         return None
     try:
-        with open(p, encoding="utf-8") as fh:
-            d = json.load(fh)
-        return d if isinstance(d, dict) else None
-    except Exception:
+        texto = es.ler_texto(raiz, nome, teto=es.TETOS["estado"])
+    finally:
+        raiz.fechar()
+    if texto is None:
         return None
+    try:
+        d = json.loads(texto)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
 
 
-def _marcar_avisado(session_id, state_dir=None):
-    base = _base_para_leitura(state_dir)
-    if not base:
-        return
-    p = caminho_sessao(session_id, base)
-    d = ler_sessao(session_id, base)
-    if not p or d is None:
+def _marcar_avisado(session_id):
+    nome = nome_sessao(session_id)
+    d = ler_sessao(session_id)
+    if not nome or d is None:
         return
     d["avisado"] = True
-    try:
-        _escrever_json_seguro(p, d)
-    except OSError:
-        pass
-
-
-def limpar_sessoes_antigas(agora, state_dir=None):
-    """Remove carimbos velhos, so dentro de diretorio conferido e so arquivos
-    regulares (nunca symlink, nunca fora do diretorio de estado)."""
-    base = _base_para_leitura(state_dir)
-    if not base:
+    raiz = _raiz_estado(criar=False)
+    if raiz is None:
         return
     try:
-        nomes = os.listdir(base)
-    except OSError:
+        es.substituir(raiz, nome, json.dumps(d).encode("utf-8"))
+    finally:
+        raiz.fechar()
+
+
+def limpar_sessoes_antigas(agora):
+    """Remove carimbos velhos, so arquivos regulares da raiz de estado (link,
+    FIFO e pasta sao ignorados pela classe do listar; nunca saem da raiz)."""
+    raiz = _raiz_estado(criar=False)
+    if raiz is None:
         return
-    for nome in nomes:
-        if not nome.startswith(STATE_PREFIX):
-            continue
-        fp = os.path.join(base, nome)
-        try:
-            st = os.lstat(fp)
-            if not stat.S_ISREG(st.st_mode):
+    try:
+        entradas = es.listar(raiz, "") or []
+        for e in entradas:
+            if e.tipo != "arquivo" or not e.nome.startswith(STATE_PREFIX):
                 continue
-            if agora - st.st_mtime > STATE_TTL_S:
-                os.remove(fp)
-        except OSError:
-            pass
+            info = es.info(raiz, e.nome)
+            if info is not None and agora - info.mtime > STATE_TTL_S:
+                es.remover(raiz, e.nome)
+    finally:
+        raiz.fechar()
 
 
 # ------------------------------ elegibilidade -------------------------------
 
 def _cwd(data):
     cwd = (data.get("cwd") or os.getcwd() or "").strip()
-    return cwd if cwd and os.path.isdir(cwd) else None
+    return cwd or None
 
 
 def _tem(raiz, nome):
-    return os.path.isfile(os.path.join(raiz, nome))
+    """O arquivo `nome` existe como arquivo regular na worktree de `raiz`.
+    Sem repo ou repo nao verificavel: False (o hook fica inerte)."""
+    try:
+        r = git_cru.raizes(raiz)
+    except git_cru.GitCruErro:
+        return False
+    try:
+        return es.tipo(r.worktree, nome) == "arquivo"
+    finally:
+        _fechar(r)
 
 
 # ------------------------------ avaliadores ---------------------------------
 
-def avaliar_userprompt(data, agora, state_dir=None):
+def avaliar_userprompt(data, agora):
     """Gatilho 4 (tempo de sessao). O produto nao tem essa nocao."""
     if modo_operacao() == "off":
         return None
     session_id = data.get("session_id")
-    estado = ler_sessao(session_id, state_dir)
+    estado = ler_sessao(session_id)
     if estado is None or estado.get("avisado"):
         return None
     raiz = _cwd(data)
     if not raiz or not _tem(raiz, PORTE_MARKER) or not _tem(raiz, TODO_FILE):
         return None
-    cfg = carregar_config(raiz)
+    try:
+        cfg = carregar_config(raiz)
+    except es.Recusa as exc:
+        return _nota_recusa(exc)
     if cfg.get("off"):
         return None
     try:
@@ -276,7 +247,7 @@ def avaliar_userprompt(data, agora, state_dir=None):
     horas = (agora - start) / 3600.0
     if horas <= float(cfg.get("horas_sessao", DEFAULTS["horas_sessao"])):
         return None
-    _marcar_avisado(session_id, state_dir)
+    _marcar_avisado(session_id)
     return (
         "[tab_pendencias] Table hygiene reminder (once per session, with TODO.md "
         "present): in the Status column, in the commit that closes the item and "
@@ -305,17 +276,29 @@ def main():
         return 0
     if not isinstance(data, dict):
         return 0
+    if not _ES_OK:
+        # Sem o modulo de E/S nada e lido nem gravado: o hook fica inerte, e a
+        # falha de instalacao chega ao modelo (stderr com exit 0 nao chega).
+        _emitir(data.get("hook_event_name") or "SessionStart",
+                "tab_pendencias: modulo de E/S ausente; hook inativo.")
+        return 0
 
     agora = time.time()
     event = data.get("hook_event_name") or "SessionStart"
 
+    msg = None
     try:
         if event == "UserPromptSubmit":
             msg = avaliar_userprompt(data, agora)
         else:
             carimbar_sessao(data.get("session_id"), agora)
             limpar_sessoes_antigas(agora)
-            msg = None
+    except es.Recusa as exc:
+        if event == "UserPromptSubmit":
+            # UserPromptSubmit: so stderr, para nao repetir a nota a cada prompt.
+            print(f"tab_pendencias: {exc.mensagem()}", file=sys.stderr)
+        else:
+            msg = _nota_recusa(exc)
     except Exception:
         return 0
 

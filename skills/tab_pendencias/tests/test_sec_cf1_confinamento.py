@@ -360,7 +360,9 @@ def test_consumidor_reftable_nunca_vira_sucesso(tmp_path):
     assert sujo is True, "todo_intake --apply deve barrar"
 
     assert L.repo_root(str(r)) is None, "raiz nao verificavel e None, nunca um caminho"
-    assert L.git(["rev-parse", "HEAD"], cwd=str(r)) == "", "saida vazia, nunca sucesso"
+    # SEC-ES1 achado 7: a recusa PROPAGA (nunca "" = sucesso ou varredura).
+    with pytest.raises(git_cru.GitCruErro):
+        L.git(["rev-parse", "HEAD"], cwd=str(r))
 
     ok, _out = chk_frescor._git(str(r), ["rev-parse", "HEAD"], 5)
     assert ok is False

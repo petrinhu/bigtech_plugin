@@ -187,13 +187,13 @@ The files are `hooks/post-commit` (POSIX shim) + `todo_freshness.py`
 Versions the hook together with the repo and also works in the agents' worktrees. The shim
 (`post-commit`) looks for `todo_freshness.py` **one level up** from where it lives (same
 monorepo layout as `tools/hooks/` + `tools/` described above), and `todo_freshness.py` in
-turn needs `todo_lib.py` in the **same folder** as it -- that is why the Python scripts go in
+turn needs `todo_lib.py` (and its gates `git_cru.py`, `es_confinada.py`, `es_confinada_win.py`) in the **same folder** as it -- that is why the Python scripts go in
 `.githooks/` and only the shims in `.githooks/hooks/` (not both together in the same folder):
 
 ```sh
 mkdir -p .githooks/hooks
 cp tools/hooks/post-commit tools/hooks/_chain.sh .githooks/hooks/
-cp tools/todo_freshness.py tools/todo_lib.py tools/git_cru.py .githooks/
+cp tools/todo_freshness.py tools/todo_lib.py tools/git_cru.py tools/es_confinada.py tools/es_confinada_win.py .githooks/
 chmod +x .githooks/hooks/post-commit    # Unix; on Windows the exec bit does not matter
 git config core.hooksPath .githooks/hooks
 ```
