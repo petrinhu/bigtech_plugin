@@ -3,7 +3,7 @@
   origem: vault claudebrain / TOOLING.md
   sync_date: 2026-12-02
   hmac_vault_sha256: e9be6a9314e5506107263a8633ee62607c06a68c6f23279634c7487d079a1167
-  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=4 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
@@ -19,7 +19,7 @@ Hub: [[Standards]]. Siblings: [[CONTRACT]], [[TESTES]], [[AGILE]], [[DEPLOY_CHEC
 - ⬇ **download** (missing; install per the rule below)
 - ↺ **prefer** (we have the modern one; use it instead of the legacy one)
 
-Rule: the agent always uses the canonical tool for its domain whenever applicable (it does not reinvent things in raw shell). If one is missing (⬇), a general-purpose command-line tool may be installed with the command in this table, with a warning. Libraries, project dependencies, models, extensions, browsers and services only with the user's permission. If something is missing without permission, stop and say what is missing; do not proceed by workaround; never fail silently. Respect hardware limits ([[feedback_hardware_resource_limits]]) and MCP priority ([[feedback_mcp_priority]]). Heavy work (build, type checking, test suite, test browser) follows these rules:
+Rule: the agent always uses the canonical tool for its domain whenever applicable (it does not reinvent things in raw shell). If one is missing (⬇), a general-purpose command-line tool may be installed with the command in this table, with a warning. Libraries, project dependencies, models, extensions, browsers and services only with the user's permission. If something is missing without permission, stop and say what is missing; do not proceed by workaround; never fail silently. Respect hardware limits (feedback_hardware_resource_limits) and MCP priority (feedback_mcp_priority). Heavy work (build, type checking, test suite, test browser) follows these rules:
 
 - Send every heavy job through the queue, one at a time and in order of arrival, with `~/.claude/bin/pesado --teto <minutes> -- <command>`.
 - Run light work (under 1 minute and under 1 GB of memory: self-test, lint, a single-file test) outside the queue, with `taskset -c 2-15` and `nice -n 19`: it is not a heavy job, and waiting in the queue would cost more than the work itself.
@@ -251,4 +251,4 @@ Use without waste:
 ## Links
 
 - [[Standards]] · [[ORG]] · [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]] · [[AUDITORIAS]]
-- [[CLAUDE]] · [[TODO]] · [[pipeline_release_1.0]]
+- CLAUDE · TODO · [[pipeline_release_1.0]]

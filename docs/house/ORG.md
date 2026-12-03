@@ -3,7 +3,7 @@
   origem: vault claudebrain / ORG.md
   sync_date: 2026-12-02
   hmac_vault_sha256: 2a0e860605fa4314150ac8c9add0a0cf596e00b76b373a9872c5746a353bca46
-  transformacoes: T1=0 T2=1 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=0 T2=1 T3a=0 T3=0 T4=0 T5=0 T6=7 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
@@ -21,7 +21,7 @@ Whoever operates this plugin is the supreme and sovereign leader of this organiz
 
 The C-level constellation (Celso/CEO included) decides and writes the work order, but **the final word belongs to the user**. Decisions of the highest value (macro architecture, scope, stack, go/no-go, irreversible deploy, spending, any choice that is hard to reverse, and every medical/clinical decision) are ALWAYS his. He leads the teams when there is doubt or more than one option.
 
-Operational rule: when there is doubt or more than one viable option, **ask via AskUserQuestion** (recommended option first), never decide alone. The user's pending items go together in a single AskUserQuestion, with up to 4 questions and multiSelect, never as a loose text list. When he says "resolve with clevel", the C-level decides, and the decision is marked "to be ratified". Executing what the user has already asked does not require a new question; any new choice follows the user's decision rules. Details in [[user-lider-supremo]] (global memory) and in the "Regra de design 2026-05-27" of the global CLAUDE.md.
+Operational rule: when there is doubt or more than one viable option, **ask via AskUserQuestion** (recommended option first), never decide alone. The user's pending items go together in a single AskUserQuestion, with up to 4 questions and multiSelect, never as a loose text list. When he says "resolve with clevel", the C-level decides, and the decision is marked "to be ratified". Executing what the user has already asked does not require a new question; any new choice follows the user's decision rules. Details in user-lider-supremo (global memory) and in the "Regra de design 2026-05-27" of the global CLAUDE.md.
 
 ---
 
@@ -154,7 +154,7 @@ Who classifies, re-evaluates and recommends: **Cósimo (Chief of Staff)**; the u
 
 > **NEVER classify as solo:** the constellation covers the roles; the human headcount (1) does not lower the size. Floor = early. The deprecated alias `solo` normalizes to `early`, with a warning. Headcount or human capacity is an auxiliary note and does not define the size. Size by complexity/criticality/scale (anti-OE by real need, not by scarcity of people).
 
-Criticality rule: a small but critical project (health, money, PII) moves up a band in security (Narciso) and legal (Cláudio) at any size. AI rule: **AI as a central capability** (the product is AI or depends on it as its differentiator) activates Caio (CAIO) + `applied-ai-engineer` at any size; a one-off Claude integration does NOT wake the CAIO (it only uses the `claude-api` skill + `applied-ai-engineer`). Cósimo re-evaluates at each milestone and records the transitions in the [[Journal]]/eventos.
+Criticality rule: a small but critical project (health, money, PII) moves up a band in security (Narciso) and legal (Cláudio) at any size. AI rule: **AI as a central capability** (the product is AI or depends on it as its differentiator) activates Caio (CAIO) + `applied-ai-engineer` at any size; a one-off Claude integration does NOT wake the CAIO (it only uses the `claude-api` skill + `applied-ai-engineer`). Cósimo re-evaluates at each milestone and records the transitions in the Journal/eventos.
 
 ---
 
@@ -228,8 +228,8 @@ At the end of the wave, look at `/usage` by agent type. At the end of each miles
 
 ## 9. Links
 
-- [[Standards]] · [[CLAUDE]] · [[TODO]]
+- [[Standards]] · CLAUDE · TODO
 - [[pipeline_release_1.0]] · [[lideranca_pipeline_release]]
 - [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]] · [[AUDITORIAS]] · [[TOOLING]]
-- [[Projects]] · [[Areas]] · [[Resources]]
+- Projects · Areas · Resources
 - In each project, the `CLAUDE.md` at the root defines the local preferences, and the `TODO.md` at the root keeps the queue of local pending items.

@@ -3,18 +3,18 @@
   origem: vault claudebrain / CONTRACT.md
   sync_date: 2026-12-02
   hmac_vault_sha256: b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38
-  transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
 # AI Coder Contract  -  Best Practices, Architecture & Standards
 
-> **Canonical copy** at the vault root. Stable version mirrored at [[Resources/Standards/CONTRACT]].
+> **Canonical copy** at the vault root. Stable version mirrored at CONTRACT.
 
 ## Cross-references
 
 - Sibling manuals: [[AGILE]] · [[TESTES]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
-- Hub: [[Standards]] · [[CLAUDE]]
+- Hub: [[Standards]] · CLAUDE
 
 ---
 

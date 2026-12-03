@@ -134,9 +134,74 @@ def test_t1_remove_linha_com_wikilink_de_projeto_ou_area() -> None:
     assert cont["T1"] == 2
 
 
-def test_t1_preserva_wikilink_de_indice_sem_barra() -> None:
+def test_t1_wikilink_de_indice_sem_barra_vira_texto_pela_t6() -> None:
     corpo, _ = sh.aplicar_transformacoes(VAULT_EXEMPLO)
-    assert "- [[Projects]] · [[Areas]] · [[Resources]]" in corpo
+    assert "- Projects · Areas · Resources" in corpo
+    assert "[[Projects]]" not in corpo
+
+
+# T6 (CONS-10A): wikilink que nao resolve para docs/house vira texto simples.
+# Resolve = o alvo (sem ancora e sem .md) e o nome de um arquivo de DESTINOS_HOUSE.
+
+
+def test_t6_wikilink_externo_vira_o_nome_do_alvo() -> None:
+    corpo, cont = sh.aplicar_transformacoes("Ver [[TODO]] e [[CLAUDE]].\n")
+    assert corpo == "Ver TODO e CLAUDE.\n"
+    assert cont["T6"] == 2
+
+
+def test_t6_wikilink_interno_fica_como_esta() -> None:
+    entrada = "Ver [[ORG]], [[CONTRACT#secao-2]] e [[pipeline_release_1.0]].\n"
+    corpo, cont = sh.aplicar_transformacoes(entrada)
+    assert corpo == entrada
+    assert cont["T6"] == 0
+
+
+def test_t6_wikilink_com_rotulo_externo_vira_o_rotulo() -> None:
+    corpo, cont = sh.aplicar_transformacoes("Veja [[TODO|lista de pendencias]].\n")
+    assert corpo == "Veja lista de pendencias.\n"
+    assert cont["T6"] == 1
+
+
+def test_t6_wikilink_com_rotulo_interno_fica() -> None:
+    entrada = "Veja [[ORG|a governanca]].\n"
+    corpo, cont = sh.aplicar_transformacoes(entrada)
+    assert corpo == entrada
+    assert cont["T6"] == 0
+
+
+def test_t6_alvo_com_pasta_vira_so_o_nome_sem_o_caminho() -> None:
+    corpo, _ = sh.aplicar_transformacoes("Ver [[Resources/Standards/AGILE]] e [[Journal/daily|diario]].\n")
+    assert corpo == "Ver AGILE e diario.\n"
+    assert "Resources" not in corpo
+    assert "Journal" not in corpo
+
+
+def test_t6_wikilink_em_tabela_com_pipe_escapado_vira_rotulo() -> None:
+    corpo, cont = sh.aplicar_transformacoes("| [[TODO\\|lista]] |\n")
+    assert corpo == "| lista |\n"
+    assert cont["T6"] == 1
+
+
+def test_t6_nao_mexe_em_codigo_inline_nem_em_bloco_cercado() -> None:
+    entrada = "Exemplo `[[X]]` e\n```cpp\n[[nodiscard]]\n```\n"
+    corpo, cont = sh.aplicar_transformacoes(entrada)
+    assert corpo == entrada
+    assert cont["T6"] == 0
+
+
+def test_t6_roda_antes_do_nome_privado_entao_o_nome_nao_escapa() -> None:
+    termos = sh.Termos(privados=frozenset({"alvo" + "secreto"}))
+    corpo, cont = sh.aplicar_transformacoes("Ver [[alvo" + "secreto]].\n", termos)
+    assert "alvo" + "secreto" not in corpo
+    assert "[[" not in corpo
+    assert cont["T6"] == 1
+
+
+def test_t6_embed_externo_vira_so_o_nome() -> None:
+    corpo, cont = sh.aplicar_transformacoes("![[TODO]]\n")
+    assert corpo == "TODO\n"
+    assert cont["T6"] == 1
 
 
 def test_t2_troca_linha_de_autoridade_pessoal_pelo_paragrafo_padrao() -> None:
@@ -211,7 +276,7 @@ def test_t5_nao_mexe_em_url_ancora_nem_caminho_absoluto_nem_esquema() -> None:
 
 
 def test_t5_nao_mexe_em_wikilink() -> None:
-    entrada = "Indice: [[Projects]] e [[ORG]].\n"
+    entrada = "Indice: [[ORG]].\n"
     corpo, cont = sh.aplicar_transformacoes(entrada)
     assert corpo == entrada
     assert cont["T5"] == 0
@@ -226,10 +291,12 @@ def test_nome_do_claude_do_vault_no_plugin_nao_e_claude_md() -> None:
 
 
 def test_corpo_sem_transformacao_e_byte_identico_ao_vault() -> None:
-    limpo = "# Titulo\n\nParagrafo com [[Projects]] e `[[nodiscard]]`.\n"
+    limpo = "# Titulo\n\nParagrafo com [[ORG]] e `[[nodiscard]]`.\n"
     corpo, cont = sh.aplicar_transformacoes(limpo)
     assert corpo == limpo
-    assert cont == {"T1": 0, "T2": 0, "T3a": 0, "T3": 0, "T4": 0, "T5": 0, "R1": 0, "R2": 0}
+    assert cont == {
+        "T1": 0, "T2": 0, "T3a": 0, "T3": 0, "T4": 0, "T5": 0, "T6": 0, "R1": 0, "R2": 0,
+    }
 
 
 def test_gerar_manual_e_deterministico() -> None:

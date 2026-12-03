@@ -18,6 +18,12 @@ por id (T1, T2, ...) no cabecalho gerado e na tabela do README.
   T5 link-externo     : link markdown relativo cujo alvo nao existe em docs/house
                         vira so o nome do arquivo, sem link (marca "link-externo",
                         separada das de privacidade).
+  T6 wikilink-externo : `[[Alvo]]`, `[[Alvo|rotulo]]` e `![[Alvo]]` cujo alvo nao resolve
+                        para um arquivo de docs/house viram texto simples: o rotulo, se
+                        houver, ou so o nome do alvo (sem pasta, ancora ou .md). Os que
+                        resolvem ficam. Nao mexe em codigo (span entre crases e bloco
+                        cercado: `[[nodiscard]]` e exemplo de C++, nao link). Roda antes
+                        de R1..R3, para que um nome privado nao escape como texto.
   R1 nome em caminho  : Projects/NOME, Areas/NOME ou ~/NOME vira {{PROJETO_PRIVADO}}
                         (NOME: pastas do vault ou termos_privados.txt, sem as publicas).
   R2 nome em prosa    : so termos de termos_privados.txt, com fronteira de palavra.
@@ -95,6 +101,9 @@ DESTINOS_HOUSE: frozenset[str] = frozenset(
     {f"{nome_destino(n)}.md" for n in MANUAIS} | {"README.md"}
 )
 
+# Nomes (sem .md) que um wikilink pode resolver dentro de docs/house (T6).
+NOMES_HOUSE: frozenset[str] = frozenset(n[: -len(".md")] for n in DESTINOS_HOUSE)
+
 # Saidas em ingles (DA-72): o sync grava em ingles qualquer que seja a lingua da fonte.
 FRASE_PRECEDENCIA_LONGA = (
     "The user's instructions (the global CLAUDE.md and the project's, and the rules "
@@ -142,6 +151,13 @@ RE_T4 = re.compile(
 # Link markdown [texto](alvo); wikilink [[X]] fica de fora pelo lookbehind.
 RE_T5 = re.compile(r"(?<!\[)\[([^\[\]\n]*)\]\(([^)\s]+)\)")
 RE_ESQUEMA = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+# Wikilink [[alvo]], [[alvo|rotulo]] ou embed ![[alvo]], sem colchetes no meio.
+RE_WIKILINK = re.compile(r"(!?)\[\[([^\[\]\n]+)\]\]")
+# Separador de alias: `|` ou `\|` (o escapado aparece dentro de tabela markdown).
+RE_ALIAS = re.compile(r"\\?\|")
+# Span de codigo inline (com crases) e cerca de bloco de codigo.
+RE_SPAN_CODIGO = re.compile(r"(`[^`\n]*`)")
+RE_CERCA = re.compile(r"^\s*(```|~~~)")
 RE_LINHA_README = re.compile(
     r"^\| ([^|\s]+\.md) \| `[^`]*` \| `([0-9a-f]{64})` \|", re.MULTILINE
 )
@@ -199,6 +215,56 @@ def _t5(corpo: str) -> tuple[str, int]:
     return RE_T5.sub(troca, corpo), contagem
 
 
+def _alvo_interno(alvo: str) -> bool:
+    """True quando o alvo do wikilink resolve dentro de docs/house. `[[#ancora]]` aponta
+    para a propria nota, entao fica. Resolve = nome do arquivo sem .md e sem ancora."""
+    base = alvo.split("#", 1)[0].strip()
+    if base == "":
+        return True
+    return base.removesuffix(".md") in NOMES_HOUSE
+
+
+def _texto_do_wikilink(conteudo: str) -> str:
+    """Texto que substitui um wikilink externo: o rotulo, ou so o nome do alvo.
+
+    Nunca devolve pasta: `Resources/Standards/AGILE` vira `AGILE`. Isso impede que o
+    caminho do vault saia no manual publicado.
+    """
+    partes = RE_ALIAS.split(conteudo, maxsplit=1)
+    if len(partes) == 2 and partes[1].strip():
+        return partes[1].strip()
+    alvo = partes[0].split("#", 1)[0].strip().rstrip("/")
+    return posixpath.basename(alvo).removesuffix(".md")
+
+
+def _t6(corpo: str) -> tuple[str, int]:
+    """Wikilink para fora de docs/house vira texto. Pula blocos cercados e spans de crase."""
+    contagem = 0
+
+    def troca(m: re.Match[str]) -> str:
+        nonlocal contagem
+        conteudo = m.group(2)
+        if _alvo_interno(RE_ALIAS.split(conteudo, maxsplit=1)[0]):
+            return m.group(0)
+        contagem += 1
+        return _texto_do_wikilink(conteudo)
+
+    saida: list[str] = []
+    dentro_de_cerca = False
+    for linha in corpo.splitlines(keepends=True):
+        if RE_CERCA.match(linha):
+            dentro_de_cerca = not dentro_de_cerca
+            saida.append(linha)
+            continue
+        if dentro_de_cerca:
+            saida.append(linha)
+            continue
+        for i, trecho in enumerate(RE_SPAN_CODIGO.split(linha)):
+            # split com grupo de captura: indices impares sao os spans de crase.
+            saida.append(trecho if i % 2 else RE_WIKILINK.sub(troca, trecho))
+    return "".join(saida), contagem
+
+
 @dataclass(frozen=True)
 class Transformacao:
     id: str
@@ -218,6 +284,12 @@ TRANSFORMACOES: tuple[Transformacao, ...] = (
         "T5",
         "link markdown para fora de docs/house vira o nome do arquivo, sem link",
         _t5,
+        marca="link-externo",
+    ),
+    Transformacao(
+        "T6",
+        "wikilink para fora de docs/house vira o rotulo ou o nome do alvo",
+        _t6,
         marca="link-externo",
     ),
 )

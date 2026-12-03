@@ -40,8 +40,11 @@ Each file starts with an HTML comment block (`docs/house sync`) that holds the o
 | T3 | A path that starts at the user root (the prefix mounted in the script) becomes `<local path removed>`. |
 | T4 | In the line "- Dominio previsto em producao:" (or "- Planned production domain:"), the value becomes `{{DOMINIO_PRODUCAO}}`. |
 | T5 | A relative markdown link whose target does not exist in `docs/house` (marked `link-externo`, kept apart from the privacy marks) becomes just the file name, without a link. Example: a link to a file outside this folder becomes its name as plain text. |
+| T6 | A wikilink whose target does not resolve to a file in `docs/house` (marked `link-externo`, CONS-10A) becomes plain text: the alias (label) when there is one, otherwise the target name, without folder, anchor or `.md`. A wikilink that resolves to a file in this folder stays as it is. Code (inline spans between backticks and fenced blocks) is not touched. |
 
-No transformation changes the text content. T5 only removes the link to targets outside `docs/house`. Wikilinks `[[X]]` of other kinds, URLs, anchors and links to files in this folder stay as they are in the vault.
+Why the wikilinks to targets outside the folder used to stay: T6 did not exist yet. Those targets (PARA folders, memory notes, the vault's TODO and CLAUDE) do not exist in the plugin, so an Obsidian link would point to nothing here. T6 keeps only the readable text, and the output never contains the vault path: it is the name or the label. Wikilinks in code are not links, so they stay (for example the C++ attribute `[[nodiscard]]`).
+
+No transformation changes the text content, except T5 and T6, which turn a link into its text. URLs, anchors, links to files in this folder and wikilinks that resolve here stay as they are in the vault.
 
 Vault path for the local `--check`: `--vault`, then the `BIGTECH_VAULT` variable, then the local file `~/.config/bigtech/vault_path` (one line, outside the repo).
 
@@ -53,16 +56,16 @@ Vault path for the local `--check`: `--vault`, then the `BIGTECH_VAULT` variable
 <!-- sync:tabela inicio -->
 | File | hmac_vault_sha256 (local key) | sha256_transformed_body | Transformations applied |
 |---|---|---|---|
-| CONTRACT.md | `b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38` | `e181016eb80fb244b63d260b7483d4fbc0062574cbce38fb8d6f1eaf6909bf9a` | T1 |
-| TESTES.md | `dd97cea88d0a1e63be3733c1f949089ae9e100b0adc1109c62566fa099c06c9b` | `2cf55251e5256b7c4bb5808a1dd8a881271ad4a69242c018a1736e0630bca5cd` | T1 |
-| TOOLING.md | `e9be6a9314e5506107263a8633ee62607c06a68c6f23279634c7487d079a1167` | `b47f962a438b4f078e327d3858f3a8598b4ffa1d3b10cf844d1b6e3a522c614a` | none |
-| pipeline_release_1.0.md | `f8021fa8b8a573b3f17570bcc94d24b10be4e009a2ae86762fdabdb55b49e8f0` | `457462255b5206304f1ce13cffc3735fcf64676dee52e13916d2d0379306a31a` | none |
-| DEPLOY_CHECKLIST.md | `5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b` | `58cc94da30337e0897b329d59b2e8f73ffa788f1c82c810f544ade7dca177527` | T1 |
-| lideranca_pipeline_release.md | `5cc0c2094619f93ca840129448c63d45f229ad3c6d9b56398cd28c8ceaff021f` | `f7088e277848e3c52097e0bbe4ad1076ebd9e44823fcb35277c5dcbbd25ad780` | none |
-| ORG.md | `2a0e860605fa4314150ac8c9add0a0cf596e00b76b373a9872c5746a353bca46` | `114d1b431ef210bdfde615e97799261cc8b7938dd61d61417321146732ad6e23` | T2 |
-| Standards.md | `95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6` | `ed770974330002a14f1c49577cc74257433e5f801cf8b53fe1160558e9eec140` | T1 |
-| AGILE.md | `f057cc00600afed8d4d5abf24aa09cdf21d57626c59c2714a78b017879513010` | `3868df6b792943b9919209c83ee3976189d594f19d2f052cfe37542444266c48` | T1 |
-| AUDITORIAS.md | `93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f` | `13016b9511f7c60b94d13ca88d65d4f0b166f546d0c6fd7649d52804ff64f4e0` | T1 |
+| CONTRACT.md | `b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38` | `c031468060f9b8e8c112fc770d68efaa5064ed60c8b6b5a28ba7a2494d83aabb` | T1, T6 |
+| TESTES.md | `dd97cea88d0a1e63be3733c1f949089ae9e100b0adc1109c62566fa099c06c9b` | `16e412d1a47521bfe35065811428f9af72beb66d7f5afca86ccea21faf52cb6d` | T1, T6 |
+| TOOLING.md | `e9be6a9314e5506107263a8633ee62607c06a68c6f23279634c7487d079a1167` | `61bccdce930bbb7780d3fbae53c9ba0bb10530378e2b8121c2c52c9b13ad6fbb` | T6 |
+| pipeline_release_1.0.md | `f8021fa8b8a573b3f17570bcc94d24b10be4e009a2ae86762fdabdb55b49e8f0` | `78205147e94cb03fb26cfca30bf22d70e3991222131929aad3ba89489e6f7c5e` | T6 |
+| DEPLOY_CHECKLIST.md | `5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b` | `0619b2a639af60214783466d4571df91da7088f161252559168f3811b09828ca` | T1, T6 |
+| lideranca_pipeline_release.md | `5cc0c2094619f93ca840129448c63d45f229ad3c6d9b56398cd28c8ceaff021f` | `7ac3fe6bcf8dcf4d47b089ec00a1195e9f846d1d194860da74da39b70bc1f393` | T6 |
+| ORG.md | `2a0e860605fa4314150ac8c9add0a0cf596e00b76b373a9872c5746a353bca46` | `617a81b67abc95b223b21ed4978f6ae84150f256ce3f02f6ecdb28580ba6f4f6` | T2, T6 |
+| Standards.md | `95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6` | `8f4b123d09fb2cb53df818c37f59e465fafe8c098fca572aaa663f789e2bd3a3` | T1, T6 |
+| AGILE.md | `f057cc00600afed8d4d5abf24aa09cdf21d57626c59c2714a78b017879513010` | `6533c5eee3db9a31437345c3c2238b384272a4f3d125ae6119848dd2dffdd57c` | T1, T6 |
+| AUDITORIAS.md | `93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f` | `f1b989149a2f3e759379eaac12bfd7aa83263c8c3ed607d01e6e66d1b6b6e779` | T1, T6 |
 | audit-seo.md | `43d64f35b92ca5aeb28f32baaf3e153275faa9bf6686011a97c8cafd6ecbb946` | `f78703b12f9c4d1d1b6ec4a4f9f3b4dc57fcffe40074f0faeb5bf5c8450e17d3` | T4 |
 | CLAUDE-vault.md | `e4670d5d88fdede3bf0051b1e32cc92b6e760c238843e094253968b69381a9dd` | `669b019a07890fdd97028690f98b4c5153eb952eb9a3b50ed269f93f78b6b777` | T3a, T5 |
 <!-- sync:tabela fim -->

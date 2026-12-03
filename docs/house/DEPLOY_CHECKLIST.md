@@ -3,18 +3,18 @@
   origem: vault claudebrain / DEPLOY_CHECKLIST.md
   sync_date: 2026-12-02
   hmac_vault_sha256: 5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b
-  transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
 # DEPLOY CHECKLIST  -  Irreversible Changes in Production
 
-> **Canonical copy** at the vault root (executive summary of the 7 phases). Stable version mirrored at [[Resources/Standards/DEPLOY_CHECKLIST]]. Full executable version (sub-checklists, example commands, status table) at `~/.claude/templates/deploy-checklist.md`: a normative cross-project directive described in `~/.claude/docs/deploy-irreversivel.md`.
+> **Canonical copy** at the vault root (executive summary of the 7 phases). Stable version mirrored at DEPLOY_CHECKLIST. Full executable version (sub-checklists, example commands, status table) at `~/.claude/templates/deploy-checklist.md`: a normative cross-project directive described in `~/.claude/docs/deploy-irreversivel.md`.
 
 ## Cross-references
 
 - Sibling manuals: [[CONTRACT]] · [[TESTES]] · [[AUDITORIAS]] · [[AGILE]]
-- Hub: [[Standards]] · [[CLAUDE]]
+- Hub: [[Standards]] · CLAUDE
 - Mandatory pre-deploy: run [[TESTES]] T8 (gitleaks/secrets) + T10 (SQL Injection) + T12 (CVEs)
 
 ---

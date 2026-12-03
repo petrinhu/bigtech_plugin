@@ -3,7 +3,7 @@
   origem: vault claudebrain / pipeline_release_1.0.md
   sync_date: 2026-12-02
   hmac_vault_sha256: f8021fa8b8a573b3f17570bcc94d24b10be4e009a2ae86762fdabdb55b49e8f0
-  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=3 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
@@ -487,4 +487,4 @@ What each phase produces is in the phase section (0 to 12). Use the size, that i
 
 - [[ORG]] (constellation, RACI, pending items) · [[lideranca_pipeline_release]] (C-level theory)
 - [[Standards]] · [[CONTRACT]] · [[TESTES]] · [[AGILE]] · [[DEPLOY_CHECKLIST]] · [[AUDITORIAS]]
-- [[CLAUDE]] · [[TODO]] · [[Projects]]
+- CLAUDE · TODO · Projects

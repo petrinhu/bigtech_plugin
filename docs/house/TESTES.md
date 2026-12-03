@@ -3,18 +3,18 @@
   origem: vault claudebrain / TESTES.md
   sync_date: 2026-12-02
   hmac_vault_sha256: dd97cea88d0a1e63be3733c1f949089ae9e100b0adc1109c62566fa099c06c9b
-  transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 R1=0 R2=0
+  transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
 # Complete Guide to Testing, Quality and Auditing
 
-> **Canonical copy** at the vault root. Stable version mirrored at [[Resources/Standards/TESTES]].
+> **Canonical copy** at the vault root. Stable version mirrored at TESTES.
 
 ## Cross-references
 
 - Sibling manuals: [[CONTRACT]] · [[AGILE]] · [[AUDITORIAS]] · [[DEPLOY_CHECKLIST]]
-- Hub: [[Standards]] · [[CLAUDE]]
+- Hub: [[Standards]] · CLAUDE
 
 ---
 
