@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from tab_helpers import ENV_GIT_TESTE
+from tab_helpers import ENV_GIT_TESTE, versao_git
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.normpath(os.path.join(TESTS, "..", "tools"))
@@ -313,6 +313,7 @@ def test_gate_fora_de_repo_continua_liberando(tmp_path):
     assert "gate disabled" in res.stderr
 
 
+@pytest.mark.skipif(versao_git() < (2, 45), reason="extensions.refStorage (reftable) entrou no git 2.45; o debian:12 tem 2.39")
 def test_gate_repo_normal_com_travessao_continua_bloqueando(tmp_path):
     r = _repo_reftable(tmp_path / "n", com_travessao=True)
     (r / ".git" / "reftable").rmdir()

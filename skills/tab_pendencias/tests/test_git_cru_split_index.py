@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 import pytest
-from tab_helpers import ENV_GIT_TESTE, git_init_isolado
+from tab_helpers import ENV_GIT_TESTE, git_init_isolado, versao_git
 
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "tools")
@@ -161,6 +161,7 @@ def test_skip_hash_index_zerado_sem_split_nao_recusa(tmp_path):
     assert len(git_cru.entradas_indice(str(repo))) == 2
 
 
+@pytest.mark.skipif(versao_git() < (2, 40), reason="index.skipHash entrou no git 2.40; o debian:12 tem 2.39 (CI da v2.3.14)")
 def test_skip_hash_com_split_recusa_no_gate_e_no_staged(tmp_path):
     """index.skipHash + split grava hash zero: o git_cru recusa. Gate e
     staged_vs_head tem de recusar, nunca devolver resultado sobre o lixo do git."""
@@ -402,6 +403,7 @@ def _versao_do_indice(caminho):
     return int.from_bytes(dados[4:8], "big"), dados
 
 
+@pytest.mark.skipif(versao_git() < (2, 40), reason="index.skipHash entrou no git 2.40; o debian:12 tem 2.39 (CI da v2.3.14)")
 def test_skip_hash_com_split_mensagem_nova_e_acionavel(tmp_path):
     """CISO F3.1: a recusa diz o que desligar e como refazer o indice."""
     repo = _repo_dividido(tmp_path / "r", 4, ("index.skipHash", "true"))
@@ -414,6 +416,7 @@ def test_skip_hash_com_split_mensagem_nova_e_acionavel(tmp_path):
     assert "extensao link" not in msg
 
 
+@pytest.mark.skipif(versao_git() < (2, 40), reason="index.skipHash entrou no git 2.40; o debian:12 tem 2.39 (CI da v2.3.14)")
 def test_nao_regressao_feature_manyfiles(tmp_path):
     """feature.manyFiles liga index v4 + skipHash: tem de ler sem recusa."""
     repo = _repo_simples(tmp_path / "r", "a.txt", "b.txt")

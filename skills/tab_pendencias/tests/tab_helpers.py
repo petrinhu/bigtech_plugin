@@ -79,3 +79,17 @@ def _sonda_symlink():
 
 SYMLINK_OK = _sonda_symlink()
 
+
+
+def versao_git():
+    """(maior, menor) do git instalado; (0, 0) se nao der para ler.
+
+    Usada para pular, por nome, testes de recursos que so existem em git novo:
+    index.skipHash (git 2.40) e extensions.refStorage/reftable (git 2.45).
+    Fontes: https://lore.kernel.org/git/ (patch index.skipHash, 2022) e
+    https://www.kernel.org/pub/software/scm/git/docs/RelNotes/2.45.0.adoc.
+    """
+    import re
+    saida = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout
+    m = re.search(r"(\d+)\.(\d+)", saida)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
