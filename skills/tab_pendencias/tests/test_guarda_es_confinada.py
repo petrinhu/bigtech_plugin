@@ -350,11 +350,9 @@ _PENDENTE = {
     "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
     "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
     "skills/tab_pendencias/tools/intake_journal.py": 13,
-    "skills/tab_pendencias/tools/session_signals.py": 4,
     "skills/tab_pendencias/tools/todo_audit.py": 9,
     "skills/tab_pendencias/tools/todo_fix.py": 9,
     "skills/tab_pendencias/tools/todo_intake.py": 15,
-    "skills/tab_pendencias/tools/todo_lib.py": 3,
     "skills/tab_pendencias/tools/todo_migrate_inbox.py": 9,
     "skills/tab_pendencias/tools/wsjf.py": 3,
 }
