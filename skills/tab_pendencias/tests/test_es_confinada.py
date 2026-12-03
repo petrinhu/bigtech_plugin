@@ -33,8 +33,9 @@ def ambiente(tmp_path, monkeypatch):
     HOME, USERPROFILE e XDG_RUNTIME_DIR apontam para dentro do tmp_path."""
     casa = tmp_path / "casa"
     casa.mkdir()
-    monkeypatch.setenv("HOME", str(casa))
-    monkeypatch.setenv("USERPROFILE", str(casa))
+    # Perfil = tmp_path, que contem casa e o temp da sombra (W1 no nt, 6.3).
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(casa / "run"))
     monkeypatch.setattr(es, "TRILHA", None)
     tmpdir = tmp_path / "tmpdir"  # sombras (mkdtemp) ficam dentro do tmp_path
@@ -821,3 +822,9 @@ def test_replace_nt_repete_so_em_permissao_e_sobe_o_resto(tmp_path, monkeypatch)
     with pytest.raises(FileNotFoundError):
         es._replace_nome(cad, "a", "b")
     assert len(chamadas) == 1
+
+
+def test_ambiente_perfil_contem_o_temp_da_sombra(ambiente):
+    """Causa do 'modo' no [sombra] no NT (CI be66ccb): W1 exige que o temp da sombra
+    esteja dentro do perfil. O fixture tem de honrar isso, como o Windows real."""
+    assert es._no_perfil(tempfile.gettempdir(), es._perfil_canonico())
