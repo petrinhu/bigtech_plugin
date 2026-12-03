@@ -275,7 +275,8 @@ def raiz_do_repo(file_path: str):
     es.procurar_acima); Recusa propaga."""
     if not file_path:
         return None
-    return es.procurar_acima(os.path.dirname(os.path.abspath(file_path)), ".git")
+    # caminho fisico (realpath), como o git: symlink no file_path nao pode esconder o repo
+    return es.procurar_acima(os.path.dirname(es.caminho_canonico(file_path)), ".git")
 
 
 def decidir(file_path: str, publico=None, rel=None):
