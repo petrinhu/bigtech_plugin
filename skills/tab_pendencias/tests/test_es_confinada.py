@@ -249,9 +249,8 @@ def test_ausente_e_none_nao_recusa(ambiente):
 @pytest.mark.parametrize("rel", ["/abs.md", "a//b.md", "a/./b.md", "a/../b.md",
                                  "a\\b.md", "a\x00b.md", "C:x.md", "a/"])
 def test_rel_invalido_e_recusado_como_nome(ambiente, rel):
-    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-        with pytest.raises(es.Recusa) as info:
-            es.ler_rastreado(w, rel, teto=10)
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_rastreado(w, rel, teto=10)
     assert info.value.motivo == "nome"
 
 
@@ -274,9 +273,8 @@ def test_componente_255_passa_e_256_recusa(ambiente):
 
 
 def test_rel_fora_do_registro_e_recusado(ambiente):
-    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-        with pytest.raises(es.Recusa) as info:
-            es.ler_texto(w, "qualquer.txt", teto=10)
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_texto(w, "qualquer.txt", teto=10)
     assert info.value.motivo == "fora_da_raiz"
 
 
@@ -325,9 +323,8 @@ def test_hard_link_recusa_leitura_e_substituicao_quebra_o_vinculo(ambiente):
 
 def test_utf8_invalido_e_recusado(ambiente):
     (ambiente["repo"] / "TODO.md").write_bytes(b"\xff\xfe")
-    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-        with pytest.raises(es.Recusa) as info:
-            es.ler_texto(w, "TODO.md", teto=1 << 20)
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_texto(w, "TODO.md", teto=1 << 20)
     assert info.value.motivo == "nao_utf8"
 
 
@@ -336,9 +333,9 @@ def test_utf8_invalido_e_recusado(ambiente):
 def test_erro_de_e_s_vira_recusa_com_errno(ambiente):
     (ambiente["repo"] / "TODO.md").chmod(0)
     try:
-        with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-            with pytest.raises(es.Recusa) as info:
-                es.ler_texto(w, "TODO.md", teto=1 << 20)
+        with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, \
+                pytest.raises(es.Recusa) as info:
+            es.ler_texto(w, "TODO.md", teto=1 << 20)
         assert info.value.motivo == "erro_es"
     finally:
         (ambiente["repo"] / "TODO.md").chmod(0o644)
@@ -404,9 +401,8 @@ def test_garantir_pasta_cria_e_recusa_pai_link(ambiente):
         _limpa(commondir / "tab-pendencias")
         os.symlink(str(fora / "inbox"), str(commondir / "tab-pendencias"),
                    target_is_directory=True)
-        with es.raiz_de_repo(str(commondir), "commondir") as c:
-            with pytest.raises(es.Recusa) as info:
-                es.garantir_pasta(c, "tab-pendencias/intake-journal")
+        with es.raiz_de_repo(str(commondir), "commondir") as c, pytest.raises(es.Recusa) as info:
+            es.garantir_pasta(c, "tab-pendencias/intake-journal")
         assert info.value.motivo == "link"
         assert not (fora / "inbox" / "intake-journal").exists()
 
@@ -428,7 +424,7 @@ def test_anexar_rotaciona_mantendo_o_final(ambiente):
     (repo / ".git" / "todo-freshness.log").write_bytes(b"")
     with es.raiz_de_repo(str(repo / ".git"), "gitdir") as g:
         for n in range(10):
-            es.anexar(g, "todo-freshness.log", ("linha %d\n" % n).encode(), teto_arquivo=60)
+            es.anexar(g, "todo-freshness.log", (f"linha {n}\n").encode(), teto_arquivo=60)
         conteudo = es.ler_bytes(g, "todo-freshness.log", teto=1 << 20)
     assert len(conteudo) <= 60
     assert conteudo.endswith(b"linha 9\n")
@@ -439,9 +435,9 @@ def test_trava_nao_trunca_alvo_de_link(ambiente):
     lock = repo / ".TODO.md.lock"
     os.symlink(str(fora / "segredo.txt"), str(lock))
     antes = (fora / "segredo.txt").read_bytes()
-    with es.raiz_sem_repo(str(repo)) as s, pytest.raises(es.Recusa) as info:
-        with es.Trava(s, ".TODO.md.lock", timeout=0.2):
-            pass
+    with es.raiz_sem_repo(str(repo)) as s, pytest.raises(es.Recusa) as info, \
+            es.Trava(s, ".TODO.md.lock", timeout=0.2):
+        pass
     assert info.value.motivo == "link"
     assert (fora / "segredo.txt").read_bytes() == antes
 
@@ -449,9 +445,8 @@ def test_trava_nao_trunca_alvo_de_link(ambiente):
 @pytest.mark.skipif(not POSIX, reason="flock e POSIX")
 def test_trava_exclusiva_expira_com_timeout(ambiente):
     repo = ambiente["repo"]
-    with es.raiz_sem_repo(str(repo)) as s, es.Trava(s, ".TODO.md.lock", timeout=1.0):
-        with pytest.raises(TimeoutError):
-            with es.Trava(s, ".TODO.md.lock", timeout=0.2):
+    with es.raiz_sem_repo(str(repo)) as s, es.Trava(s, ".TODO.md.lock", timeout=1.0), \
+            pytest.raises(TimeoutError), es.Trava(s, ".TODO.md.lock", timeout=0.2):
                 pass
 
 
@@ -541,9 +536,9 @@ def test_windows_directory_handle_fstat_da_pasta(ambiente):
 def test_windows_ancestral_fixado_nao_renomeavel(ambiente):
     commondir = ambiente["repo"] / ".git"
     (commondir / "tab-pendencias").mkdir()
-    with es.raiz_de_repo(str(commondir), "commondir") as c:
-        with es.Trava(c, "tab-pendencias/todo.write.lock", timeout=1.0):
-            with pytest.raises(PermissionError):
+    with es.raiz_de_repo(str(commondir), "commondir") as c, \
+            es.Trava(c, "tab-pendencias/todo.write.lock", timeout=1.0), \
+            pytest.raises(PermissionError):
                 os.rename(str(commondir / "tab-pendencias"), str(commondir / "outra"))
 
 

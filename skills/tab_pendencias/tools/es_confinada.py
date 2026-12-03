@@ -516,7 +516,13 @@ def raiz_sem_repo(pasta: str) -> Raiz:
     return _abrir_raiz(pasta, "sem_repo")
 
 
+# Conjunto fechado (decisao CISO, F1.3): as duas pastas de estado de hoje.
+_ESTADOS_PERMITIDOS = frozenset({"tab_pendencias_hook_state", "bigtech_tab_sessao"})
+
+
 def raiz_estado(nome: str, *, criar: bool) -> Raiz | None:
+    if nome not in _ESTADOS_PERMITIDOS:
+        raise _recusa("nome", "estado", nome)
     _validar_rel("estado", nome)
     base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".cache")
     caminho = os.path.join(base, nome)
