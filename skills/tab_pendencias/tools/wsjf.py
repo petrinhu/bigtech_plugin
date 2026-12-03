@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import configparser
 import functools
-import os
 import re
 from dataclasses import dataclass
+
+import es_confinada as es
+import todo_lib
 
 FIB_SCALE: tuple[int, ...] = (1, 2, 3, 5, 8, 13, 20)
 
@@ -162,6 +164,35 @@ class WsjfInputs:
     source: str = "user"
 
 
+def _ler_secao_wsjf(todo_path: str) -> tuple[str | None, float | None]:
+    """(profile, epsilon) da secao [wsjf] de `.tab_pendencias.ini` ao lado do TODO.
+
+    Leitura pela raiz do TODO (todo_lib.raiz_do_todo). O registro do SEC-ES1 so cobre
+    o ini no worktree: fora de repo a config nao e lida, e a origem diz isso. Link,
+    FIFO ou ini grande levanta es.Recusa, que segue ate o ponto de entrada.
+    """
+    raiz, _rel = todo_lib.raiz_do_todo(todo_path)
+    with raiz:
+        if raiz.tipo != "worktree":
+            return None, None
+        texto = es.ler_texto(raiz, ".tab_pendencias.ini", teto=64 << 10)
+    if texto is None:
+        return None, None
+    cp = configparser.ConfigParser()
+    ini_profile: str | None = None
+    ini_eps: float | None = None
+    try:
+        cp.read_string(texto)
+        if cp.has_section("wsjf"):
+            if cp.has_option("wsjf", "profile"):
+                ini_profile = cp.get("wsjf", "profile").strip()
+            if cp.has_option("wsjf", "comparable_epsilon"):
+                ini_eps = float(cp.get("wsjf", "comparable_epsilon"))
+    except (configparser.Error, ValueError):
+        pass  # ini mal formado: mantem o comportamento de hoje (default), sem levantar
+    return ini_profile, ini_eps
+
+
 def resolve_wsjf_config(
     *,
     profile: str | None = None,
@@ -177,19 +208,7 @@ def resolve_wsjf_config(
     ini_profile: str | None = None
     ini_eps: float | None = None
     if todo_path:
-        root = os.path.dirname(os.path.abspath(todo_path)) or "."
-        ini_path = os.path.join(root, ".tab_pendencias.ini")
-        if os.path.isfile(ini_path):
-            cp = configparser.ConfigParser()
-            try:
-                cp.read(ini_path, encoding="utf-8")
-                if cp.has_section("wsjf"):
-                    if cp.has_option("wsjf", "profile"):
-                        ini_profile = cp.get("wsjf", "profile").strip()
-                    if cp.has_option("wsjf", "comparable_epsilon"):
-                        ini_eps = float(cp.get("wsjf", "comparable_epsilon"))
-            except (configparser.Error, ValueError, OSError):
-                pass
+        ini_profile, ini_eps = _ler_secao_wsjf(todo_path)
 
     origin_bits: list[str] = []
     resolved_profile = DEFAULT_PROFILE
