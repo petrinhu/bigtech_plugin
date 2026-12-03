@@ -95,9 +95,9 @@ _LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
 _NOME_INDICE_RE = re.compile(r"^(index|index\.lock|next-index-[0-9]+\.lock)$")
 _ALTERNATES_ARQUIVOS = ("objects/info/alternates", "objects/info/http-alternates")
-_HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
-_REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
-_NOME_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+_HEX = {"sha1": re.compile(r"[0-9a-f]{40}"), "sha256": re.compile(r"[0-9a-f]{64}")}
+_REF_RE = re.compile(r"refs/[A-Za-z0-9._/-]+")
+_NOME_RE = re.compile(r"[A-Za-z0-9._/-]+")
 
 _CFG_SECAO_RE = re.compile(
     r'^\[([A-Za-z][A-Za-z0-9-]*)(?: "((?:[^"\\\n]|\\["\\])*)")?\]\s*(?:[#;].*)?$')
@@ -240,11 +240,11 @@ def _porta_dono(caminho, tipo):
 
 
 def _hex_ok(valor, fmt):
-    return bool(_HEX[fmt].match(valor or ""))
+    return bool(_HEX[fmt].fullmatch(valor or ""))
 
 
 def _validar_refname(nome):
-    if not _REF_RE.match(nome) or ".." in nome or "//" in nome \
+    if not _REF_RE.fullmatch(nome) or ".." in nome or "//" in nome \
             or nome.endswith(("/", ".lock")) \
             or any(p.startswith(".") for p in nome.split("/")):
         raise GitCruErro(f"nao verificavel: nome de ref recusado: {nome!r}")
@@ -304,7 +304,7 @@ def _resolver(repo, rev):
     if base == "HEAD":
         sha = _ref_resolve(repo, "HEAD")
     else:
-        if not _NOME_RE.match(base) or ".." in base:
+        if not _NOME_RE.fullmatch(base) or ".." in base:
             raise RevSemResultado(f"git_cru: rev nao suportada: {rev!r}")
         candidatos = ([base] if base.startswith("refs/") else
                       [f"refs/{base}", f"refs/tags/{base}", f"refs/heads/{base}",
@@ -438,7 +438,7 @@ def _achar_repo(start):
     gitfile (ler, teto). Link, especial e recusa viram "nao verificavel", nunca
     SemRepositorio. None se nao ha `.git` nenhum acima."""
     import es_confinada as es
-    d = os.path.abspath(start)
+    d = os.path.realpath(start)     # caminho fisico, como o git (Haggerty, GIT_CEILING)
     while True:
         cand = os.path.join(d, ".git")
         texto = None
@@ -761,7 +761,7 @@ def _copia_indice(gd, nome, sombra, fmt):
 def _repo(cwd):
     """(gitdir, worktree, index_file, commondir, fmt). SemRepositorio se nao
     ha `.git`; GitCruErro se ha mas nao se verifica. Le so texto, confinado."""
-    base = os.path.abspath(cwd or os.getcwd())
+    base = os.path.realpath(cwd or os.getcwd())    # fisico: igual ao git
     achado = _achar_repo(base)
     if achado is None:
         raise SemRepositorio("nao e repositorio git (sem .git no diretorio nem acima)")
@@ -1011,6 +1011,7 @@ def _caminho_de_entrada(bruto):
     c = os.fsdecode(bruto)
     partes = c.split("/")
     if (not c or c.startswith("/") or any(p in ("", ".", "..") for p in partes)
+            or any(p.lower() == ".git" for p in partes)
             or (os.sep == "\\" and "\\" in c)
             or (os.name == "nt" and re.match(r"^[A-Za-z]:", c))):
         raise GitCruErro("nao verificavel: caminho de entrada invalido")
@@ -1054,8 +1055,9 @@ def entradas_head(cwd, rel=None):
         _head_confinado(gd)
     try:
         git_cru(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=cwd)
-    except GitCruErro:
-        return {}
+    except RevSemResultado:
+        return {}        # HEAD nascido: nao ha arvore. Outros erros sobem (fail-closed,
+                         # como git failure_errno: patchwork.kernel.org/comment/24286675/)
     args = ["ls-tree", "-r", "-z", "HEAD"]
     if rel is not None:
         args += ["--", rel]

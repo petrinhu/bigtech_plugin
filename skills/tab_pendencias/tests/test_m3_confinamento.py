@@ -97,6 +97,7 @@ def test_controle_positivo_chk21_acha_tabela_regular(tmp_path):
     assert any("lista.md" in a.message for a in achados), achados
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_chk21_fifo_rastreado_nao_trava(tmp_path):
     repo = _repo(tmp_path / "repo")
     _fifo_rastreado(repo)
@@ -104,6 +105,7 @@ def test_chk21_fifo_rastreado_nao_trava(tmp_path):
     assert rc == 0, err[-400:]
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_chk21_fifo_sem_git_nao_trava(tmp_path):
     if not hasattr(L, "raiz_do_todo"):
         pytest.skip("depende de todo_lib.raiz_do_todo (costura da M1, 7b9973b): "
@@ -307,6 +309,7 @@ def test_objects_ausente_nao_vira_loja_vazia(tmp_path):
         git_cru._repo(str(repo))
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_objects_com_fifo_recusa_sem_travar(tmp_path):
     """CISO 12 (c): entrada especial em objects/ recusa; a varredura por tipo nao abre
     o FIFO. Controle: objects/ sem FIFO e aceito."""
@@ -341,3 +344,75 @@ def test_sombra_nao_sobra_no_disco(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp))
     git_cru.git_cru(["rev-parse", "HEAD"], cwd=str(repo))
     assert list(tmp.iterdir()) == []
+
+
+def test_cwd_por_symlink_acha_o_repo_pelo_caminho_fisico(tmp_path):
+    """Revisao antecipada MEDIA-1 (poc1): o git canoniza com realpath o cwd antes de
+    subir na descoberta (Haggerty, lore.kernel.org, 'Fix GIT_CEILING_DIRECTORIES that
+    contain symlinks'). Com cwd por symlink, a porta tem de achar o mesmo repo, nunca
+    'sem repositorio'. Controle: o caminho fisico acha o repo."""
+    repo = _repo(tmp_path / "r")
+    (repo / "sub" / "deep").mkdir(parents=True)
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    os.symlink(str(repo / "sub" / "deep"), str(fora / "link"))
+    alvo = git_cru.raiz_verificavel(str(repo / "sub" / "deep"))
+    assert alvo is not None
+    assert git_cru.raiz_verificavel(str(fora / "link")) == alvo
+
+
+def test_no_mdash_file_por_symlink_nao_e_sem_repo(tmp_path):
+    """Revisao MEDIA-1 (poc1), lado do no_mdash: file_path por symlink tem de achar o
+    repo pelo caminho fisico, como o git. Controle: o caminho fisico acha."""
+    import importlib.util
+    repo = _repo(tmp_path / "r")
+    (repo / "sub").mkdir()
+    arq = repo / "sub" / "a.md"
+    arq.write_text("x\n", encoding="utf-8")
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    os.symlink(str(arq), str(fora / "a.md"))
+    spec = importlib.util.spec_from_file_location("no_mdash_m3", NO_MDASH)
+    nm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nm)
+    assert nm.raiz_do_repo(str(arq)) is not None
+    assert nm.raiz_do_repo(str(fora / "a.md")) is not None
+
+
+def test_ref_recusado_nao_vira_head_vazio(tmp_path):
+    """Revisao MEDIA-3 (poc8): ref recusado pela porta e erro, nunca {} (a 9.4).
+    Patchwork (git, failure_errno): o erro de leitura de ref e propagado, nao engolido.
+    Controle: HEAD sem commit (nascido) devolve {}."""
+    repo = _repo(tmp_path / "r")
+    assert git_cru.entradas_head(str(repo)) == {}
+    _git(repo, "commit", "--allow-empty", "-qm", "base")
+    ref = repo / ".git" / "refs" / "heads"
+    ref.mkdir(parents=True, exist_ok=True)
+    real = ref / "real"
+    real.write_text(_git(repo, "rev-parse", "HEAD").strip() + "\n", encoding="utf-8")
+    main = ref / os.path.basename(_git(repo, "symbolic-ref", "HEAD").strip())
+    if main.exists() or main.is_symlink():
+        main.unlink()
+    os.symlink(str(real), str(main))
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.entradas_head(str(repo))
+
+
+def test_regex_nao_aceita_quebra_de_linha_final():
+    """Revisao BAIXA-1 (poc4): as regex de SHA, ref e nome nao aceitam '\\n' no fim
+    (fullmatch, nao match com $)."""
+    assert git_cru._hex_ok("a" * 40, "sha1")
+    assert not git_cru._hex_ok("a" * 40 + "\n", "sha1")
+    assert git_cru._REF_RE.fullmatch("refs/heads/x")
+    assert git_cru._REF_RE.fullmatch("refs/heads/x\n") is None
+    assert git_cru._NOME_RE.fullmatch("main\n") is None
+
+
+def test_caminho_de_entrada_recusa_componente_git():
+    """Revisao BAIXA-2 (poc4): entrada de indice com componente '.git' nao e caminho
+    de trabalho: nao verificavel. Controle: caminho normal passa."""
+    assert git_cru._caminho_de_entrada(b"src/a.md") == "src/a.md"
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._caminho_de_entrada(b".git/config")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._caminho_de_entrada(b"x/.git/config")
