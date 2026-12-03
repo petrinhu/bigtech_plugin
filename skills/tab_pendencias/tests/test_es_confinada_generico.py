@@ -18,6 +18,12 @@ import subprocess
 import es_cenarios as C
 import pytest
 
+# O stub e POSIX (O_NOFOLLOW, mkfifo, AF_UNIX). No Windows o genérico so roda
+# com o modulo real da F1; enquanto o stub responde, o skip e declarado (7.2).
+if os.name == "nt" and C.carregar_modulo()[1] == "stub":
+    pytest.skip("stub POSIX: cobertura Windows do generico vem com o modulo real (F1, SEC-ES1 7.2)",
+                allow_module_level=True)
+
 PASTAS = frozenset({"inbox", "tab-pendencias", "objects"})
 OPS_ENSAIO = frozenset({"tipo", "info", "ler", "listar", "substituir", "criar", "anexar",
                         "remover", "pasta", "travar", "copiar", "ler_rastreado", "varrer"})
