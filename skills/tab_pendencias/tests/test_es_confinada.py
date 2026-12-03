@@ -958,14 +958,16 @@ def test_indice_do_gitdir_e_sombra_pela_porta(ambiente):
     (gd / ("sharedindex." + h40)).write_bytes(b"s")
     assert es._L_INDICE == 64 * 1024 * 1024
     with es.raiz_de_repo(str(gd), "gitdir") as g:
-        assert es.tipo(g, "index") == "arquivo"
-        assert es.tipo(g, "index.lock") == "arquivo"
-        assert es.tipo(g, "next-index-123.lock") == "arquivo"
         assert es.ler_bytes(g, "index", teto=es._L_INDICE) == b"DIRC"
+        assert es.ler_bytes(g, "index.lock", teto=es._L_INDICE) == b"x"
+        assert es.ler_bytes(g, "next-index-123.lock", teto=es._L_INDICE) == b"x"
         assert es.ler_bytes(g, "sharedindex." + h40, teto=es._L_INDICE) == b"s"
         with pytest.raises(es.Recusa) as info:
             es.info(g, "index")
         assert info.value.motivo == "fora_da_raiz"
+        with pytest.raises(es.Recusa) as sem_tipo:
+            es.tipo(g, "index")
+        assert sem_tipo.value.motivo == "fora_da_raiz"
         with pytest.raises(es.Recusa) as info_maiusc:
             es.tipo(g, "sharedindex." + "A" * 40)
         assert info_maiusc.value.motivo == "fora_da_raiz"
@@ -983,7 +985,48 @@ def test_next_index_aceita_so_digitos_e_recusa_curinga_solto(ambiente):
     (gd / "next-index-123.lock").write_bytes(b"x")
     (gd / "next-index-9X.lock").write_bytes(b"x")
     with es.raiz_de_repo(str(gd), "gitdir") as g:
-        assert es.tipo(g, "next-index-123.lock") == "arquivo"
+        assert es.ler_bytes(g, "next-index-123.lock", teto=10) == b"x"
         with pytest.raises(es.Recusa) as info:
-            es.tipo(g, "next-index-9X.lock")
+            es.ler_bytes(g, "next-index-9X.lock", teto=10)
     assert info.value.motivo == "fora_da_raiz"
+
+
+def test_caminho_da_sombra_so_aceita_a_sombra(ambiente):
+    """Secao 12 (a): caminho_da_sombra devolve o caminho so da raiz sombra; as outras
+    raizes dao fora_da_raiz (nenhum consumidor recebe caminho de raiz por aqui)."""
+    with es.raiz_sombra() as s:
+        assert es.caminho_da_sombra(s) == s._caminho
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.caminho_da_sombra(w)
+    assert info.value.motivo == "fora_da_raiz"
+    with es.raiz_de_repo(str(ambiente["repo"] / ".git"), "gitdir") as g, \
+            pytest.raises(es.Recusa) as info2:
+        es.caminho_da_sombra(g)
+    assert info2.value.motivo == "fora_da_raiz"
+
+
+def test_commondir_objects_reftable_e_grafts_so_tipo(ambiente):
+    """Secao 12 (c) e (d): commondir/objects, reftable e info/grafts entram so com tipo.
+    Sem ler: a existencia basta, e o arquivo nunca e aberto."""
+    gd = ambiente["repo"] / ".git"
+    (gd / "objects").mkdir(exist_ok=True)
+    (gd / "reftable").write_bytes(b"x")
+    (gd / "info").mkdir(exist_ok=True)
+    (gd / "info" / "grafts").write_bytes(b"x")
+    with es.raiz_de_repo(str(gd), "commondir") as c:
+        assert es.tipo(c, "objects") == "pasta"
+        assert es.tipo(c, "reftable") == "arquivo"
+        assert es.tipo(c, "info/grafts") == "arquivo"
+        with pytest.raises(es.Recusa) as info:
+            es.ler_bytes(c, "reftable", teto=10)
+        assert info.value.motivo == "fora_da_raiz"
+
+
+def test_re_do_registro_nao_aceita_vazio_barra_ou_ponto_ponto():
+    """Guarda (secao 12.1): regex de linha re: nao casa nome vazio, '..' nem com barra."""
+    import re
+    for entrada in es.REGISTRO:
+        if entrada.padrao.startswith("re:"):
+            rx = re.compile(entrada.padrao[len("re:"):])
+            for ruim in ("", "..", "a/b", "x/../y"):
+                assert rx.fullmatch(ruim) is None, (entrada.padrao, ruim)

@@ -714,6 +714,14 @@ def raiz_operador(caminho_arquivo: str) -> tuple[Raiz, str]:
     return raiz, folha
 
 
+def caminho_da_sombra(raiz: Raiz) -> str:
+    """Secao 12 (a): o unico caminho de raiz que sai da porta, e so o da sombra (GIT_DIR
+    privado escrito por nos). Qualquer outra raiz e fora_da_raiz."""
+    if raiz.tipo != "sombra":
+        raise _recusa("fora_da_raiz", raiz.tipo, "")
+    return raiz._caminho
+
+
 def raiz_sombra() -> Raiz:
     _exige_no_perfil(tempfile.gettempdir(), "sombra")  # W1: antes de criar a pasta
     pasta = tempfile.mkdtemp(prefix="es_sombra_")
@@ -1237,16 +1245,15 @@ REGISTRO: tuple[Caminho, ...] = (
             ("todo_sync",)),
     Caminho("gitdir", "todo-freshness.log", frozenset({"ler", "anexar"}), TETOS["log"],
             ("todo_freshness", "todo_health")),
-    # Secao 11.2 (indice pela porta): tipo e ler, sem info, listar e copiar. Nomes fechados:
-    # shared so com hex minusculo de 40 ou 64; locks so index.lock e next-index-<digitos>.lock.
-    Caminho("gitdir", "index", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("gitdir", "index.lock", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("gitdir", r"re:next-index-[0-9]+\.lock", frozenset({"tipo", "ler"}), _L_INDICE,
+    # Secao 11.2 e 12.1 (indice pela porta): so ler no gitdir, sem tipo, info, listar, copiar.
+    # Nomes fechados: sharedindex hex 40 ou 64 em UMA linha re:; locks so index.lock e
+    # next-index-<digitos>.lock (regex, nunca glob solto).
+    Caminho("gitdir", "index", frozenset({"ler"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("gitdir", "index.lock", frozenset({"ler"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("gitdir", r"re:next-index-[0-9]+\.lock", frozenset({"ler"}), _L_INDICE,
             ("git_cru_sombra",)),
-    Caminho("gitdir", "sharedindex." + "[0-9a-f]" * 40, frozenset({"tipo", "ler"}), _L_INDICE,
-            ("git_cru_sombra",)),
-    Caminho("gitdir", "sharedindex." + "[0-9a-f]" * 64, frozenset({"tipo", "ler"}), _L_INDICE,
-            ("git_cru_sombra",)),
+    Caminho("gitdir", r"re:sharedindex\.(?:[0-9a-f]{40}|[0-9a-f]{64})", frozenset({"ler"}),
+            _L_INDICE, ("git_cru_sombra",)),
     Caminho("gitdir", "HEAD", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
     Caminho("gitdir", "commondir", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
     Caminho("gitdir", "gitdir", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
@@ -1263,6 +1270,9 @@ REGISTRO: tuple[Caminho, ...] = (
             ("git_cru_entradas",)),
     Caminho("commondir", "objects/info/http-alternates", frozenset({"tipo"}), 0,
             ("git_cru_entradas",)),
+    Caminho("commondir", "objects", frozenset({"tipo"}), 0, ("git_cru_entradas",)),
+    Caminho("commondir", "reftable", frozenset({"tipo"}), 0, ("git_cru_descoberta",)),
+    Caminho("commondir", "info/grafts", frozenset({"tipo"}), 0, ("git_cru_entradas",)),
     Caminho("commondir", "worktrees/*/gitdir", frozenset({"ler"}), _L_GITFILE,
             ("git_cru_entradas",)),
     Caminho("commondir", "tab-pendencias", frozenset({"pasta", "listar"}), 0, ("journal_escrever",)),
@@ -1290,10 +1300,8 @@ REGISTRO: tuple[Caminho, ...] = (
     Caminho("sombra", "objects", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "refs", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "index", frozenset({"criar"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("sombra", "sharedindex." + "[0-9a-f]" * 40, frozenset({"criar"}), _L_INDICE,
-            ("git_cru_sombra",)),
-    Caminho("sombra", "sharedindex." + "[0-9a-f]" * 64, frozenset({"criar"}), _L_INDICE,
-            ("git_cru_sombra",)),
+    Caminho("sombra", r"re:sharedindex\.(?:[0-9a-f]{40}|[0-9a-f]{64})", frozenset({"criar"}),
+            _L_INDICE, ("git_cru_sombra",)),
     Caminho("sombra", "", frozenset({"remover_arvore"}), 0, ("git_cru_sombra",)),
 )
 

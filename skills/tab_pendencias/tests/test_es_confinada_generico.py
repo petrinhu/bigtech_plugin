@@ -78,6 +78,11 @@ EXEMPLOS_RE = {
         "positivos": ["next-index-1.lock"],
         "negativos": ["next-index-9X.lock"],
     },
+    r"re:sharedindex\.(?:[0-9a-f]{40}|[0-9a-f]{64})": {
+        "positivos": ["sharedindex." + "a" * 40, "sharedindex." + "b" * 64],
+        "negativos": ["sharedindex." + "A" * 40, "sharedindex." + "a" * 39,
+                      "sharedindex." + "a" * 41, "sharedindex." + "a" * 40 + "/x"],
+    },
 }
 
 
