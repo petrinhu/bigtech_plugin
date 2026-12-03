@@ -944,3 +944,33 @@ def test_replace_nt_destino_pasta_vira_eisdir(tmp_path, monkeypatch):
     with pytest.raises(OSError) as info:
         es._replace_nome(cad, "src", "dst")
     assert info.value.errno == errno.EISDIR
+
+
+def test_indice_do_gitdir_e_sombra_pela_porta(ambiente):
+    """Secao 11.2 (git_cru indice): gitdir index, index.lock, next-index-N.lock e
+    sharedindex hex40/hex64 com tipo e ler, teto _L_INDICE. Sem info, listar nem copiar.
+    Sombra: index e sharedindex hex com criar. Nomes fora da lista dao fora_da_raiz."""
+    gd = ambiente["repo"] / ".git"
+    h40 = "a" * 40
+    (gd / "index").write_bytes(b"DIRC")
+    (gd / "index.lock").write_bytes(b"x")
+    (gd / "next-index-123.lock").write_bytes(b"x")
+    (gd / ("sharedindex." + h40)).write_bytes(b"s")
+    assert es._L_INDICE == 64 * 1024 * 1024
+    with es.raiz_de_repo(str(gd), "gitdir") as g:
+        assert es.tipo(g, "index") == "arquivo"
+        assert es.tipo(g, "index.lock") == "arquivo"
+        assert es.tipo(g, "next-index-123.lock") == "arquivo"
+        assert es.ler_bytes(g, "index", teto=es._L_INDICE) == b"DIRC"
+        assert es.ler_bytes(g, "sharedindex." + h40, teto=es._L_INDICE) == b"s"
+        with pytest.raises(es.Recusa) as info:
+            es.info(g, "index")
+        assert info.value.motivo == "fora_da_raiz"
+        with pytest.raises(es.Recusa) as info_maiusc:
+            es.tipo(g, "sharedindex." + "A" * 40)
+        assert info_maiusc.value.motivo == "fora_da_raiz"
+        with es.raiz_sombra() as s:
+            es.criar_exclusivo(s, "index", b"DIRC")
+            with pytest.raises(es.Recusa) as copia:
+                es.copiar_para(g, "index", s, "copia", teto=es._L_INDICE)
+            assert copia.value.motivo == "fora_da_raiz"

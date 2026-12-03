@@ -1233,9 +1233,15 @@ REGISTRO: tuple[Caminho, ...] = (
             ("todo_sync",)),
     Caminho("gitdir", "todo-freshness.log", frozenset({"ler", "anexar"}), TETOS["log"],
             ("todo_freshness", "todo_health")),
-    Caminho("gitdir", "index", frozenset({"info", "listar", "copiar"}), _L_INDICE,
+    # Secao 11.2 (indice pela porta): tipo e ler, sem info, listar e copiar. Nomes fechados:
+    # shared so com hex minusculo de 40 ou 64; locks so index.lock e next-index-<digitos>.lock.
+    Caminho("gitdir", "index", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("gitdir", "index.lock", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("gitdir", "next-index-[0-9]*.lock", frozenset({"tipo", "ler"}), _L_INDICE,
             ("git_cru_sombra",)),
-    Caminho("gitdir", "sharedindex.*", frozenset({"info", "listar", "copiar"}), _L_INDICE,
+    Caminho("gitdir", "sharedindex." + "[0-9a-f]" * 40, frozenset({"tipo", "ler"}), _L_INDICE,
+            ("git_cru_sombra",)),
+    Caminho("gitdir", "sharedindex." + "[0-9a-f]" * 64, frozenset({"tipo", "ler"}), _L_INDICE,
             ("git_cru_sombra",)),
     Caminho("gitdir", "HEAD", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
     Caminho("gitdir", "commondir", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
@@ -1279,8 +1285,11 @@ REGISTRO: tuple[Caminho, ...] = (
     Caminho("sombra", "shallow", frozenset({"criar"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "objects", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "refs", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
-    Caminho("sombra", "index", frozenset({"copiar"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("sombra", "sharedindex.*", frozenset({"copiar"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("sombra", "index", frozenset({"criar"}), _L_INDICE, ("git_cru_sombra",)),
+    Caminho("sombra", "sharedindex." + "[0-9a-f]" * 40, frozenset({"criar"}), _L_INDICE,
+            ("git_cru_sombra",)),
+    Caminho("sombra", "sharedindex." + "[0-9a-f]" * 64, frozenset({"criar"}), _L_INDICE,
+            ("git_cru_sombra",)),
     Caminho("sombra", "", frozenset({"remover_arvore"}), 0, ("git_cru_sombra",)),
 )
 
