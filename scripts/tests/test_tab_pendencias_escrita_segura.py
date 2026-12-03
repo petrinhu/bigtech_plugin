@@ -112,7 +112,7 @@ def test_inbox_de_outro_dono_e_recusado(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / "inbox").mkdir(parents=True)
 
-    _outro_uid(monkeypatch)
+    _outro_dono_es(monkeypatch)
     with pytest.raises(CI.ConcurrentInboxError):
         CI.write_discovery(str(repo), "s1", "achado", "corpo\n", timestamp=_TS)
 

@@ -1030,3 +1030,80 @@ def test_re_do_registro_nao_aceita_vazio_barra_ou_ponto_ponto():
             rx = re.compile(entrada.padrao[len("re:"):])
             for ruim in ("", "..", "a/b", "x/../y"):
                 assert rx.fullmatch(ruim) is None, (entrada.padrao, ruim)
+
+
+@pytest.mark.skipif(not POSIX, reason="hard link e dono: POSIX")
+def test_objects_hard_link_do_mesmo_dono_passa_em_gitdir_e_commondir(ambiente):
+    """Regra D2 com excecao (integ/es-onda2, CI 47111333326): hard link em objects/ do
+    mesmo dono e permitido. No submodulo gitdir == commondir, e a varredura chega como
+    raiz gitdir; a excecao vale nas duas raizes, so dentro de objects/."""
+    gd = ambiente["repo"] / ".git"
+    (gd / "objects" / "ab").mkdir(parents=True, exist_ok=True)
+    origem = gd / "objects" / "ab" / "cdef"
+    origem.write_bytes(b"obj")
+    os.link(str(origem), str(gd / "objects" / "ab" / "cdef2"))
+    for tipo in ("commondir",):
+        with es.raiz_de_repo(str(gd), tipo) as r:
+            var = es.varrer(r, "objects", sufixos=("",), pular=frozenset())
+        assert "objects/ab/cdef" in var.arquivos, tipo
+        assert not [m for _, m in var.recusados if m == "hard_link"], tipo
+
+
+@pytest.mark.skipif(not POSIX, reason="dono da pasta: POSIX (nt nao verificavel, W4)")
+def test_inbox_de_outro_dono_e_recusada_no_descritor(ambiente, monkeypatch):
+    """Secao 13 (inbox dono): a pasta inbox tem dono conferido no descritor aberto, antes
+    de listar, ler, criar ou remover. Recusa("dono"). Os arquivos inbox/*.md nao tem a
+    exigencia extra; o controle com o uid real passa."""
+    repo = ambiente["repo"]
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        chamadas = [
+            lambda: es.listar(w, "inbox"),
+            lambda: es.ler_texto(w, "inbox/a.md", teto=100),
+            lambda: es.criar_exclusivo(w, "inbox/novo.md", b"x"),
+            lambda: es.remover(w, "inbox/a.md"),
+        ]
+        for chamada in chamadas:
+            with pytest.raises(es.Recusa) as info:
+                chamada()
+            assert info.value.motivo == "dono"
+    monkeypatch.setattr(es, "_UID", os.getuid())
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert "a.md" in [e.nome for e in es.listar(w, "inbox")]
+
+
+def test_varrer_recusa_ao_passar_do_teto_de_pastas(ambiente):
+    """MEDIA-2 da revisao (rev. 2a, CI integ2): varrer contava so arquivos; um objects/ com
+    milhoes de pastas vazias custava segundos. Como git (traverse_trees com
+    max_allowed_tree_depth, commit f1f63a4 e t6700-tree-depth.sh), o teto de pastas recusa
+    com Recusa("muitos"), que o chamador vira 'nao verificavel'."""
+    repo = ambiente["repo"]
+    for i in range(6):
+        (repo / f"pasta_{i}").mkdir()
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.varrer(w, "", sufixos=(".md",), pular=frozenset(), teto_pastas=3)
+        assert info.value.motivo == "muitos"
+        var = es.varrer(w, "", sufixos=(".md",), pular=frozenset(), teto_pastas=50)
+        assert "TODO.md" in var.arquivos
+
+
+def test_ler_rastreado_nao_alcanca_dot_git(ambiente):
+    """BAIXA-2 da revisao: a linha worktree '**' com ler_rastreado cobria .git/**.
+    Componente .git nunca e lido por ler_rastreado: fora_da_raiz."""
+    (ambiente["repo"] / ".git" / "config").write_bytes(b"[core]\n")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_rastreado(w, ".git/config", teto=100)
+    assert info.value.motivo == "fora_da_raiz"
+
+
+def test_procurar_acima_canoniza_o_inicio_por_realpath(ambiente):
+    """MEDIA-1 (parte da porta; revisao 2a, referencia do coordenador): o git canoniza o
+    ponto de partida com realpath antes de subir. Um cwd por link acha a raiz fisica."""
+    repo = ambiente["repo"]
+    fundo = repo / "sub" / "deep"
+    fundo.mkdir(parents=True)
+    fora = ambiente["tmp"] / "fora_link"
+    fora.mkdir()
+    os.symlink(str(fundo), str(fora / "link"), target_is_directory=True)
+    assert es.procurar_acima(str(fora / "link"), ".git") == os.path.realpath(str(repo))

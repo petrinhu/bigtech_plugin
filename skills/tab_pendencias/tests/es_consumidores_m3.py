@@ -81,10 +81,11 @@ def _cenario_chk21(caixa):
     _git(r, "add", "lista.md")
     _git(r, "commit", "-qm", "lista")
     os.remove(os.path.join(r, "lista.md"))
-    os.mkfifo(os.path.join(r, "lista.md"))
-    proc = _filho(_chk21_codigo(r))
-    assert proc.returncode == 0, proc.stderr[-400:]
-    assert "recusado" in proc.stdout and "lista.md" in proc.stdout, proc.stdout
+    if hasattr(os, "mkfifo"):  # sem FIFO no NTFS: caso pulado nominalmente (SEC-ES1 7.2)
+        os.mkfifo(os.path.join(r, "lista.md"))
+        proc = _filho(_chk21_codigo(r))
+        assert proc.returncode == 0, proc.stderr[-400:]
+        assert "recusado" in proc.stdout and "lista.md" in proc.stdout, proc.stdout
 
     # A1: .md rastreado que e symlink para fora: nada lido de fora, canario ausente.
     fora = os.path.join(caixa, "fora.md")
@@ -201,9 +202,10 @@ def _cenario_git_cru_descoberta(caixa):
     # A5: .git como FIFO: nao trava, nao verificavel.
     r = os.path.join(caixa, "fifo")
     os.makedirs(r)
-    os.mkfifo(os.path.join(r, ".git"))
-    out = _descoberta(r)
-    assert out.startswith("NAOVERIF:"), out
+    if hasattr(os, "mkfifo"):  # sem FIFO no NTFS: caso pulado nominalmente (SEC-ES1 7.2)
+        os.mkfifo(os.path.join(r, ".git"))
+        out = _descoberta(r)
+        assert out.startswith("NAOVERIF:"), out
 
     # gitfile sem espaco apos o prefixo: nao verificavel.
     r = os.path.join(caixa, "sem-espaco")
@@ -259,9 +261,10 @@ def _cenario_git_cru_sombra(caixa):
     r = _repo(caixa, "fifo")
     gd = os.path.join(r, ".git")
     os.remove(os.path.join(gd, "index"))
-    os.mkfifo(os.path.join(gd, "index"))
-    out = _indice(r)
-    assert out.startswith("NAOVERIF:"), out
+    if hasattr(os, "mkfifo"):  # sem FIFO no NTFS: caso pulado nominalmente (SEC-ES1 7.2)
+        os.mkfifo(os.path.join(gd, "index"))
+        out = _indice(r)
+        assert out.startswith("NAOVERIF:"), out
 
     # A10: GIT_INDEX_FILE com nome fora de index, index.lock, next-index-N.lock.
     r = _repo(caixa, "nome")

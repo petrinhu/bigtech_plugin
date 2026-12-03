@@ -96,6 +96,12 @@ def touched_code(files):
     return False
 
 
+def raiz_da_pasta_sem_repo(pasta):
+    """Raiz sem repo da pasta do TODO, pela porta (SEC-ES1, D-10): e a leitura do
+    .tab_pendencias.ini fora de git. Quem chama fecha (with ou fechar())."""
+    return es.raiz_sem_repo(pasta)
+
+
 def raiz_do_todo(todo_path):
     """(raiz, rel) do TODO.md pelo modulo de E/S confinada (SEC-ES1, 9.1.1 item 4).
 

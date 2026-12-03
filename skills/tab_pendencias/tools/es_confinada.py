@@ -230,6 +230,7 @@ class Caminho:
     ops: frozenset
     teto: int
     consumidores: tuple
+    dono_pasta: bool = False  # secao 13: a pasta do primeiro componente tem dono conferido
 
 
 # --- validacao de rel (3.5) ---------------------------------------------------
@@ -294,6 +295,9 @@ def _casa(p: list[str], r: list[str], prefixo: bool) -> bool:
 
 
 def _autorizar(tipo: str, rel: str, partes: list[str], op: str, *, prefixo: bool = False) -> None:
+    # BAIXA-2 (revisao 2a): a linha worktree '**' com ler_rastreado nao alcanca .git/**.
+    if op == "ler_rastreado" and partes and partes[0] == ".git":
+        raise _recusa("fora_da_raiz", tipo, rel)
     for entrada in REGISTRO:
         if entrada.raiz == tipo and op in entrada.ops and _casa(
                 _padrao_partes(entrada.padrao), partes, prefixo):
@@ -444,6 +448,11 @@ def _criar_pasta(raiz: Raiz, rel: str, pai_fd: int, pai_cam: str, nome: str, mod
         raise _recusa(_motivo_os(exc), raiz.tipo, rel, exc) from exc
 
 
+def _pastas_com_dono(tipo: str) -> frozenset[str]:
+    """Pastas do primeiro componente marcadas com dono_pasta no REGISTRO (secao 13)."""
+    return frozenset(c.padrao.split("/")[0] for c in REGISTRO if c.dono_pasta and c.raiz == tipo)
+
+
 def _cadeia(raiz: Raiz, rel: str, partes: list[str], *, criar: bool = False,
             modo: int = 0o700) -> _Cadeia | None:
     """Abre as pastas de `partes` a partir da raiz. None quando falta um componente
@@ -451,7 +460,7 @@ def _cadeia(raiz: Raiz, rel: str, partes: list[str], *, criar: bool = False,
     fds: list[int] = []
     pai_fd, pai_cam = raiz._aberta(), raiz._caminho
     try:
-        for nome in partes:
+        for i, nome in enumerate(partes):
             try:
                 fd = _abrir_pasta_direto(raiz, rel, pai_fd, pai_cam, nome)
             except FileNotFoundError:
@@ -462,6 +471,10 @@ def _cadeia(raiz: Raiz, rel: str, partes: list[str], *, criar: bool = False,
                 _criar_pasta(raiz, rel, pai_fd, pai_cam, nome, modo)
                 fd = _abrir_pasta_direto(raiz, rel, pai_fd, pai_cam, nome)
             fds.append(fd)
+            parcial = "/".join(partes[:i + 1])
+            if parcial in _pastas_com_dono(raiz.tipo):
+                # secao 13: dono da pasta no descritor aberto, antes de qualquer operacao
+                _verificar_pasta(fd, raiz.tipo, parcial, exige_dono=True)
             pai_fd, pai_cam = fd, os.path.join(pai_cam, nome)
         return _Cadeia(pai_fd, pai_cam, fds)
     except BaseException:
@@ -731,7 +744,9 @@ def raiz_sombra() -> Raiz:
 
 def procurar_acima(inicio: str, nome: str) -> str | None:
     """So metadado (lstat): devolve a pasta, a partir de `inicio`, que contem `nome`."""
-    atual = os.path.abspath(inicio)
+    # MEDIA-1 (porta; git canoniza o ponto de partida com realpath): um cwd por link sobe
+    # pelos pais FISICOS, como o git.
+    atual = os.path.realpath(inicio)
     while True:
         try:
             os.lstat(os.path.join(atual, nome))
@@ -874,7 +889,10 @@ def listar(raiz: Raiz, rel_pasta: str, *, teto_entradas: int = 10_000) -> list[E
 
 @_converte
 def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: frozenset[str],
-           teto_arquivos: int = 50_000, profundidade: int = 32) -> Varredura:
+           teto_arquivos: int = 50_000, profundidade: int = 32,
+           teto_pastas: int = 10_000) -> Varredura:
+    """Teto de pastas (MEDIA-2 da revisao): como o git, um limite duro de travessia.
+    Passar dele e Recusa("muitos"), que o chamador trata como nao verificavel."""
     partes = _validar_rel(raiz.tipo, rel_pasta, raiz_ok=True)
     _autorizar(raiz.tipo, rel_pasta, partes, "varrer", prefixo=True)
     cad = _cadeia(raiz, rel_pasta, partes)
@@ -885,7 +903,7 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
     prefixo = "/".join(partes)
     try:
         _varre(raiz, cad, prefixo, sufixos, pular, teto_arquivos, profundidade, 0,
-               arquivos, recusados)
+               arquivos, recusados, [0], teto_pastas)
     finally:
         cad.fechar()
     return Varredura(tuple(sorted(arquivos)), tuple(sorted(recusados)))
@@ -893,7 +911,8 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
 
 def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
            pular: frozenset[str], teto: int, profundidade: int, nivel: int,
-           arquivos: list[str], recusados: list[tuple[str, str]]) -> None:
+           arquivos: list[str], recusados: list[tuple[str, str]],
+           pastas: list[int], teto_pastas: int) -> None:
     for nome in sorted(_nomes(cad)):
         rel = nome if not prefixo else prefixo + "/" + nome
         try:
@@ -907,6 +926,9 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
             if nivel + 1 > profundidade:
                 recusados.append((rel, "muitos"))
                 continue
+            pastas[0] += 1
+            if pastas[0] > teto_pastas:
+                raise _recusa("muitos", raiz.tipo, rel)
             try:
                 sub = _filho(raiz, cad, nome, rel)
             except Recusa as rec:
@@ -916,7 +938,7 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
                 continue  # sumiu entre listar e abrir
             try:
                 _varre(raiz, sub, rel, sufixos, pular, teto, profundidade, nivel + 1,
-                       arquivos, recusados)
+                       arquivos, recusados, pastas, teto_pastas)
             finally:
                 sub.fechar()
         elif classe == "arquivo":
@@ -1222,9 +1244,9 @@ REGISTRO: tuple[Caminho, ...] = (
             ("no_mdash_staged", "no_mdash")),
     Caminho("worktree", ".bigtech-porte", frozenset({"tipo"}), 0, ("reminder_topo",)),
     Caminho("worktree", "inbox", frozenset({"listar", "pasta"}), 0,
-            ("concurrent_inbox", "todo_migrate_inbox")),
+            ("concurrent_inbox", "todo_migrate_inbox"), dono_pasta=True),
     Caminho("worktree", "inbox/*.md", frozenset({"ler", "criar", "remover"}), TETOS["inbox"],
-            ("concurrent_inbox",)),
+            ("concurrent_inbox",), dono_pasta=True),
     Caminho("worktree", "**/*.[mM][dD]", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
             ("chk21",)),
     Caminho("worktree", ".git", frozenset({"tipo", "ler"}), _L_GITFILE, ("git_cru_descoberta",)),
@@ -1235,9 +1257,9 @@ REGISTRO: tuple[Caminho, ...] = (
     Caminho("sem_repo", ".tab_pendencias.ini", frozenset({"tipo", "ler"}), TETOS["config"],
             ("todo_lib", "todo_intake", "todo_audit", "wsjf")),
     Caminho("sem_repo", "inbox", frozenset({"listar", "pasta"}), 0,
-            ("concurrent_inbox",)),
+            ("concurrent_inbox",), dono_pasta=True),
     Caminho("sem_repo", "inbox/*.md", frozenset({"ler", "criar", "remover"}), TETOS["inbox"],
-            ("concurrent_inbox",)),
+            ("concurrent_inbox",), dono_pasta=True),
     Caminho("sem_repo", "**/*.[mM][dD]", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
             ("chk21",)),
     Caminho("sem_repo", ".TODO.md.lock", frozenset({"travar"}), 0, ("lock",)),
