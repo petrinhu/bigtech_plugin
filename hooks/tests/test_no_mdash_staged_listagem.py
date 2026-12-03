@@ -30,13 +30,25 @@ def ambiente(tmp_path):
     home.mkdir()
     config_vazia = tmp_path / "gitconfig-vazio"
     config_vazia.write_text("", encoding="utf-8")
-    return {
+    # No Windows o tab_pendencias so aceita pastas de estado dentro do perfil
+    # (USERPROFILE); sem ele o gate recusa a sombra (SEC-ES1, modo). O perfil
+    # do teste e o tmp_path, nunca o do runner.
+    local = home / "AppData" / "Local"
+    local.mkdir(parents=True)
+    ambiente = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(home),
+        "USERPROFILE": str(home),
+        "LOCALAPPDATA": str(local),
+        "TEMP": str(local),
+        "TMP": str(local),
         "GIT_CONFIG_GLOBAL": str(config_vazia),
         "GIT_CONFIG_NOSYSTEM": "1",
         "PYTHONUTF8": "1",
     }
+    if os.environ.get("SYSTEMROOT"):
+        ambiente["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    return ambiente
 
 
 def _repo(tmp_path, ambiente, optin=None):
@@ -61,6 +73,9 @@ def _staged(raiz, ambiente, arquivos):
         [sys.executable, str(STAGED)], cwd=str(raiz), env=ambiente,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
     )
+    # Diagnostico: o stderr do gate vai para a saida capturada do pytest, que
+    # aparece no log do CI quando o teste falha (ex.: recusa de estado no Windows).
+    print(p.stderr, file=sys.stderr)
     return p.returncode, p.stdout, p.stderr
 
 
