@@ -37,7 +37,13 @@ import traceback
 
 import git_cru
 import todo_lib as L
-from diretorio_seguro import DiretorioInseguro, garantir_diretorio_proprio
+import todo_lock as TL
+import todo_migrate_inbox as MI
+from diretorio_seguro import (
+    DiretorioInseguro,
+    garantir_diretorio_proprio,
+    replace_com_retry,
+)
 
 try:
     # WIN-CLI-1: no Windows a codepage padrao do console e cp1252 (nao
@@ -96,8 +102,52 @@ def _build_parser():
     return p
 
 
-def _ref_path(root):
+def _contido(caminho, raiz):
+    try:
+        return os.path.commonpath([caminho, raiz]) == raiz
+    except ValueError:      # Windows: drives diferentes
+        return False
+
+
+def _gitdir_confiavel(root):
+    """Gitdir onde o todo-sync-ref pode ser gravado, ou None (RACE-WR1 / SEC).
+
+    Aceita: gitdir REAL dentro da raiz do repo (.git/ normal, ou symlink que
+    aponta para dentro dele); ou worktree ligado cujo commondir tem back-link
+    (`worktrees/<nome>/gitdir`) apontando para ESTE repo, e (POSIX) dono igual
+    ao do processo. Recusa gitfile/symlink/commondir para repo alheio: sem
+    isso o ref escreve no .git de outro projeto.
+    """
     gd = L.git_dir(root)
+    if not gd:
+        return None
+    gd_r = os.path.realpath(gd)
+    root_r = os.path.realpath(root)
+    if _contido(gd_r, root_r):
+        return gd
+    try:
+        with open(os.path.join(gd, "commondir"), encoding="utf-8") as fh:
+            common = os.path.realpath(os.path.join(gd, fh.read().strip()))
+        with open(os.path.join(common, "worktrees",
+                               os.path.basename(gd_r), "gitdir"),
+                  encoding="utf-8") as fh:
+            volta = os.path.realpath(fh.read().strip())
+    except OSError:
+        return None
+    if volta != os.path.realpath(os.path.join(root, ".git")):
+        return None
+    if os.name != "nt":
+        uid = os.getuid()
+        try:
+            if os.stat(gd_r).st_uid != uid or os.stat(common).st_uid != uid:
+                return None
+        except OSError:
+            return None
+    return gd
+
+
+def _ref_path(root):
+    gd = _gitdir_confiavel(root)
     return os.path.join(gd, "todo-sync-ref") if gd else None
 
 
@@ -114,33 +164,46 @@ def _last_sync_ref(root):
 
 
 def _save_sync_ref(root):
-    p = _ref_path(root)
+    """Grava o HEAD sincronizado (tmp unico + replace). Falha NUNCA e silenciosa:
+    avisa em stderr e segue (o ref e so o ponto de partida incremental)."""
     head = L.git(["rev-parse", "HEAD"], cwd=root).strip()
-    if not p or not head:
+    if not head:
         return
-    gd = os.path.dirname(p)
+    gd = _gitdir_confiavel(root)
+    if gd is None:
+        sys.stderr.write(
+            "todo_sync: ref nao gravado: gitdir do repo fora da raiz do "
+            "repo ou nao verificavel (worktree sem back-link do mesmo dono)\n")
+        return
+    p = os.path.join(gd, "todo-sync-ref")
     # o git dir e conferido antes de gravar; recusa com aviso, nunca em silencio
     try:
         garantir_diretorio_proprio(gd)
     except DiretorioInseguro as exc:
         sys.stderr.write(f"todo_sync: ref nao gravado: {exc}\n")
         return
-    except OSError:
+    except OSError as exc:
+        sys.stderr.write(f"todo_sync: ref nao gravado ({type(exc).__name__}): "
+                         f"{exc}\n")
         return
-    # temporario imprevisivel + os.replace: troca o link, nunca segue o alvo
+    # temporario imprevisivel + replace: troca o link, nunca segue o alvo
+    tmp = None
     try:
-        fd, tmp = tempfile.mkstemp(prefix=".todo-sync-ref.", suffix=".tmp", dir=gd)
-    except OSError:
-        return
-    try:
+        fd, tmp = tempfile.mkstemp(prefix=".todo-sync-ref.", suffix=".tmp",
+                                   dir=gd)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(head)
-        os.replace(tmp, p)
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        replace_com_retry(tmp, p)
+        tmp = None
+    except OSError as exc:
+        sys.stderr.write(f"todo_sync: ref nao gravado ({type(exc).__name__}): "
+                         f"{exc}\n")
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _parse_log(raw):
@@ -217,6 +280,26 @@ def run(argv, root=None):
     if not todo:
         print("Sem TODO.md na raiz; nada a sincronizar.")
         return 0, [], False
+    if os.path.islink(todo):
+        # RACE-WR1 / SEC: nao le nem grava atraves de symlink (o alvo pode ser
+        # arquivo fora do repo). Recusa com mensagem clara, sem tocar nada.
+        print("TODO.md e um symlink: recusado (nao e lido nem gravado por "
+              "link). Substitua o link por um arquivo real.", file=sys.stderr)
+        return 1, [], False
+    if apply:
+        try:
+            with TL.TodoWriteLock(todo):
+                return _sincronizar(todo, root, since, apply, verbose)
+        except TL.TodoLockError as exc:
+            print(f"Abortado ANTES de qualquer escrita: {exc}",
+                  file=sys.stderr)
+            return 1, [], False
+    return _sincronizar(todo, root, since, apply, verbose)
+
+
+def _sincronizar(todo, root, since, apply, verbose):
+    """Corpo do sync. Com apply, roda SOB TodoWriteLock (leitura incluida):
+    leitura, calculo e gravacao formam um unico RMW serializado."""
     try:
         with open(todo, encoding="utf-8", newline="") as fh:  # preserva CRLF/LF
             text = fh.read()
@@ -275,8 +358,10 @@ def run(argv, root=None):
 
     if apply:
         out = "\n".join(lines)            # split("\n")+join = round-trip exato
-        with open(todo, "w", encoding="utf-8", newline="") as fh:
-            fh.write(out)
+        ok, motivo = MI.escrever_atomico(todo, out)   # tmp + releitura + replace
+        if not ok:
+            print(f"TODO.md NAO atualizado: {motivo}", file=sys.stderr)
+            return 1, [], False
         _save_sync_ref(root)
         print("TODO.md atualizado. ✅ nunca e setado aqui; reordenar continua "
               "sendo /bigtech:tab_pendencias --reorder (julgamento).")

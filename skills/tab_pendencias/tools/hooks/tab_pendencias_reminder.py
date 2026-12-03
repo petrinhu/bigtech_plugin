@@ -45,6 +45,7 @@ if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 
 import session_signals as SS
+from diretorio_seguro import replace_com_retry
 
 
 def parse_hook_stdin(raw):
@@ -213,14 +214,20 @@ def _save_emitted(path, vistos, now_ts=None):
     try:
         ensure_private_dir(base)
         fd, tmp = tempfile.mkstemp(prefix=".state.", suffix=".tmp", dir=base)
-    except OSError:
+    except OSError as exc:
+        # fail-open (o sinal e so dedupe): mas a falha nao e engolida em silencio
+        sys.stderr.write(f"tab_pendencias: estado de dedupe nao gravado "
+                         f"({type(exc).__name__}): {exc}\n")
         return
     payload = {"emitted": sorted(vistos), "updated_ts": now_ts or time.time()}
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(payload, fh, ensure_ascii=False)
-        os.replace(tmp, path)  # troca o link, nunca escreve no alvo de um symlink
-    except OSError:
+        # troca o link, nunca escreve no alvo de um symlink; retry so no Windows
+        replace_com_retry(tmp, path)
+    except OSError as exc:
+        sys.stderr.write(f"tab_pendencias: estado de dedupe nao gravado "
+                         f"({type(exc).__name__}): {exc}\n")
         try:
             os.remove(tmp)
         except OSError:

@@ -18,7 +18,9 @@ diretorio plantado por outro usuario.
 from __future__ import annotations
 
 import os
+import random
 import stat
+import time
 
 
 class DiretorioInseguro(PermissionError):
@@ -52,3 +54,33 @@ def garantir_diretorio_proprio(path: str, mode: int = 0o700) -> str:
         # symlink pendurado ou arquivo no lugar: a conferencia abaixo diz o motivo
         pass
     return verificar_diretorio_proprio(path)
+
+
+# RACE-WR1: retry do os.replace SOMENTE no Windows e SOMENTE para
+# PermissionError (sharing violation: o destino esta aberto por outro processo
+# sem FILE_SHARE_DELETE). O temporario segue integro apos a falha, entao repetir
+# e seguro. POSIX: rename e atomico e nao produz esse erro -> sem retry.
+# Replicado de hooks/tdd_common.py do ramo fix/atomic-write-races (ainda nao
+# mergeado): quando aquele ramo for mergeado, convergir para este helper.
+_REPLACE_TENTATIVAS = 5
+_REPLACE_ESPERA_MIN_S = 0.010
+_REPLACE_ESPERA_MAX_S = 0.050
+_sleep = time.sleep  # indirecao para teste (monkeypatch)
+
+
+def replace_com_retry(origem: str, destino: str, *, nt: bool | None = None) -> None:
+    """os.replace com retry limitado a PermissionError no Windows (jitter).
+
+    `nt` e o seam de teste (como em tdd_runner.py): None = os.name == "nt".
+    """
+    windows = (os.name == "nt") if nt is None else nt
+    tentativa = 1
+    while True:
+        try:
+            os.replace(origem, destino)
+            return
+        except PermissionError:
+            if not windows or tentativa >= _REPLACE_TENTATIVAS:
+                raise
+            _sleep(random.uniform(_REPLACE_ESPERA_MIN_S, _REPLACE_ESPERA_MAX_S))
+            tentativa += 1

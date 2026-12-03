@@ -120,25 +120,12 @@ def write_discovery(
         raise ConcurrentInboxError(f"write_discovery: {exc}") from exc
 
     base = f"{ts}-{sess}-{slug_s}.md"
-    path = os.path.join(d, base)
-    n = 2
-    # lexists, nao exists: um symlink pendurado no nome tambem ocupa o nome
-    while os.path.lexists(path):
-        path = os.path.join(d, f"{ts}-{sess}-{slug_s}-{n}.md")
-        n += 1
-        if n > 1000:
-            raise ConcurrentInboxError(
-                f"write_discovery: colisao excessiva em {d!r}"
-            )
-
-    # temporario com nome imprevisivel (mkstemp: O_EXCL, nao segue symlink),
-    # no mesmo dir para o os.replace ser atomico
     texto = body if body.endswith("\n") or body == "" else body + "\n"
     fd, tmp = tempfile.mkstemp(prefix=f".{base}.", suffix=".tmp", dir=d)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(texto)
-        os.replace(tmp, path)
+        path = _publicar_sem_sobrescrever(tmp, d, base)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -226,3 +213,42 @@ def read_discovery(path: str) -> dict:
         "discovered": discovered,
         "text": text,
     }
+
+
+def _publicar_sem_sobrescrever(tmp, d, base):
+    """RACE-WR1: publica `tmp` com um nome que NAO existe, sem sobrescrever.
+
+    O lexists antigo + os.replace tinha TOCTOU: outro escritor podia criar o
+    nome entre a checagem e a troca, e o replace o apagava em silencio. Aqui
+    o nome e reservado atomicamente: os.link(tmp, dst) falha com
+    FileExistsError se dst existe, e tenta-se o proximo sufixo. Sem hardlink
+    no filesystem (EPERM/ENOTSUP/...), cai para uma reserva O_EXCL do nome
+    seguida de os.replace (que troca so a reserva, sempre nossa).
+    """
+    n = 1
+    while True:
+        nome = base if n == 1 else f"{base[:-3]}-{n}.md"
+        dst = os.path.join(d, nome)
+        try:
+            os.link(tmp, dst)
+        except FileExistsError:
+            n += 1
+            if n > 1000:
+                raise ConcurrentInboxError(
+                    f"write_discovery: colisao excessiva em {d!r}")
+            continue
+        except OSError:
+            # sem hardlink neste filesystem: reserva exclusiva + replace
+            try:
+                fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            except FileExistsError:
+                n += 1
+                if n > 1000:
+                    raise ConcurrentInboxError(
+                        f"write_discovery: colisao excessiva em {d!r}")
+                continue
+            os.close(fd)
+            os.replace(tmp, dst)
+            return dst
+        os.unlink(tmp)
+        return dst

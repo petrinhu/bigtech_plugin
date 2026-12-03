@@ -64,6 +64,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import todo_lib as L  # noqa: E402
 import todo_lock as TL  # noqa: E402
+from diretorio_seguro import replace_com_retry  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +319,7 @@ def escrever_atomico(path: str, novo_texto: str) -> tuple[bool, str | None]:
         if _ler_de_volta(tmp_path) != novo_texto:
             return False, ("conteudo lido de volta do temporario diverge do "
                            "que foi escrito -- abortado antes do swap")
-        os.replace(tmp_path, path)
+        replace_com_retry(tmp_path, path)  # RACE-WR1: retry so no Windows
         tmp_path = None
     except OSError as exc:
         return False, f"falha de I/O ({type(exc).__name__}: {exc})"

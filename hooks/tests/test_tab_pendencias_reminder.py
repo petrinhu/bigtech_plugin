@@ -128,3 +128,31 @@ def test_estado_legivel_em_sistema_sem_bits_posix(tmp_path, monkeypatch):
     estado = t.ler_sessao("win", state_dir=str(sd))
     assert estado is not None
     assert estado["start"] == 100.0
+
+
+def _modulo_tools():
+    """Carrega o modulo real (tools/hooks/), que tem _save_emitted; o wrapper
+    de hooks/ nao reexporta essa funcao."""
+    import importlib.util
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))))
+    caminho = os.path.join(raiz, "skills", "tab_pendencias", "tools", "hooks",
+                           "tab_pendencias_reminder.py")
+    spec = importlib.util.spec_from_file_location("tp_reminder_tools", caminho)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_save_emitted_avisa_quando_a_troca_falha(tmp_path, monkeypatch, capsys):
+    """RACE-WR1: OSError no replace nao some em silencio; segue fail-open."""
+    R = _modulo_tools()
+    alvo = tmp_path / "state.json"
+
+    def falha(src, dst):
+        raise OSError("falha simulada")
+
+    monkeypatch.setattr(os, "replace", falha)
+    R._save_emitted(str(alvo), {"x"})  # nao levanta (fail-open)
+    assert "nao gravado" in capsys.readouterr().err
+    assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]
