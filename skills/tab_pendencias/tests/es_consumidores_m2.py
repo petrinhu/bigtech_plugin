@@ -21,6 +21,8 @@ import fnmatch
 import io
 import os
 
+import pytest
+
 import es_confinada as es
 import intake_journal as J
 import todo_audit as A
@@ -30,7 +32,7 @@ import todo_migrate_inbox as M
 import wsjf as W
 import concurrent_inbox as C
 from es_cenarios import CANARIO
-from tab_helpers import git_init_isolado
+from tab_helpers import SYMLINK_OK, git_init_isolado
 
 TODO_MINIMO = "# TODO\n\n## Tabela\n\n| ID | Status |\n| --- | --- |\n"
 # Conteudo do alvo de fora: TODO valido com o canario dentro de um item. O consumidor
@@ -41,9 +43,15 @@ TODO_COM_CANARIO = (
     f"| T-1 | ⏳ Pendente | {CANARIO} |\n")
 
 
+def _exige_symlink():
+    if not SYMLINK_OK:
+        pytest.skip("symlink exige privilegio no Windows")
+
+
 def _repo_com_alvo(base, rel_alvo, conteudo=TODO_COM_CANARIO):
     """Repo git isolado em `base/repo`. `rel_alvo` vira link para um arquivo de fora
     com `conteudo` (com o canario). Devolve (repo, caminho_do_arquivo_de_fora)."""
+    _exige_symlink()
     repo = os.path.join(base, "repo")
     os.makedirs(repo)
     git_init_isolado(repo)
@@ -138,6 +146,7 @@ def _cenario_concurrent_inbox(base):
 def _cenario_journal_escrever(base):
     """Pai `.git/tab-pendencias` e link para fora: gravar o candidato nao pode criar
     arquivo no diretorio apontado (achado ALTO, intake_journal)."""
+    _exige_symlink()
     repo = os.path.join(base, "repo")
     os.makedirs(repo)
     git_init_isolado(repo)
@@ -158,6 +167,7 @@ def _cenario_journal_escrever(base):
 
 def _cenario_journal_listar(base):
     """Mesmo pai-link do cenario de escrita, agora pela listagem (--list-orphans)."""
+    _exige_symlink()
     repo = os.path.join(base, "repo")
     os.makedirs(repo)
     git_init_isolado(repo)

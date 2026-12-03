@@ -10,7 +10,7 @@ import os
 import es_confinada as es
 import pytest
 import wsjf as W
-from tab_helpers import git_init_isolado
+from tab_helpers import git_init_isolado, SYMLINK_OK
 
 # ---------------------------------------------------------------------------
 # escala + normalize + fórmula
@@ -269,6 +269,7 @@ def test_resolve_wsjf_config_ini_and_default(tmp_path):
     assert "invalid" in origin4 or "degraded" in origin4
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_ini_wsjf_link_para_fora_e_recusado(tmp_path):
     """SEC-ES1: `.tab_pendencias.ini` que e link para fora do repo nao e lido: Recusa.
     O segredo do alvo nao entra em config nem em origem."""

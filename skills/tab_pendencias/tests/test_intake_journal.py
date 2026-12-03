@@ -16,7 +16,7 @@ import threading
 import diretorio_seguro as DS
 import intake_journal as J
 import pytest
-from tab_helpers import git_init_isolado
+from tab_helpers import git_init_isolado, SYMLINK_OK
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -557,6 +557,7 @@ def test_new_candidate_id_gera_ids_unicos():
 # SEC-ES1 (achado ALTO): o journal nao grava fora do repo por symlink
 # ---------------------------------------------------------------------------
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_journal_pai_symlink_nao_grava_fora_do_repo(tmp_path):
     """`.git/tab-pendencias` apontando para pasta de fora: a gravacao e recusada
     (Recusa) e a pasta de fora continua vazia. Prova do review 2314 (journal_pai_symlink)."""

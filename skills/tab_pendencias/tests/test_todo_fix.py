@@ -22,7 +22,7 @@ import sys
 import pytest
 import todo_fix as F
 import todo_lib as L
-from tab_helpers import git_init_isolado as _git_init_isolado
+from tab_helpers import git_init_isolado as _git_init_isolado, SYMLINK_OK
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
@@ -731,6 +731,7 @@ def test_build_plan_roda_read_only_em_fixture_real(env_path, tmp_path):
     assert antes == depois, "build_plan NUNCA pode tocar o arquivo (so leitura)"
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
     """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa na leitura,
     antes de planejar: rc 1 com a mensagem de recusa, sem vazar o canario, arquivo intacto."""

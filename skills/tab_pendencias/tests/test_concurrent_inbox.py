@@ -6,6 +6,8 @@ import os
 import concurrent_inbox as CI
 import pytest
 
+from tab_helpers import SYMLINK_OK
+
 
 def test_write_discovery_path_shape(tmp_path):
     repo = _repo_git(tmp_path)
@@ -122,6 +124,7 @@ def _repo_git(tmp_path):
     return repo
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_inbox_link_nao_e_lido_de_fora(tmp_path):
     """inbox/x.md -> arquivo de fora: read_discovery recusa e nao devolve o conteudo."""
     import es_confinada as es
@@ -138,6 +141,7 @@ def test_inbox_link_nao_e_lido_de_fora(tmp_path):
         CI.read_discovery(str(alvo))
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_inbox_link_fica_fora_da_fila_de_pendentes(tmp_path):
     """Link em inbox/ nao entra em list_pending (os.path.isfile segue link: achado)."""
     repo = _repo_git(tmp_path)
@@ -150,6 +154,7 @@ def test_inbox_link_fica_fora_da_fila_de_pendentes(tmp_path):
     assert CI.list_pending(str(repo)) == []
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_inbox_pasta_link_recusada_vira_erro_de_contagem_e_nao_base_exception(tmp_path):
     """SEC-ES1: `inbox/` que e link. A contagem usada pelo hook (session_signals, `except
     Exception`) precisa ver ConcurrentInboxError; um es.Recusa (BaseException) derrubaria

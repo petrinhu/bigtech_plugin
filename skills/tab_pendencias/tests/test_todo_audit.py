@@ -18,7 +18,7 @@ import sys
 
 import pytest
 import todo_audit as A
-from tab_helpers import git_init_isolado as _git_init_isolado
+from tab_helpers import git_init_isolado as _git_init_isolado, SYMLINK_OK
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
@@ -878,6 +878,7 @@ def test_chk00_nao_existe_mais_no_registro_de_producao():
     assert not any(c.id == "CHK-00" for c in A.CHECKS)
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_ini_link_para_fora_e_recusado(tmp_path):
     """SEC-ES1: `.tab_pendencias.ini` que e link para arquivo de fora nao e lido: Recusa.
     A config de fora nunca vira perfil."""

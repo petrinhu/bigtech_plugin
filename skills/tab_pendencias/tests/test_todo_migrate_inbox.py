@@ -2,6 +2,9 @@
 TodoWriteLock -- uma edicao concorrente de intake/fix era sobrescrita. Aqui
 um detentor do lock segura o TODO.md; a migracao NAO pode gravar enquanto ele
 segura, e so grava depois de liberado (e relendo o arquivo ja sob lock)."""
+import pytest
+
+from tab_helpers import SYMLINK_OK
 import threading
 import time
 
@@ -51,6 +54,7 @@ def test_migracao_nao_grava_enquanto_outro_escritor_segura_o_lock(tmp_path):
     assert todo.read_text(encoding="utf-8") != antes
 
 
+@pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_todo_alvo_link_para_fora_e_recusado(tmp_path, capsys):
     """SEC-ES1: o TODO passado pelo operador e link para arquivo de fora. O migrate
     recusa com rc 1 e a mensagem 'recusado' (sem o alvo); o arquivo de fora fica intacto."""
