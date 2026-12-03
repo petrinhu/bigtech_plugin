@@ -279,17 +279,22 @@ def core_boundary_violations(checks):
 # ------------------------------- (a) perfil ativo -------------------------------
 
 @contextlib.contextmanager
-def _raiz_cfg(root, raiz):
+def _raiz_cfg(root, raiz, pasta_todo=None):
     """Raiz onde o .tab_pendencias.ini e lido. `raiz` (do operador, em --todo) tem
-    precedencia; senao o worktree do repo que contem `root`. Fora de repo e sem
-    `raiz`, nao ha config a ler: devolve None (ausencia, sem erro)."""
+    precedencia; senao o worktree do repo que contem `root`. Fora de repo, le a
+    pasta do TODO (D-10: a pasta que contem o TODO e o alvo), pela porta de E/S
+    (raiz sem repo). Sem `pasta_todo` e fora de repo, nao ha config: None."""
     if raiz is not None:
         yield raiz
         return
     try:
         r = git_cru.raizes(root)
     except git_cru.SemRepositorio:
-        yield None
+        if pasta_todo is None:
+            yield None
+            return
+        with L.raiz_da_pasta_sem_repo(pasta_todo) as sem_repo:
+            yield sem_repo
         return
     except git_cru.GitCruErro as exc:
         raise AuditError(f"config: repo nao verificavel ({exc})") from exc
@@ -301,14 +306,14 @@ def _raiz_cfg(root, raiz):
         r.commondir.fechar()
 
 
-def load_config(root, raiz=None):
+def load_config(root, raiz=None, pasta_todo=None):
     """Carrega [profile] name=... do `.tab_pendencias.ini` do alvo (D-10, SEC-ES1).
 
     Ausencia = perfil core, silencioso. Arquivo presente mas malformado (ou UTF-8
     invalido) NAO trava o motor: cai no default core e o erro vai para o relatorio.
     Link, FIFO ou arquivo grande levanta es.Recusa, que e recusa e nao fallback."""
     cfg = configparser.ConfigParser()
-    with _raiz_cfg(root, raiz) as r:
+    with _raiz_cfg(root, raiz, pasta_todo) as r:
         if r is None:
             return cfg, None
         texto = es.ler_texto(r, CONFIG_FILENAME, teto=TETO_CONFIG)
@@ -380,14 +385,15 @@ def run_audit(root, checks=None, profile_override=None,
     dependentes de `git` (CHK-09/CHK-10) partem para deixar o proprio git
     auto-descobrir a arvore (funciona de qualquer subdiretorio dela)."""
     checks = CHECKS if checks is None else list(checks)
-    cfg, cfg_error = load_config(root, raiz=raiz_cfg)
+    todo_path = todo_path or L.find_todo(root)
+    pasta_todo = os.path.dirname(os.path.abspath(todo_path)) if todo_path else None
+    cfg, cfg_error = load_config(root, raiz=raiz_cfg, pasta_todo=pasta_todo)
     profile, origin = active_profile(cfg, profile_override)
 
     notices = []
     if cfg_error:
         notices.append(cfg_error)
 
-    todo_path = todo_path or L.find_todo(root)
     if not todo_path:
         report = _render(root, None, profile, origin, [], notices, checks, [])
         return AuditResult(findings=[], notices=notices, report_text=report,
