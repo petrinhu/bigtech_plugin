@@ -535,3 +535,27 @@ def test_new_candidate_id_gera_ids_unicos():
     assert len(ids) == 200
     for cid in ids:
         assert cid == J.sanitize_filename_component(cid)
+
+
+# ---------------------------------------------------------------------------
+# SEC-ES1 (achado ALTO): o journal nao grava fora do repo por symlink
+# ---------------------------------------------------------------------------
+
+def test_journal_pai_symlink_nao_grava_fora_do_repo(tmp_path):
+    """`.git/tab-pendencias` apontando para pasta de fora: a gravacao e recusada
+    (Recusa) e a pasta de fora continua vazia. Prova do review 2314 (journal_pai_symlink)."""
+    import es_confinada as es
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    (repo / "f.txt").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "f.txt")
+    _git(repo, "commit", "-qm", "c0")
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    os.symlink(str(fora), str(repo / ".git" / "tab-pendencias"))
+
+    with pytest.raises(es.Recusa):
+        J.write_candidate("cand-symlink-1", source="user", description="d", cwd=str(repo))
+    assert os.listdir(str(fora)) == [], "gravou fora do repo por symlink"

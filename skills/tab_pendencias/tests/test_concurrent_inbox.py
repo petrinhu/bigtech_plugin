@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 import concurrent_inbox as CI
+import pytest
 
 
 def test_write_discovery_path_shape(tmp_path):
@@ -101,3 +102,49 @@ def test_read_discovery_frontmatter(tmp_path):
     info = CI.read_discovery(path)
     assert info["frontmatter"].get("session") == "abc"
     assert len(info["discovered"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# SEC-ES1: inbox/*.md que e link nao e lido nem listado (achado de leitura fora)
+# ---------------------------------------------------------------------------
+
+def _repo_git(tmp_path):
+    import subprocess
+
+    from tab_helpers import ENV_GIT_TESTE, git_init_isolado
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    (repo / "f.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "add", "f.txt"], cwd=str(repo), env=ENV_GIT_TESTE, check=True)
+    subprocess.run(["git", "commit", "-qm", "c0"], cwd=str(repo), env=ENV_GIT_TESTE, check=True)
+    return repo
+
+
+def test_inbox_link_nao_e_lido_de_fora(tmp_path):
+    """inbox/x.md -> arquivo de fora: read_discovery recusa e nao devolve o conteudo."""
+    import es_confinada as es
+
+    repo = _repo_git(tmp_path)
+    fora = tmp_path / "fora.md"
+    fora.write_text("CANARIO-ES1-inbox-7f3c9a\n", encoding="utf-8")
+    inbox = repo / "inbox"
+    inbox.mkdir()
+    alvo = inbox / "20260101-000000-s-x.md"
+    os.symlink(str(fora), str(alvo))
+
+    with pytest.raises(es.Recusa):
+        CI.read_discovery(str(alvo))
+
+
+def test_inbox_link_fica_fora_da_fila_de_pendentes(tmp_path):
+    """Link em inbox/ nao entra em list_pending (os.path.isfile segue link: achado)."""
+    repo = _repo_git(tmp_path)
+    fora = tmp_path / "fora.md"
+    fora.write_text("x\n", encoding="utf-8")
+    inbox = repo / "inbox"
+    inbox.mkdir()
+    os.symlink(str(fora), str(inbox / "20260101-000000-s-x.md"))
+
+    assert CI.list_pending(str(repo)) == []
