@@ -476,3 +476,10 @@ def test_catraca_so_encolhe_e_arquivo_novo_nao_tem_violacao():
             excesso[rel] = (len(v), teto, v[:5])
     assert not excesso, f"violacao acima da catraca: {excesso}"
 
+
+def test_diretorio_seguro_foi_removido():
+    """Fim da porta antiga (SEC-ES1, onda 2 item 9): o modulo some quando nenhum
+    importador o usa. Vermelho enquanto o arquivo existir; o commit de remocao
+    o torna verde e tira a entrada da catraca."""
+    assert not os.path.exists(os.path.join(TOOLS, "diretorio_seguro.py"))
+    assert "skills/tab_pendencias/tools/diretorio_seguro.py" not in _PENDENTE
