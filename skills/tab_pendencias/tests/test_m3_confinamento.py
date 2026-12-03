@@ -31,6 +31,7 @@ sys.path.insert(0, TOOLS)
 
 import es_confinada as es  # noqa: E402
 import git_cru  # noqa: E402
+import todo_lib as L  # noqa: E402
 from checks import chk_projeto  # noqa: E402
 
 CANARIO = "CANARIO-M3-5e1d"
@@ -56,13 +57,13 @@ def _ctx(raiz):
     return types.SimpleNamespace(root=str(raiz), todo_path=None, config=None)
 
 
-def _chk21_em_filho(raiz):
+def _chk21_em_filho(raiz, todo=None):
     """Roda chk21 num processo filho com timeout. Devolve (rc, stdout, stderr)."""
     codigo = textwrap.dedent(f"""
         import sys, types
         sys.path.insert(0, {TOOLS!r})
         from checks import chk_projeto
-        ctx = types.SimpleNamespace(root={str(raiz)!r}, todo_path=None, config=None)
+        ctx = types.SimpleNamespace(root={str(raiz)!r}, todo_path={str(todo) if todo else None!r}, config=None)
         achados = chk_projeto.chk21(ctx)
         print("\\n".join(a.message for a in achados))
     """)
@@ -105,11 +106,17 @@ def test_chk21_fifo_rastreado_nao_trava(tmp_path):
 
 
 def test_chk21_fifo_sem_git_nao_trava(tmp_path):
+    if not hasattr(L, "raiz_do_todo"):
+        pytest.skip("depende de todo_lib.raiz_do_todo (costura da M1, 7b9973b): "
+                    "entra com o merge da M1, antes do M3")
     pasta = tmp_path / "semgit"
     pasta.mkdir()
+    (pasta / "TODO.md").write_text("# TODO\n", encoding="utf-8")
     os.mkfifo(pasta / "lista.md")
-    rc, _out, err = _chk21_em_filho(pasta)
+    rc, out, err = _chk21_em_filho(pasta, todo=pasta / "TODO.md")
     assert rc == 0, err[-400:]
+    # Oraculo: o FIFO aparece como recusado, nao some em silencio.
+    assert "lista.md" in out and "recusado" in out, out
 
 
 def test_md_read_symlink_para_fora_nao_gera_tabela(tmp_path):
