@@ -345,7 +345,6 @@ _PENDENTE = {
     "skills/tab_pendencias/tools/checks/chk_frescor.py": 1,
     "skills/tab_pendencias/tools/checks/chk_projeto.py": 5,
     "skills/tab_pendencias/tools/concurrent_inbox.py": 13,
-    "skills/tab_pendencias/tools/diretorio_seguro.py": 3,
     "skills/tab_pendencias/tools/git_cru.py": 41,
     "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
     "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
