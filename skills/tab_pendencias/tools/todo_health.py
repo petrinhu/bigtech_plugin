@@ -26,6 +26,8 @@ import os
 import sys
 import traceback
 
+import es_confinada as es
+import git_cru
 import todo_lib as L
 import session_signals as SS
 
@@ -67,15 +69,23 @@ def _build_parser():
 
 
 def _adesao(root):
-    gd = L.git_dir(root)
-    if not gd:
-        return None
-    p = os.path.join(gd, "todo-freshness.log")
+    """Linha de adesao do log do post-commit, lida pela raiz gitdir confinada.
+    Recusa do log vira linha explicita (nunca some em silencio)."""
     try:
-        with open(p, encoding="utf-8") as fh:
-            linhas = fh.read().splitlines()
-    except Exception:
+        r = git_cru.raizes(root)
+    except git_cru.GitCruErro:
         return None
+    try:
+        texto = es.ler_texto(r.gitdir, "todo-freshness.log", teto=es.TETOS["log"])
+    except es.Recusa as exc:
+        return f"log de adesao recusado ({exc.motivo}): {exc.mensagem()}"
+    finally:
+        r.worktree.fechar()
+        r.gitdir.fechar()
+        r.commondir.fechar()
+    if texto is None:
+        return None
+    linhas = texto.splitlines()
     code = [l for l in linhas if "code=1" in l]
     if not code:
         return None
@@ -143,7 +153,19 @@ def run(root=None, verbose=False, now=None):
     if not root:
         print(L.motivo_sem_repo())
         return None
-    todo = L.find_todo(root)
+    try:
+        todo = L.find_todo(root)
+        text = L.ler_todo_texto(root) if todo else None
+    except es.Recusa as exc:
+        print(f"Falha ao ler TODO.md ({exc.motivo}): {exc.mensagem()}",
+              file=sys.stderr)
+        return ERRO_LEITURA
+    except Exception as exc:
+        print(f"Falha ao ler TODO.md ({type(exc).__name__}): {exc}",
+              file=sys.stderr)
+        if verbose:
+            traceback.print_exc(file=sys.stderr)
+        return ERRO_LEITURA
     if not todo:
         # Sinal CREATE (se git) sem inventar contagens de tabela.
         report = SS.collect_signals(root, now=now)
@@ -152,15 +174,6 @@ def run(root=None, verbose=False, now=None):
             print(machine)
         print("Sem TODO.md na raiz.")
         return None
-    try:
-        with open(todo, encoding="utf-8") as fh:
-            text = fh.read()
-    except Exception as exc:
-        print(f"Falha ao ler TODO.md ({type(exc).__name__}): {exc}",
-              file=sys.stderr)
-        if verbose:
-            traceback.print_exc(file=sys.stderr)
-        return ERRO_LEITURA
     tbl = L.parse_table(text)
     if not tbl:
         print("Sem tabela no TODO.md.")
@@ -279,7 +292,11 @@ def main(argv):
     desambiguar a causa da falha sem mudar a assinatura/contrato ja
     existente de run()."""
     args = _build_parser().parse_args(argv)
-    res = run(verbose=args.verbose)
+    try:
+        res = run(verbose=args.verbose)
+    except es.Recusa as exc:  # ponto de entrada (6.1): recusa vira erro de execucao
+        print(f"{exc.mensagem()}", file=sys.stderr)
+        return 1
     if res is ERRO_LEITURA:
         return 1
     if res is not None:

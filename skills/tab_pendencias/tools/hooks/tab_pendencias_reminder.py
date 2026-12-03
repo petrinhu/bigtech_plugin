@@ -1,39 +1,19 @@
 #!/usr/bin/env python3
-# tools/hooks/tab_pendencias_reminder.py -- adapter Claude-Code (TAB-HOOK-004)
-# SPDX-License-Identifier: Apache-2.0
-# Licença: Apache-2.0 (ver NOTICE na raiz do plugin).
-# Derivado do projeto standalone tab_pendencias, do mesmo autor, relicenciado sob Apache-2.0.
 """
-Adapter de hook Claude Code para o motor de sinais de frescor.
+tab_pendencias_reminder.py (tools/hooks) -- hook do produto tab_pendencias.
 
-Contrato (TAB-HOOK-001..004):
-  - stdin JSON -> stdout JSON `{continue: true, hookSpecificOutput?:
-    {hookEventName: <evento>, additionalContext: str}}` (formato oficial de
-    hooks: contexto so dentro de hookSpecificOutput, nunca no topo)
-  - JSON invalido/vazio: cwd = getcwd(), fail-open
-  - exit SEMPRE 0 (nunca bloqueia a sessao)
-  - zero regra de negocio propria: so chama `session_signals.collect_signals`
-  - offline, sem LLM, sem rede, sem escrever TODO.md
-
-Roteamento por evento (TAB-HOOK-005): o mesmo adapter e ligado a
-`SessionStart` e a `UserPromptSubmit`. Cada sinal so e emitido no evento a
-que pertence (`session_signals.SIGNALS_BY_EVENT`), nunca nos dois -- antes
-disto a mesma mensagem de defasagem saia nos dois eventos, repetida ao
-usuario. Alem do roteamento, o evento por-turno passa por deduplicacao
-por sessao: um sinal com as mesmas `reasons` nao se repete no mesmo
-`session_id`; se o fato mudar (ex.: mais um arquivo em inbox/), o sinal
-volta a ser emitido.
-
-A logica vive em `tools/session_signals.py`. Este arquivo e wiring.
+Emite os sinais do motor (CRIAR, STALENESS e os demais) como additionalContext
+e deduplica por sessao no evento por-turno. Toda E/S passa pelo modulo
+es_confinada (SEC-ES1): o estado vive na raiz `tab_pendencias_hook_state`
+(XDG_RUNTIME_DIR ou ~/.cache, modo 0700, dono do usuario), e o repo e lido pelas
+raizes do git_cru. Link, FIFO ou arquivo grande viram recusa com motivo: a nota
+sai em additionalContext e o hook nunca bloqueia (exit 0 sempre).
 """
-from __future__ import annotations
 
 import hashlib
 import json
 import os
-import stat
 import sys
-import tempfile
 import time
 
 # tools/ e o pai de tools/hooks/ -- garante import flat do monorepo.
@@ -44,15 +24,16 @@ _TOOLS_DIR = os.path.dirname(_HOOKS_DIR)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 
-import session_signals as SS
-from diretorio_seguro import replace_com_retry
+import es_confinada as es  # noqa: E402
+import session_signals as SS  # noqa: E402
 
 
 def parse_hook_stdin(raw):
     """Parse do stdin do Claude Code. Fail-open.
 
     Devolve dict com pelo menos `cwd` (string). JSON invalido, vazio ou
-    nao-dict -> cwd = os.getcwd().
+    nao-dict -> cwd = os.getcwd(). Um cwd que nao existe falha depois, dentro
+    do motor, que trata a ausencia como 'sem sinal'.
     """
     cwd_fallback = os.getcwd()
     if raw is None:
@@ -73,7 +54,7 @@ def parse_hook_stdin(raw):
     if not isinstance(data, dict):
         return {"cwd": cwd_fallback}
     cwd = (data.get("cwd") or cwd_fallback or "").strip()
-    if not cwd or not os.path.isdir(cwd):
+    if not cwd:
         cwd = cwd_fallback
     data = dict(data)
     data["cwd"] = cwd
@@ -84,10 +65,8 @@ def parse_hook_stdin(raw):
 #
 # `UserPromptSubmit` dispara a CADA turno. Sem memoria, um `inbox/x.md` nao
 # drenado emitiria o mesmo aviso 20 vezes numa conversa de 20 turnos. O
-# estado e um arquivo por sessao num diretorio privado do usuario,
-# `$XDG_RUNTIME_DIR` ou, na falta dele, `~/.cache` (ver default_state_dir).
-# Nunca o tempdir compartilhado nem o repositorio do usuario: o produto nao
-# escreve na arvore dele.
+# estado e um arquivo por sessao na raiz de estado privada do usuario
+# (es.raiz_estado). Nunca o tempdir compartilhado nem o repositorio do usuario.
 #
 # `SessionStart` NAO passa por dedup de proposito: ele dispara poucas vezes
 # por sessao e cada disparo (startup/resume/clear/compact) segue um reset de
@@ -98,40 +77,13 @@ _STATE_TTL_SECONDS = 7 * 24 * 3600
 _STATE_MAX_FILES = 200
 
 
-def default_state_dir():
-    """Diretorio de estado de sessao, PRIVADO DO USUARIO.
-
-    Nunca `tempfile.gettempdir()`: /tmp e compartilhado entre usuarios, e um
-    nome fixo ali permite ataque por symlink (CONS-05, fix de seguranca).
-    Ordem: `$XDG_RUNTIME_DIR` (ja e por usuario) e, se ausente,
-    `~/.cache/<nome>`.
-    """
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime and os.path.isdir(runtime):
-        return os.path.join(runtime, _STATE_DIRNAME)
-    return os.path.join(os.path.expanduser("~"), ".cache", _STATE_DIRNAME)
+def _raiz_estado(criar):
+    """Raiz de estado (es.raiz_estado); None se ausente e criar=False."""
+    return es.raiz_estado(_STATE_DIRNAME, criar=criar)
 
 
-def ensure_private_dir(base):
-    """Garante `base` privado: criado com 0o700, ou, se ja existir, do dono
-    do processo, sem escrita para grupo/outros e sem ser symlink. Recusa
-    (PermissionError) em qualquer outro caso; nunca segue symlink."""
-    try:
-        os.makedirs(base, mode=0o700)
-    except FileExistsError:
-        pass
-    st = os.lstat(base)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        raise PermissionError(f"estado: {base!r} nao e diretorio real (symlink?)")
-    if hasattr(os, "getuid"):
-        if st.st_uid != os.getuid():
-            raise PermissionError(f"estado: {base!r} pertence a outro usuario")
-        if st.st_mode & 0o022:
-            raise PermissionError(f"estado: {base!r} gravavel por grupo ou outros")
-
-
-def session_state_path(session_id, state_dir=None):
-    """Caminho do arquivo de estado de uma sessao, ou None sem session_id.
+def session_state_path(session_id):
+    """Nome do arquivo de estado de uma sessao (dentro da raiz de estado), ou None.
 
     O `session_id` vem do harness (texto arbitrario): vira digest hex, o que
     elimina travessia de caminho e caractere invalido em qualquer SO.
@@ -144,44 +96,39 @@ def session_state_path(session_id, state_dir=None):
     sid = sid.strip()
     if not sid:
         return None
-    base = state_dir or default_state_dir()
     digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:32]
-    return os.path.join(base, digest + ".json")
+    return digest + ".json"
 
 
-def prune_state_dir(state_dir=None, now_ts=None):
+def prune_state_dir(now_ts=None):
     """Remove estado velho: por idade (TTL) e por teto de arquivos.
 
-    Mantem o diretorio limitado sem crescer sem fim. Nunca levanta.
+    Mantem o diretorio limitado sem crescer sem fim. Recusa atravessa para o
+    chamador (que a trata como 'sem dedupe nesta vez').
     """
-    base = state_dir or default_state_dir()
     if now_ts is None:
         now_ts = time.time()
-    try:
-        nomes = [n for n in os.listdir(base) if n.endswith(".json")]
-    except OSError:
+    raiz = _raiz_estado(criar=False)
+    if raiz is None:
         return
-    vivos = []
-    for nome in nomes:
-        caminho = os.path.join(base, nome)
-        try:
-            m = os.path.getmtime(caminho)
-        except OSError:
-            continue
-        if (now_ts - m) > _STATE_TTL_SECONDS:
-            try:
-                os.remove(caminho)
-            except OSError:
-                pass
-            continue
-        vivos.append((m, caminho))
-    if len(vivos) > _STATE_MAX_FILES:
-        vivos.sort()
-        for _, caminho in vivos[: len(vivos) - _STATE_MAX_FILES]:
-            try:
-                os.remove(caminho)
-            except OSError:
-                pass
+    try:
+        vivos = []
+        for entrada in es.listar(raiz, "") or []:
+            if entrada.tipo != "arquivo" or not entrada.nome.endswith(".json"):
+                continue
+            info = es.info(raiz, entrada.nome)
+            if info is None:
+                continue
+            if (now_ts - info.mtime) > _STATE_TTL_SECONDS:
+                es.remover(raiz, entrada.nome)
+                continue
+            vivos.append((info.mtime, entrada.nome))
+        if len(vivos) > _STATE_MAX_FILES:
+            vivos.sort()
+            for _, nome in vivos[: len(vivos) - _STATE_MAX_FILES]:
+                es.remover(raiz, nome)
+    finally:
+        raiz.fechar()
 
 
 def _signal_fingerprint(signal):
@@ -193,13 +140,19 @@ def _signal_fingerprint(signal):
     return "{}|{}".format(signal.id, ",".join(signal.reasons))
 
 
-def _load_emitted(path):
-    if os.path.islink(path):
+def _load_emitted(nome):
+    raiz = _raiz_estado(criar=False)
+    if raiz is None:
         return set()
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
+        texto = es.ler_texto(raiz, nome, teto=es.TETOS["estado"])
+    finally:
+        raiz.fechar()
+    if texto is None:
+        return set()
+    try:
+        data = json.loads(texto)
+    except ValueError:
         return set()
     if isinstance(data, dict):
         vistos = data.get("emitted")
@@ -208,54 +161,39 @@ def _load_emitted(path):
     return set()
 
 
-def _save_emitted(path, vistos, now_ts=None):
-    """Escrita atomica (tmp + os.replace, atomico em POSIX e Windows)."""
-    base = os.path.dirname(path)
-    try:
-        ensure_private_dir(base)
-        fd, tmp = tempfile.mkstemp(prefix=".state.", suffix=".tmp", dir=base)
-    except OSError as exc:
-        # fail-open (o sinal e so dedupe): mas a falha nao e engolida em silencio
-        sys.stderr.write(f"tab_pendencias: estado de dedupe nao gravado "
-                         f"({type(exc).__name__}): {exc}\n")
+def _save_emitted(nome, vistos, now_ts=None):
+    """Substituicao conferida dentro da raiz de estado (sem seguir link). Recusa
+    e erro de E/S atravessam para dedupe_for_session."""
+    raiz = _raiz_estado(criar=True)
+    if raiz is None:
         return
     payload = {"emitted": sorted(vistos), "updated_ts": now_ts or time.time()}
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(payload, fh, ensure_ascii=False)
-        # troca o link, nunca escreve no alvo de um symlink; retry so no Windows
-        replace_com_retry(tmp, path)
-    except OSError as exc:
-        sys.stderr.write(f"tab_pendencias: estado de dedupe nao gravado "
-                         f"({type(exc).__name__}): {exc}\n")
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        es.substituir(raiz, nome, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    finally:
+        raiz.fechar()
 
 
-def dedupe_for_session(report, event, session_id, state_dir=None, now_ts=None):
+def dedupe_for_session(report, event, session_id, now_ts=None):
     """Suprime sinal ja emitido nesta sessao, so no evento por-turno.
 
-    Fail-open: qualquer falha de IO devolve o relatorio intacto (emitir de
-    novo e melhor que engolir um sinal por causa de disco).
+    Fail-open: Recusa ou erro de IO devolve o relatorio intacto (emitir de
+    novo e melhor que engolir um sinal por causa de disco). A recusa vai para
+    stderr, nunca exit != 0.
     """
     if SS.normalize_event(event) != SS.EVENT_USER_PROMPT_SUBMIT:
         return report
-    path = session_state_path(session_id, state_dir=state_dir)
-    if not path:
+    nome = session_state_path(session_id)
+    if not nome:
         return report
     try:
-        vistos = _load_emitted(path)
+        vistos = _load_emitted(nome)
         ativos = [s for s in report.signals if s.active]
         novos = [s for s in ativos if _signal_fingerprint(s) not in vistos]
         if ativos:
-            _save_emitted(
-                path,
-                vistos | {_signal_fingerprint(s) for s in ativos},
-                now_ts=now_ts,
-            )
-            prune_state_dir(state_dir=state_dir, now_ts=now_ts)
+            _save_emitted(nome, vistos | {_signal_fingerprint(s) for s in ativos},
+                          now_ts=now_ts)
+            prune_state_dir(now_ts=now_ts)
         # identidade (`is`), nao igualdade: dois Signal com mesmo conteudo
         # nao podem se confundir na filtragem.
         mantidos = [s for s in report.signals if any(s is n for n in novos)]
@@ -265,6 +203,9 @@ def dedupe_for_session(report, event, session_id, state_dir=None, now_ts=None):
             root=report.root,
             now=report.now,
         )
+    except es.Recusa as exc:
+        sys.stderr.write(f"tab_pendencias: estado de dedupe recusado: {exc.mensagem()}\n")
+        return report
     except Exception:
         return report
 
@@ -292,12 +233,25 @@ def build_hook_output(report, event=None):
     return out
 
 
-def run_hook(stdin_text=None, now=None, now_ts=None, cfg=None, state_dir=None):
+def _saida_recusa(exc, event):
+    """Nota curta e factual para uma recusa do modulo (nunca o alvo do link)."""
+    return {
+        "continue": True,
+        "hookSpecificOutput": {
+            "hookEventName": SS.normalize_event(event),
+            "additionalContext": (f"tab_pendencias: {exc.rel} recusado ({exc.motivo}); "
+                                  "sinais deste repo suspensos nesta sessao."),
+        },
+    }
+
+
+def run_hook(stdin_text=None, now=None, now_ts=None, cfg=None):
     """Nucleo testavel. Nunca levanta; devolve o dict de saida.
 
     Ordem: coleta (motor) -> roteia por `hook_event_name` (motor) ->
     dedup por sessao (so no evento por-turno) -> formata.
     """
+    event = None
     try:
         data = parse_hook_stdin(stdin_text)
         root = data.get("cwd") or os.getcwd()
@@ -305,10 +259,10 @@ def run_hook(stdin_text=None, now=None, now_ts=None, cfg=None, state_dir=None):
         session_id = data.get("session_id")
         report = SS.collect_signals(root, now=now, cfg=cfg, now_ts=now_ts)
         report = SS.signals_for_event(report, event)
-        report = dedupe_for_session(
-            report, event, session_id, state_dir=state_dir, now_ts=now_ts
-        )
+        report = dedupe_for_session(report, event, session_id, now_ts=now_ts)
         return build_hook_output(report, event)
+    except es.Recusa as exc:
+        return _saida_recusa(exc, event)
     except Exception:
         return {"continue": True}
 
@@ -318,7 +272,10 @@ def main(argv=None):
         raw = sys.stdin.read()
     except Exception:
         raw = ""
-    out = run_hook(raw)
+    try:
+        out = run_hook(raw)
+    except es.Recusa as exc:  # run_hook ja devolve a nota; ponto de entrada (6.1)
+        out = _saida_recusa(exc, None)
     # ensure_ascii (padrao): a saida e ASCII, portanto cabe em qualquer code
     # page do pipe. Com ensure_ascii=False, o Windows (cp1252) levantava
     # UnicodeEncodeError com ⏳/🔍 e o fail-open deixava o hook mudo (CONS-R11).

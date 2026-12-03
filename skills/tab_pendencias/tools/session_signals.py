@@ -23,6 +23,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+import es_confinada as es
 import git_cru
 import todo_lib as L
 
@@ -233,6 +234,24 @@ def _is_todo_work_pending(status):
     return s.startswith(("⏳", "🔄"))
 
 
+def _mtime_todo(todo):
+    """mtime do TODO. Dentro de repo, pela raiz worktree (es.info, seguindo nada).
+    Fora de repo: LACUNA DO REGISTRO (SEC-ES1, decisao do CISO): a raiz sem_repo do
+    TODO.md nao tem `info`; este ramo segue o os.path.getmtime legado ate a decisao.
+    Devolve None se nao der para medir (ausente ou recusado)."""
+    raiz, rel = L.raiz_do_todo(todo)
+    try:
+        if raiz.tipo == "worktree":
+            inf = es.info(raiz, rel)
+            return inf.mtime if inf is not None else None
+    finally:
+        raiz.fechar()
+    try:
+        return os.path.getmtime(todo)  # LACUNA sem_repo (sem `info` no REGISTRO)
+    except OSError:
+        return None
+
+
 def todo_touch_stats(root, now_ts=None):
     """(commits_since_touch, days_since_touch) do ultimo commit em TODO.md.
 
@@ -246,9 +265,8 @@ def todo_touch_stats(root, now_ts=None):
         return None, None
 
     if L.repo_root(root) is None:
-        try:
-            m = os.path.getmtime(todo)
-        except OSError:
+        m = _mtime_todo(todo)
+        if m is None:
             return None, None
         return None, max(0.0, (now_ts - m) / 86400.0)
 
@@ -258,14 +276,16 @@ def todo_touch_stats(root, now_ts=None):
     except git_cru.GitCruErro:
         h = ""
     if not h:
-        try:
-            m = os.path.getmtime(todo)
-        except OSError:
+        m = _mtime_todo(todo)
+        if m is None:
             return None, None
         return None, max(0.0, (now_ts - m) / 86400.0)
 
     commits = None
-    c = L.git(["rev-list", "--count", f"{h}..HEAD"], cwd=root).strip()
+    try:
+        c = git_cru.git_cru_texto(["rev-list", "--count", f"{h}..HEAD"], cwd=root).strip()
+    except git_cru.GitCruErro:
+        c = ""  # desconhecido (None): nao e zero, e nao vira "" silencioso no caminho do repo
     if c.isdigit():
         commits = int(c)
 
@@ -277,11 +297,8 @@ def todo_touch_stats(root, now_ts=None):
     if ct is not None:
         days = max(0.0, (now_ts - ct) / 86400.0)
     else:
-        try:
-            m = os.path.getmtime(todo)
-            days = max(0.0, (now_ts - m) / 86400.0)
-        except OSError:
-            days = None
+        m = _mtime_todo(todo)
+        days = max(0.0, (now_ts - m) / 86400.0) if m is not None else None
     return commits, days
 
 
@@ -344,11 +361,7 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     text = ""
     items = []
     if todo:
-        try:
-            with open(todo, encoding="utf-8") as fh:
-                text = fh.read()
-        except OSError:
-            text = ""
+        text = L.ler_todo_texto(root) or ""  # Recusa atravessa: nada de "" silencioso
         tbl = L.parse_table(text) if text else None
         if tbl:
             items = tbl["items"]

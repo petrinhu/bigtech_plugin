@@ -119,8 +119,31 @@ def raiz_do_todo(todo_path):
 
 
 def find_todo(root):
+    """Caminho do TODO.md, ou None se ausente. Link, FIFO ou pasta NAO e ausente:
+    devolve o caminho e a leitura recusa com motivo (SEC-ES1, achado 1b/2)."""
     p = os.path.join(root, "TODO.md")
-    return p if os.path.isfile(p) else None
+    raiz, rel = raiz_do_todo(p)
+    try:
+        if raiz.tipo == "worktree":
+            existe = es.tipo(raiz, rel) != "ausente"
+        else:
+            # LACUNA DO REGISTRO (SEC-ES1, decisao pendente do CISO): a raiz sem_repo
+            # do TODO.md nao tem a operacao `tipo`. A existencia sai de `ler`, que e
+            # autorizada; link, FIFO e arquivo grande continuam recusados com motivo.
+            existe = es.ler_texto(raiz, rel, teto=es.TETOS["todo"]) is not None
+    finally:
+        raiz.fechar()
+    return p if existe else None
+
+
+def ler_todo_texto(root):
+    """Texto do TODO.md da raiz pelo modulo de E/S, ou None se ausente.
+    Link, FIFO, arquivo grande ou nao-UTF-8 levantam es.Recusa (nunca vazio)."""
+    raiz, rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    try:
+        return es.ler_texto(raiz, rel, teto=es.TETOS["todo"])
+    finally:
+        raiz.fechar()
 
 
 # Separador de celula = pipe NAO escapado. No GFM, "\|" dentro de uma celula e
@@ -1088,22 +1111,59 @@ def load_signals_config(todo_path=None):
     if not todo_path:
         return cfg
     root = os.path.dirname(os.path.abspath(todo_path))
+    raiz, _rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    tipo = raiz.tipo
+    raiz.fechar()
+    if tipo != "worktree":
+        return _signals_legado(root, cfg)
+    ini = ler_ini_texto(root)
+    if ini is None:
+        return cfg
+    cp = configparser.ConfigParser()
+    try:
+        cp.read_string(ini)
+    except configparser.Error:
+        return dict(SIGNALS_DEFAULTS)
+    return _aplica_signals(cp, cfg)
+
+
+def _aplica_signals(cp, cfg):
+    if not cp.has_section("signals"):
+        return cfg
+    for key in SIGNALS_DEFAULTS:
+        if not cp.has_option("signals", key):
+            continue
+        raw = cp.get("signals", key).strip()
+        try:
+            cfg[key] = int(raw)
+        except (TypeError, ValueError):
+            pass
+    return cfg
+
+
+def _signals_legado(root, cfg):
+    """LACUNA DO REGISTRO (SEC-ES1, decisao pendente do CISO): fora de repo o
+    .tab_pendencias.ini NAO esta no REGISTRO de es_confinada (so a raiz worktree
+    o tem). Enquanto o CISO decide (acrescentar a linha `sem_repo`, ou assumir
+    defaults fora de repo), este caminho segue o legado, com a mesma regra."""
     ini_path = os.path.join(root, ".tab_pendencias.ini")
     if not os.path.isfile(ini_path):
         return cfg
     try:
         cp = configparser.ConfigParser()
         cp.read(ini_path, encoding="utf-8")
-        if not cp.has_section("signals"):
-            return cfg
-        for key in SIGNALS_DEFAULTS:
-            if not cp.has_option("signals", key):
-                continue
-            raw = cp.get("signals", key).strip()
-            try:
-                cfg[key] = int(raw)
-            except (TypeError, ValueError):
-                pass
+        return _aplica_signals(cp, cfg)
     except (configparser.Error, OSError):
         return dict(SIGNALS_DEFAULTS)
-    return cfg
+
+
+def ler_ini_texto(root):
+    """Texto de .tab_pendencias.ini da raiz (es_confinada), ou None se ausente.
+    Recusa atravessa: um ini recusado nao vira defaults em silencio."""
+    raiz, rel = raiz_do_todo(os.path.join(root, "TODO.md"))
+    try:
+        if es.tipo(raiz, ".tab_pendencias.ini") == "ausente":
+            return None  # link/especial nao sao ausentes: a leitura abaixo recusa
+        return es.ler_texto(raiz, ".tab_pendencias.ini", teto=es.TETOS["config"])
+    finally:
+        raiz.fechar()

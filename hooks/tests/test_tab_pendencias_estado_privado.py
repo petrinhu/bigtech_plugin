@@ -1,11 +1,13 @@
-"""Carimbo de sessao do hook da raiz em diretorio privado do usuario (CONS-14B).
+"""Carimbo de sessao do hook da raiz em diretorio privado do usuario (CONS-14B,
+reescrito sobre es_confinada na SEC-ES1).
 
 Contrato testado:
   - o carimbo nunca vai para `tempfile.gettempdir()` (/tmp e compartilhado);
   - o diretorio de estado e `$XDG_RUNTIME_DIR/<nome>` ou `~/.cache/<nome>`,
-    criado com modo 0700;
-  - symlink no diretorio e diretorio de outro dono sao recusados: nada e
-    gravado e nenhuma excecao escapa (fail-open).
+    criado com modo 0700 pela raiz confinada;
+  - symlink no diretorio, diretorio de outro dono e modo frouxo sao RECUSADOS
+    com motivo (es.Recusa): nada e gravado, nada e consertado por fora;
+  - no SessionStart a recusa vira nota em additionalContext, sem exit != 0.
 
 Todo teste isola HOME, XDG_RUNTIME_DIR e o tempdir compartilhado em tmp_path.
 Nada e escrito fora dele.
@@ -58,61 +60,69 @@ def _vazio(d):
     return os.listdir(d) == []
 
 
+def _arquivo_do_carimbo(base, sid):
+    return base / t.nome_sessao(sid)
+
+
 # ------------------------------ local do estado ------------------------------
 
 def test_carimbo_nao_vai_para_tempdir_compartilhado(ambiente):
     t.carimbar_sessao("s1", 1.0)
-    p = t.caminho_sessao("s1")
-    assert p is not None
-    assert p.startswith(str(ambiente["run"]))
-    assert os.path.isfile(p)
+    p = _arquivo_do_carimbo(ambiente["run"] / NOME_DIR, "s1")
+    assert p.is_file()
     assert _vazio(ambiente["compartilhado"])
 
 
 def test_sem_xdg_cai_em_home_cache(ambiente, monkeypatch):
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     t.carimbar_sessao("s2", 1.0)
-    p = t.caminho_sessao("s2")
-    assert p.startswith(os.path.join(str(ambiente["home"]), ".cache", NOME_DIR))
-    assert os.path.isfile(p)
+    p = ambiente["home"] / ".cache" / NOME_DIR / t.nome_sessao("s2")
+    assert p.is_file()
     assert _vazio(ambiente["compartilhado"])
 
 
 @SO_POSIX
 def test_diretorio_criado_com_modo_0700(ambiente):
     t.carimbar_sessao("s3", 1.0)
-    d = os.path.dirname(t.caminho_sessao("s3"))
+    d = ambiente["run"] / NOME_DIR
     assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
 
+
+# ----------------------- recusa: modo, symlink e dono alheio -----------------
 
 @SO_POSIX
-def test_diretorio_frouxo_do_proprio_usuario_e_fechado(ambiente):
+def test_diretorio_frouxo_e_recusado_sem_consertar(ambiente):
+    """Escrita de grupo ou outros e recusa 'modo' (6.2); nao corrige por fora."""
     d = ambiente["run"] / NOME_DIR
-    d.mkdir(mode=0o755)
-    os.chmod(d, 0o755)
-    t.carimbar_sessao("s4", 1.0)
-    assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+    d.mkdir(mode=0o700)
+    os.chmod(d, 0o775)  # escrita de grupo: a regra do desenho (6.2) recusa
+    with pytest.raises(t.es.Recusa) as ei:
+        t.carimbar_sessao("s4", 1.0)
+    assert ei.value.motivo == "modo"
+    assert stat.S_IMODE(os.stat(d).st_mode) == 0o775
+    assert _vazio(d)
 
-
-# ----------------------- recusa: symlink e dono alheio -----------------------
 
 def test_symlink_no_diretorio_e_recusado_sem_gravar(ambiente, tmp_path):
     alvo = tmp_path / "alvo"
     alvo.mkdir()
     (ambiente["run"] / NOME_DIR).symlink_to(alvo, target_is_directory=True)
-    t.carimbar_sessao("s5", 1.0)  # nao levanta
+    with pytest.raises(t.es.Recusa) as ei:
+        t.carimbar_sessao("s5", 1.0)
+    assert ei.value.motivo == "link"
     assert _vazio(alvo)
     assert _vazio(ambiente["compartilhado"])
-    assert t.ler_sessao("s5") is None
 
 
 @SO_POSIX
 def test_diretorio_de_outro_dono_e_recusado_sem_gravar(ambiente, monkeypatch):
     d = ambiente["run"] / NOME_DIR
     d.mkdir(mode=0o700)
-    uid_real = os.getuid()
-    monkeypatch.setattr(os, "getuid", lambda: uid_real + 1)
-    t.carimbar_sessao("s6", 1.0)  # nao levanta
+    # A conferencia de dono e da raiz (es): o uid de referencia dela e o do processo.
+    monkeypatch.setattr(t.es, "_UID", os.getuid() + 1)
+    with pytest.raises(t.es.Recusa) as ei:
+        t.carimbar_sessao("s6", 1.0)
+    assert ei.value.motivo == "dono"
     assert _vazio(d)
     assert _vazio(ambiente["compartilhado"])
 
@@ -122,10 +132,12 @@ def test_carimbo_symlink_nao_e_seguido(ambiente, tmp_path):
     vitima.write_text("NAO PODE MUDAR\n")
     d = ambiente["run"] / NOME_DIR
     d.mkdir(mode=0o700)
-    os.symlink(vitima, t.caminho_sessao("s7"))
-    t.carimbar_sessao("s7", 1.0)
+    os.symlink(vitima, d / t.nome_sessao("s7"))
+    t.carimbar_sessao("s7", 1.0)  # o nome existe (link): nao cria nem segue
     assert vitima.read_text() == "NAO PODE MUDAR\n"
-    assert t.ler_sessao("s7") is None
+    with pytest.raises(t.es.Recusa) as ei:
+        t.ler_sessao("s7")
+    assert ei.value.motivo == "link"
 
 
 def test_session_start_com_diretorio_recusado_sai_zero(ambiente, tmp_path, monkeypatch, capsys):
@@ -138,3 +150,5 @@ def test_session_start_com_diretorio_recusado_sai_zero(ambiente, tmp_path, monke
     assert t.main() == 0
     assert _vazio(alvo)
     assert _vazio(ambiente["compartilhado"])
+    saida = capsys.readouterr().out
+    assert "recusado (link)" in saida, saida

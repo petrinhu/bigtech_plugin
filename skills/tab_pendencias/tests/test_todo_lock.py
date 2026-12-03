@@ -13,11 +13,9 @@ def test_lock_acquire_release_sidecar(tmp_path):
     todo = tmp_path / "TODO.md"
     todo.write_text("# t\n", encoding="utf-8")
     lock_path = tmp_path / ".TODO.md.lock"
-    with LK.TodoWriteLock(
-        str(todo), lock_path=str(lock_path), timeout=2.0
-    ) as lock:
+    with LK.TodoWriteLock(str(todo), timeout=2.0) as lock:
         assert lock.lock_path == str(lock_path)
-        assert os.path.exists(str(lock_path)) or lock._mode in ("fcntl", "msvcrt")
+        assert os.path.exists(str(lock_path)) and lock._mode == "trava"
     # apos release, exclusive-file some; fcntl pode deixar o arquivo vazio
     # (ok -- so o hold importa)
 
@@ -25,13 +23,12 @@ def test_lock_acquire_release_sidecar(tmp_path):
 def test_second_thread_times_out(tmp_path):
     todo = tmp_path / "TODO.md"
     todo.write_text("# t\n", encoding="utf-8")
-    lock_path = tmp_path / "custom.lock"
     held = threading.Event()
     done = threading.Event()
 
     def holder():
         with LK.TodoWriteLock(
-            str(todo), lock_path=str(lock_path), timeout=5.0
+            str(todo), timeout=5.0
         ):
             held.set()
             done.wait(timeout=5.0)
@@ -41,9 +38,7 @@ def test_second_thread_times_out(tmp_path):
     assert held.wait(timeout=2.0), "holder nao adquiriu"
 
     with pytest.raises(LK.TodoLockError) as ei, LK.TodoWriteLock(
-        str(todo),
-        lock_path=str(lock_path),
-        timeout=0.2,
+        str(todo), timeout=0.2,
         poll_interval=0.05,
     ):
         pass
@@ -56,14 +51,13 @@ def test_second_thread_times_out(tmp_path):
 def test_second_thread_waits_then_acquires(tmp_path):
     todo = tmp_path / "TODO.md"
     todo.write_text("# t\n", encoding="utf-8")
-    lock_path = tmp_path / "wait.lock"
     release_holder = threading.Event()
     holder_has = threading.Event()
     order: list[str] = []
 
     def holder():
         with LK.TodoWriteLock(
-            str(todo), lock_path=str(lock_path), timeout=5.0
+            str(todo), timeout=5.0
         ):
             order.append("h-in")
             holder_has.set()
@@ -76,9 +70,7 @@ def test_second_thread_waits_then_acquires(tmp_path):
 
     def waiter():
         with LK.TodoWriteLock(
-            str(todo),
-            lock_path=str(lock_path),
-            timeout=3.0,
+            str(todo), timeout=3.0,
             poll_interval=0.05,
         ):
             order.append("w-in")
@@ -100,31 +92,23 @@ def test_second_thread_waits_then_acquires(tmp_path):
 def test_reentrant_same_thread(tmp_path):
     todo = tmp_path / "TODO.md"
     todo.write_text("# t\n", encoding="utf-8")
-    lock_path = tmp_path / "re.lock"
-    with LK.TodoWriteLock(str(todo), lock_path=str(lock_path), timeout=2.0), \
-            LK.TodoWriteLock(str(todo), lock_path=str(lock_path), timeout=2.0):
+    with LK.TodoWriteLock(str(todo), timeout=2.0), \
+            LK.TodoWriteLock(str(todo), timeout=2.0):
         pass  # nao deve timeout
 
 
-def test_stale_file_lock_reclaimed(tmp_path):
-    """Fallback exclusive: lockfile velho e reclaimavel."""
+def test_lock_velho_sem_dono_e_adquirido(tmp_path):
+    """Substitui o teste do modo file: o kernel solta a trava do dono morto, entao
+    um lockfile velho (pid morto, timestamp antigo) nao bloqueia a proxima escrita."""
     todo = tmp_path / "TODO.md"
     todo.write_text("# t\n", encoding="utf-8")
-    lock_path = tmp_path / "stale.lock"
-    # forca modo file: escreve lockfile antigo de outro pid
-    old_ts = time.time() - 500
-    lock_path.write_text(f"999999\t{old_ts:.6f}\n", encoding="utf-8")
-
-    # se fcntl estiver disponivel, ele LOCK_EX no arquivo existente e
-    # "adquire" sem precisar reclaim -- isso tambem e valido. Para exercitar
-    # reclaim do modo file, usamos _try_exclusive_create direto.
-    assert LK._is_stale(str(lock_path), stale_seconds=120.0) is True
-    ok = LK._try_exclusive_create(str(lock_path), stale_seconds=120.0)
-    assert ok is True
-    body = lock_path.read_text(encoding="utf-8")
-    assert str(os.getpid()) in body
-    LK._release_exclusive(str(lock_path))
-    assert not lock_path.exists()
+    lock_path = LK.default_lock_path(str(todo))
+    with open(lock_path, "w", encoding="utf-8") as fh:
+        fh.write(f"999999\t{time.time() - 500:.6f}\n")
+    with LK.TodoWriteLock(str(todo), timeout=1.0):
+        pass
+    with LK.TodoWriteLock(str(todo), timeout=1.0):
+        pass
 
 
 def test_default_lock_path_sidecar_without_git(tmp_path):
@@ -167,12 +151,11 @@ def test_run_intake_apply_waits_on_held_lock(tmp_path):
         capture_output=True, check=True,
     )
 
-    lock_path = LK.default_lock_path(str(todo))
     held = threading.Event()
     release = threading.Event()
 
     def holder():
-        with LK.TodoWriteLock(str(todo), lock_path=lock_path, timeout=5.0):
+        with LK.TodoWriteLock(str(todo), timeout=5.0):
             held.set()
             release.wait(timeout=5.0)
 
@@ -189,8 +172,6 @@ def test_run_intake_apply_waits_on_held_lock(tmp_path):
         authority_ok=True,
         is_local=True,
     )
-    # forca o mesmo lock_path via monkeypatch de default_lock_path? ja e o
-    # path padrao; holder usa o mesmo.
     result = I.run_intake(
         todo_path=str(todo), candidate=cand, apply=True, lock_timeout=0.25,
     )
