@@ -884,7 +884,10 @@ def listar(raiz: Raiz, rel_pasta: str, *, teto_entradas: int = 10_000) -> list[E
 
 @_converte
 def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: frozenset[str],
-           teto_arquivos: int = 50_000, profundidade: int = 32) -> Varredura:
+           teto_arquivos: int = 50_000, profundidade: int = 32,
+           teto_pastas: int = 10_000) -> Varredura:
+    """Teto de pastas (MEDIA-2 da revisao): como o git, um limite duro de travessia.
+    Passar dele e Recusa("muitos"), que o chamador trata como nao verificavel."""
     partes = _validar_rel(raiz.tipo, rel_pasta, raiz_ok=True)
     _autorizar(raiz.tipo, rel_pasta, partes, "varrer", prefixo=True)
     cad = _cadeia(raiz, rel_pasta, partes)
@@ -895,7 +898,7 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
     prefixo = "/".join(partes)
     try:
         _varre(raiz, cad, prefixo, sufixos, pular, teto_arquivos, profundidade, 0,
-               arquivos, recusados)
+               arquivos, recusados, [0], teto_pastas)
     finally:
         cad.fechar()
     return Varredura(tuple(sorted(arquivos)), tuple(sorted(recusados)))
@@ -903,7 +906,8 @@ def varrer(raiz: Raiz, rel_pasta: str, *, sufixos: tuple[str, ...], pular: froze
 
 def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
            pular: frozenset[str], teto: int, profundidade: int, nivel: int,
-           arquivos: list[str], recusados: list[tuple[str, str]]) -> None:
+           arquivos: list[str], recusados: list[tuple[str, str]],
+           pastas: list[int], teto_pastas: int) -> None:
     for nome in sorted(_nomes(cad)):
         rel = nome if not prefixo else prefixo + "/" + nome
         try:
@@ -917,6 +921,9 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
             if nivel + 1 > profundidade:
                 recusados.append((rel, "muitos"))
                 continue
+            pastas[0] += 1
+            if pastas[0] > teto_pastas:
+                raise _recusa("muitos", raiz.tipo, rel)
             try:
                 sub = _filho(raiz, cad, nome, rel)
             except Recusa as rec:
@@ -926,7 +933,7 @@ def _varre(raiz: Raiz, cad: _Cadeia, prefixo: str, sufixos: tuple[str, ...],
                 continue  # sumiu entre listar e abrir
             try:
                 _varre(raiz, sub, rel, sufixos, pular, teto, profundidade, nivel + 1,
-                       arquivos, recusados)
+                       arquivos, recusados, pastas, teto_pastas)
             finally:
                 sub.fechar()
         elif classe == "arquivo":

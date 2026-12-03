@@ -1070,3 +1070,19 @@ def test_inbox_de_outro_dono_e_recusada_no_descritor(ambiente, monkeypatch):
     monkeypatch.setattr(es, "_UID", os.getuid())
     with es.raiz_de_repo(str(repo), "worktree") as w:
         assert "a.md" in [e.nome for e in es.listar(w, "inbox")]
+
+
+def test_varrer_recusa_ao_passar_do_teto_de_pastas(ambiente):
+    """MEDIA-2 da revisao (rev. 2a, CI integ2): varrer contava so arquivos; um objects/ com
+    milhoes de pastas vazias custava segundos. Como git (traverse_trees com
+    max_allowed_tree_depth, commit f1f63a4 e t6700-tree-depth.sh), o teto de pastas recusa
+    com Recusa("muitos"), que o chamador vira 'nao verificavel'."""
+    repo = ambiente["repo"]
+    for i in range(6):
+        (repo / f"pasta_{i}").mkdir()
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.varrer(w, "", sufixos=(".md",), pular=frozenset(), teto_pastas=3)
+        assert info.value.motivo == "muitos"
+        var = es.varrer(w, "", sufixos=(".md",), pular=frozenset(), teto_pastas=50)
+        assert "TODO.md" in var.arquivos
