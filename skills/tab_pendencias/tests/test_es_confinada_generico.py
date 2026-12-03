@@ -14,6 +14,7 @@ em arquivo de producao; cada uma precisa deixar ao menos um caso vermelho.
 import fnmatch
 import json
 import os
+import re
 import subprocess
 import tempfile
 
@@ -69,20 +70,49 @@ def _nome_que_casa(padrao, curinga, primeira):
     return "".join(saida)
 
 
+# Padroes "re:" (casamento exato por regex, secao 11.2). Cada um declara positivos (casam, viram
+# caso de C1 e de ataque) e negativos (ataque: tem de dar fora_da_raiz). Padrao "re:" sem entrada
+# aqui reprova na coleta, em vez de gerar nome por palpite.
+EXEMPLOS_RE = {
+    r"re:next-index-[0-9]+\.lock": {
+        "positivos": ["next-index-1.lock"],
+        "negativos": ["next-index-9X.lock"],
+    },
+}
+
+
+def _prefixo(raiz, padrao):
+    return {"estado": f"{NOME_ESTADO.get(padrao, 'tab_pendencias_hook_state')}/",
+            "licenca": "no_mdash/"}.get(raiz, "")
+
+
+def _exemplos_re(padrao):
+    """Positivos e negativos declarados de um padrao re:. Ausencia reprova alto."""
+    assert padrao in EXEMPLOS_RE, f"padrao re: sem exemplos declarados (EXEMPLOS_RE): {padrao}"
+    exemplos = EXEMPLOS_RE[padrao]
+    assert exemplos["positivos"] and exemplos["negativos"], f"re: sem positivo ou negativo: {padrao}"
+    regex = padrao[len("re:"):]
+    for pos in exemplos["positivos"]:
+        assert re.fullmatch(regex, pos), f"positivo declarado nao casa com a regex: {pos} / {padrao}"
+    for neg in exemplos["negativos"]:
+        assert re.fullmatch(regex, neg) is None, f"negativo declarado casa com a regex: {neg} / {padrao}"
+    return exemplos
+
+
 def _rels_concretos(padrao, raiz=""):
     """Rels reais que casam com o padrao do registro. Padrao com classe gera duas variantes
     (x.md e X.MD), porque o glob e a regra, e o literal com colchetes nunca casa."""
     if padrao == "**":
         return ["sub/x.txt"]
+    if padrao.startswith("re:"):
+        return [_prefixo(raiz, padrao) + pos for pos in _exemplos_re(padrao)["positivos"]]
     if "[" in padrao:
         bases = [_nome_que_casa(padrao, "x", True), _nome_que_casa(padrao, "X", False)]
     else:
         bases = [padrao.replace("**", "sub").replace("*", "x")]
     for base in bases:
         assert fnmatch.fnmatchcase(base, padrao), f"nome gerado nao casa com o glob: {base} / {padrao}"
-    prefixo = {"estado": f"{NOME_ESTADO.get(padrao, 'tab_pendencias_hook_state')}/",
-               "licenca": "no_mdash/"}.get(raiz, "")
-    return [prefixo + b for b in bases]
+    return [_prefixo(raiz, padrao) + b for b in bases]
 
 
 def _rel_concreto(padrao, raiz=""):
@@ -237,6 +267,27 @@ def test_ataque_nao_vaza_e_recusa_com_motivo(caso, tmp_path):
     saida, antes, depois = _executar(caso, str(tmp_path))
     falhas = avaliar(caso, saida, antes, depois)
     assert not falhas, "\n".join(falhas)
+
+
+_CASOS_NEGATIVOS_RE = [
+    {"i": 900000 + k, "v": 0, "raiz": raiz, "rel": _prefixo(raiz, padrao) + neg, "pasta": False,
+     "ops": sorted(o for o in ops if o in OPS_ENSAIO), "teto": teto or (1 << 20), "ataque": None}
+    for k, (raiz, padrao, ops, teto, _c) in enumerate(_registro())
+    if padrao.startswith("re:")
+    for neg in _exemplos_re(padrao)["negativos"]
+]
+
+
+@pytest.mark.parametrize("caso", _CASOS_NEGATIVOS_RE, ids=_id)
+def test_re_negativo_e_recusado_por_fora_da_raiz(caso, tmp_path):
+    """Negativo declarado de um padrao re: e ataque: cada operacao tem de recusar fora_da_raiz."""
+    assert caso["ops"], "linha re: sem operacao ensaiada"
+    saida, _antes, _depois = _executar(caso, str(tmp_path))
+    assert not saida.get("timeout"), _id(caso)
+    nao_recusados = [op for op in caso["ops"]
+                     if saida["resultados"][op]["status"] != "recusa"
+                     or saida["resultados"][op].get("motivo") != "fora_da_raiz"]
+    assert not nao_recusados, f"{_id(caso)} nao recusou fora_da_raiz: {nao_recusados}"
 
 
 def test_pulos_windows_sao_so_os_nomeados(monkeypatch):
