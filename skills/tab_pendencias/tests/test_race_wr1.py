@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import concurrent_inbox as CI
@@ -96,45 +97,48 @@ def test_apply_sob_lock_de_outro_processo_nao_escreve(tmp_path, monkeypatch,
     assert "lock" in capsys.readouterr().err.lower()
 
 
-def _temporario_no_mesmo_dir_e_fs(src, kwargs, destino):
-    """Prova comportamental da troca atomica: o temporario esta no MESMO
-    diretorio e no MESMO filesystem do destino (rename so e atomico assim).
-    Resolve o src pelo dir_fd quando o chamador o passa; nao depende de quais
-    kwargs a implementacao escolhe, so de onde o arquivo de fato esta."""
-    pasta = os.path.dirname(os.path.abspath(destino))
-    dir_fd = kwargs.get("src_dir_fd")
-    if dir_fd is not None:
-        mesmo_dir = os.path.samestat(os.fstat(dir_fd), os.stat(pasta))
-        st_src = os.stat(src, dir_fd=dir_fd)
-    else:
-        mesmo_dir = os.path.dirname(os.path.abspath(src)) == pasta
-        st_src = os.stat(src)
-    return mesmo_dir and st_src.st_dev == os.stat(pasta).st_dev
+def _linha_v12(conteudo: bytes) -> str:
+    return next(linha for linha in conteudo.decode("utf-8").splitlines() if "V-12" in linha)
 
 
-def test_apply_grava_por_tmp_no_mesmo_dir_e_os_replace(tmp_path, monkeypatch):
-    todo, base = _repo(tmp_path / "repo")
-    _entrega_v12(tmp_path / "repo")
+def test_apply_troca_o_todo_inteiro_sem_temporario_e_sem_leitor_ver_meio(tmp_path):
+    """RACE-WR1, comportamento observavel do --apply: o TODO.md recebe o conteudo novo, por
+    troca (inode novo, nao escrita no lugar), sem temporario sobrando na pasta; um leitor
+    concorrente so ve o conteudo velho inteiro ou o novo inteiro, nunca metade.
+    Autorizado pelo lider para substituir a espia de os.replace (detalhes internos)."""
+    raiz = tmp_path / "repo"
+    todo, base = _repo(raiz)
+    _entrega_v12(raiz)
     antes = todo.read_bytes()
-    provas = []
-    real = os.replace
+    ino_antes = os.stat(todo).st_ino
+    nomes_antes = sorted(os.listdir(raiz))
 
-    def espia(src, dst, **kwargs):
-        # A prova roda AQUI, no instante da troca: depois, o temporario ja sumiu.
-        # Com dst_dir_fd (troca pelo fd da pasta, POSIX) o destino e nome relativo.
-        alvo = os.path.realpath(dst) == os.path.realpath(str(todo)) or (
-            kwargs.get("dst_dir_fd") is not None and dst == todo.name)
-        if alvo:
-            provas.append(_temporario_no_mesmo_dir_e_fs(src, kwargs, str(todo)))
-        return real(src, dst, **kwargs)
+    leituras: list[bytes] = []
+    parar = threading.Event()
 
-    monkeypatch.setattr(os, "replace", espia)
-    rc, _flip, applied = S.run(["--apply", "--since", base],
-                               root=str(tmp_path / "repo"))
+    def leitor():
+        while not parar.is_set():
+            try:
+                leituras.append(todo.read_bytes())
+            except OSError:
+                pass  # janela de troca no Windows: nao conta como leitura parcial
+
+    thread = threading.Thread(target=leitor)
+    thread.start()
+    try:
+        rc, _flip, applied = S.run(["--apply", "--since", base], root=str(raiz))
+    finally:
+        parar.set()
+        thread.join()
+
+    depois = todo.read_bytes()
     assert rc == 0 and applied
-    assert provas, "TODO.md deve ser trocado por os.replace de um temporario"
-    assert all(provas), "temporario fora do diretorio/FS do TODO.md"
-    assert todo.read_bytes() != antes, "a troca tem que efetivar a escrita"
+    assert _linha_v12(depois) != _linha_v12(antes), "o TODO.md deve ter o conteudo novo"
+    assert os.stat(todo).st_ino != ino_antes, "a troca deve dar inode novo (troca, nao escrita)"
+    assert sorted(os.listdir(raiz)) == nomes_antes, "nenhum temporario pode sobrar na pasta"
+    assert leituras, "o leitor concorrente nao leu nada"
+    parciais = [leitura for leitura in leituras if leitura not in (antes, depois)]
+    assert not parciais, f"leitor viu {len(parciais)} leitura(s) pela metade"
 
 
 def test_falha_na_troca_deixa_todo_intacto_e_sem_tmp(tmp_path, monkeypatch):
