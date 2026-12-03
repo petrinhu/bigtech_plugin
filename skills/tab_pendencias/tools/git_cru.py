@@ -491,33 +491,54 @@ def _nomes_chaves_config(texto):
     return pares
 
 
+_PREFIXO_GITFILE = "gitdir: "
+
+
+def _parse_gitfile(texto, pasta):
+    """Caminho do gitdir de um arquivo `.git`, como o git le (read_gitfile_gently):
+    prefixo "gitdir: " exato, uma linha (so \\r e \\n do fim saem), sem NUL, caminho
+    nao vazio; relativo resolve contra a pasta do `.git`. Qualquer outra forma e
+    "nao verificavel": o parser nunca e mais frouxo que o do git (SEC-ES1, 9.2)."""
+    if not texto.startswith(_PREFIXO_GITFILE):
+        raise GitCruErro("nao verificavel: arquivo .git invalido (sem 'gitdir: ')")
+    bruto = texto[len(_PREFIXO_GITFILE):].rstrip("\r\n")
+    if "\n" in bruto or "\r" in bruto or "\x00" in bruto:
+        raise GitCruErro("nao verificavel: arquivo .git invalido (mais de uma linha ou NUL)")
+    if not bruto:
+        raise GitCruErro("nao verificavel: arquivo .git invalido (caminho vazio)")
+    return bruto if os.path.isabs(bruto) else os.path.normpath(os.path.join(pasta, bruto))
+
+
 def _achar_repo(start):
-    """(gitdir_bruto, worktree, ponto_de_entrada) do repo que contem start, SEM
-    executar git. `.git` symlink recusa; gitfile e lido confinado. None se nao
-    ha `.git` nenhum acima."""
+    """(gitdir_bruto, worktree, ponto_de_entrada) do repo que contem start, SEM executar
+    git. A descoberta passa pela porta (SEC-ES1, decisao 9): em cada ancestral, a raiz
+    worktree confinada diz o tipo de `.git` (tipo, sem seguir) e, se for arquivo, le o
+    gitfile (ler, teto). Link, especial e recusa viram "nao verificavel", nunca
+    SemRepositorio. None se nao ha `.git` nenhum acima."""
+    import es_confinada as es
     d = os.path.abspath(start)
     while True:
         cand = os.path.join(d, ".git")
+        texto = None
         try:
-            st = os.lstat(cand)
+            with es.raiz_de_repo(d, "worktree") as w:
+                tipo = es.tipo(w, ".git")
+                if tipo == "pasta":
+                    return cand, d, cand
+                if tipo == "arquivo":
+                    texto = es.ler_texto(w, ".git", teto=_LIMITE_GITFILE)
+                    if texto is None:
+                        raise GitCruErro("nao verificavel: .git sumiu durante a leitura")
+                elif tipo == "link":
+                    raise GitCruErro("nao verificavel: .git e link")
+                elif tipo != "ausente":
+                    raise GitCruErro("nao verificavel: .git nao e pasta nem arquivo")
         except FileNotFoundError:
-            st = None
-        except OSError as exc:
-            raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-        if st is not None:
-            if stat.S_ISLNK(st.st_mode):
-                raise GitCruErro("nao verificavel: .git e symlink")
-            if stat.S_ISDIR(st.st_mode):
-                return cand, d, cand
-            if stat.S_ISREG(st.st_mode):
-                texto = _ler_texto(os.path.realpath(d), [".git"], _LIMITE_GITFILE) or ""
-                primeira = texto.split("\n", 1)[0].strip()
-                if not primeira.startswith("gitdir:"):
-                    raise GitCruErro("arquivo .git invalido")
-                gd = primeira[len("gitdir:"):].strip()
-                gd = gd if os.path.isabs(gd) else os.path.normpath(os.path.join(d, gd))
-                return gd, d, cand
-            raise GitCruErro("nao verificavel: .git nao e pasta nem arquivo")
+            pass                 # pasta inexistente: sem .git aqui, sobe (como o lstat de antes)
+        except es.Recusa as exc:
+            raise GitCruErro(f"nao verificavel: .git ({exc.motivo})") from exc
+        if texto is not None:
+            return _parse_gitfile(texto, d), d, cand
         pai = os.path.dirname(d)
         if pai == d:
             return None
@@ -1131,8 +1152,24 @@ def entradas_indice(cwd, rel=None):
     return out
 
 
+def _head_confinado(gd):
+    """Bytes de HEAD lidos pela porta (gitdir/HEAD, ler). None se ausente (HEAD nascido
+    sem commit tambem e um arquivo). Recusa da porta (link, especial, grande) SOBE:
+    entradas_head nao pode transformar HEAD recusado em arvore vazia (SEC-ES1, 9.4)."""
+    import es_confinada as es
+    with es.raiz_de_repo(gd, "gitdir") as raiz:
+        return es.ler_bytes(raiz, "HEAD", teto=_LIMITE_REF)
+
+
 def entradas_head(cwd, rel=None):
-    """{caminho: (modo, oid)} da arvore de HEAD. {} se ainda nao ha commit."""
+    """{caminho: (modo, oid)} da arvore de HEAD. {} so se o HEAD existe e nao tem
+    commit (nascido). HEAD recusado levanta (es.Recusa ou GitCruErro), nunca {}."""
+    try:
+        gd = _repo(cwd)[0]
+    except SemRepositorio:
+        gd = None                # sem repo: segue como antes (o plumbing decide)
+    if gd is not None:
+        _head_confinado(gd)
     try:
         git_cru(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=cwd)
     except GitCruErro:
