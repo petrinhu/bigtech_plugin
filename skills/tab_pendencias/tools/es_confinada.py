@@ -21,7 +21,6 @@ import os
 import re
 import secrets
 import stat
-import time
 import tempfile
 import time
 from dataclasses import dataclass
@@ -504,7 +503,7 @@ def _abrir(cad: _Cadeia, tipo: str, rel: str, nome: str, kind: str,
         raise _recusa(_motivo_os(exc), tipo, rel, exc) from exc
 
 
-def _reclassifica_eacces_nt(cad: "_Cadeia", tipo: str, rel: str, nome: str,
+def _reclassifica_eacces_nt(cad: _Cadeia, tipo: str, rel: str, nome: str,
                             exc: OSError) -> None:
     """W-A10 (secao 6.2): ERROR_ACCESS_DENIED na leitura de folha pode ser pasta, porque
     a leitura nao usa BACKUP_SEMANTICS. Um handle so de metadado classifica e e fechado;

@@ -739,10 +739,10 @@ def test_mensagem_nao_utf8_traz_so_a_classe(ambiente):
 
 def test_no_perfil_compara_por_componente_e_nao_por_prefixo():
     """W1 (secao 6.3): C:\\Users\\ana nao casa com C:\\Users\\ana2; a comparacao e por componente."""
-    assert es._no_perfil("/home/ana", "/home/ana")
-    assert es._no_perfil("/home/ana/x/y", "/home/ana")
-    assert not es._no_perfil("/home/ana2/x", "/home/ana")
-    assert not es._no_perfil("/tmp/x", "/home/ana")
+    assert es._no_perfil("/base/perfil", "/base/perfil")
+    assert es._no_perfil("/base/perfil/x/y", "/base/perfil")
+    assert not es._no_perfil("/base/perfil2/x", "/base/perfil")
+    assert not es._no_perfil("/tmp/x", "/base/perfil")
 
 
 def test_w1_base_fora_do_perfil_recusa_modo_antes_de_criar_no_nt(tmp_path, monkeypatch):
