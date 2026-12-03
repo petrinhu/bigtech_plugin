@@ -6,10 +6,12 @@ executar o programa, o arquivo sentinela aparece e o teste reprova.
 
 import ast
 import os
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 import pytest
 
@@ -481,14 +483,21 @@ _AUDITADOS = {
     "skills/tab_pendencias/tests/test_race_wr1.py":
         "teste RACE-WR1: processo-titular de lock com argv fixo, fixture temporaria",
     "skills/tab_pendencias/tests/test_todo_sync_fail_closed.py": _T_FIX,
-    # Fora do tab_pendencias (eficacia, de main): ver nota no relatorio.
+    # Fora do tab_pendencias (eficacia). Decisao da lista de liberacao (02/12,
+    # SEC-CF1 onda 2.3.14): FICA. Justificativa: subprocess.run sem shell
+    # (argv em lista); o unico chamador, vigia.sh (acordar), passa argv
+    # LITERAL (bash -c com script constante), nunca texto do modelo ou do
+    # usuario; pass_fds passa so o fd do lock. Sair exigiria mover a trava da
+    # fila para um modulo auditado, o que e redesenho da SEC-EF1 (fora desta onda).
     "skills/eficacia/bin/escreve_fila.py":
-        "REVISAR (C-level seguranca): roda o comando recebido da CLI com "
-        "subprocess sem shell, sob lock de fila; pass_fds fecha o lock",
+        "roda sem shell o argv de --com-lock, passado por vigia.sh (argv literal, "
+        "nao vem do modelo); pass_fds passa so o fd do lock",
+    # Estes dois NAO criam processo: o gatilho e o exec builtin, que a guarda
+    # trata como reflexao. Fica: exec sobre o codigo fixo do proprio script do repo.
     "skills/eficacia/tests/test_escreve_fila_dfd.py":
-        "teste: carrega o proprio script via exec com codigo fixo do repo",
+        "teste: carrega o proprio script via exec com codigo fixo do repo (nao cria processo)",
     "skills/eficacia/tests/test_escreve_fila_regular.py":
-        "teste: carrega o proprio script via exec com codigo fixo do repo",
+        "teste: carrega o proprio script via exec com codigo fixo do repo (nao cria processo)",
     # Producao
     "skills/tab_pendencias/tools/git_cru.py":
         "porta unica de git: argv fixo de plumbing, ambiente limpo, sombra GIT_DIR",
@@ -729,20 +738,234 @@ def test_worktree_ligado_resultado_correto(tmp_path):
     assert git_cru.diretorio_comum(str(wt)) == os.path.realpath(str(repo / ".git"))
 
 
-def test_repo_com_alternates_funciona(tmp_path):
-    """Objetos do commit vivem so no repo A; B os acessa por objects/info/alternates."""
-    (tmp_path / "a").mkdir()
-    a = _repo_base(tmp_path / "a")
+
+# ---- SEC-CF1, opcao C ampliada (decisao CISO 02/12): loja e indice confinados
+
+SEGREDO_LOJA = "SEGREDO-LOJA-vitima"
+GATE = os.path.join(TOOLS, "hooks", "no_mdash_staged.py")
+
+
+def _repo_segredo(caminho):
+    """Repo da vitima A: commit e arquivo com conteudo sigiloso."""
+    caminho.mkdir(parents=True, exist_ok=True)
+    _git(caminho, "init", "-q")
+    _git(caminho, "symbolic-ref", "HEAD", "refs/heads/main")
+    (caminho / "s.txt").write_text(SEGREDO_LOJA + "\n", encoding="utf-8")
+    _git(caminho, "add", "s.txt")
+    _git(caminho, "commit", "-qm", SEGREDO_LOJA)
+    return caminho
+
+
+def _repo_b(caminho):
+    """Repo do atacante B, com um commit proprio e sem nada de A."""
+    caminho.mkdir(parents=True, exist_ok=True)
+    _git(caminho, "init", "-q")
+    _git(caminho, "symbolic-ref", "HEAD", "refs/heads/main")
+    (caminho / "t.txt").write_text("b\n", encoding="utf-8")
+    _git(caminho, "add", "t.txt")
+    _git(caminho, "commit", "-qm", "feat: B")
+    return caminho
+
+
+def _alternates(b, *alvos):
+    """Escreve objects/info/alternates com LF explicito (Windows grava CRLF)."""
+    info = b / ".git" / "objects" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "alternates").write_bytes(
+        "".join(str(a) + "\n" for a in alvos).encode("utf-8"))
+
+
+def _symlink(alvo, link):
+    try:
+        os.symlink(str(alvo), str(link))
+    except OSError as exc:
+        pytest.skip(f"symlink indisponivel neste runner: {exc}")
+
+
+def _recusa_loja(fn, *args, **kw):
+    """Tem de recusar com 'nao verificavel' e sem vazar o conteudo de A."""
+    with pytest.raises(git_cru.GitCruErro) as info:
+        fn(*args, **kw)
+    msg = str(info.value)
+    assert "nao verificavel" in msg, msg
+    assert SEGREDO_LOJA not in msg
+    return msg
+
+
+def test_alternates_nao_verificavel(tmp_path):
+    """Inverte a antiga prova de concepto: B com alternates para A nao pode
+    ler commit nem arquivo de A; o repo vira nao verificavel."""
+    a = _repo_segredo(tmp_path / "a")
+    sha_a = _git(a, "rev-parse", "HEAD").strip()
+    b = _repo_b(tmp_path / "b")
+    _alternates(b, a / ".git" / "objects")
+    _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha_a)
+    _recusa_loja(git_cru.arquivos_do_commit, str(b), rev=sha_a)
+    _recusa_loja(git_cru.entradas_indice, str(b))
+
+
+@pytest.mark.parametrize("variante", ["relativo", "vazio", "http", "symlink"])
+def test_alternates_variantes_nao_verificavel(tmp_path, variante):
+    a = _repo_segredo(tmp_path / "a")
+    sha_a = _git(a, "rev-parse", "HEAD").strip()
+    b = _repo_b(tmp_path / "b")
+    info = b / ".git" / "objects" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    abs_a = str(a / ".git" / "objects") + "\n"
+    if variante == "relativo":
+        (info / "alternates").write_bytes(b"../../../a/.git/objects\n")
+    elif variante == "vazio":
+        (info / "alternates").write_bytes(b"")
+    elif variante == "http":
+        (info / "http-alternates").write_bytes(abs_a.encode("utf-8"))
+    else:
+        alvo = tmp_path / "alvo.txt"
+        alvo.write_bytes(abs_a.encode("utf-8"))
+        _symlink(alvo, info / "alternates")
+    _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha_a)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="FIFO so existe em POSIX")
+def test_alternates_fifo_recusa_sem_abrir(tmp_path):
+    """Antes: cada chamada travava 15 s no open do FIFO. Agora recusa por lstat."""
+    b = _repo_b(tmp_path / "b")
+    info = b / ".git" / "objects" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(info / "alternates")
+    inicio = time.monotonic()
+    _recusa_loja(git_cru.mensagem_commit, str(b))
+    assert time.monotonic() - inicio < 2.0
+
+
+def _loja_hostil(tmp_path, caso):
+    """B com um objeto de A plantado na loja de B. Devolve (b, sha_de_A)."""
+    a = _repo_segredo(tmp_path / "a")
     sha = _git(a, "rev-parse", "HEAD").strip()
-    b = tmp_path / "b"
-    b.mkdir()
-    _git(b, "init", "-q")
-    _git(b, "symbolic-ref", "HEAD", "refs/heads/main")
-    (b / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
-    # Bytes com LF explicito: write_text no Windows gravaria CRLF, e o git nao
-    # remove o \r do alternates (CI 46959022448, windows-latest).
-    (b / ".git" / "objects" / "info" / "alternates").write_bytes(
-        (str(a / ".git" / "objects") + "\n").encode("utf-8"))
-    (b / ".git" / "refs" / "heads" / "main").write_bytes((sha + "\n").encode("utf-8"))
-    assert git_cru.mensagem_commit(str(b)).startswith("feat: base A")
-    assert git_cru.arquivos_do_commit(str(b)) == ["TODO.md"]
+    b = _repo_b(tmp_path / "b")
+    objs_a = a / ".git" / "objects"
+    objs_b = b / ".git" / "objects"
+    if caso == "objects_symlink":
+        shutil.rmtree(objs_b)
+        _symlink(objs_a, objs_b)
+    elif caso == "objeto_solto_symlink":
+        pasta = objs_b / sha[:2]
+        pasta.mkdir(exist_ok=True)
+        _symlink(objs_a / sha[:2] / sha[2:], pasta / sha[2:])
+    elif caso in ("pack_idx_symlink", "pack_idx_fifo", "pack_pack_symlink"):
+        _git(a, "repack", "-a", "-d")
+        idx = next((objs_a / "pack").glob("*.idx"))
+        pck = next((objs_a / "pack").glob("*.pack"))
+        pasta = objs_b / "pack"
+        pasta.mkdir(exist_ok=True)
+        if caso == "pack_idx_fifo":
+            os.mkfifo(pasta / idx.name)
+        else:
+            _symlink(idx, pasta / idx.name)
+            if caso == "pack_pack_symlink":
+                _symlink(pck, pasta / pck.name)
+    elif caso == "commit_graph_symlink":
+        info = objs_b / "info"
+        info.mkdir(exist_ok=True)
+        alvo = tmp_path / "grafo.bin"
+        alvo.write_bytes(SEGREDO_LOJA.encode("utf-8"))
+        _symlink(alvo, info / "commit-graph")
+    return b, sha
+
+
+@pytest.mark.parametrize("caso", ["objects_symlink", "objeto_solto_symlink",
+                                  "pack_idx_symlink", "pack_pack_symlink",
+                                  "commit_graph_symlink"])
+def test_loja_com_symlink_nao_verificavel(tmp_path, caso):
+    b, sha = _loja_hostil(tmp_path, caso)
+    _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="FIFO so existe em POSIX")
+def test_loja_pack_fifo_recusa_sem_travar(tmp_path):
+    b, sha = _loja_hostil(tmp_path, "pack_idx_fifo")
+    inicio = time.monotonic()
+    _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha)
+    assert time.monotonic() - inicio < 2.0
+
+
+@pytest.mark.parametrize("com_alternates", [False, True])
+def test_index_symlink_nao_vaza_entradas_nem_conteudo(tmp_path, com_alternates):
+    """F5/F7: index de B e symlink para o index de A (com ou sem alternates).
+    Antes: entradas_indice listava s.txt de A e cat-file lia o conteudo."""
+    a = _repo_segredo(tmp_path / "a")
+    b = _repo_b(tmp_path / "b")
+    idx = b / ".git" / "index"
+    idx.unlink()
+    _symlink(a / ".git" / "index", idx)
+    if com_alternates:
+        _alternates(b, a / ".git" / "objects")
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru.entradas_indice(str(b))
+    assert "nao verificavel" in str(info.value)
+    assert "s.txt" not in str(info.value)
+    assert SEGREDO_LOJA not in str(info.value)
+
+
+def test_env_alternate_nao_alcanca_objetos_de_a(tmp_path, monkeypatch):
+    a = _repo_segredo(tmp_path / "a")
+    sha = _git(a, "rev-parse", "HEAD").strip()
+    b = _repo_b(tmp_path / "b")
+    monkeypatch.setenv("GIT_ALTERNATE_OBJECT_DIRECTORIES", str(a / ".git" / "objects"))
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru.mensagem_commit(str(b), rev=sha)
+    assert SEGREDO_LOJA not in str(info.value)
+
+
+def test_teto_de_entradas_em_objects_recusa(tmp_path, monkeypatch):
+    b = _repo_b(tmp_path / "b")
+    monkeypatch.setattr(git_cru, "_LIMITE_ENTRADAS_OBJETOS", 10)
+    pasta = b / ".git" / "objects" / "ab"
+    pasta.mkdir(exist_ok=True)
+    for i in range(11):
+        (pasta / f"f{i:02d}").write_bytes(b"x")
+    _recusa_loja(git_cru.mensagem_commit, str(b))
+
+
+def test_gate_com_alternates_recusa_com_motivo(tmp_path):
+    """Gate de travessao em repo com alternates: bloqueia (rc 1) com o motivo
+    'nao verificavel', nao so porque achou o travessao."""
+    a = _repo_segredo(tmp_path / "a")
+    b = _repo_b(tmp_path / "b")
+    (b / "NOTA.md").write_text("texto — teste\n", encoding="utf-8")
+    (b / ".no_mdash.json").write_text('{"publico": ["NOTA.md"]}', encoding="utf-8")
+    _git(b, "add", "NOTA.md", ".no_mdash.json")
+    _alternates(b, a / ".git" / "objects")
+    res = subprocess.run([sys.executable, GATE], cwd=str(b), capture_output=True,
+                         text=True, env=ENV_GIT_TESTE)
+    saida = res.stdout + res.stderr
+    assert res.returncode == 1, saida
+    assert "nao verificavel" in saida, saida
+    assert SEGREDO_LOJA not in saida
+
+
+def test_repo_gc_commit_graph_e_clone_local_funcionam(tmp_path):
+    """Regressao: packs, .rev, commit-graph, multi-pack-index e hardlinks
+    (clone local) sao arquivos regulares e seguem verificaveis."""
+    a = _repo_segredo(tmp_path / "a")
+    sha = _git(a, "rev-parse", "HEAD").strip()
+    _git(a, "gc", "-q")
+    _git(a, "commit-graph", "write", "--reachable")
+    _git(a, "multi-pack-index", "write")
+    assert SEGREDO_LOJA in git_cru.mensagem_commit(str(a), rev=sha)
+    c = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(a), str(c)], check=True, env=ENV_GIT_TESTE)
+    assert SEGREDO_LOJA in git_cru.mensagem_commit(str(c))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junction so existe no Windows")
+def test_junction_em_objects_recusa(tmp_path):
+    a = _repo_segredo(tmp_path / "a")
+    sha = _git(a, "rev-parse", "HEAD").strip()
+    b = _repo_b(tmp_path / "b")
+    shutil.rmtree(b / ".git" / "objects")
+    try:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(b / ".git" / "objects"),
+                        str(a / ".git" / "objects")], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        pytest.skip(f"mklink /J indisponivel neste runner: {exc}")
+    _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha)

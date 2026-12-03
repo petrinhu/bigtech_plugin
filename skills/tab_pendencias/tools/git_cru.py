@@ -6,8 +6,13 @@ repo como GIT_DIR. Para cada chamada:
 1. Cria uma pasta-sombra temporaria (modo 700 em POSIX) com um `config`
    minimo escrito por nos e um `objects/` vazio. Ela e apagada no finally.
 2. Aponta o git para os DADOS do repo so por variaveis oficiais:
-   GIT_OBJECT_DIRECTORY (objects do commondir; o git le objects/info/alternates
-   sozinho), GIT_INDEX_FILE (indice do gitdir do worktree). Sem GIT_WORK_TREE.
+   GIT_OBJECT_DIRECTORY (objects do commondir, confinado: repo com
+   objects/info/alternates ou http-alternates e "nao verificavel", sem abrir o
+   arquivo; objects/ so pode ter arquivo regular e pasta real; ver
+   _loja_confinada), GIT_INDEX_FILE (indice do gitdir do worktree, arquivo
+   regular e nao link; ver _indice_confinado). Sem GIT_WORK_TREE.
+   Decisao CISO 02/12 (opcao C ampliada, SEC-CF1): alternates e a loja e o
+   indice fora do repo viram "nao verificavel" em vez de serem lidos.
    O arquivo `shallow` (clone raso) e copiado, validado, para a sombra.
 3. HEAD e refs sao resolvidos em Python (texto, limite de tamanho, sem
    symlink, formato de hash validado). O git recebe so SHAs explicitos.
@@ -77,6 +82,11 @@ _LIMITE_CONFIG = 1024 * 1024
 _LIMITE_ARQUIVO = 16 * 1024 * 1024   # TODO.md lido para o hash em arquivo_sujo
 _LIMITE_SAIDA = 32 * 1024 * 1024     # stdout do git (ls-files de repo grande)
 _LIMITE_ERRO = 64 * 1024             # stderr do git (so motivo de recusa)
+_LIMITE_ENTRADAS_OBJETOS = 1_000_000  # teto da varredura de objects/ (~1000x os repos medidos)
+_PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
+_ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
+_ALTERNATES_ARQUIVOS = (("objects", "info", "alternates"),
+                        ("objects", "info", "http-alternates"))
 _HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
 _REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
 _NOME_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
@@ -551,6 +561,75 @@ def _eh_submodulo(gd, common, wt):
     return _mesmo_dono(gd) and _mesmo_dono(atual)
 
 
+def _reparse(st):
+    """Ponto de reparse do Windows (junction ou link). Em POSIX nunca e True."""
+    return bool(getattr(st, "st_file_attributes", 0) & _ATRIB_REPARSE)
+
+
+def _varre_objetos(caminho, profundidade, conta):
+    """Cada entrada de `caminho` tem de ser arquivo regular ou pasta real, por
+    lstat (nada e seguido nem aberto). Symlink, FIFO, socket, dispositivo e
+    ponto de reparse recusam. Regra por TIPO, nao por nome: o layout do git
+    cresce (commit-graph, multi-pack-index, .rev, .bitmap, .mtimes)."""
+    try:
+        it = os.scandir(caminho)
+    except OSError as exc:
+        raise GitCruErro(f"nao verificavel: objects/ ilegivel ({type(exc).__name__})") from exc
+    with it:
+        for entrada in it:
+            conta[0] += 1
+            if conta[0] > _LIMITE_ENTRADAS_OBJETOS:
+                raise GitCruErro("nao verificavel: objects/ grande demais")
+            try:
+                st = entrada.stat(follow_symlinks=False)
+            except OSError as exc:
+                raise GitCruErro(f"nao verificavel: objects/ ({type(exc).__name__})") from exc
+            if _reparse(st):
+                raise GitCruErro("nao verificavel: objects/ tem ponto de reparse")
+            if stat.S_ISDIR(st.st_mode):
+                if profundidade >= _PROFUNDIDADE_OBJETOS:
+                    raise GitCruErro("nao verificavel: objects/ mais fundo que o previsto")
+                _varre_objetos(entrada.path, profundidade + 1, conta)
+            elif not stat.S_ISREG(st.st_mode):
+                raise GitCruErro("nao verificavel: objects/ tem entrada que nao e arquivo nem pasta")
+
+
+def _loja_confinada(common):
+    """Opcao C ampliada (decisao CISO 02/12, SEC-CF1). A loja de objetos tem de
+    ficar dentro do proprio commondir:
+    - objects/ tem de ser pasta real (lstat);
+    - objects/info/alternates e http-alternates recusam POR EXISTENCIA
+      (lexists): o arquivo nao e aberto, entao um FIFO nao trava o git;
+    - cada entrada de objects/ tem de ser arquivo regular ou pasta real.
+    Recusa = GitCruErro "nao verificavel"; o conserto esta na mensagem."""
+    obj = os.path.join(common, "objects")
+    try:
+        st = os.lstat(obj)
+    except OSError as exc:
+        raise GitCruErro(f"nao verificavel: objects/ ausente ou ilegivel ({type(exc).__name__})") from exc
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or _reparse(st):
+        raise GitCruErro("nao verificavel: objects/ nao e pasta real")
+    for partes in _ALTERNATES_ARQUIVOS:
+        if os.path.lexists(os.path.join(common, *partes)):
+            raise GitCruErro("nao verificavel: objetos fora do repo (objects/info/alternates "
+                             "ou http-alternates); rode `git repack -a -d` e remova o arquivo")
+    _varre_objetos(obj, 0, [0])
+
+
+def _indice_confinado(caminho):
+    """Index escolhido (gitdir/index ou GIT_INDEX_FILE), pelo caminho BRUTO: lstat,
+    nunca so realpath. Ausente pode (repo sem index). Link, ponto de reparse ou
+    nao-arquivo regular recusa."""
+    try:
+        st = os.lstat(caminho)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise GitCruErro(f"nao verificavel: indice ilegivel ({type(exc).__name__})") from exc
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or _reparse(st):
+        raise GitCruErro("nao verificavel: indice nao e arquivo regular (link ou especial)")
+
+
 def _repo(cwd):
     """(gitdir, worktree, index_file, commondir, fmt). SemRepositorio se nao
     ha `.git`; GitCruErro se ha mas nao se verifica. Le so texto, confinado."""
@@ -573,12 +652,15 @@ def _repo(cwd):
             raise GitCruErro("nao verificavel: gitdir fora da raiz sem back-link de "
                              "worktree nem core.worktree de submodulo")
     fmt = _formato_e_extensoes(common)
+    _loja_confinada(common)
     index = os.path.join(gd_real, "index")
+    _indice_confinado(index)
     alvo = os.environ.get("GIT_INDEX_FILE", "")
     if alvo:
-        alvo_real = os.path.realpath(alvo if os.path.isabs(alvo)
-                                     else os.path.join(wt, alvo))
+        alvo_bruto = alvo if os.path.isabs(alvo) else os.path.join(wt, alvo)
+        alvo_real = os.path.realpath(alvo_bruto)
         if _dentro(alvo_real, gd_real):
+            _indice_confinado(alvo_bruto)
             index = alvo_real
     return gd_real, wt, index, common, fmt
 
