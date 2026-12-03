@@ -1,4 +1,7 @@
+import es_confinada as es
+import pytest
 import todo_lib as L
+from tab_helpers import git_init_isolado
 
 TODO_9 = """# P
 
@@ -279,3 +282,47 @@ def test_inbox_entries_raw_preserva_texto_integral_igual_a_inbox_items():
     items = L.inbox_items(txt)
     entries = L.inbox_entries(txt)
     assert [e["raw"] for e in entries] == items
+
+
+# --- SEC-ES1 (9.1.1, item 4): raiz do TODO pelo modulo de E/S -----------------
+
+
+def test_raiz_do_todo_sem_repo_devolve_raiz_sem_repo(tmp_path):
+    todo = tmp_path / "TODO.md"
+    todo.write_text("# P\n", encoding="utf-8")
+    raiz, rel = L.raiz_do_todo(str(todo))
+    try:
+        assert raiz.tipo == "sem_repo"
+        assert rel == "TODO.md"
+    finally:
+        raiz.fechar()
+
+
+def test_raiz_do_todo_com_repo_devolve_worktree(tmp_path):
+    git_init_isolado(str(tmp_path))
+    todo = tmp_path / "TODO.md"
+    todo.write_text("# P\n", encoding="utf-8")
+    raiz, rel = L.raiz_do_todo(str(todo))
+    try:
+        assert raiz.tipo == "worktree"
+        assert rel == "TODO.md"
+    finally:
+        raiz.fechar()
+
+
+def test_raiz_do_todo_repo_nao_verificavel_nao_vira_sem_repo(tmp_path, monkeypatch):
+    """Repo que existe e nao se verifica (GitCruErro) atravessa: virar sem_repo
+    seria fail-open (o gate passaria a tratar um repo recusado como fora de repo)."""
+    def recusado(cwd=None):
+        raise L.git_cru.GitCruErro("repo recusado")
+    monkeypatch.setattr(L.git_cru, "raizes", recusado)
+    with pytest.raises(L.git_cru.GitCruErro):
+        L.raiz_do_todo(str(tmp_path / "TODO.md"))
+
+
+def test_raiz_do_todo_recusa_do_modulo_atravessa(tmp_path, monkeypatch):
+    def recusado(cwd=None):
+        raise es.Recusa("link", "worktree", "TODO.md")
+    monkeypatch.setattr(L.git_cru, "raizes", recusado)
+    with pytest.raises(es.Recusa):
+        L.raiz_do_todo(str(tmp_path / "TODO.md"))

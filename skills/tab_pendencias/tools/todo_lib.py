@@ -30,6 +30,7 @@ import datetime
 import os
 import re
 
+import es_confinada as es
 import git_cru
 
 BOM = "﻿"
@@ -94,6 +95,27 @@ def touched_code(files):
             continue
         return True
     return False
+
+
+def raiz_do_todo(todo_path):
+    """(raiz, rel) do TODO.md pelo modulo de E/S confinada (SEC-ES1, 9.1.1 item 4).
+
+    Dentro de repo: raiz worktree, sem fechar a do repo. Fora de repo
+    (SemRepositorio, e so ele): raiz sem_repo. Repo que existe e nao se verifica
+    (GitCruErro) e recusa do modulo (es.Recusa) atravessam: nunca viram "fora
+    de repo", senao seria fail-open. Quem chama fecha a raiz (with ou fechar())."""
+    pasta, folha = os.path.split(os.path.abspath(todo_path))
+    try:
+        raizes = git_cru.raizes(pasta)
+    except git_cru.SemRepositorio:
+        return es.raiz_sem_repo(pasta), folha
+    raizes.gitdir.fechar()
+    raizes.commondir.fechar()
+    wt = git_cru.raiz_do_repo(pasta)
+    if wt is None or os.path.relpath(pasta, wt).replace(os.sep, "/") != ".":
+        raizes.worktree.fechar()
+        raise es.Recusa("fora_da_raiz", "worktree", folha)
+    return raizes.worktree, folha
 
 
 def find_todo(root):
