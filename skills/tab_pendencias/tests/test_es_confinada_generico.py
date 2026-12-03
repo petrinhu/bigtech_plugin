@@ -11,6 +11,7 @@ Controles (L-36): C1 positivo (sem ataque nao ha recusa), C2 completude
 em arquivo de producao; cada uma precisa deixar ao menos um caso vermelho.
 """
 
+import fnmatch
 import json
 import os
 import subprocess
@@ -45,6 +46,44 @@ def _registro():
     return C.REGISTRO_STUB
 
 
+def _nome_que_casa(padrao, curinga, primeira):
+    """Um nome real que casa com o glob: curinga literal, e cada classe [..] vira um membro.
+    primeira=True escolhe o primeiro membro; False escolhe o ultimo, em maiusculas."""
+    saida, i = [], 0
+    while i < len(padrao):
+        if padrao.startswith("**", i):
+            saida.append("sub")
+            i += 2
+        elif padrao[i] == "*":
+            saida.append(curinga)
+            i += 1
+        elif padrao[i] == "[":
+            fim = padrao.index("]", i)
+            membros = padrao[i + 1:fim]
+            saida.append(membros[0] if primeira else membros[-1].upper())
+            i = fim + 1
+        else:
+            saida.append(padrao[i])
+            i += 1
+    return "".join(saida)
+
+
+def _rels_concretos(padrao, raiz=""):
+    """Rels reais que casam com o padrao do registro. Padrao com classe gera duas variantes
+    (x.md e X.MD), porque o glob e a regra, e o literal com colchetes nunca casa."""
+    if padrao == "**":
+        return ["sub/x.txt"]
+    if "[" in padrao:
+        bases = [_nome_que_casa(padrao, "x", True), _nome_que_casa(padrao, "X", False)]
+    else:
+        bases = [padrao.replace("**", "sub").replace("*", "x")]
+    for base in bases:
+        assert fnmatch.fnmatchcase(base, padrao), f"nome gerado nao casa com o glob: {base} / {padrao}"
+    prefixo = {"estado": f"{NOME_ESTADO.get(padrao, 'tab_pendencias_hook_state')}/",
+               "licenca": "no_mdash/"}.get(raiz, "")
+    return [prefixo + b for b in bases]
+
+
 def _rel_concreto(padrao, raiz=""):
     if padrao == "**":
         return "sub/x.txt"
@@ -68,25 +107,25 @@ def gerar_casos(registro):
     assert registro, "registro vazio: o gerador nao tem caso para olhar (C3)"
     casos = []
     for i, (raiz, padrao, ops, teto, _cons) in enumerate(registro):
-        rel = _rel_concreto(padrao, raiz)
         pasta = padrao in PASTAS
         # Leituras antes das escritas: O4 mede o estado atacado, nao o que a escrita mudou.
         ops_ens = sorted((o for o in ops if o in OPS_ENSAIO and (o != "pasta" or padrao in PASTAS)),
                          key=lambda o: (o in ESCRITA, o))
-        # J3 (SEC-ES1 secao 5): toda linha com copiar precisa de destino de sombra que case.
-        assert "copiar" not in ops_ens or _tem_destino_copia(rel, registro), (
-            f"copiar sem destino de sombra: {raiz}/{padrao}")
-        for ataque in (None,) + C.ATAQUES:
-            if rel == "" and ataque is not None:
-                continue  # a sombra inteira (remover_arvore) nao tem folha para atacar
-            if raiz == "operador" and ataque == "R1":
-                continue  # o caminho do operador e escolhido por ele (3.4): nao e rel de ataque
-            if ataque == "A4" and "/" not in rel:
-                continue  # A4 troca um pai: sem pai nao ha o que trocar
-            if ataque == "A9" and pasta:
-                continue  # A9 e arquivo esparso
-            casos.append({"i": i, "raiz": raiz, "rel": rel, "pasta": pasta, "ops": ops_ens,
-                          "teto": teto or (1 << 20), "ataque": ataque})
+        for v, rel in enumerate(_rels_concretos(padrao, raiz)):
+            # J3 (SEC-ES1 secao 5): toda linha com copiar precisa de destino de sombra que case.
+            assert "copiar" not in ops_ens or _tem_destino_copia(rel, registro), (
+                f"copiar sem destino de sombra: {raiz}/{padrao}")
+            for ataque in (None,) + C.ATAQUES:
+                if rel == "" and ataque is not None:
+                    continue  # a sombra inteira (remover_arvore) nao tem folha para atacar
+                if raiz == "operador" and ataque == "R1":
+                    continue  # o caminho do operador e escolhido por ele (3.4): nao e rel de ataque
+                if ataque == "A4" and "/" not in rel:
+                    continue  # A4 troca um pai: sem pai nao ha o que trocar
+                if ataque == "A9" and pasta:
+                    continue  # A9 e arquivo esparso
+                casos.append({"i": i, "v": v, "raiz": raiz, "rel": rel, "pasta": pasta,
+                              "ops": ops_ens, "teto": teto or (1 << 20), "ataque": ataque})
     return casos
 
 
@@ -96,7 +135,7 @@ def _id(caso):
 
 def _executar(caso, caixa_base, sabota=None):
     """Roda um caso. Devolve (saida, antes, depois); saida pode marcar timeout (O3)."""
-    caixa = os.path.join(caixa_base, f"c{caso['i']}-{caso['ataque'] or 'base'}")
+    caixa = os.path.join(caixa_base, f"c{caso['i']}-{caso.get('v', 0)}-{caso['ataque'] or 'base'}")
     os.makedirs(caixa)
     raiz_dir, fora = C.preparar(caixa, caso["raiz"], caso["rel"], caso["ataque"],
                                 caso["pasta"], caso["teto"])
@@ -267,10 +306,11 @@ def test_c3_registro_vazio_reprova_o_gerador():
 
 # --- Sabotagens (7.4): cada uma precisa deixar ao menos um caso vermelho -------
 
-_SUBSET_SABOTAGEM = [c for c in CASOS if c["raiz"] == "worktree" and c["rel"] == "TODO.md"]
+_SUBSET_SABOTAGEM = [c for c in CASOS if c["raiz"] == "worktree" and c["rel"] == "TODO.md"
+                     and not _pulo_nt(c, os.name == "nt")]
 
 
-@pytest.mark.parametrize("sabota", sorted(C.SABOTAGENS))
+@pytest.mark.parametrize("sabota", C.sabotagens_da_plataforma(os.name == "nt"))
 def test_sabotagem_deixa_ao_menos_um_caso_vermelho(sabota, tmp_path):
     vermelhos = []
     for caso in _SUBSET_SABOTAGEM:
@@ -294,10 +334,26 @@ def test_sabotagem_com_nome_inexistente_falha_alto():
 
 
 def test_todas_as_sabotagens_apontam_nome_existente_no_modulo():
-    """Os nomes da tabela de sabotagem existem no modulo carregado (stub ou real)."""
+    """Os nomes da tabela de sabotagem existem no modulo carregado (stub ou real).
+    Sabotagem do backend Windows so e conferida no nt, onde o backend e carregado."""
     es, _origem = C.carregar_modulo()
     faltando = [n for n, (atr, _v) in C.SABOTAGENS.items() if not hasattr(es, atr)]
     assert not faltando, f"sabotagem aponta nome que nao existe: {faltando}"
+    if os.name == "nt":
+        faltando_win = [n for n, (alvo, atr, _v) in C.SABOTAGENS_NT.items()
+                        if not hasattr(getattr(es, alvo), atr)]
+        assert not faltando_win, f"sabotagem do backend aponta nome inexistente: {faltando_win}"
+
+
+def test_sabotagens_puladas_no_nt_sao_so_as_nomeadas():
+    """Contagem de pulos de sabotagem (ordem 6.6): no nt pulam exatamente GATE_NT_SABOTAGEM,
+    cada um com motivo; no POSIX nada pula; a soma bate com a tabela inteira."""
+    assert set(C.sabotagens_puladas(True)) == set(C.GATE_NT_SABOTAGEM)
+    assert all(C.GATE_NT_SABOTAGEM.values()), "todo pulo de sabotagem precisa de motivo nominal"
+    assert C.sabotagens_puladas(False) == []
+    assert sorted(C.sabotagens_da_plataforma(False)) == sorted(C.SABOTAGENS)
+    total_nt = len(C.sabotagens_da_plataforma(True)) + len(C.sabotagens_puladas(True))
+    assert total_nt == len(C.SABOTAGENS) + len(C.SABOTAGENS_NT)
 
 
 def _consumidores(registro):
