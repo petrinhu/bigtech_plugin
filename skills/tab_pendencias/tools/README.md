@@ -193,7 +193,7 @@ turn needs `todo_lib.py` in the **same folder** as it -- that is why the Python 
 ```sh
 mkdir -p .githooks/hooks
 cp tools/hooks/post-commit tools/hooks/_chain.sh .githooks/hooks/
-cp tools/todo_freshness.py tools/todo_lib.py tools/git_cru.py .githooks/
+cp tools/todo_freshness.py tools/todo_lib.py tools/git_cru.py tools/es_confinada.py tools/es_confinada_win.py .githooks/
 chmod +x .githooks/hooks/post-commit    # Unix; on Windows the exec bit does not matter
 git config core.hooksPath .githooks/hooks
 ```
