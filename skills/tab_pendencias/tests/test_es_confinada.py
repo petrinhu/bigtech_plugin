@@ -974,3 +974,16 @@ def test_indice_do_gitdir_e_sombra_pela_porta(ambiente):
             with pytest.raises(es.Recusa) as copia:
                 es.copiar_para(g, "index", s, "copia", teto=es._L_INDICE)
             assert copia.value.motivo == "fora_da_raiz"
+
+
+def test_next_index_aceita_so_digitos_e_recusa_curinga_solto(ambiente):
+    """Furo apontado pelo dono B (rel2314, 69d66c7): next-index-[0-9]*.lock casava
+    next-index-9X.lock, mas a regra do git e so digitos (next-index-<pid>.lock)."""
+    gd = ambiente["repo"] / ".git"
+    (gd / "next-index-123.lock").write_bytes(b"x")
+    (gd / "next-index-9X.lock").write_bytes(b"x")
+    with es.raiz_de_repo(str(gd), "gitdir") as g:
+        assert es.tipo(g, "next-index-123.lock") == "arquivo"
+        with pytest.raises(es.Recusa) as info:
+            es.tipo(g, "next-index-9X.lock")
+    assert info.value.motivo == "fora_da_raiz"

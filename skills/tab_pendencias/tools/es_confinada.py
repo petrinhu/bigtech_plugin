@@ -284,6 +284,10 @@ def _casa(p: list[str], r: list[str], prefixo: bool) -> bool:
         if len(p) == 1:
             return True
         return any(_casa(p[1:], r[i:], prefixo) for i in range(len(r) + 1))
+    if p[0].startswith("re:"):  # casamento exato por regex (secao 11.2: so digitos)
+        if re.fullmatch(p[0][3:], r[0]) is None:
+            return False
+        return _casa(p[1:], r[1:], prefixo)
     if fnmatch.fnmatchcase(r[0], p[0]):
         return _casa(p[1:], r[1:], prefixo)
     return False
@@ -1237,7 +1241,7 @@ REGISTRO: tuple[Caminho, ...] = (
     # shared so com hex minusculo de 40 ou 64; locks so index.lock e next-index-<digitos>.lock.
     Caminho("gitdir", "index", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
     Caminho("gitdir", "index.lock", frozenset({"tipo", "ler"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("gitdir", "next-index-[0-9]*.lock", frozenset({"tipo", "ler"}), _L_INDICE,
+    Caminho("gitdir", r"re:next-index-[0-9]+\.lock", frozenset({"tipo", "ler"}), _L_INDICE,
             ("git_cru_sombra",)),
     Caminho("gitdir", "sharedindex." + "[0-9a-f]" * 40, frozenset({"tipo", "ler"}), _L_INDICE,
             ("git_cru_sombra",)),
