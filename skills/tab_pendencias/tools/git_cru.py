@@ -59,10 +59,7 @@ import contextlib
 import hashlib
 import os
 import re
-import shutil
-import stat
 import subprocess
-import tempfile
 import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -96,9 +93,8 @@ _LIMITE_INDICE = 64 * 1024 * 1024    # index copiado para a sombra (acima disso 
 _LIMITE_ENTRADAS_INDICE = 10_000_000  # teto de entradas no parse do index (SEC-ES1)
 _LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC-ES1)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
-_ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
-_ALTERNATES_ARQUIVOS = (("objects", "info", "alternates"),
-                        ("objects", "info", "http-alternates"))
+_NOME_INDICE_RE = re.compile(r"^(index|index\.lock|next-index-[0-9]+\.lock)$")
+_ALTERNATES_ARQUIVOS = ("objects/info/alternates", "objects/info/http-alternates")
 _HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
 _REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
 _NOME_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
@@ -107,12 +103,7 @@ _CFG_SECAO_RE = re.compile(
     r'^\[([A-Za-z][A-Za-z0-9-]*)(?: "((?:[^"\\\n]|\\["\\])*)")?\]\s*(?:[#;].*)?$')
 _CFG_CHAVE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$")
 
-_O_DIR = getattr(os, "O_DIRECTORY", 0)
-_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-_O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
-_O_BINARIO = getattr(os, "O_BINARY", 0)
 # openat por componente so onde o SO oferece (POSIX). Windows: fallback lstat.
-_USA_OPENAT = bool(_O_NOFOLLOW and _O_DIR and os.open in os.supports_dir_fd)
 
 
 class GitCruErro(RuntimeError):
@@ -206,114 +197,46 @@ def _mesmo(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def _ler_fd(fd, limite):
-    pedacos, total = [], 0
-    while True:
-        bloco = os.read(fd, min(65536, limite + 1 - total))
-        if not bloco:
-            break
-        total += len(bloco)
-        pedacos.append(bloco)
-        if total > limite:
-            raise GitCruErro("nao verificavel: arquivo grande demais")
-    return b"".join(pedacos)
-
-
-def _ler_openat(base, partes, limite):
-    """POSIX: cada componente aberto contra o dir_fd anterior, com O_NOFOLLOW.
-    Um symlink em QUALQUER componente falha (ELOOP/ENOTDIR), nao so no final."""
+def _porta_bytes(caminho, tipo, rel, teto):
+    """Bytes de `rel` dentro da raiz `tipo` (gitdir|commondir) pela porta de E/S
+    (SEC-ES1). None se ausente. Recusa da porta vira GitCruErro (nao verificavel):
+    os consumidores nao veem Recusa."""
+    import es_confinada as es
     try:
-        fd = os.open(base, os.O_RDONLY | _O_DIR | _O_NOFOLLOW)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: raiz {type(exc).__name__}") from exc
-    try:
-        for parte in partes[:-1]:
-            try:
-                nfd = os.open(parte, os.O_RDONLY | _O_DIR | _O_NOFOLLOW, dir_fd=fd)
-            except FileNotFoundError:
-                return None
-            except OSError as exc:
-                raise GitCruErro("nao verificavel: componente e symlink ou nao e pasta") \
-                    from exc
-            os.close(fd)
-            fd = nfd
-        try:
-            ffd = os.open(partes[-1], os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK
-                          | _O_BINARIO, dir_fd=fd)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise GitCruErro("nao verificavel: arquivo e symlink ou nao abre") from exc
-        try:
-            st = os.fstat(ffd)
-            if not stat.S_ISREG(st.st_mode):
-                raise GitCruErro("nao verificavel: nao e arquivo regular")
-            if st.st_size > limite:
-                raise GitCruErro("nao verificavel: arquivo grande demais")
-            return _ler_fd(ffd, limite)
-        finally:
-            os.close(ffd)
-    finally:
-        os.close(fd)
+        with es.raiz_de_repo(caminho, tipo) as raiz:
+            return es.ler_bytes(raiz, rel, teto=teto)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
 
 
-def _ler_por_componente(base, partes, limite):
-    """Sem dir_fd (Windows): lstat por componente e conferencia do caminho real
-    (junction e symlink resolvidos por realpath). Mais fraco que openat: o
-    intervalo entre lstat e open e TOCTOU, declarado no relatorio."""
-    raiz = os.path.realpath(base)
-    atual = raiz
-    for parte in partes[:-1]:
-        atual = os.path.join(atual, parte)
-        try:
-            st = os.lstat(atual)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) \
-                or not _dentro(os.path.realpath(atual), raiz):
-            raise GitCruErro("nao verificavel: componente nao e pasta real")
-    caminho = os.path.join(atual, partes[-1])
-    try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) \
-            or not _dentro(os.path.realpath(caminho), raiz):
-        raise GitCruErro("nao verificavel: arquivo nao regular ou fora da raiz")
-    if st.st_size > limite:
-        raise GitCruErro("nao verificavel: arquivo grande demais")
-    fd = os.open(caminho, os.O_RDONLY | _O_BINARIO)
-    try:
-        return _ler_fd(fd, limite)
-    finally:
-        os.close(fd)
-
-
-def _ler_confinado(base, partes, limite):
-    """Bytes de base/partes..., ou None se nao existe. `base` deve ser caminho
-    real. GitCruErro se algum componente for symlink, o arquivo nao for regular
-    ou passar do teto."""
-    if not partes or any(p in ("", ".", "..") for p in partes):
-        raise GitCruErro("nao verificavel: caminho interno invalido")
-    if _USA_OPENAT:
-        return _ler_openat(base, partes, limite)
-    return _ler_por_componente(base, partes, limite)
-
-
-def _ler_texto(base, partes, limite):
-    dados = _ler_confinado(base, partes, limite)
+def _porta_texto(caminho, tipo, rel, teto):
+    dados = _porta_bytes(caminho, tipo, rel, teto)
     if dados is None:
         return None
     try:
         return dados.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise GitCruErro("nao verificavel: arquivo nao-texto") from exc
+
+
+def _porta_tipo(caminho, tipo, rel):
+    """'ausente', 'arquivo', 'pasta', 'link' ou 'especial' pela porta. Recusa = erro."""
+    import es_confinada as es
+    try:
+        with es.raiz_de_repo(caminho, tipo) as raiz:
+            return es.tipo(raiz, rel)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
+
+
+def _porta_dono(caminho, tipo):
+    """Abre a raiz pela porta, que exige o dono do processo em gitdir/commondir."""
+    import es_confinada as es
+    try:
+        with es.raiz_de_repo(caminho, tipo):
+            pass
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
 
 
 def _hex_ok(valor, fmt):
@@ -328,7 +251,7 @@ def _validar_refname(nome):
 
 
 def _packed(repo, nome):
-    texto = _ler_texto(repo.common, ["packed-refs"], _LIMITE_PACKED)
+    texto = _porta_texto(repo.common, "commondir", "packed-refs", _LIMITE_PACKED)
     if texto is None:
         return None
     for linha in texto.split("\n"):
@@ -352,11 +275,10 @@ def _ref_resolve(repo, nome, prof=0):
     if prof > 5:
         raise GitCruErro("nao verificavel: cadeia de symref longa")
     if nome == "HEAD":
-        base, partes = repo.gd, ["HEAD"]
+        solto = _porta_texto(repo.gd, "gitdir", "HEAD", _LIMITE_REF)
     else:
         _validar_refname(nome)
-        base, partes = repo.common, nome.split("/")
-    solto = _ler_texto(base, partes, _LIMITE_REF)
+        solto = _porta_texto(repo.common, "commondir", nome, _LIMITE_REF)
     if solto is not None:
         valor = solto.strip()
         if valor.startswith("ref: "):
@@ -437,9 +359,9 @@ def _formato_e_extensoes(common):
     """'sha1' ou 'sha256' do repo. Le so o texto de `config` do commondir.
     Extensao fora da allowlist, reftable/ ou formato desconhecido levantam
     GitCruErro (nao verificavel)."""
-    if os.path.lexists(os.path.join(common, "reftable")):
+    if _porta_tipo(common, "commondir", "reftable") != "ausente":
         raise GitCruErro("nao verificavel: refs em reftable (formato que o gate nao le)")
-    texto = _ler_texto(common, ["config"], _LIMITE_CONFIG) or ""
+    texto = _porta_texto(common, "commondir", "config", _LIMITE_CONFIG) or ""
     fmt, versao, vistos = "sha1", "0", set()
     for nome, valor in _nomes_chaves_config(texto):
         if nome.startswith("extensions."):
@@ -491,45 +413,58 @@ def _nomes_chaves_config(texto):
     return pares
 
 
+_PREFIXO_GITFILE = "gitdir: "
+
+
+def _parse_gitfile(texto, pasta):
+    """Caminho do gitdir de um arquivo `.git`, como o git le (read_gitfile_gently):
+    prefixo "gitdir: " exato, uma linha (so \\r e \\n do fim saem), sem NUL, caminho
+    nao vazio; relativo resolve contra a pasta do `.git`. Qualquer outra forma e
+    "nao verificavel": o parser nunca e mais frouxo que o do git (SEC-ES1, 9.2)."""
+    if not texto.startswith(_PREFIXO_GITFILE):
+        raise GitCruErro("nao verificavel: arquivo .git invalido (sem 'gitdir: ')")
+    bruto = texto[len(_PREFIXO_GITFILE):].rstrip("\r\n")
+    if "\n" in bruto or "\r" in bruto or "\x00" in bruto:
+        raise GitCruErro("nao verificavel: arquivo .git invalido (mais de uma linha ou NUL)")
+    if not bruto:
+        raise GitCruErro("nao verificavel: arquivo .git invalido (caminho vazio)")
+    return bruto if os.path.isabs(bruto) else os.path.normpath(os.path.join(pasta, bruto))
+
+
 def _achar_repo(start):
-    """(gitdir_bruto, worktree, ponto_de_entrada) do repo que contem start, SEM
-    executar git. `.git` symlink recusa; gitfile e lido confinado. None se nao
-    ha `.git` nenhum acima."""
+    """(gitdir_bruto, worktree, ponto_de_entrada) do repo que contem start, SEM executar
+    git. A descoberta passa pela porta (SEC-ES1, decisao 9): em cada ancestral, a raiz
+    worktree confinada diz o tipo de `.git` (tipo, sem seguir) e, se for arquivo, le o
+    gitfile (ler, teto). Link, especial e recusa viram "nao verificavel", nunca
+    SemRepositorio. None se nao ha `.git` nenhum acima."""
+    import es_confinada as es
     d = os.path.abspath(start)
     while True:
         cand = os.path.join(d, ".git")
+        texto = None
         try:
-            st = os.lstat(cand)
+            with es.raiz_de_repo(d, "worktree") as w:
+                tipo = es.tipo(w, ".git")
+                if tipo == "pasta":
+                    return cand, d, cand
+                if tipo == "arquivo":
+                    texto = es.ler_texto(w, ".git", teto=_LIMITE_GITFILE)
+                    if texto is None:
+                        raise GitCruErro("nao verificavel: .git sumiu durante a leitura")
+                elif tipo == "link":
+                    raise GitCruErro("nao verificavel: .git e link")
+                elif tipo != "ausente":
+                    raise GitCruErro("nao verificavel: .git nao e pasta nem arquivo")
         except FileNotFoundError:
-            st = None
-        except OSError as exc:
-            raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-        if st is not None:
-            if stat.S_ISLNK(st.st_mode):
-                raise GitCruErro("nao verificavel: .git e symlink")
-            if stat.S_ISDIR(st.st_mode):
-                return cand, d, cand
-            if stat.S_ISREG(st.st_mode):
-                texto = _ler_texto(os.path.realpath(d), [".git"], _LIMITE_GITFILE) or ""
-                primeira = texto.split("\n", 1)[0].strip()
-                if not primeira.startswith("gitdir:"):
-                    raise GitCruErro("arquivo .git invalido")
-                gd = primeira[len("gitdir:"):].strip()
-                gd = gd if os.path.isabs(gd) else os.path.normpath(os.path.join(d, gd))
-                return gd, d, cand
-            raise GitCruErro("nao verificavel: .git nao e pasta nem arquivo")
+            pass                 # pasta inexistente: sem .git aqui, sobe (como o lstat de antes)
+        except es.Recusa as exc:
+            raise GitCruErro(f"nao verificavel: .git ({exc.motivo})") from exc
+        if texto is not None:
+            return _parse_gitfile(texto, d), d, cand
         pai = os.path.dirname(d)
         if pai == d:
             return None
         d = pai
-
-
-def _mesmo_dono(caminho):
-    """POSIX: dono do caminho == usuario atual. Windows sem st_uid: a
-    contencao por caminho ja foi exigida antes (ver _repo)."""
-    if not hasattr(os, "getuid"):
-        return True
-    return os.stat(caminho).st_uid == os.getuid()
 
 
 def _eh_worktree_ligado(gd, common, ponto):
@@ -538,14 +473,16 @@ def _eh_worktree_ligado(gd, common, ponto):
     pai = os.path.dirname(gd)
     if os.path.basename(pai) != "worktrees" or not _mesmo(os.path.dirname(pai), common):
         return False
-    back = _ler_texto(gd, ["gitdir"], _LIMITE_REF)
+    back = _porta_texto(gd, "gitdir", "gitdir", _LIMITE_REF)
     if back is None:
         return False
     back = back.strip()
     alvo = os.path.realpath(back if os.path.isabs(back) else os.path.join(gd, back))
     if not _mesmo(alvo, os.path.realpath(ponto)):
         return False
-    return _mesmo_dono(gd) and _mesmo_dono(common)
+    _porta_dono(gd, "gitdir")
+    _porta_dono(common, "commondir")
+    return True
 
 
 def _eh_submodulo(gd, common, wt):
@@ -560,7 +497,7 @@ def _eh_submodulo(gd, common, wt):
         if os.path.basename(os.path.dirname(atual)) != "modules":
             return False
         atual = os.path.dirname(os.path.dirname(atual))
-    cfg = _ler_texto(gd, ["config"], _LIMITE_CONFIG)
+    cfg = _porta_texto(gd, "commondir", "config", _LIMITE_CONFIG)
     if cfg is None:
         return False
     valores = [v for n, v in _nomes_chaves_config(cfg) if n == "core.worktree"]
@@ -570,83 +507,42 @@ def _eh_submodulo(gd, common, wt):
     alvo = os.path.realpath(cw if os.path.isabs(cw) else os.path.join(gd, cw))
     if not _mesmo(alvo, wt):
         return False
-    return _mesmo_dono(gd) and _mesmo_dono(atual)
+    _porta_dono(gd, "commondir")
+    _porta_dono(atual, "gitdir")
+    return True
 
 
-def _reparse(st):
-    """Ponto de reparse do Windows (junction ou link). Em POSIX nunca e True."""
-    return bool(getattr(st, "st_file_attributes", 0) & _ATRIB_REPARSE)
-
-
-def _varre_objetos(caminho, profundidade, conta):
-    """Cada entrada de `caminho` tem de ser arquivo regular ou pasta real, por
-    lstat (nada e seguido nem aberto). Symlink, FIFO, socket, dispositivo e
-    ponto de reparse recusam. Regra por TIPO, nao por nome: o layout do git
-    cresce (commit-graph, multi-pack-index, .rev, .bitmap, .mtimes)."""
+def _varre_objetos_pela_porta(common):
+    """Varredura de objects/ pela porta (CISO 12, c; CVE-2024-32021): regra por tipo,
+    sem seguir link e sem abrir FIFO. Qualquer entrada recusada (link, especial,
+    hard link, teto, profundidade) e nao verificavel."""
+    import es_confinada as es
     try:
-        it = os.scandir(caminho)
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: objects/ ilegivel ({type(exc).__name__})") from exc
-    with it:
-        for entrada in it:
-            conta[0] += 1
-            if conta[0] > _LIMITE_ENTRADAS_OBJETOS:
-                raise GitCruErro("nao verificavel: objects/ grande demais")
-            try:
-                st = entrada.stat(follow_symlinks=False)
-            except OSError as exc:
-                raise GitCruErro(f"nao verificavel: objects/ ({type(exc).__name__})") from exc
-            if _reparse(st):
-                raise GitCruErro("nao verificavel: objects/ tem ponto de reparse")
-            if stat.S_ISDIR(st.st_mode):
-                if profundidade >= _PROFUNDIDADE_OBJETOS:
-                    raise GitCruErro("nao verificavel: objects/ mais fundo que o previsto")
-                _varre_objetos(entrada.path, profundidade + 1, conta)
-            elif not stat.S_ISREG(st.st_mode):
-                raise GitCruErro("nao verificavel: objects/ tem entrada que nao e arquivo nem pasta")
+        with es.raiz_de_repo(common, "commondir") as raiz:
+            varredura = es.varrer(raiz, "objects", sufixos=("",), pular=frozenset(),
+                                  teto_arquivos=_LIMITE_ENTRADAS_OBJETOS,
+                                  profundidade=_PROFUNDIDADE_OBJETOS)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: objects/ ({exc.motivo})") from exc
+    if varredura.recusados:
+        motivo = varredura.recusados[0][1]
+        raise GitCruErro(f"nao verificavel: objects/ tem entrada recusada ({motivo})")
 
 
 def _loja_confinada(common):
-    """Opcao C ampliada (decisao CISO 02/12, SEC-CF1). A loja de objetos tem de
-    ficar dentro do proprio commondir:
-    - objects/ tem de ser pasta real (lstat);
-    - objects/info/alternates e http-alternates recusam POR EXISTENCIA
-      (lexists): o arquivo nao e aberto, entao um FIFO nao trava o git;
-    - cada entrada de objects/ tem de ser arquivo regular ou pasta real.
+    """Opcao C ampliada (decisao CISO 02/12, SEC-CF1; CISO 12). A loja de objetos
+    tem de ficar dentro do proprio commondir:
+    - objects/ tem de ser pasta pela porta (tipo): ausente, link ou outra coisa recusa;
+    - objects/info/alternates e http-alternates recusam POR EXISTENCIA (tipo);
+    - cada entrada de objects/ passa pela varredura da porta.
     Recusa = GitCruErro "nao verificavel"; o conserto esta na mensagem."""
-    obj = os.path.join(common, "objects")
-    try:
-        st = os.lstat(obj)
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: objects/ ausente ou ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or _reparse(st):
+    if _porta_tipo(common, "commondir", "objects") != "pasta":
         raise GitCruErro("nao verificavel: objects/ nao e pasta real")
-    for partes in _ALTERNATES_ARQUIVOS:
-        if os.path.lexists(os.path.join(common, *partes)):
+    for rel in _ALTERNATES_ARQUIVOS:
+        if _porta_tipo(common, "commondir", rel) != "ausente":
             raise GitCruErro("nao verificavel: objetos fora do repo (objects/info/alternates "
                              "ou http-alternates); rode `git repack -a -d` e remova o arquivo")
-    _varre_objetos(obj, 0, [0])
-
-
-def _indice_confinado(caminho):
-    """Index escolhido (gitdir/index ou GIT_INDEX_FILE), pelo caminho BRUTO: lstat,
-    nunca so realpath. Ausente pode (repo sem index). Link, ponto de reparse ou
-    nao-arquivo regular recusa."""
-    try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: indice ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or _reparse(st):
-        raise GitCruErro("nao verificavel: indice nao e arquivo regular (link ou especial)")
-
-
-def _dono_do_commondir(common):
-    """uid do dono do commondir (POSIX); None no Windows, sem st_uid."""
-    if not hasattr(os, "getuid"):
-        return None
-    return os.stat(common).st_uid
+    _varre_objetos_pela_porta(common)
 
 
 def _erro_indice(motivo):
@@ -674,41 +570,27 @@ def _erro_link(motivo):
                       "para desligar: git update-index --no-split-index")
 
 
-def _ler_validado(caminho, common, limite, erro):
-    """Bytes de um index ou sharedindex, validados: lstat antes (link, ponto de
-    reparse e nao-regular recusam: e o que vale no Windows, onde O_NOFOLLOW e 0);
-    depois open com O_NOFOLLOW e O_NONBLOCK, e fstat NO PROPRIO DESCRITOR
-    (regular, nlink == 1, dono do commondir, teto). Os bytes lidos desse
-    descritor sao os usados, sem janela. None se o arquivo nao existe."""
+# Motivo da porta -> motivo de sempre (CISO 11.3: as mensagens nao mudam).
+_MOTIVOS_INDICE = {
+    "link": "nao e arquivo regular (link ou especial)",
+    "nao_regular": "nao e arquivo regular (link ou especial)",
+    "hard_link": "tem hard link (nlink != 1)",
+    "dono": "e de outro dono",
+    "grande": "grande demais",
+}
+
+
+def _ler_validado(gd, nome, limite, erro):
+    """Bytes de gitdir/<nome> (index ou sharedindex) por UMA leitura da porta de E/S
+    (SEC-ES1, CISO 11.1): a porta confere regular, nlink == 1, dono e teto no
+    proprio descritor; os bytes lidos sao os validados e os copiados, sem janela.
+    None se o arquivo nao existe."""
+    import es_confinada as es
     try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise erro(f"ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or _reparse(st) or not stat.S_ISREG(st.st_mode):
-        raise erro("nao e arquivo regular (link ou especial)")
-    flags = os.O_RDONLY | _O_BINARIO | _O_NOFOLLOW | _O_NONBLOCK
-    try:
-        fd = os.open(caminho, flags)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise erro(f"ilegivel ({type(exc).__name__})") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise erro("nao e arquivo regular (link ou especial)")
-        if st.st_nlink != 1:
-            raise erro("tem hard link (nlink != 1)")
-        dono = _dono_do_commondir(common)
-        if dono is not None and st.st_uid != dono:
-            raise erro("e de outro dono")
-        if st.st_size > limite:
-            raise erro("grande demais")
-        return _ler_fd(fd, limite)
-    finally:
-        os.close(fd)
+        with es.raiz_de_repo(gd, "gitdir") as raiz:
+            return es.ler_bytes(raiz, nome, teto=limite)
+    except es.Recusa as exc:
+        raise erro(_MOTIVOS_INDICE.get(exc.motivo, "ilegivel")) from exc
 
 
 def _tam_hash(fmt):
@@ -831,24 +713,24 @@ def _analisa_indice(dados, fmt):
     return link.hex()
 
 
-def _escreve_na_sombra(pasta, nome, dados):
-    """Unico ponto de escrita na sombra para index e sharedindex (CISO F3.8: um
-    escritor so, criacao exclusiva "xb")."""
-    with open(os.path.join(pasta, nome), "xb") as fh:
-        fh.write(dados)
-    return os.path.join(pasta, nome)
+def _escreve_na_sombra(raiz, nome, dados):
+    """Unico ponto de escrita na sombra para index e sharedindex (CISO 12 b): criacao
+    exclusiva da porta. Nome ja existente e recusa, nunca sobrescrita."""
+    import es_confinada as es
+    if not es.criar_exclusivo(raiz, nome, dados):
+        raise GitCruErro(f"nao verificavel: copia {nome} ja existe na sombra")
 
 
-def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
-    """Copia o sharedindex.<hex> para a sombra, ao lado da copia do index (e onde
-    o git procura, medido). O nome vem do index e so e aceito com hex do tamanho
-    do hash; o conteudo tem de hashar para o proprio nome."""
+def _copia_compartilhado(gd, raiz_sombra, hexa, fmt):
+    """Copia o gitdir/sharedindex.<hex> para a sombra, ao lado da copia do index (e
+    onde o git procura, medido). O nome vem do index e so e aceito com hex do
+    tamanho do hash; o conteudo tem de hashar para o proprio nome."""
     nome = "sharedindex." + hexa
     def erro(motivo):
         return _erro_split(hexa, motivo)
     if not _hex_ok(hexa, fmt):
         raise erro("nome invalido")
-    dados = _ler_validado(os.path.join(pasta_origem, nome), common, _LIMITE_INDICE, erro)
+    dados = _ler_validado(gd, nome, _LIMITE_INDICE, erro)
     if dados is None:
         raise erro("ausente")
     h = _tam_hash(fmt)
@@ -856,23 +738,23 @@ def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
     if fim <= 0 or dados[fim:] != bytes.fromhex(hexa) \
             or hashlib.new(fmt, dados[:fim]).digest() != dados[fim:]:
         raise erro("invalido (hash divergente)")
-    _escreve_na_sombra(pasta_destino, nome, dados)
+    _escreve_na_sombra(raiz_sombra, nome, dados)
 
 
-def _copia_indice(caminho, common, pasta, fmt):
-    """Copia validada do index para a pasta-sombra (privada, modo 700). Ver
-    _ler_validado: os bytes validados do descritor viram a copia que o git le.
-    Com split index (extensao link de hash nao zero), o sharedindex vai junto,
-    validado da mesma forma. Ausente: devolve o caminho da copia, sem arquivo
-    (repo sem index, como antes). Qualquer falha e recusa, nunca fail-open."""
-    destino = os.path.join(pasta, "index")
-    dados = _ler_validado(caminho, common, _LIMITE_INDICE, _erro_indice)
+def _copia_indice(gd, nome, sombra, fmt):
+    """Copia validada do index (gitdir/<nome>) para a pasta-sombra (privada, modo
+    700). Os bytes validados pela porta viram a copia que o git le. Com split index
+    (extensao link de hash nao zero), o sharedindex vai junto, validado da mesma
+    forma. Ausente: devolve o caminho da copia, sem arquivo (repo sem index, como
+    antes). Qualquer falha e recusa, nunca fail-open."""
+    destino = os.path.join(sombra.caminho, "index")
+    dados = _ler_validado(gd, nome, _LIMITE_INDICE, _erro_indice)
     if dados is None:
         return destino
     hexa = _analisa_indice(dados, fmt)
-    _escreve_na_sombra(pasta, "index", dados)
+    _escreve_na_sombra(sombra.raiz, "index", dados)
     if hexa is not None:
-        _copia_compartilhado(os.path.dirname(caminho), common, pasta, hexa, fmt)
+        _copia_compartilhado(gd, sombra.raiz, hexa, fmt)
     return destino
 
 
@@ -887,7 +769,7 @@ def _repo(cwd):
     wt_real = os.path.realpath(wt)
     gd_real = os.path.realpath(gd_bruto)
     common = gd_real
-    rel = _ler_texto(gd_real, ["commondir"], _LIMITE_GITFILE)
+    rel = _porta_texto(gd_real, "gitdir", "commondir", _LIMITE_GITFILE)
     if rel is not None:
         rel = rel.strip()
         common = os.path.realpath(rel if os.path.isabs(rel)
@@ -900,14 +782,15 @@ def _repo(cwd):
     fmt = _formato_e_extensoes(common)
     _loja_confinada(common)
     index = os.path.join(gd_real, "index")
-    _indice_confinado(index)
     alvo = os.environ.get("GIT_INDEX_FILE", "")
     if alvo:
         alvo_bruto = alvo if os.path.isabs(alvo) else os.path.join(wt, alvo)
         alvo_real = os.path.realpath(alvo_bruto)
-        if _dentro(alvo_real, gd_real):
-            _indice_confinado(alvo_bruto)
-            index = alvo_real
+        if os.path.dirname(alvo_real) != gd_real \
+                or not _NOME_INDICE_RE.fullmatch(os.path.basename(alvo_real)):
+            raise GitCruErro("nao verificavel: GIT_INDEX_FILE fora dos nomes do gitdir "
+                             "(index, index.lock ou next-index-N.lock na raiz do gitdir)")
+        index = alvo_real
     return gd_real, wt, index, common, fmt
 
 
@@ -915,9 +798,9 @@ def _ler_shallow(repo):
     """Conteudo de `shallow` (limite de clone raso) validado, ou None. O git le
     esse arquivo do GIT_DIR, entao a sombra recebe uma copia validada. Grafts
     (info/grafts) mudam a historia e nao sao suportados: nao verificavel."""
-    if os.path.lexists(os.path.join(repo.common, "info", "grafts")):
+    if _porta_tipo(repo.common, "commondir", "info/grafts") != "ausente":
         raise GitCruErro("nao verificavel: info/grafts (historia reescrita)")
-    texto = _ler_texto(repo.common, ["shallow"], _LIMITE_PACKED)
+    texto = _porta_texto(repo.common, "commondir", "shallow", _LIMITE_PACKED)
     if texto is None:
         return None
     linhas = [ln for ln in texto.split("\n") if ln]
@@ -926,29 +809,48 @@ def _ler_shallow(repo):
     return "".join(ln + "\n" for ln in linhas)
 
 
+class _Sombra:
+    """Raiz da sombra da porta e o caminho que o GIT_DIR usa (CISO 12 a)."""
+    __slots__ = ("caminho", "raiz")
+
+    def __init__(self, raiz, caminho):
+        self.caminho, self.raiz = caminho, raiz
+
+
+def _criar_na_sombra(raiz, nome, dados):
+    import es_confinada as es
+    if not es.criar_exclusivo(raiz, nome, dados):
+        raise GitCruErro(f"nao verificavel: sombra ja tem {nome}")
+
+
 @contextlib.contextmanager
 def _sombra(fmt, shallow=None):
-    """Pasta-sombra: GIT_DIR temporario com config minimo escrito por nos."""
-    pasta = tempfile.mkdtemp(prefix="git-sombra-")
+    """Pasta-sombra: GIT_DIR privado com config minimo escrito por nos. A raiz e da
+    porta (raiz_sombra); config, HEAD e shallow sao criacao exclusiva; objects e refs
+    sao pastas da porta. Ao sair, a arvore inteira e removida; falha de limpeza nao
+    substitui a excecao original (como o ignore_errors de antes)."""
+    import es_confinada as es
+    raiz = es.raiz_sombra()
     try:
-        os.chmod(pasta, 0o700)
-        os.mkdir(os.path.join(pasta, "objects"))
-        os.mkdir(os.path.join(pasta, "refs"))
-        with open(os.path.join(pasta, "HEAD"), "w", encoding="ascii") as fh:
-            fh.write("ref: refs/heads/sombra\n")
+        _criar_na_sombra(raiz, "HEAD", b"ref: refs/heads/sombra\n")
         if shallow is not None:
-            with open(os.path.join(pasta, "shallow"), "w", encoding="ascii") as fh:
-                fh.write(shallow)
+            _criar_na_sombra(raiz, "shallow", shallow.encode("ascii"))
         if fmt == "sha256":
             cfg = ("[core]\n\trepositoryformatversion = 1\n\tbare = true\n"
                    "[extensions]\n\tobjectformat = sha256\n")
         else:
             cfg = "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-        with open(os.path.join(pasta, "config"), "w", encoding="ascii") as fh:
-            fh.write(cfg)
-        yield pasta
+        _criar_na_sombra(raiz, "config", cfg.encode("ascii"))
+        es.garantir_pasta(raiz, "objects")
+        es.garantir_pasta(raiz, "refs")
+        yield _Sombra(raiz, es.caminho_da_sombra(raiz))
     finally:
-        shutil.rmtree(pasta, ignore_errors=True)
+        try:
+            es.remover_arvore(raiz)
+        except es.Recusa:
+            pass
+        finally:
+            raiz.fechar()
 
 
 def _ambiente(sombra, repo, index):
@@ -1037,9 +939,10 @@ def git_cru(args, cwd=None, timeout=15):
     with _sombra(fmt, shallow) as sombra:
         # O git le uma COPIA validada do index, dentro da sombra privada: a
         # validacao e a leitura usam o mesmo descritor (sem janela de troca).
-        copia = _copia_indice(index, common, sombra, fmt)
+        copia = _copia_indice(gd, os.path.basename(index), sombra, fmt)
         argv = ["git", *_flags_neutras(), *traduzidos]
-        rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, copia), timeout)
+        rc, out, err = _executa(argv, sombra.caminho,
+                                _ambiente(sombra.caminho, repo, copia), timeout)
     if rc != 0:
         msg = err.decode("utf-8", "replace").strip()
         raise GitCruErro(msg or f"git {args[0]} falhou (rc={rc})")
@@ -1131,8 +1034,24 @@ def entradas_indice(cwd, rel=None):
     return out
 
 
+def _head_confinado(gd):
+    """Bytes de HEAD lidos pela porta (gitdir/HEAD, ler). None se ausente (HEAD nascido
+    sem commit tambem e um arquivo). Recusa da porta (link, especial, grande) SOBE:
+    entradas_head nao pode transformar HEAD recusado em arvore vazia (SEC-ES1, 9.4)."""
+    import es_confinada as es
+    with es.raiz_de_repo(gd, "gitdir") as raiz:
+        return es.ler_bytes(raiz, "HEAD", teto=_LIMITE_REF)
+
+
 def entradas_head(cwd, rel=None):
-    """{caminho: (modo, oid)} da arvore de HEAD. {} se ainda nao ha commit."""
+    """{caminho: (modo, oid)} da arvore de HEAD. {} so se o HEAD existe e nao tem
+    commit (nascido). HEAD recusado levanta (es.Recusa ou GitCruErro), nunca {}."""
+    try:
+        gd = _repo(cwd)[0]
+    except SemRepositorio:
+        gd = None                # sem repo: segue como antes (o plumbing decide)
+    if gd is not None:
+        _head_confinado(gd)
     try:
         git_cru(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=cwd)
     except GitCruErro:
@@ -1173,10 +1092,12 @@ def arquivo_sujo(root, rel):
     head = entradas_head(root, rel)
     if head.get(rel, (None, None))[1] != oid:
         return True, "mudanca staged (indice differs de HEAD)"
+    import es_confinada as es
     try:
-        dados = _ler_confinado(os.path.realpath(root), rel.split("/"), _LIMITE_ARQUIVO)
-    except GitCruErro as exc:
-        return True, f"arquivo da pasta de trabalho {exc}"
+        with es.raiz_de_repo(os.path.realpath(root), "worktree") as raiz:
+            dados = es.ler_rastreado(raiz, rel, teto=_LIMITE_ARQUIVO)
+    except es.Recusa as exc:
+        return True, f"arquivo da pasta de trabalho nao verificavel: {exc.motivo}"
     if dados is None:
         return True, "arquivo removido da pasta de trabalho"
     algo = hashlib.sha256 if len(oid) == 64 else hashlib.sha1

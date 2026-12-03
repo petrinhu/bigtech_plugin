@@ -59,6 +59,21 @@ def _recusa(fn, *args, **kw):
     return str(info.value)
 
 
+def _dono_alheio_na_porta(monkeypatch, alvo):
+    """Simula, na porta, que o gitdir `alvo` tem outro dono (motivo 'dono'). Antes da
+    porta o git_cru lia o dono por os.stat; agora a verificacao e da porta (CISO 11).
+    So o caminho da vitima e afetado; o resto segue o fluxo real."""
+    import es_confinada as es
+    real = es.raiz_de_repo
+    alvo_real = os.path.realpath(alvo)
+
+    def falso(caminho, tipo):
+        if os.path.realpath(caminho) == alvo_real:
+            raise es.Recusa("dono", tipo, "")
+        return real(caminho, tipo)
+    monkeypatch.setattr(es, "raiz_de_repo", falso)
+
+
 # ------------------------------ achado 1 ------------------------------------
 
 def test_gitfile_para_gitdir_alheio_nao_le_mensagem(tmp_path):
@@ -210,23 +225,9 @@ def test_gitfile_para_repo_comum_com_core_worktree_forjado_recusa(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")
 def test_submodulo_de_superprojeto_de_outro_dono_recusa(tmp_path, monkeypatch):
     _sup, sub = _submodulo(tmp_path)
-    alvo = str(_sup / ".git")
-
-    class _Dono:
-        def __init__(self, st):
-            self._st = st
-        st_uid = 4242424
-
-        def __getattr__(self, n):
-            return getattr(self._st, n)
-
-    real = os.stat
-
-    def falso(c, *a, **kw):
-        st = real(c, *a, **kw)
-        return _Dono(st) if str(c).startswith(alvo) else st
-    monkeypatch.setattr(git_cru.os, "stat", falso)
+    _dono_alheio_na_porta(monkeypatch, str(_sup / ".git"))
     _recusa(git_cru.mensagem_commit, str(sub))
+
 
 
 def test_mensagem_de_repo_nao_verificavel_nao_diz_nao_e_repo(tmp_path):
@@ -247,27 +248,9 @@ def test_linked_de_outro_dono_nao_verificavel(tmp_path, monkeypatch):
     main = _repo(tmp_path / "principal")
     wt = tmp_path / "wt"
     _git(main, "worktree", "add", "-q", "-b", "ramo-uid", str(wt))
-    real_stat = os.stat
-    real_lstat = os.lstat
-    alvo = str(main / ".git")  # texto puro: realpath dentro do patch recursaria
-
-    class _Dono:
-        def __init__(self, st):
-            self._st = st
-        st_uid = 4242424
-
-        def __getattr__(self, n):
-            return getattr(self._st, n)
-
-    def falso(real):
-        def f(c, *a, **kw):
-            st = real(c, *a, **kw)
-            return _Dono(st) if str(c).startswith(alvo) else st
-        return f
-
-    monkeypatch.setattr(git_cru.os, "stat", falso(real_stat))
-    monkeypatch.setattr(git_cru.os, "lstat", falso(real_lstat))
+    _dono_alheio_na_porta(monkeypatch, str(main / ".git"))
     _recusa(git_cru.mensagem_commit, str(wt))
+
 
 
 @pytest.mark.skipif(os.name != "nt", reason="junction so existe no Windows")

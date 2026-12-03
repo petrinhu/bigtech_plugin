@@ -314,7 +314,7 @@ def test_sombra_tem_modo_700(tmp_path, monkeypatch):
         criados.append((d, stat.S_IMODE(os.stat(d).st_mode)))
         return d
 
-    monkeypatch.setattr(git_cru.tempfile, "mkdtemp", mk)
+    monkeypatch.setattr(tempfile, "mkdtemp", mk)  # a sombra e criada pela porta (CISO 12 a)
     git_cru.staged_vs_head(str(repo))
     assert criados and all(modo == 0o700 for _d, modo in criados)
 
@@ -744,7 +744,8 @@ def test_repo_de_outro_dono_git_nao_abre_config(tmp_path, monkeypatch):
     # O index e o commondir sao do MESMO dono (a regra exige igualdade); o fake
     # so troca o uid visto por stat/lstat, entao o dono real do index vale aqui.
     uid_real = real_stat(os.path.join(raiz, ".git", "index")).st_uid
-    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: uid_real)
+    import es_confinada as es
+    monkeypatch.setattr(es, "_UID", uid_real)
     monkeypatch.setattr(git_cru.os, "stat", stat_falso)
     monkeypatch.setattr(git_cru.os, "lstat", lstat_falso)
     chamadas = _spy_run(monkeypatch)
@@ -1094,7 +1095,8 @@ def test_git_recebe_copia_privada_do_indice(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")
 def test_index_de_outro_dono_recusa(tmp_path, monkeypatch):
     b = _repo_b(tmp_path / "b")
-    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: os.getuid() + 1)
+    import es_confinada as es
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
     with pytest.raises(git_cru.GitCruErro) as info:
         git_cru.entradas_indice(str(b))
     assert "nao verificavel" in str(info.value)

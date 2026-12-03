@@ -38,7 +38,6 @@ Uso: chamado pelo shim pre-commit (core.hooksPath global) ANTES do source de
 _chain.sh (que usa exec e substitui o processo, entao nada depois dele
 roda).
 """
-import importlib.util
 import os
 import posixpath
 import re
@@ -48,6 +47,7 @@ import sys
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 # Gate unico de git (SEC-CF1): tools/git_cru.py, um nivel acima deste hook.
 sys.path.insert(0, os.path.normpath(os.path.join(_AQUI, "..")))
+import es_confinada as es  # noqa: E402
 import git_cru  # noqa: E402
 
 _NO_MDASH_PATH = os.path.normpath(
@@ -56,18 +56,14 @@ _NO_MDASH_PATH = os.path.normpath(
 
 
 def _carregar_no_mdash():
-    """Importa a funcao is_user_facing (e os pedacos que a acompanham) do
-    modulo canonico no_mdash.py, por caminho absoluto explicito -- nao
-    depende do cwd de onde o commit foi disparado."""
-    if not os.path.isfile(_NO_MDASH_PATH):
+    """Importa o no_mdash.py canonico (mesma pasta deste gate) pelo nome do modulo.
+    Sem ele: None, e main reprova (fail-closed)."""
+    if _AQUI not in sys.path:
+        sys.path.insert(0, _AQUI)
+    try:
+        import no_mdash as modulo
+    except ImportError:
         return None
-    spec = importlib.util.spec_from_file_location(
-        "no_mdash_canonico", _NO_MDASH_PATH
-    )
-    if spec is None or spec.loader is None:
-        return None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
     return modulo
 
 
@@ -174,7 +170,7 @@ def _escapar_caminho(caminho: str) -> str:
     return "".join(saida)
 
 
-def main() -> int:
+def _executa() -> int:
     # shutil.which acha git.exe no Windows; os.access(".../git") nao acha.
     if shutil.which("git") is None:
         print(
@@ -222,6 +218,7 @@ def main() -> int:
     if hasattr(modulo, "carregar_optin"):
         # Per-project opt-in (ARQUIVO_OPTIN at the repo root), read by the canon.
         # Without the file, publico is None and the default rule applies, as before.
+        # Recusa do opt-in (SEC-ES1) propaga: main bloqueia, nunca cai no padrao.
         publico, aviso_optin = modulo.carregar_optin(repo_root)
         if aviso_optin:
             print(f"no_mdash_staged: {aviso_optin}", file=sys.stderr)
@@ -234,13 +231,16 @@ def main() -> int:
             else:
                 excluidos.append((f, motivo))
     else:
-        arquivo_optin = os.path.join(
-            repo_root, getattr(modulo, "ARQUIVO_OPTIN", ".no_mdash.json")
-        )
-        if os.path.isfile(arquivo_optin):
+        raizes = git_cru.raizes(repo_root)
+        try:
+            optin_existe = es.tipo(raizes.worktree, getattr(modulo, "ARQUIVO_OPTIN", ".no_mdash.json")) != "ausente"
+        finally:
+            for r in (raizes.worktree, raizes.gitdir, raizes.commondir):
+                r.fechar()
+        if optin_existe:
             # Fail-closed: an old canon would silently ignore the opt-in.
             print(
-                f"no_mdash_staged: FAILED. {arquivo_optin} exists but the canonical "
+                f"no_mdash_staged: FAILED. the opt-in file exists but the canonical "
                 f"module has no carregar_optin (old version on disk); cannot apply "
                 f"the opt-in.",
                 file=sys.stderr,
@@ -338,6 +338,14 @@ def main() -> int:
         print("\n".join(linhas), file=sys.stderr)
 
     return 1
+
+
+def main() -> int:
+    try:
+        return _executa()
+    except es.Recusa as exc:
+        print(f"no_mdash_staged: FAILED. {exc.mensagem()} Commit bloqueado.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

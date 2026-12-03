@@ -39,6 +39,7 @@ from __future__ import annotations
 import fnmatch
 import os
 
+import git_cru
 import todo_lib as L
 
 _CFG_SECTION = "audit"
@@ -77,96 +78,168 @@ def _rel(root, caminho):
         return caminho.replace(os.sep, "/")
 
 
+_EXTS_MD = (".md", ".MD", ".Md", ".mD")
+
+
 def _via_git(root):
-    """Arquivos .md rastreados, ou None quando nao ha git utilizavel.
+    """(worktree, caminhos) dos .md do indice que ficam sob `root`, ou None sem repo.
 
-    `git ls-files` da de graca o que seria caro reimplementar: respeita
-    `.gitignore`, ignora submodulo e nao entra em diretorio de dependencia."""
-    if not L.git_dir(root):
+    Caminhos relativos a worktree (o que a raiz confinada le). `git ls-files` foi
+    trocado pelo indice lido por git_cru (SEC-ES1): sem a porta de saida vazia.
+    Repo que existe e nao se verifica: None (a rota sem git decide); erro do indice
+    depois de verificado levanta GitCruErro (vira achado no chk21)."""
+    import es_confinada as es  # local: o modulo nao precisa existir para importar o check (py3.9)
+    try:
+        wt = git_cru.raiz_verificavel(root)
+    except git_cru.GitCruErro:
+        return None      # repo que nao se verifica: a rota sem git decide (nunca lista vazia)
+    if wt is None:
         return None
-    saida = L.git(["ls-files", "-z", "--", "*.md", "*.MD"], cwd=root)
-    if not saida:
+    prefixo = os.path.relpath(es.caminho_canonico(root), es.caminho_canonico(wt))
+    prefixo = "" if prefixo == "." else prefixo.replace(os.sep, "/") + "/"
+    saida = []
+    for caminho, (modo, _oid) in git_cru.entradas_indice(wt).items():
+        if modo == "160000" or not caminho.lower().endswith(".md"):
+            continue
+        if prefixo and not caminho.startswith(prefixo):
+            continue
+        saida.append(caminho)
+    return wt, saida
+
+
+def _pula_dir(rel):
+    """Pastas que nunca sao fila de trabalho: lista fixa e qualquer pasta com ponto."""
+    partes = rel.split("/")[:-1]
+    return any(p in _DIRS_PULADOS or p.startswith(".") for p in partes)
+
+
+def _raiz_sem_git(ctx):
+    """Raiz confinada do TODO quando nao ha git (costura todo_lib.raiz_do_todo, M1).
+
+    Sem git, so varre se a pasta do TODO e a propria raiz do projeto: senao nao
+    ha raiz que a guarda deixe abrir, e o achado diz isso (nada e varrido)."""
+    import es_confinada as es
+    if not ctx.todo_path:
         return None
-    return [os.path.join(root, p.replace("/", os.sep))
-            for p in saida.split("\0") if p.strip()]
+    if es.caminho_canonico(os.path.dirname(os.path.abspath(ctx.todo_path))) != es.caminho_canonico(ctx.root):
+        return None
+    raiz, _folha = L.raiz_do_todo(ctx.todo_path)
+    return raiz
 
 
-def _via_walk(root):
-    achados = []
-    for base, dirs, arquivos in os.walk(root):
-        dirs[:] = [d for d in dirs
-                   if d not in _DIRS_PULADOS and not d.startswith(".")]
-        for nome in arquivos:
-            if nome.lower().endswith(".md"):
-                achados.append(os.path.join(base, nome))
-    return achados
-
-
-def _candidatos(root, cfg):
-    """(caminhos, origem, truncado_em) -- ja filtrados e ordenados."""
-    arquivos = _via_git(root)
-    origem = "git ls-files"
-    if arquivos is None:
-        arquivos = _via_walk(root)
-        origem = "varredura de diretorio (sem git resolvivel)"
+def _candidatos(rels_git, cfg):
+    """(rels, origem, truncado) -- filtrados e ordenados (rels relativos a worktree)."""
     extras = _exclusoes_extra(cfg)
     filtrados = []
-    for caminho in sorted(set(arquivos)):
-        rel = _rel(root, caminho)
-        partes = set(rel.split("/")[:-1])
-        if partes & _DIRS_PULADOS:
+    for rel in sorted(set(rels_git)):
+        if _pula_dir(rel):
             continue
         if any(fnmatch.fnmatch(rel, g) for g in extras):
             continue
-        filtrados.append(caminho)
+        filtrados.append(rel)
     truncado = len(filtrados) > MAX_ARQUIVOS
-    return filtrados[:MAX_ARQUIVOS], origem, truncado
+    return filtrados[:MAX_ARQUIVOS], truncado
+
+
+def _achado(msg, severidade="IMPORTANTE"):
+    from todo_audit import Finding
+    return Finding(check_id="CHK-21", severity=severidade, message=msg,
+                   line_no=None, fixable=False)
 
 
 def chk21(ctx):
-    """CHK-21: tabela de checklist FORA do TODO.md, no mesmo projeto."""
+    """CHK-21: tabela de checklist FORA do TODO.md, no mesmo projeto.
+
+    Leitura confinada (SEC-ES1): nada de open() cru. Arquivo recusado (link,
+    FIFO, de outro dono, grande ou nao UTF-8) vira achado e o resto continua;
+    nunca segue link para fora da raiz e nunca trava em FIFO."""
+    import es_confinada as es
+    try:
+        return _chk21(ctx)
+    except es.Recusa as exc:
+        return [_achado(
+            f"CHK-21 nao verificavel ({exc.motivo}): a varredura do checklist "
+            "nao rodou neste projeto; nada foi lido fora da raiz.",
+            severidade="COSMÉTICO")]
+    except git_cru.GitCruErro as exc:
+        return [_achado(
+            f"CHK-21 nao verificavel: repositorio recusado ({exc}); a varredura "
+            "do checklist nao rodou.", severidade="COSMÉTICO")]
+
+
+def _chk21(ctx):
     from todo_audit import Finding
+    import es_confinada as es
     if _cfg(ctx.config, "checklist_scan", "on").strip().lower() in (
             "off", "false", "0", "no"):
         return []
     root = ctx.root
-    if not root or not os.path.isdir(root):
+    if not root:
         return []
     alvo = os.path.abspath(ctx.todo_path) if ctx.todo_path else None
-    arquivos, origem, truncado = _candidatos(root, ctx.config)
+
+    git = _via_git(root)
+    if git is not None:
+        wt, rels_git = git
+        origem = "indice do git"
+        raizes = git_cru.raizes(wt)
+        raiz = raizes.worktree
+        for r in (raizes.gitdir, raizes.commondir):
+            r.fechar()
+        arquivos, truncado = _candidatos(rels_git, ctx.config)
+    else:
+        raiz = _raiz_sem_git(ctx)
+        if raiz is None:
+            return [_achado(
+                "CHK-21 nao verificavel: sem git, a pasta do TODO nao e a raiz "
+                "do projeto; nada foi varrido. Rode a partir da raiz do projeto.",
+                severidade="COSMÉTICO")]
+        wt = os.path.dirname(os.path.abspath(ctx.todo_path))
+        origem = "varredura sem git (raiz confinada)"
+        with raiz:
+            varredura = es.varrer(raiz, "", sufixos=_EXTS_MD, pular=_DIRS_PULADOS)
+        arquivos, truncado = _candidatos(list(varredura.arquivos), ctx.config)
 
     out = []
     grandes = []
-    for caminho in arquivos:
-        if alvo and os.path.abspath(caminho) == alvo:
-            continue
-        try:
-            if os.path.getsize(caminho) > MAX_BYTES:
-                grandes.append(_rel(root, caminho))
+    recusados = []
+    with raiz:
+        for rel in arquivos:
+            if alvo and os.path.abspath(os.path.join(wt, rel.replace("/", os.sep))) == alvo:
                 continue
-            with open(caminho, encoding="utf-8", newline="",
-                      errors="replace") as fh:
-                texto = fh.read()
-        except OSError:
-            continue                     # arquivo sumiu/sem permissao: segue
-        for tab in L.checklist_tables(texto):
-            out.append(Finding(
-                check_id="CHK-21", severity="IMPORTANTE",
-                message=(
-                    f"Tabela de checklist FORA do TODO.md: "
-                    f"{_rel(root, caminho)}, linha {tab['line_no'] + 1} "
-                    f"({tab['n_rows']} linha(s) de dado, "
-                    f"{tab['n_status_canonicos']} com status do vocabulario "
-                    "desta skill). O projeto tem UMA tabela de pendencias e "
-                    "ela vive no TODO.md: checklist paralelo divide a fonte "
-                    "da verdade (dois lugares para marcar a mesma coisa, e "
-                    "nenhum dos dois confiavel). Funda os itens na tabela do "
-                    "TODO.md e deixe no lugar antigo, se precisar, so um "
-                    "ponteiro em prosa. Documentacao de produto com coluna "
-                    "Status (indice de ADR, matriz, contagem) NAO cai aqui: "
-                    "so casa tabela com ID + Status + status do vocabulario "
-                    "fechado."),
-                line_no=None, fixable=False))
+            try:
+                texto = es.ler_texto(raiz, rel, teto=MAX_BYTES)
+            except es.Recusa as exc:
+                if exc.motivo == "grande":
+                    grandes.append(rel)
+                else:
+                    recusados.append((rel, exc.motivo))
+                continue
+            if texto is None:
+                continue                  # sumiu entre a listagem e a leitura
+            for tab in L.checklist_tables(texto):
+                out.append(Finding(
+                    check_id="CHK-21", severity="IMPORTANTE",
+                    message=(
+                        f"Tabela de checklist FORA do TODO.md: "
+                        f"{rel}, linha {tab['line_no'] + 1} "
+                        f"({tab['n_rows']} linha(s) de dado, "
+                        f"{tab['n_status_canonicos']} com status do vocabulario "
+                        "desta skill). O projeto tem UMA tabela de pendencias e "
+                        "ela vive no TODO.md: checklist paralelo divide a fonte "
+                        "da verdade (dois lugares para marcar a mesma coisa, e "
+                        "nenhum dos dois confiavel). Funda os itens na tabela do "
+                        "TODO.md e deixe no lugar antigo, se precisar, so um "
+                        "ponteiro em prosa. Documentacao de produto com coluna "
+                        "Status (indice de ADR, matriz, contagem) NAO cai aqui: "
+                        "so casa tabela com ID + Status + status do vocabulario "
+                        "fechado."),
+                    line_no=None, fixable=False))
+    for rel, motivo in recusados:
+        out.append(_achado(
+            f"Arquivo recusado pela leitura confinada: {rel} ({motivo}). Nada foi "
+            "lido nele; o checklist desse arquivo nao foi verificado.",
+            severidade="IMPORTANTE"))
     if truncado or grandes:
         detalhe = []
         if truncado:

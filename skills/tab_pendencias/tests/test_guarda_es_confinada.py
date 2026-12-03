@@ -341,11 +341,6 @@ def varrer(raiz=PLUGIN):
 # Catraca: contagem de violacoes por arquivo medida pela guarda em 8a5af2b
 # (release/2.3.14, tip 8a5af2b). Pode so cair. Nenhuma fatia edita isto para subir.
 _PENDENTE = {
-    "skills/tab_pendencias/tools/checks/chk_frescor.py": 1,
-    "skills/tab_pendencias/tools/checks/chk_projeto.py": 5,
-    "skills/tab_pendencias/tools/git_cru.py": 41,
-    "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
-    "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
 }
 
 
