@@ -1,0 +1,171 @@
+"""SEC-ES1 M3 (decisao CISO, secoes 7.1 e 9.3 M3): provas portadas da revisao.
+
+Casos:
+- chk21_fifo_tracked e chk21_fifo_nogit: FIFO com nome .md travava o CHK-21
+  (chk_projeto.py open() sem O_NONBLOCK).
+- md_read: .md rastreado que e symlink para arquivo de fora nao pode ser lido.
+- optin_read: .no_mdash.json que e symlink para arquivo de fora nao pode
+  valer como opt-in.
+- head_symlink: HEAD que e symlink nao pode virar arvore vazia (`{}`).
+
+O caso de FIFO roda em filho com timeout: dentro do processo de teste, um
+open() bloqueado travaria a suite inteira. Os controles positivos (C1, L-36)
+provam que o mesmo caminho sem ataque produz o achado esperado.
+"""
+
+import importlib.util
+import os
+import subprocess
+import sys
+import textwrap
+import types
+
+import pytest
+
+from tab_helpers import ENV_GIT_TESTE
+
+TESTS = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.normpath(os.path.join(TESTS, "..", "tools"))
+NO_MDASH = os.path.join(TOOLS, "hooks", "no_mdash.py")
+sys.path.insert(0, TOOLS)
+
+import es_confinada as es  # noqa: E402
+import git_cru  # noqa: E402
+from checks import chk_projeto  # noqa: E402
+
+CANARIO = "CANARIO-M3-5e1d"
+TABELA = ("| ID | Item | Status |\n"
+          "|---|---|---|\n"
+          "| 1 | primeiro | ✅ |\n"
+          "| 2 | segundo | ⏳ |\n")
+TIMEOUT_FILHO = 20
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=str(cwd), env=ENV_GIT_TESTE,
+                          capture_output=True, text=True, check=True).stdout
+
+
+def _repo(caminho):
+    caminho.mkdir(parents=True, exist_ok=True)
+    _git(caminho, "init", "-q")
+    return caminho
+
+
+def _ctx(raiz):
+    return types.SimpleNamespace(root=str(raiz), todo_path=None, config=None)
+
+
+def _chk21_em_filho(raiz):
+    """Roda chk21 num processo filho com timeout. Devolve (rc, stdout, stderr)."""
+    codigo = textwrap.dedent(f"""
+        import sys, types
+        sys.path.insert(0, {TOOLS!r})
+        from checks import chk_projeto
+        ctx = types.SimpleNamespace(root={str(raiz)!r}, todo_path=None, config=None)
+        achados = chk_projeto.chk21(ctx)
+        print("\\n".join(a.message for a in achados))
+    """)
+    try:
+        proc = subprocess.run([sys.executable, "-c", codigo], capture_output=True,
+                              text=True, timeout=TIMEOUT_FILHO)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"chk21 travou (mais de {TIMEOUT_FILHO}s) numa FIFO .md")
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def _fifo_rastreado(repo):
+    """Entrada .md no indice do git, com um FIFO no lugar do arquivo."""
+    alvo = repo / "lista.md"
+    alvo.write_text("base\n", encoding="utf-8")
+    _git(repo, "add", "lista.md")
+    _git(repo, "commit", "-qm", "base")
+    alvo.unlink()
+    os.mkfifo(alvo)
+    return alvo
+
+
+# --- chk21 -------------------------------------------------------------
+
+def test_controle_positivo_chk21_acha_tabela_regular(tmp_path):
+    """C1: sem ataque, a tabela de checklist num .md comum gera achado."""
+    repo = _repo(tmp_path / "repo")
+    (repo / "lista.md").write_text(TABELA, encoding="utf-8")
+    _git(repo, "add", "lista.md")
+    _git(repo, "commit", "-qm", "base")
+    achados = chk_projeto.chk21(_ctx(repo))
+    assert any("lista.md" in a.message for a in achados), achados
+
+
+def test_chk21_fifo_rastreado_nao_trava(tmp_path):
+    repo = _repo(tmp_path / "repo")
+    _fifo_rastreado(repo)
+    rc, _out, err = _chk21_em_filho(repo)
+    assert rc == 0, err[-400:]
+
+
+def test_chk21_fifo_sem_git_nao_trava(tmp_path):
+    pasta = tmp_path / "semgit"
+    pasta.mkdir()
+    os.mkfifo(pasta / "lista.md")
+    rc, _out, err = _chk21_em_filho(pasta)
+    assert rc == 0, err[-400:]
+
+
+def test_md_read_symlink_para_fora_nao_gera_tabela(tmp_path):
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    (fora / "lista.md").write_text(TABELA + CANARIO + "\n", encoding="utf-8")
+    repo = _repo(tmp_path / "repo")
+    os.symlink(fora / "lista.md", repo / "doc.md")
+    _git(repo, "add", "doc.md")
+    _git(repo, "commit", "-qm", "base")
+    achados = chk_projeto.chk21(_ctx(repo))
+    lidos = [a.message for a in achados
+             if "Tabela de checklist" in a.message and "doc.md" in a.message]
+    assert not lidos, "chk21 seguiu symlink para fora da raiz"
+    assert not any(CANARIO in a.message for a in achados)
+
+
+# --- no_mdash (opt-in) ---------------------------------------------------
+
+def _carrega_no_mdash():
+    spec = importlib.util.spec_from_file_location("no_mdash_m3_teste", NO_MDASH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_controle_positivo_optin_regular_vale(tmp_path):
+    """C1: .no_mdash.json comum e valido e lido."""
+    nm = _carrega_no_mdash()
+    (tmp_path / ".no_mdash.json").write_text('{"publico": ["docs/*"]}', encoding="utf-8")
+    publico, aviso = nm.carregar_optin(str(tmp_path))
+    assert publico == ["docs/*"] and aviso is None
+
+
+def test_optin_read_symlink_para_fora_nao_vale(tmp_path):
+    nm = _carrega_no_mdash()
+    fora = tmp_path / "fora.json"
+    fora.write_text('{"publico": ["*"]}', encoding="utf-8")
+    raiz = _repo(tmp_path / "repo")
+    os.symlink(fora, raiz / ".no_mdash.json")
+    publico, aviso = nm.carregar_optin(str(raiz))
+    assert publico is None, "opt-in lido por symlink para fora do repo"
+    assert aviso, "recusa do opt-in precisa de aviso, nao de silencio"
+
+
+# --- git_cru.entradas_head ------------------------------------------------
+
+def test_head_symlink_nao_vira_arvore_vazia(tmp_path):
+    repo = _repo(tmp_path / "repo")
+    (repo / "a.txt").write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-qm", "base")
+    fora = tmp_path / "fora-head"
+    fora.write_text(_git(repo, "rev-parse", "HEAD").strip() + "\n", encoding="utf-8")
+    head = repo / ".git" / "HEAD"
+    head.unlink()
+    os.symlink(fora, head)
+    with pytest.raises(es.Recusa):
+        git_cru.entradas_head(str(repo))
