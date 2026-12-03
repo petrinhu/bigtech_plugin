@@ -295,6 +295,9 @@ def _casa(p: list[str], r: list[str], prefixo: bool) -> bool:
 
 
 def _autorizar(tipo: str, rel: str, partes: list[str], op: str, *, prefixo: bool = False) -> None:
+    # BAIXA-2 (revisao 2a): a linha worktree '**' com ler_rastreado nao alcanca .git/**.
+    if op == "ler_rastreado" and partes and partes[0] == ".git":
+        raise _recusa("fora_da_raiz", tipo, rel)
     for entrada in REGISTRO:
         if entrada.raiz == tipo and op in entrada.ops and _casa(
                 _padrao_partes(entrada.padrao), partes, prefixo):
@@ -741,7 +744,9 @@ def raiz_sombra() -> Raiz:
 
 def procurar_acima(inicio: str, nome: str) -> str | None:
     """So metadado (lstat): devolve a pasta, a partir de `inicio`, que contem `nome`."""
-    atual = os.path.abspath(inicio)
+    # MEDIA-1 (porta; git canoniza o ponto de partida com realpath): um cwd por link sobe
+    # pelos pais FISICOS, como o git.
+    atual = os.path.realpath(inicio)
     while True:
         try:
             os.lstat(os.path.join(atual, nome))

@@ -1086,3 +1086,24 @@ def test_varrer_recusa_ao_passar_do_teto_de_pastas(ambiente):
         assert info.value.motivo == "muitos"
         var = es.varrer(w, "", sufixos=(".md",), pular=frozenset(), teto_pastas=50)
         assert "TODO.md" in var.arquivos
+
+
+def test_ler_rastreado_nao_alcanca_dot_git(ambiente):
+    """BAIXA-2 da revisao: a linha worktree '**' com ler_rastreado cobria .git/**.
+    Componente .git nunca e lido por ler_rastreado: fora_da_raiz."""
+    (ambiente["repo"] / ".git" / "config").write_bytes(b"[core]\n")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_rastreado(w, ".git/config", teto=100)
+    assert info.value.motivo == "fora_da_raiz"
+
+
+def test_procurar_acima_canoniza_o_inicio_por_realpath(ambiente):
+    """MEDIA-1 (parte da porta; revisao 2a, referencia do coordenador): o git canoniza o
+    ponto de partida com realpath antes de subir. Um cwd por link acha a raiz fisica."""
+    repo = ambiente["repo"]
+    fundo = repo / "sub" / "deep"
+    fundo.mkdir(parents=True)
+    fora = ambiente["tmp"] / "fora_link"
+    fora.mkdir()
+    os.symlink(str(fundo), str(fora / "link"), target_is_directory=True)
+    assert es.procurar_acima(str(fora / "link"), ".git") == os.path.realpath(str(repo))
