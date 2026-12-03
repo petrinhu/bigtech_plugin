@@ -1125,3 +1125,30 @@ def test_hard_link_objeto_so_em_commondir_objects_e_na_varredura(monkeypatch):
     assert es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid())
     assert not es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid() + 1)
     assert not es._hard_link_objeto("worktree", "TODO.md", os.getuid())
+
+
+def test_autorizar_git_sem_diferenciar_caixa_em_ler_rastreado():
+    """B-1 da revisao final: .git e comparado sem diferenca de caixa, como o git faz em NTFS
+    e HFS+ (is_ntfs_dotgit / is_hfs_dotgit, CVE-2014-9390). Qualquer componente .git recusa."""
+    for partes in ([".GIT", "config"], ["sub", ".Git", "config"]):
+        with pytest.raises(es.Recusa) as info:
+            es._autorizar("worktree", "/".join(partes), partes, "ler_rastreado")
+        assert info.value.motivo == "fora_da_raiz"
+
+
+def test_varrer_e_listar_recusam_ao_passar_do_teto_de_entradas(ambiente):
+    """M-2 da revisao final: o teto cobre TODAS as entradas (arquivos, links, especiais,
+    nomes recusados), antes de guardar. Passou = Recusa('muitos'). So a inbox e autorizada
+    para listar no REGISTRO; a varredura vale para o padrao **/*.md."""
+    repo = ambiente["repo"]
+    for i in range(12):
+        (repo / "inbox" / f"f{i}.md").write_bytes(b"x")
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.varrer(w, "inbox", sufixos=(".md",), pular=frozenset(), teto_entradas=5)
+        assert info.value.motivo == "muitos"
+        with pytest.raises(es.Recusa) as info2:
+            es.listar(w, "inbox", teto_entradas=5)
+        assert info2.value.motivo == "muitos"
+        var = es.varrer(w, "inbox", sufixos=(".md",), pular=frozenset(), teto_entradas=50)
+        assert len(var.arquivos) == 13  # a.md da fixture + 12
