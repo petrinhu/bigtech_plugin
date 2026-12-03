@@ -880,12 +880,6 @@ def _encerra(threads, proc):
             pipe.close()
 
 
-def _dentro(caminho, pasta):
-    """True se `caminho` for `pasta` ou estiver sob ela (ambos ja canonicos)."""
-    return os.path.join(caminho, "") == os.path.join(pasta, "") or \
-        os.path.join(caminho, "").startswith(os.path.join(pasta, ""))
-
-
 def git_executavel(repo=None):
     """Caminho absoluto do git, sem diretorio atual nem entradas relativas (A-1, CWE-427).
 
