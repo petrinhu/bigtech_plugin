@@ -37,7 +37,7 @@ data rows num bloco contiguo apos o separator).
 SCOPED/FULL montam o texto em memoria primeiro; journal write-ahead so
 depois do build ok, imediatamente antes da escrita atomica; mark_done
 apos validacao. L0/residual/DUPLICATE: journal antes da mutacao (estavel).
-Escrita atomica (temp + os.replace), encoding utf-8, newline preservado.
+Escrita atomica pela porta es_confinada (es.substituir), encoding utf-8, newline preservado.
 stdlib only.
 """
 from __future__ import annotations
@@ -48,10 +48,10 @@ import json
 import os
 import re
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+import es_confinada as es
 import intake_journal as J
 import git_cru
 import todo_lib as L
@@ -115,6 +115,31 @@ class IntakeError(Exception):
     """Erro de execucao (exit 1)."""
 
 
+TETO_TODO = 8 << 20     # teto do TODO.md (TETOS["todo"])
+TETO_CONFIG = 64 << 10  # teto do .tab_pendencias.ini (TETOS["config"])
+
+
+def _ini_intake(todo_path: str) -> configparser.ConfigParser | None:
+    """`.tab_pendencias.ini` ao lado do TODO, lido pela raiz do TODO (SEC-ES1).
+
+    None = sem ini, ini malformado (comportamento de hoje: sem config) ou TODO fora do
+    worktree (o registro so cobre o ini no worktree). Link, FIFO ou ini grande levanta
+    es.Recusa; nao cai no padrao."""
+    raiz, rel = L.raiz_do_todo(todo_path)
+    with raiz:
+        if raiz.tipo != "worktree":
+            return None
+        texto = es.ler_texto(raiz, ".tab_pendencias.ini", teto=TETO_CONFIG)
+    if texto is None:
+        return None
+    cp = configparser.ConfigParser()
+    try:
+        cp.read_string(texto)
+    except configparser.Error:
+        return None
+    return cp
+
+
 def is_derived_hub(todo_path: str) -> bool:
     """True se `.tab_pendencias.ini` ao lado do TODO marca ``[hub] derived=true``.
 
@@ -123,19 +148,14 @@ def is_derived_hub(todo_path: str) -> bool:
     """
     if not todo_path:
         return False
-    root = os.path.dirname(os.path.abspath(todo_path))
-    ini_path = os.path.join(root, ".tab_pendencias.ini")
-    if not os.path.isfile(ini_path):
+    cp = _ini_intake(todo_path)
+    if cp is None or not cp.has_section("hub"):
         return False
     try:
-        cp = configparser.ConfigParser()
-        cp.read(ini_path, encoding="utf-8")
-        if not cp.has_section("hub"):
-            return False
         raw = cp.get("hub", "derived", fallback="").strip().lower()
-        return raw in ("1", "true", "yes", "on")
-    except (configparser.Error, OSError):
+    except configparser.Error:
         return False
+    return raw in ("1", "true", "yes", "on")
 
 
 @dataclass
@@ -214,13 +234,14 @@ class DrainResult:
 # ---------------------------------------------------------------------------
 
 def _read_todo(todo_path: str) -> str:
-    try:
-        with open(todo_path, encoding="utf-8", newline="") as fh:
-            return fh.read()
-    except OSError as exc:
-        raise IntakeError(
-            f"falha ao ler TODO.md ({type(exc).__name__}: {exc})"
-        ) from exc
+    """TODO.md pela raiz do TODO (SEC-ES1). Ausente = IntakeError; link, FIFO ou
+    nao-UTF-8 levanta es.Recusa, que o main trata."""
+    raiz, rel = L.raiz_do_todo(todo_path)
+    with raiz:
+        texto = es.ler_texto(raiz, rel, teto=TETO_TODO)
+    if texto is None:
+        raise IntakeError("falha ao ler TODO.md (arquivo ausente)")
+    return texto
 
 
 def _normalize_header_name(name: str) -> str:
@@ -1081,15 +1102,12 @@ def resolve_scoped_max_fraction(
         except ValueError:
             pass
     if todo_path:
-        root = os.path.dirname(os.path.abspath(todo_path)) or "."
-        ini_path = os.path.join(root, ".tab_pendencias.ini")
-        if os.path.isfile(ini_path):
-            cp = configparser.ConfigParser()
+        cp = _ini_intake(todo_path)
+        if cp is not None:
             try:
-                cp.read(ini_path, encoding="utf-8")
                 if cp.has_option("intake", "scoped_reorder_max_fraction"):
                     return float(cp.get("intake", "scoped_reorder_max_fraction"))
-            except (configparser.Error, ValueError, OSError):
+            except (configparser.Error, ValueError):
                 pass
     return DEFAULT_SCOPED_MAX_FRACTION
 
@@ -1633,32 +1651,16 @@ def _provar_invariantes(
 
 
 def _escrever_atomico(todo_path: str, novo_texto: str) -> tuple[bool, str | None]:
-    d = os.path.dirname(os.path.abspath(todo_path)) or "."
-    tmp_path = None
+    """Escrita atomica do TODO pela raiz do TODO (es.substituir, conferir=True): temporario
+    no mesmo descritor, fsync, releitura e rename; link no lugar e trocado, nunca seguido.
+    Recusa de escrita volta como (False, motivo), que o chamador mostra com rc 1."""
+    raiz, rel = L.raiz_do_todo(todo_path)
     try:
-        fd, tmp_path = tempfile.mkstemp(prefix=".todo_intake.", suffix=".tmp",
-                                        dir=d)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(novo_texto)
-            fh.flush()
-            os.fsync(fh.fileno())
-        with open(tmp_path, encoding="utf-8", newline="") as fh:
-            lido = fh.read()
-        if lido != novo_texto:
-            return False, (
-                "conteudo lido de volta do temporario diverge -- abortado "
-                "antes de trocar o arquivo real"
-            )
-        os.replace(tmp_path, todo_path)
-        tmp_path = None
-    except OSError as exc:
-        return False, f"falha de I/O ({type(exc).__name__}: {exc})"
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        with raiz:
+            es.substituir(raiz, rel, novo_texto.encode("utf-8"), conferir=True)
+    except es.Recusa as exc:
+        causa = type(exc.__cause__ or exc).__name__
+        return False, f"falha de I/O ({causa}): {exc.mensagem()}"
     return True, None
 
 
@@ -2498,7 +2500,7 @@ def _candidate_from_args(args, json_obj=None) -> WorkCandidate:
 
     def _opt_int(key_cli, key_json, alt_json=None):
         """Lê int opcional de CLI ou JSON; None se ausente/vazio."""
-        raw = getattr(args, key_cli, None)
+        raw = args.__dict__.get(key_cli)  # Namespace do argparse: sem reflexao
         if raw is None or raw == "":
             if key_json in data and data[key_json] is not None:
                 raw = data[key_json]
@@ -2628,13 +2630,12 @@ def _load_judgments(path_or_dash: str) -> dict:
     if path_or_dash == "-":
         raw = sys.stdin.read()
     else:
-        try:
-            with open(path_or_dash, encoding="utf-8", newline="") as fh:
-                raw = fh.read()
-        except OSError as exc:
-            raise IntakeError(
-                f"falha ao ler judgments-json ({type(exc).__name__}: {exc})"
-            ) from exc
+        # Arquivo do operador: raiz `operador` (ler), so aqui (SEC-ES1, 4.2).
+        raiz, folha = es.raiz_operador(path_or_dash)
+        with raiz:
+            raw = es.ler_texto(raiz, folha, teto=TETO_TODO)
+        if raw is None:
+            raise IntakeError("falha ao ler judgments-json (arquivo ausente)")
     try:
         obj = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError as exc:
@@ -2703,6 +2704,9 @@ def main(argv=None) -> int:
                                 apply=args.apply)
     except IntakeError as exc:
         print(f"erro: {exc}", file=sys.stderr)
+        return 1
+    except es.Recusa as exc:
+        print(f"erro: TODO ou arquivo recusado: {exc.mensagem()}", file=sys.stderr)
         return 1
 
     sys.stdout.write(result.report_text)
