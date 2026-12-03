@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 
@@ -235,21 +236,15 @@ def _is_todo_work_pending(status):
 
 
 def _mtime_todo(todo):
-    """mtime do TODO. Dentro de repo, pela raiz worktree (es.info, seguindo nada).
-    Fora de repo: LACUNA DO REGISTRO (SEC-ES1, decisao do CISO): a raiz sem_repo do
-    TODO.md nao tem `info`; este ramo segue o os.path.getmtime legado ate a decisao.
-    Devolve None se nao der para medir (ausente ou recusado)."""
+    """mtime do TODO.md pela porta (es.info, seguindo nada), nas duas raizes
+    (worktree e sem_repo tem `info` no REGISTRO). None se ausente ou nao medivel.
+    Recusa (link, FIFO) atravessa como es.Recusa, como nas demais leituras."""
     raiz, rel = L.raiz_do_todo(todo)
     try:
-        if raiz.tipo == "worktree":
-            inf = es.info(raiz, rel)
-            return inf.mtime if inf is not None else None
+        inf = es.info(raiz, rel)
+        return inf.mtime if inf is not None else None
     finally:
         raiz.fechar()
-    try:
-        return os.path.getmtime(todo)  # LACUNA sem_repo (sem `info` no REGISTRO)
-    except OSError:
-        return None
 
 
 def todo_touch_stats(root, now_ts=None):
@@ -405,6 +400,13 @@ def collect_signals(root, now=None, cfg=None, now_ts=None):
     if CI is not None and root:
         try:
             concurrent_count = CI.count_pending(root)
+        except (es.Recusa, CI.ConcurrentInboxError) as exc:
+            # SEC-ES1 (item 11): recusa da inbox nao vira zero em silencio.
+            # A contagem fica 0 no contrato, mas a nota diz que NAO foi feita.
+            # so o motivo curto: o texto da excecao pode trazer caminho de fora (O2)
+            motivo = exc.motivo if isinstance(exc, es.Recusa) else type(exc).__name__
+            sys.stderr.write(f"tab_pendencias: inbox/ recusada ({motivo}), "
+                             "contagem nao feita\n")
         except Exception:
             concurrent_count = 0
     metrics["concurrent_inbox_count"] = concurrent_count

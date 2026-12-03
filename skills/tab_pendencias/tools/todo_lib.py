@@ -48,12 +48,11 @@ SIGNALS_DEFAULTS = {
 
 
 def git(args, cwd=None):
-    """Saida do gate (git_cru) como texto, ou "" se recusado/falhou.
-    SEC-CF1: so plumbing; porcelana e recusada pelo gate."""
-    try:
-        return git_cru.git_cru_texto(args, cwd=cwd)
-    except git_cru.GitCruErro:
-        return ""
+    """Saida do gate (git_cru) como texto. SEC-CF1: so plumbing; porcelana e
+    recusada pelo gate. SEC-ES1 (achado 7): a recusa (GitCruErro, inclusive
+    SemRepositorio) PROPAGA; "" so significa saida vazia de verdade. Devolver
+    "" em recusa fazia repo nao verificavel virar varredura."""
+    return git_cru.git_cru_texto(args, cwd=cwd)
 
 
 def repo_root(cwd=None):
@@ -124,13 +123,9 @@ def find_todo(root):
     p = os.path.join(root, "TODO.md")
     raiz, rel = raiz_do_todo(p)
     try:
-        if raiz.tipo == "worktree":
-            existe = es.tipo(raiz, rel) != "ausente"
-        else:
-            # LACUNA DO REGISTRO (SEC-ES1, decisao pendente do CISO): a raiz sem_repo
-            # do TODO.md nao tem a operacao `tipo`. A existencia sai de `ler`, que e
-            # autorizada; link, FIFO e arquivo grande continuam recusados com motivo.
-            existe = es.ler_texto(raiz, rel, teto=es.TETOS["todo"]) is not None
+        # `tipo` existe nas duas raizes (worktree e sem_repo); link, FIFO e pasta
+        # continuam sendo "nao ausente" e a leitura recusa com motivo.
+        existe = es.tipo(raiz, rel) != "ausente"
     finally:
         raiz.fechar()
     return p if existe else None
@@ -1111,11 +1106,8 @@ def load_signals_config(todo_path=None):
     if not todo_path:
         return cfg
     root = os.path.dirname(os.path.abspath(todo_path))
-    raiz, _rel = raiz_do_todo(os.path.join(root, "TODO.md"))
-    tipo = raiz.tipo
-    raiz.fechar()
-    if tipo != "worktree":
-        return _signals_legado(root, cfg)
+    # SEC-ES1 (item 1, decisao da onda 2): o ini e lido pela porta nas duas
+    # raizes (worktree e sem_repo tem `tipo` e `ler` no REGISTRO). Sem legado.
     ini = ler_ini_texto(root)
     if ini is None:
         return cfg
@@ -1139,22 +1131,6 @@ def _aplica_signals(cp, cfg):
         except (TypeError, ValueError):
             pass
     return cfg
-
-
-def _signals_legado(root, cfg):
-    """LACUNA DO REGISTRO (SEC-ES1, decisao pendente do CISO): fora de repo o
-    .tab_pendencias.ini NAO esta no REGISTRO de es_confinada (so a raiz worktree
-    o tem). Enquanto o CISO decide (acrescentar a linha `sem_repo`, ou assumir
-    defaults fora de repo), este caminho segue o legado, com a mesma regra."""
-    ini_path = os.path.join(root, ".tab_pendencias.ini")
-    if not os.path.isfile(ini_path):
-        return cfg
-    try:
-        cp = configparser.ConfigParser()
-        cp.read(ini_path, encoding="utf-8")
-        return _aplica_signals(cp, cfg)
-    except (configparser.Error, OSError):
-        return dict(SIGNALS_DEFAULTS)
 
 
 def ler_ini_texto(root):
