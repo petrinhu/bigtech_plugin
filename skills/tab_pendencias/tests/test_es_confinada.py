@@ -1047,3 +1047,26 @@ def test_objects_hard_link_do_mesmo_dono_passa_em_gitdir_e_commondir(ambiente):
             var = es.varrer(r, "objects", sufixos=("",), pular=frozenset())
         assert "objects/ab/cdef" in var.arquivos, tipo
         assert not [m for _, m in var.recusados if m == "hard_link"], tipo
+
+
+@pytest.mark.skipif(not POSIX, reason="dono da pasta: POSIX (nt nao verificavel, W4)")
+def test_inbox_de_outro_dono_e_recusada_no_descritor(ambiente, monkeypatch):
+    """Secao 13 (inbox dono): a pasta inbox tem dono conferido no descritor aberto, antes
+    de listar, ler, criar ou remover. Recusa("dono"). Os arquivos inbox/*.md nao tem a
+    exigencia extra; o controle com o uid real passa."""
+    repo = ambiente["repo"]
+    monkeypatch.setattr(es, "_UID", os.getuid() + 1)
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        chamadas = [
+            lambda: es.listar(w, "inbox"),
+            lambda: es.ler_texto(w, "inbox/a.md", teto=100),
+            lambda: es.criar_exclusivo(w, "inbox/novo.md", b"x"),
+            lambda: es.remover(w, "inbox/a.md"),
+        ]
+        for chamada in chamadas:
+            with pytest.raises(es.Recusa) as info:
+                chamada()
+            assert info.value.motivo == "dono"
+    monkeypatch.setattr(es, "_UID", os.getuid())
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert "a.md" in [e.nome for e in es.listar(w, "inbox")]
