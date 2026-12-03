@@ -141,7 +141,7 @@ def run(root=None, verbose=False, now=None):
         now = datetime.date.today()
     root = root or L.repo_root()
     if not root:
-        print("Nao e um repositorio git.")
+        print(L.motivo_sem_repo())
         return None
     todo = L.find_todo(root)
     if not todo:

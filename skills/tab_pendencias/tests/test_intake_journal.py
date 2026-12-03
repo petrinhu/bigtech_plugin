@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 
+import diretorio_seguro as DS
 import intake_journal as J
 import pytest
 from tab_helpers import git_init_isolado
@@ -389,8 +390,8 @@ def test_dois_processos_gravando_mesmo_candidato_concorrentemente_sem_corromper(
 # destino esta aberto por outro processo/thread sem FILE_SHARE_DELETE. Dois
 # gravadores no mesmo candidate_id disputam o mesmo destino. O retry so vale
 # nesse caso: no POSIX o rename e atomico e nao falha assim, entao o gate
-# _IS_WINDOWS fica desligado e o erro sobe na primeira tentativa.
-# Os testes simulam o Windows no Linux: _IS_WINDOWS, _sleep e os.replace sao
+# DS._IS_WINDOWS fica desligado e o erro sobe na primeira tentativa.
+# Os testes simulam o Windows no Linux: DS._IS_WINDOWS, DS._sleep e os.replace sao
 # substituidos via monkeypatch (nao se altera os.name).
 # ---------------------------------------------------------------------------
 
@@ -400,7 +401,7 @@ def _erro_sharing_violation():
 
 def _registra_sleeps(monkeypatch):
     esperas = []
-    monkeypatch.setattr(J, "_sleep", lambda s: esperas.append(s))
+    monkeypatch.setattr(DS, "_sleep", lambda s: esperas.append(s))
     return esperas
 
 
@@ -417,7 +418,7 @@ def test_replace_retry_windows_recupera_apos_duas_falhas(tmp_path, monkeypatch):
         return real_replace(src, dst)
 
     esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(J, "_IS_WINDOWS", True)
+    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
     monkeypatch.setattr(J.os, "replace", replace_falha_duas_vezes)
 
     caminho = J.write_candidate("cand-retry", source="test",
@@ -447,7 +448,7 @@ def test_replace_retry_windows_esgota_5_tentativas_e_sobe_o_erro(tmp_path, monke
         raise _erro_sharing_violation()
 
     esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(J, "_IS_WINDOWS", True)
+    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
     monkeypatch.setattr(J.os, "replace", replace_sempre_falha)
 
     with pytest.raises(J.IntakeJournalError, match="PermissionError"):
@@ -472,7 +473,7 @@ def test_replace_sem_gate_windows_nao_repete(tmp_path, monkeypatch):
         raise _erro_sharing_violation()
 
     esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(J, "_IS_WINDOWS", False)
+    monkeypatch.setattr(DS, "_IS_WINDOWS", False)
     monkeypatch.setattr(J.os, "replace", replace_falha)
 
     with pytest.raises(J.IntakeJournalError):
@@ -495,7 +496,7 @@ def test_replace_windows_nao_repete_outros_oserror(tmp_path, monkeypatch):
         raise OSError(errno.ENOSPC, "No space left on device")
 
     esperas = _registra_sleeps(monkeypatch)
-    monkeypatch.setattr(J, "_IS_WINDOWS", True)
+    monkeypatch.setattr(DS, "_IS_WINDOWS", True)
     monkeypatch.setattr(J.os, "replace", replace_disco_cheio)
 
     with pytest.raises(J.IntakeJournalError, match="ENOSPC|No space"):

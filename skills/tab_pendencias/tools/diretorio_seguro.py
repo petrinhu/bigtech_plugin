@@ -65,6 +65,7 @@ def garantir_diretorio_proprio(path: str, mode: int = 0o700) -> str:
 _REPLACE_TENTATIVAS = 5
 _REPLACE_ESPERA_MIN_S = 0.010
 _REPLACE_ESPERA_MAX_S = 0.050
+_IS_WINDOWS = os.name == "nt"  # seam de teste: monkeypatch sem mexer em os.name
 _sleep = time.sleep  # indirecao para teste (monkeypatch)
 
 
@@ -73,7 +74,7 @@ def replace_com_retry(origem: str, destino: str, *, nt: bool | None = None) -> N
 
     `nt` e o seam de teste (como em tdd_runner.py): None = os.name == "nt".
     """
-    windows = (os.name == "nt") if nt is None else nt
+    windows = _IS_WINDOWS if nt is None else nt
     tentativa = 1
     while True:
         try:

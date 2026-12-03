@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 import os
-import random
 import re
 import sys
 import tempfile
@@ -422,7 +421,7 @@ def _grava_store(aprovados: dict) -> None:
                       indent=2, sort_keys=True)
             f.flush()
             os.fsync(f.fileno())
-        _replace_com_retry(tmp, p)
+        replace_com_retry(tmp, p)
     except BaseException:
         try:
             os.remove(tmp)
@@ -431,30 +430,24 @@ def _grava_store(aprovados: dict) -> None:
         raise
 
 
-# Retry do os.replace SOMENTE no Windows, SOMENTE para PermissionError: o
-# destino pode estar aberto por outro processo sem FILE_SHARE_DELETE (sharing
-# violation). O temporario segue integro apos a falha, entao repetir e seguro.
-# POSIX: rename e atomico e nao produz esse erro -> sem retry.
-_IS_WINDOWS = os.name == "nt"
-_REPLACE_TENTATIVAS = 5
-_REPLACE_ESPERA_MIN_S = 0.010
-_REPLACE_ESPERA_MAX_S = 0.050
+# Retry do os.replace (Windows, so PermissionError): helper unico em
+# skills/tab_pendencias/tools/diretorio_seguro.py (RACE-WR1), carregado por
+# caminho relativo ao plugin, como tdd_init faz com git_cru.py.
+def _carrega_diretorio_seguro():
+    import importlib.util
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    caminho = os.path.join(raiz, "skills", "tab_pendencias", "tools",
+                           "diretorio_seguro.py")
+    spec = importlib.util.spec_from_file_location("diretorio_seguro_tdd", caminho)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_diretorio_seguro = _carrega_diretorio_seguro()
+replace_com_retry = _diretorio_seguro.replace_com_retry
+
 _TRAVA_TIMEOUT_S = 10.0
-_sleep = time.sleep  # indirecao para teste (monkeypatch)
-
-
-def _replace_com_retry(origem: str, destino: str) -> None:
-    """os.replace com retry limitado a PermissionError no Windows (jitter)."""
-    tentativa = 1
-    while True:
-        try:
-            os.replace(origem, destino)
-            return
-        except PermissionError:
-            if not _IS_WINDOWS or tentativa >= _REPLACE_TENTATIVAS:
-                raise
-            _sleep(random.uniform(_REPLACE_ESPERA_MIN_S, _REPLACE_ESPERA_MAX_S))
-            tentativa += 1
 
 
 def _trava_msvcrt(fh, timeout: float | None = None) -> None:
@@ -634,7 +627,7 @@ def write_state(project_root: str, state: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(state, f)
-        _replace_com_retry(tmp, p)   # escrita atomica
+        replace_com_retry(tmp, p)   # escrita atomica
     except BaseException:
         try:
             os.remove(tmp)

@@ -166,7 +166,12 @@ def _last_sync_ref(root):
 def _save_sync_ref(root):
     """Grava o HEAD sincronizado (tmp unico + replace). Falha NUNCA e silenciosa:
     avisa em stderr e segue (o ref e so o ponto de partida incremental)."""
-    head = L.git(["rev-parse", "HEAD"], cwd=root).strip()
+    try:
+        head = git_cru.git_cru_texto(["rev-parse", "HEAD"], cwd=root).strip()
+    except git_cru.GitCruErro as exc:
+        sys.stderr.write(f"todo_sync: ref nao gravado: repositorio git nao "
+                         f"pode ser verificado com seguranca: {exc}.\n")
+        return
     if not head:
         return
     gd = _gitdir_confiavel(root)
@@ -224,8 +229,8 @@ def _resolves(root, ref):
         # ref vinda de --since ou do arquivo de estado nunca vira opcao do git
         # (fix de seguranca, CONS-05: `--output=<x>` escreveria arquivo no log).
         return False
-    return bool(L.git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-                      cwd=root).strip())
+    # GitCruErro (recusa do gate) propaga: nao e "ref inexistente"
+    return git_cru.commit_existe(ref, cwd=root)
 
 
 def _commits_since(root, since):
@@ -246,24 +251,30 @@ def _commits_since(root, since):
     rng = f"{since}..HEAD" if since else "HEAD"
     # SEC-CF1: sem `git log` (porcelana). rev-list pelo gate, mensagem por
     # cat-file commit, arquivos por arquivos_do_commit (mesma ordem e mesmo
-    # formato de _parse_log).
-    try:
-        shas = git_cru.git_cru_texto(["rev-list", rng], cwd=root).split()
-    except git_cru.GitCruErro:
-        return []
+    # formato de _parse_log). Recusa do gate (GitCruErro) PROPAGA: tratar como
+    # lista vazia avancaria a ref em silencio (fail-open).
+    shas = git_cru.git_cru_texto(["rev-list", rng], cwd=root).split()
     partes = []
     for sha in shas:
-        try:
-            msg = git_cru.mensagem_commit(root, sha)
-            arquivos = git_cru.arquivos_do_commit(root, sha)
-        except git_cru.GitCruErro:
-            continue
+        msg = git_cru.mensagem_commit(root, sha)
+        arquivos = git_cru.arquivos_do_commit(root, sha)
         partes.append("\x1e" + msg + "\x1f\n" + "\n".join(arquivos) + "\n")
     return _parse_log("".join(partes))
 
 
 def run(argv, root=None):
-    """Nucleo testavel. Retorna (rc, to_flip, applied)."""
+    """Nucleo testavel. Retorna (rc, to_flip, applied). Recusa do gate git
+    (repo que existe e nao se verifica) vira aviso em stderr e rc 1: nada e
+    lido nem gravado, e a ref de sync nao avanca."""
+    try:
+        return _run(argv, root)
+    except git_cru.GitCruErro as exc:
+        print(f"Repositorio git nao pode ser verificado com seguranca: {exc}. "
+              "Nada foi gravado.", file=sys.stderr)
+        return 1, [], False
+
+
+def _run(argv, root=None):
     apply = "--apply" in argv
     verbose = "--verbose" in argv or "-v" in argv
     since = None
@@ -274,7 +285,7 @@ def run(argv, root=None):
             since = None
     root = root or L.repo_root()
     if not root:
-        print("Nao e um repositorio git.")
+        print(L.motivo_sem_repo(), file=sys.stderr)
         return 1, [], False
     todo = L.find_todo(root)
     if not todo:

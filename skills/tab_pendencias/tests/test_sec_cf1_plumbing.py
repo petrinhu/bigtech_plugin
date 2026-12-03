@@ -476,6 +476,19 @@ _T_FIX = ("teste: monta repo git de fixture (git real, argv fixo) ou roda o "
 _T_HOOK = ("teste de hook: roda o hook por subprocess com argv fixo sobre "
            "fixture temporaria")
 _AUDITADOS = {
+    # RACE-WR1 / SEC-CF1: harness de concorrencia; sobe um processo-titular de
+    # lock com sys.executable e argv fixo (script em string constante).
+    "skills/tab_pendencias/tests/test_race_wr1.py":
+        "teste RACE-WR1: processo-titular de lock com argv fixo, fixture temporaria",
+    "skills/tab_pendencias/tests/test_todo_sync_fail_closed.py": _T_FIX,
+    # Fora do tab_pendencias (eficacia, de main): ver nota no relatorio.
+    "skills/eficacia/bin/escreve_fila.py":
+        "REVISAR (C-level seguranca): roda o comando recebido da CLI com "
+        "subprocess sem shell, sob lock de fila; pass_fds fecha o lock",
+    "skills/eficacia/tests/test_escreve_fila_dfd.py":
+        "teste: carrega o proprio script via exec com codigo fixo do repo",
+    "skills/eficacia/tests/test_escreve_fila_regular.py":
+        "teste: carrega o proprio script via exec com codigo fixo do repo",
     # Producao
     "skills/tab_pendencias/tools/git_cru.py":
         "porta unica de git: argv fixo de plumbing, ambiente limpo, sombra GIT_DIR",

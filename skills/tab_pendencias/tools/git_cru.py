@@ -101,6 +101,11 @@ class SemRepositorio(GitCruErro):
     """Nenhum `.git` no diretorio nem acima. O unico caso em que o gate libera."""
 
 
+class RevSemResultado(GitCruErro):
+    """O nome existe na forma, mas nao resolve neste repo (ou nao e um nome
+    aceito). Diferente de recusa do gate: o repo e verificavel, so o rev nao."""
+
+
 class _Repo:
     """Dados do repo, lidos sem executar git."""
 
@@ -356,7 +361,7 @@ def _resolver(repo, rev):
         sha = _ref_resolve(repo, "HEAD")
     else:
         if not _NOME_RE.match(base) or ".." in base:
-            raise GitCruErro(f"git_cru: rev nao suportada: {rev!r}")
+            raise RevSemResultado(f"git_cru: rev nao suportada: {rev!r}")
         candidatos = ([base] if base.startswith("refs/") else
                       [f"refs/{base}", f"refs/tags/{base}", f"refs/heads/{base}",
                        f"refs/remotes/{base}", f"refs/remotes/{base}/HEAD"])
@@ -366,7 +371,7 @@ def _resolver(repo, rev):
             if sha:
                 break
     if sha is None:
-        raise GitCruErro(f"git_cru: rev sem resultado: {rev!r}")
+        raise RevSemResultado(f"git_cru: rev sem resultado: {rev!r}")
     return sha
 
 
@@ -861,6 +866,16 @@ def _info_commit(cwd, rev):
 def _repo_obj(cwd):
     gd, wt, index, common, fmt = _repo(cwd)
     return _Repo(gd, wt, common, index, fmt)
+
+
+def commit_existe(rev, cwd=None):
+    """True se `rev` resolve para um commit neste repo; False se o nome nao
+    resolve. GitCruErro (recusa) propaga: nunca vira False em silencio."""
+    try:
+        _resolver(_repo_obj(cwd), f"{rev}^{{commit}}")
+    except RevSemResultado:
+        return False
+    return True
 
 
 def mensagem_commit(cwd=None, rev="HEAD"):

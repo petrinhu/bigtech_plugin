@@ -525,8 +525,8 @@ def _replace_que_falha(n_falhas, monkeypatch):
 def test_write_state_windows_recupera_apos_permission_error(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
-    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
     chamadas = _replace_que_falha(2, monkeypatch)
     c.write_state(root, {"ran": True, "has_red": True})
     assert chamadas["n"] == 3
@@ -536,8 +536,8 @@ def test_write_state_windows_recupera_apos_permission_error(tmp_path, monkeypatc
 def test_write_state_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c, "_IS_WINDOWS", True, raising=False)
-    monkeypatch.setattr(c, "_sleep", lambda s: None, raising=False)
+    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
     chamadas = _replace_que_falha(99, monkeypatch)
     with pytest.raises(PermissionError):
         c.write_state(root, {"ran": True})
@@ -549,7 +549,7 @@ def test_write_state_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkey
 def test_write_state_posix_nao_repete_permission_error(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c, "_IS_WINDOWS", False, raising=False)
+    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", False)
     chamadas = _replace_que_falha(99, monkeypatch)
     with pytest.raises(PermissionError):
         c.write_state(root, {"ran": True})
