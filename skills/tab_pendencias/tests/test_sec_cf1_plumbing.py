@@ -699,6 +699,10 @@ def test_repo_de_outro_dono_git_nao_abre_config(tmp_path, monkeypatch):
         st = real_lstat(caminho, *a, **kw)
         return _StatComDonoEstranho(st) if str(caminho).startswith(raiz) else st
 
+    # O index e o commondir sao do MESMO dono (a regra exige igualdade); o fake
+    # so troca o uid visto por stat/lstat, entao o dono real do index vale aqui.
+    uid_real = real_stat(os.path.join(raiz, ".git", "index")).st_uid
+    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: uid_real)
     monkeypatch.setattr(git_cru.os, "stat", stat_falso)
     monkeypatch.setattr(git_cru.os, "lstat", lstat_falso)
     chamadas = _spy_run(monkeypatch)
@@ -969,3 +973,62 @@ def test_junction_em_objects_recusa(tmp_path):
     except (OSError, subprocess.CalledProcessError) as exc:
         pytest.skip(f"mklink /J indisponivel neste runner: {exc}")
     _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha)
+
+
+# ---- SEC-CF1 (correcao do coordenador): indice com hard link e copia validada
+
+@pytest.mark.skipif(os.name == "nt", reason="hard link de indice: teste POSIX (nlink)")
+def test_index_hardlink_para_outro_repo_nao_verificavel(tmp_path):
+    """Hard link do index de A para B: o inode e de A. Um lstat de tipo passa;
+    a validacao tem de exigir nlink == 1 no proprio descritor."""
+    a = _repo_segredo(tmp_path / "a")
+    b = _repo_b(tmp_path / "b")
+    (b / ".git" / "index").unlink()
+    try:
+        os.link(a / ".git" / "index", b / ".git" / "index")
+    except OSError as exc:
+        pytest.skip(f"hard link indisponivel neste runner: {exc}")
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru.entradas_indice(str(b))
+    assert "nao verificavel" in str(info.value)
+    assert "s.txt" not in str(info.value)
+    assert SEGREDO_LOJA not in str(info.value)
+
+
+def test_git_recebe_copia_privada_do_indice(tmp_path, monkeypatch):
+    """O git nao le o index do repo: GIT_INDEX_FILE aponta para uma copia dentro
+    da pasta-sombra (fecha a janela entre validar o index e o git rodar)."""
+    b = _repo_b(tmp_path / "b")
+    gitdir = os.path.realpath(str(b / ".git"))
+    capturado = []
+    original = subprocess.Popen
+
+    def espia(argv, *a, **kw):
+        if argv and argv[0] == "git":
+            capturado.append(kw.get("env", {}).get("GIT_INDEX_FILE", ""))
+        return original(argv, *a, **kw)
+
+    monkeypatch.setattr(git_cru.subprocess, "Popen", espia)
+    git_cru.entradas_indice(str(b))
+    assert capturado, "git nao foi chamado"
+    for alvo in capturado:
+        real = os.path.realpath(alvo)
+        assert not real.startswith(gitdir), alvo
+        assert os.path.basename(os.path.dirname(real)).startswith("git-sombra-"), alvo
+
+
+@pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")
+def test_index_de_outro_dono_recusa(tmp_path, monkeypatch):
+    b = _repo_b(tmp_path / "b")
+    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: os.getuid() + 1)
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru.entradas_indice(str(b))
+    assert "nao verificavel" in str(info.value)
+
+
+def test_index_acima_do_teto_recusa(tmp_path, monkeypatch):
+    b = _repo_b(tmp_path / "b")
+    monkeypatch.setattr(git_cru, "_LIMITE_INDICE", 8)
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru.entradas_indice(str(b))
+    assert "nao verificavel" in str(info.value)

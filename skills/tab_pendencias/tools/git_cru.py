@@ -9,8 +9,15 @@ repo como GIT_DIR. Para cada chamada:
    GIT_OBJECT_DIRECTORY (objects do commondir, confinado: repo com
    objects/info/alternates ou http-alternates e "nao verificavel", sem abrir o
    arquivo; objects/ so pode ter arquivo regular e pasta real; ver
-   _loja_confinada), GIT_INDEX_FILE (indice do gitdir do worktree, arquivo
-   regular e nao link; ver _indice_confinado). Sem GIT_WORK_TREE.
+   _loja_confinada), GIT_INDEX_FILE (COPIA validada do indice, feita na
+   pasta-sombra com O_NOFOLLOW e fstat no descritor: regular, nlink == 1,
+   dono do commondir, teto de tamanho; ver _copia_indice). Sem GIT_WORK_TREE.
+
+Premissa de ameaca (declarada, fora do modelo): o atacante controla o CONTEUDO
+do repositorio (arquivos, links, hard links, FIFOs), nao um processo vivo na
+maquina da vitima. Uma troca de arquivo entre a validacao da loja de objetos
+(_loja_confinada) e a execucao do git NAO e coberta; o indice e coberto pela
+copia validada. Limite conhecido e registrado no relatorio da SEC-CF1.
    Decisao CISO 02/12 (opcao C ampliada, SEC-CF1): alternates e a loja e o
    indice fora do repo viram "nao verificavel" em vez de serem lidos.
    O arquivo `shallow` (clone raso) e copiado, validado, para a sombra.
@@ -83,6 +90,7 @@ _LIMITE_ARQUIVO = 16 * 1024 * 1024   # TODO.md lido para o hash em arquivo_sujo
 _LIMITE_SAIDA = 32 * 1024 * 1024     # stdout do git (ls-files de repo grande)
 _LIMITE_ERRO = 64 * 1024             # stderr do git (so motivo de recusa)
 _LIMITE_ENTRADAS_OBJETOS = 1_000_000  # teto da varredura de objects/ (~1000x os repos medidos)
+_LIMITE_INDICE = 64 * 1024 * 1024    # index copiado para a sombra (acima disso recusa)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
 _ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
 _ALTERNATES_ARQUIVOS = (("objects", "info", "alternates"),
@@ -630,6 +638,49 @@ def _indice_confinado(caminho):
         raise GitCruErro("nao verificavel: indice nao e arquivo regular (link ou especial)")
 
 
+def _dono_do_commondir(common):
+    """uid do dono do commondir (POSIX); None no Windows, sem st_uid."""
+    if not hasattr(os, "getuid"):
+        return None
+    return os.stat(common).st_uid
+
+
+def _copia_indice(caminho, common, pasta):
+    """Copia validada do index para a pasta-sombra (privada, modo 700). Abre com
+    O_NOFOLLOW (e O_NONBLOCK, para um FIFO nao travar) e valida COM FSTAT NO
+    PROPRIO DESCRITOR: regular; nlink == 1 (hard link para o index de outro repo
+    recusa; objetos com nlink > 1 seguem aceitos: clone local); dono igual ao
+    dono do commondir (POSIX); tamanho dentro de _LIMITE_INDICE. Os bytes lidos
+    desse mesmo descritor viram a copia que o git le, entao nao ha janela entre
+    validar e usar. Ausente: devolve o caminho da copia, sem arquivo (repo sem
+    index, como antes)."""
+    destino = os.path.join(pasta, "index")
+    flags = os.O_RDONLY | _O_BINARIO | _O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(caminho, flags)
+    except FileNotFoundError:
+        return destino
+    except OSError as exc:
+        raise GitCruErro(f"nao verificavel: indice ilegivel ({type(exc).__name__})") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise GitCruErro("nao verificavel: indice nao e arquivo regular")
+        if st.st_nlink != 1:
+            raise GitCruErro("nao verificavel: indice com hard link (nlink != 1)")
+        dono = _dono_do_commondir(common)
+        if dono is not None and st.st_uid != dono:
+            raise GitCruErro("nao verificavel: indice de outro dono")
+        if st.st_size > _LIMITE_INDICE:
+            raise GitCruErro("nao verificavel: indice grande demais")
+        dados = _ler_fd(fd, _LIMITE_INDICE)
+    finally:
+        os.close(fd)
+    with open(destino, "xb") as fh:
+        fh.write(dados)
+    return destino
+
+
 def _repo(cwd):
     """(gitdir, worktree, index_file, commondir, fmt). SemRepositorio se nao
     ha `.git`; GitCruErro se ha mas nao se verifica. Le so texto, confinado."""
@@ -789,8 +840,11 @@ def git_cru(args, cwd=None, timeout=15):
     traduzidos = _traduzir(repo, list(args))
     shallow = _ler_shallow(repo)
     with _sombra(fmt, shallow) as sombra:
+        # O git le uma COPIA validada do index, dentro da sombra privada: a
+        # validacao e a leitura usam o mesmo descritor (sem janela de troca).
+        copia = _copia_indice(index, common, sombra)
         argv = ["git", *_flags_neutras(), *traduzidos]
-        rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, index), timeout)
+        rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, copia), timeout)
     if rc != 0:
         msg = err.decode("utf-8", "replace").strip()
         raise GitCruErro(msg or f"git {args[0]} falhou (rc={rc})")
