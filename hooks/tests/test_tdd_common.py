@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import subprocess
 import sys
 
 import pytest
@@ -525,8 +526,8 @@ def _replace_que_falha(n_falhas, monkeypatch):
 def test_write_state_windows_recupera_apos_permission_error(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
-    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
+    monkeypatch.setattr(c._estado_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._estado_seguro, "_sleep", lambda s: None)
     chamadas = _replace_que_falha(2, monkeypatch)
     c.write_state(root, {"ran": True, "has_red": True})
     assert chamadas["n"] == 3
@@ -536,8 +537,8 @@ def test_write_state_windows_recupera_apos_permission_error(tmp_path, monkeypatc
 def test_write_state_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
-    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
+    monkeypatch.setattr(c._estado_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._estado_seguro, "_sleep", lambda s: None)
     chamadas = _replace_que_falha(99, monkeypatch)
     with pytest.raises(PermissionError):
         c.write_state(root, {"ran": True})
@@ -549,8 +550,26 @@ def test_write_state_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkey
 def test_write_state_posix_nao_repete_permission_error(tmp_path, monkeypatch):
     root = str(tmp_path / "proj")
     os.makedirs(root)
-    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", False)
+    monkeypatch.setattr(c._estado_seguro, "_IS_WINDOWS", False)
     chamadas = _replace_que_falha(99, monkeypatch)
     with pytest.raises(PermissionError):
         c.write_state(root, {"ran": True})
     assert chamadas["n"] == 1
+
+
+def test_tdd_common_nao_carrega_nada_de_skills():
+    """SEC-ES1, onda 2, decisao 10 (opcao 3): o tdd nao depende da skill
+    tab_pendencias. O fonte nao cita a pasta, e importar o modulo numa
+    subprocesso nao carrega nenhum arquivo dela (sys.modules, __file__)."""
+    fonte = open(c.__file__, encoding="utf-8").read()
+    assert "skills/tab_pendencias" not in fonte
+    assert "diretorio_seguro" not in fonte
+    hooks = os.path.dirname(os.path.abspath(c.__file__))
+    codigo = ("import sys; sys.path.insert(0, sys.argv[1]); import tdd_common; "
+              "print('\\n'.join(getattr(m, '__file__', '') or '' "
+              "for m in sys.modules.values()))")
+    r = subprocess.run([sys.executable, "-c", codigo, hooks],
+                       capture_output=True, text=True, check=True)
+    pasta = os.path.join("skills", "tab_pendencias")
+    carregados = [f for f in r.stdout.splitlines() if pasta in f]
+    assert not carregados, f"tdd_common carregou arquivos da skill: {carregados}"

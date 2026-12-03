@@ -437,8 +437,8 @@ def test_trust_store_windows_recupera_permission_error(tmp_path, _home, monkeypa
             raise PermissionError(13, "sharing violation simulada")
         return real(src, dst)
 
-    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
-    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
+    monkeypatch.setattr(c._estado_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._estado_seguro, "_sleep", lambda s: None)
     monkeypatch.setattr(os, "replace", flaky)
     monkeypatch.setattr(c, "trust_path",
                         lambda: str(tmp_path / "trust" / "trust.json"))
@@ -492,8 +492,8 @@ def test_trust_store_windows_esgota_5_tentativas_sem_deixar_tmp(tmp_path, monkey
         raise PermissionError(13, "sharing violation simulada")
 
     pasta = tmp_path / "trust"
-    monkeypatch.setattr(c._diretorio_seguro, "_IS_WINDOWS", True)
-    monkeypatch.setattr(c._diretorio_seguro, "_sleep", lambda s: None)
+    monkeypatch.setattr(c._estado_seguro, "_IS_WINDOWS", True)
+    monkeypatch.setattr(c._estado_seguro, "_sleep", lambda s: None)
     monkeypatch.setattr(os, "replace", sempre_falha)
     monkeypatch.setattr(c, "trust_path", lambda: str(pasta / "trust.json"))
     with pytest.raises(PermissionError):

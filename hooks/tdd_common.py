@@ -10,6 +10,8 @@ import tempfile
 import time
 from typing import NamedTuple
 
+import tdd_estado_seguro as _estado_seguro  # helper irmao (SEC-ES1, decisao 10)
+
 try:
     import fcntl
 except ImportError:          # Windows: sem flock; usa msvcrt.locking (ver _trava_msvcrt)
@@ -430,22 +432,10 @@ def _grava_store(aprovados: dict) -> None:
         raise
 
 
-# Retry do os.replace (Windows, so PermissionError): helper unico em
-# skills/tab_pendencias/tools/diretorio_seguro.py (RACE-WR1), carregado por
-# caminho relativo ao plugin, como tdd_init faz com git_cru.py.
-def _carrega_diretorio_seguro():
-    import importlib.util
-    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    caminho = os.path.join(raiz, "skills", "tab_pendencias", "tools",
-                           "diretorio_seguro.py")
-    spec = importlib.util.spec_from_file_location("diretorio_seguro_tdd", caminho)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-_diretorio_seguro = _carrega_diretorio_seguro()
-replace_com_retry = _diretorio_seguro.replace_com_retry
+# Retry do os.replace (Windows, so PermissionError): helper irmao
+# hooks/tdd_estado_seguro.py (SEC-ES1, onda 2, decisao 10). Import por nome, como
+# os demais modulos irmaos: os hooks inserem a propria pasta no sys.path.
+replace_com_retry = _estado_seguro.replace_com_retry
 
 _TRAVA_TIMEOUT_S = 10.0
 
