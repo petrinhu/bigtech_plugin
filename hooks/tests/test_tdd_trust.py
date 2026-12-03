@@ -44,10 +44,19 @@ def _repo(tmp_path, cfg=None, sentinela=None):
     return os.path.realpath(str(root)), raw, sentinela
 
 
+def _perfil_no_tmp(home):
+    """Windows: o perfil do hook e a pasta do teste (SEC-ES1, W-MODO), nunca o do runner.
+    SYSTEMROOT e os demais vem do os.environ de cada chamada."""
+    local = os.path.join(str(home), "AppData", "Local")
+    os.makedirs(local, exist_ok=True)
+    return {"USERPROFILE": str(home), "LOCALAPPDATA": local, "TEMP": local, "TMP": local}
+
+
 def _env(home, **extra):
     env = dict(os.environ)
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
+    env.update(_perfil_no_tmp(home))
     env.update(extra)
     return env
 

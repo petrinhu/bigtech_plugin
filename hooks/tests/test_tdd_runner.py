@@ -117,6 +117,14 @@ def _run_hook(script, payload, home):
     )
 
 
+def _perfil_no_tmp(home):
+    """Windows: o perfil do hook e a pasta do teste (SEC-ES1, W-MODO), nunca o do runner.
+    SYSTEMROOT e os demais vem do os.environ de cada chamada."""
+    local = os.path.join(str(home), "AppData", "Local")
+    os.makedirs(local, exist_ok=True)
+    return {"USERPROFILE": str(home), "LOCALAPPDATA": local, "TEMP": local, "TMP": local}
+
+
 def _env_hook(home):
     import site
     env = dict(os.environ)
@@ -124,6 +132,7 @@ def _env_hook(home):
     # Windows: expanduser("~") prefere USERPROFILE (e HOMEDRIVE/HOMEPATH).
     env["HOME"] = home
     env["USERPROFILE"] = home
+    env.update(_perfil_no_tmp(home))
     if os.name == "nt":
         drive, path = os.path.splitdrive(home)
         if drive:

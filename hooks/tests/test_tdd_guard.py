@@ -197,9 +197,19 @@ def test_relpath_valueerror_fails_open(tmp_path, monkeypatch):
 HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _perfil_no_tmp(home):
+    """Windows: o perfil do hook e a pasta do teste (SEC-ES1, W-MODO), nunca o do runner.
+    SYSTEMROOT e os demais vem do os.environ de cada chamada."""
+    local = os.path.join(str(home), "AppData", "Local")
+    os.makedirs(local, exist_ok=True)
+    return {"USERPROFILE": str(home), "LOCALAPPDATA": local, "TEMP": local, "TMP": local}
+
+
 def _run_guard(payload, env):
     full = dict(os.environ)
     full.update(env)
+    if "HOME" in env:
+        full.update(_perfil_no_tmp(env["HOME"]))
     return subprocess.run(
         [sys.executable, os.path.join(HOOKS_DIR, "tdd_guard.py")],
         input=json.dumps(payload), text=True, capture_output=True, env=full,

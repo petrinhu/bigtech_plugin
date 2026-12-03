@@ -127,8 +127,16 @@ def _fake_pesado(home):
     pesado.chmod(0o755)
 
 
+def _perfil_no_tmp(home):
+    """Windows: o perfil do hook e a pasta do teste (SEC-ES1, W-MODO), nunca o do runner.
+    SYSTEMROOT e os demais vem do os.environ de cada chamada."""
+    local = os.path.join(str(home), "AppData", "Local")
+    os.makedirs(local, exist_ok=True)
+    return {"USERPROFILE": str(home), "LOCALAPPDATA": local, "TEMP": local, "TMP": local}
+
+
 def _exec(cmd, cwd, home, fila="fila vazia", rc=None, config_dir=None):
-    env = os.environ | {"HOME": str(home), "FAKE_FILA": fila}
+    env = os.environ | {"HOME": str(home), "FAKE_FILA": fila} | _perfil_no_tmp(home)
     env.pop("FAKE_RC", None)
     env.pop("CLAUDE_CONFIG_DIR", None)
     if config_dir is not None:
@@ -256,7 +264,7 @@ def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
     log = _home / "log"
 
     def run(fila, rc=None):
-        env = os.environ | {"HOME": str(_home), "FAKE_FILA": fila}
+        env = os.environ | {"HOME": str(_home), "FAKE_FILA": fila} | _perfil_no_tmp(_home)
         env.pop("FAKE_RC", None)
         env.pop("CLAUDE_CONFIG_DIR", None)
         if rc is not None:

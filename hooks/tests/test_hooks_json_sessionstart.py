@@ -30,9 +30,18 @@ def _tab_commands(event):
     return out
 
 
+def _perfil_no_tmp(home):
+    """Windows: o perfil do hook e a pasta do teste (SEC-ES1, W-MODO), nunca o do runner.
+    SYSTEMROOT e os demais vem do os.environ de cada chamada."""
+    local = os.path.join(str(home), "AppData", "Local")
+    os.makedirs(local, exist_ok=True)
+    return {"USERPROFILE": str(home), "LOCALAPPDATA": local, "TEMP": local, "TMP": local}
+
+
 def _env(tmp_path):
     env = dict(os.environ)
     env["HOME"] = str(tmp_path / "home")
+    env.update(_perfil_no_tmp(tmp_path / "home"))
     env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "cfg")
     env["XDG_RUNTIME_DIR"] = str(tmp_path / "xdg")
     env["TMPDIR"] = str(tmp_path / "tmp")
