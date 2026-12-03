@@ -80,14 +80,16 @@ import configparser
 import os
 import re
 import sys
-import tempfile
 import traceback
 from dataclasses import dataclass, field
 
+import es_confinada as es
 import todo_audit as A
 import git_cru
 import todo_lib as L
 import todo_lock as TL
+
+TETO_TODO = 8 << 20  # teto do TODO.md (todo_lib/TETOS["todo"])
 from checks import chk_core
 
 try:
@@ -143,15 +145,15 @@ class FixResult:
 # ------------------------------- leitura ------------------------------------
 
 def _read_todo(todo_path):
-    """Leitura explícita de encoding (D-11/ADR-0001 e.3): utf-8 sempre,
-    `newline=""` para preservar CRLF/LF -- o mesmo contrato de
-    `todo_audit._read_todo`/`todo_sync.run`."""
-    try:
-        with open(todo_path, encoding="utf-8", newline="") as fh:
-            return fh.read()
-    except Exception as exc:
-        raise FixError(
-            f"Falha ao ler TODO.md ({type(exc).__name__}): {exc}") from exc
+    """Leitura pela raiz do TODO (SEC-ES1): utf-8 estrito, `newline` preservado (CRLF/LF).
+    Ausente vira FixError; link, FIFO, nao-UTF-8 ou grande levanta es.Recusa, que segue
+    ate o `main`, onde vira mensagem e rc 1."""
+    raiz, rel = L.raiz_do_todo(todo_path)
+    with raiz:
+        texto = es.ler_texto(raiz, rel, teto=TETO_TODO)
+    if texto is None:
+        raise FixError("Falha ao ler TODO.md: arquivo ausente")
+    return texto
 
 
 def _ler_e_parsear(todo_path):
@@ -447,60 +449,19 @@ def _provar_invariantes(novo_texto, invariantes):
     return True, None
 
 
-def _ler_de_volta(tmp_path):
-    """Isolada em função própria (não inline) para que a suíte consiga
-    exercitar de propósito o caminho em que a releitura DIVERGE do que foi
-    escrito -- em disco saudável isso nunca diverge de verdade, então sem
-    este ponto de mock o teste de mutação não teria como matar um mutante
-    que enfraquecesse esta comparação (achado real de mutation testing
-    desta fatia, ver relatório)."""
-    with open(tmp_path, encoding="utf-8", newline="") as fh:
-        return fh.read()
-
-
 def _escrever_atomico(todo_path, novo_texto):
-    """Escrita ATÔMICA (D-11/ADR-0001 e.3, mandato do team-lead): arquivo
-    temporário no MESMO diretório (mesmo filesystem -- `os.replace` atômico
-    de verdade) + fsync + releitura byte-a-byte ANTES do swap. Se qualquer
-    passo falhar, o arquivo temporário é removido e o TODO.md real NUNCA é
-    tocado -- (ok, motivo_ou_None).
-
-    SYMLINK-1 (avaliação, não alterado): mesma razão do comentário em
-    `_working_tree_status` -- `todo_path` não vem de flag de CLI aqui, só
-    de `L.find_todo(root)`. `os.replace(tmp_path, todo_path)` (abaixo)
-    segue o link se `todo_path` for um symlink e substitui o ALVO, que é
-    o comportamento que o próprio usuário escolheu ao symlinkar o seu
-    TODO.md -- não uma fronteira de repositório sendo furada."""
-    d = os.path.dirname(os.path.abspath(todo_path)) or "."
-    tmp_path = None
+    """Escrita atomica pela raiz do TODO (SEC-ES1): es.substituir faz o temporario no
+    mesmo descritor, o fsync, a releitura de conferencia e o rename. Um link no lugar
+    do TODO e trocado, nunca seguido. Devolve (ok, motivo): a Recusa de escrita vira
+    motivo de falha, que o FixResult mostra com rc 1."""
+    raiz, rel = L.raiz_do_todo(todo_path)
     try:
-        fd, tmp_path = tempfile.mkstemp(prefix=".todo_fix.", suffix=".tmp",
-                                        dir=d)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(novo_texto)
-            fh.flush()
-            os.fsync(fh.fileno())
-        lido = _ler_de_volta(tmp_path)
-        if lido != novo_texto:
-            return False, (
-                "conteúdo lido de volta do arquivo temporário diverge do "
-                "que foi escrito -- abortado antes de trocar o arquivo real")
-        # os.replace: atomico no mesmo filesystem. Em POSIX, rename troca a
-        # entrada do diretorio mesmo se o ALVO for somente-leitura (0o444);
-        # no Windows, MoveFileEx/ReplaceFile pode recusar destino com
-        # atributo readonly (nao exercitado no CI -- residual FIX-RISCO-C).
-        # Qualquer OSError (PermissionError, etc.) cai no tratamento generico
-        # abaixo: limpa o tmp e devolve falha, sem tocar o TODO.md real.
-        os.replace(tmp_path, todo_path)
-        tmp_path = None  # substituído com sucesso -- nada mais a limpar
-    except OSError as exc:
-        return False, f"falha de I/O ({type(exc).__name__}: {exc})"
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        with raiz:
+            es.substituir(raiz, rel, novo_texto.encode("utf-8"), conferir=True)
+    except es.Recusa as exc:
+        # Falha de escrita volta como resultado (rc 1 com o motivo), nunca como vazio.
+        causa = type(exc.__cause__ or exc).__name__
+        return False, f"falha de I/O ({causa}): {exc.mensagem()}"
     return True, None
 
 
@@ -710,6 +671,9 @@ def main(argv):
         return 1
     try:
         result = run_fix(root, apply_classes=args.apply)
+    except es.Recusa as exc:
+        print(f"TODO recusado: {exc.mensagem()}", file=sys.stderr)
+        return 1
     except Exception as exc:  # noqa: BLE001 -- última rede de segurança: erro
         # não previsto vira mensagem clara + exit 1, nunca traceback cru
         # (D-6/CLI-1), consistente com o resto do toolkit.

@@ -729,3 +729,20 @@ def test_build_plan_roda_read_only_em_fixture_real(env_path, tmp_path):
     with open(env_path, "rb") as fh:
         depois = hashlib.sha256(fh.read()).hexdigest()
     assert antes == depois, "build_plan NUNCA pode tocar o arquivo (so leitura)"
+
+
+def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
+    """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa (es.Recusa)
+    na leitura, antes de planejar, e o arquivo de fora fica intacto."""
+    import es_confinada as es
+
+    root, todo = _repo(tmp_path, TODO_8_PIPE_CRU)
+    fora = tmp_path.parent / "fora_todo_fix_link.md"
+    fora.write_text(TODO_8_PIPE_CRU + "<!-- CANARIO-ES1-fix-7f3c9a -->\n", encoding="utf-8")
+    antes = fora.read_bytes()
+    todo.unlink()
+    todo.symlink_to(fora)
+
+    with pytest.raises(es.Recusa):
+        F.run_fix(str(root))
+    assert fora.read_bytes() == antes
