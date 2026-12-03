@@ -315,3 +315,28 @@ def test_objects_com_fifo_recusa_sem_travar(tmp_path):
     os.mkfifo(repo / ".git" / "objects" / "fifo-x")
     with pytest.raises(git_cru.GitCruErro):
         git_cru._repo(str(repo))
+
+
+def test_copia_do_indice_recusada_pela_porta_nao_verificavel(tmp_path, monkeypatch):
+    """CISO 12 (b): a copia do index na sombra e criacao exclusiva da porta. Se a porta
+    recusa (nome ja existe), o git_cru diz nao verificavel. Controle: sem o
+    simulacro, o indice e lido."""
+    repo = _repo(tmp_path / "r")
+    _git(repo, "commit", "--allow-empty", "-qm", "base")
+    git_cru.entradas_indice(str(repo))
+    import es_confinada as es
+    monkeypatch.setattr(es, "criar_exclusivo", lambda *a, **k: False)
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.entradas_indice(str(repo))
+
+
+def test_sombra_nao_sobra_no_disco(tmp_path, monkeypatch):
+    """CISO 12 (a): a pasta-sombra e removida ao fim do plumbing, sem deixar nada
+    no diretorio temporario. Controle: a chamada volta normal."""
+    repo = _repo(tmp_path / "r")
+    _git(repo, "commit", "--allow-empty", "-qm", "base")
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    monkeypatch.setattr(git_cru.tempfile, "tempdir", str(tmp))
+    git_cru.git_cru(["rev-parse", "HEAD"], cwd=str(repo))
+    assert list(tmp.iterdir()) == []
