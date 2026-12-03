@@ -40,7 +40,7 @@ def _sys_path():
 def _ambiente(caixa):
     """HOME e XDG_RUNTIME_DIR dentro da caixa; restaurados ao sair."""
     home = os.path.join(caixa, "home")
-    run = os.path.join(caixa, "run")
+    run = os.path.join(home, "run")  # dentro do perfil: W1 exige a base de estado no perfil (nt)
     os.makedirs(home, exist_ok=True)
     os.makedirs(run, mode=0o700, exist_ok=True)
     antigo = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE", "XDG_RUNTIME_DIR")}

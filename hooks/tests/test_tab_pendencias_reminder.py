@@ -200,3 +200,36 @@ def test_staleness_symlink_para_fora_nao_e_lido(tmp_path):
         assert ei.value.motivo == "link"
     finally:
         fora.unlink()
+
+
+# --- ALTA da revisao 2314 pre (review_2314_pre.txt, I-1): o caminho UserPromptSubmit
+# nao pode travar quando .tab-staleness.json e FIFO. Em processo, com limite de tempo
+# (sem subprocess: o guard de processos da suite exige lista propria para isso).
+# Sem a correcao, avaliar_userprompt nao retorna e a thread fica viva.
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem mkfifo nesta plataforma (Windows)")
+def test_userprompt_com_fifo_no_staleness_nao_trava(tmp_path, estado):
+    git_init_isolado(tmp_path)
+    (tmp_path / "TODO.md").write_text("# x\n", encoding="utf-8")
+    (tmp_path / ".bigtech-porte").write_text("", encoding="utf-8")
+    os.mkfifo(os.path.join(str(tmp_path), t.CONFIG_FILE))
+    # Estado de sessao ja existente, como na prova I-1 da revisao: sem ele o hook
+    # nao chega a ler o .tab-staleness.json e o teste nao exercita o travamento.
+    estado.mkdir(mode=0o700)
+    (estado / "claude-tab-sess-fifo-e2e.json").write_text(
+        json.dumps({"start": 1, "avisado": False}), encoding="utf-8")
+    data = {"hook_event_name": "UserPromptSubmit", "cwd": str(tmp_path),
+            "session_id": "fifo-e2e", "prompt": "oi"}
+    saida = {}
+
+    def alvo():
+        try:
+            saida["msg"] = t.avaliar_userprompt(data, 1.0)
+        except Exception as exc:  # o teste registra qualquer falha
+            saida["erro"] = exc
+
+    th = threading.Thread(target=alvo, daemon=True)
+    th.start()
+    th.join(timeout=5)
+    assert not th.is_alive(), "hook travou no .tab-staleness.json FIFO (UserPromptSubmit)"
+    assert "erro" not in saida, saida
