@@ -659,6 +659,16 @@ def _erro_split(hexa, motivo):
                       "para desligar: git update-index --no-split-index")
 
 
+def _erro_skip_hash():
+    """Split index + index.skipHash (CISO onda 1, F3.1): o git nao le o indice.
+    Texto sem acento de proposito (mensagens do git_cru sao ASCII, F3.7)."""
+    return GitCruErro(
+        "nao verificavel: split index com index.skipHash: o git nao le este indice; "
+        "desligue um dos dois (`git config index.skipHash false` ou "
+        "`git update-index --no-split-index`) e refaca o indice "
+        "(`git read-tree HEAD` e `git add`).")
+
+
 def _erro_link(motivo):
     return GitCruErro(f"nao verificavel: split index: extensao link {motivo}; "
                       "para desligar: git update-index --no-split-index")
@@ -817,8 +827,16 @@ def _analisa_indice(dados, fmt):
     if link == b"\0" * h:
         # Medido: com index.skipHash + split, o git grava hash zero e o proprio
         # `ls-files` lista entradas `./`. Recusa explicita, nunca lista isso.
-        raise _erro_link("com hash zero (split sem sharedindex valido)")
+        raise _erro_skip_hash()
     return link.hex()
+
+
+def _escreve_na_sombra(pasta, nome, dados):
+    """Unico ponto de escrita na sombra para index e sharedindex (CISO F3.8: um
+    escritor so, criacao exclusiva "xb")."""
+    with open(os.path.join(pasta, nome), "xb") as fh:
+        fh.write(dados)
+    return os.path.join(pasta, nome)
 
 
 def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
@@ -838,8 +856,7 @@ def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
     if fim <= 0 or dados[fim:] != bytes.fromhex(hexa) \
             or hashlib.new(fmt, dados[:fim]).digest() != dados[fim:]:
         raise erro("invalido (hash divergente)")
-    with open(os.path.join(pasta_destino, nome), "xb") as fh:
-        fh.write(dados)
+    _escreve_na_sombra(pasta_destino, nome, dados)
 
 
 def _copia_indice(caminho, common, pasta, fmt):
@@ -853,8 +870,7 @@ def _copia_indice(caminho, common, pasta, fmt):
     if dados is None:
         return destino
     hexa = _analisa_indice(dados, fmt)
-    with open(destino, "xb") as fh:
-        fh.write(dados)
+    _escreve_na_sombra(pasta, "index", dados)
     if hexa is not None:
         _copia_compartilhado(os.path.dirname(caminho), common, pasta, hexa, fmt)
     return destino

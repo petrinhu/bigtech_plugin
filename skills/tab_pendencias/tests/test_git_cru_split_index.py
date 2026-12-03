@@ -379,3 +379,78 @@ def test_v4_muitas_entradas_com_nome_longo_termina_rapido():
     inicio = time.monotonic()
     assert git_cru._analisa_indice(dados, "sha1") is None
     assert time.monotonic() - inicio < 5
+
+
+# --- 0C (CISO onda 1): mensagem do skipHash + split; casos de nao regressao -----
+
+def _repo_simples(caminho, *arquivos):
+    caminho.mkdir(parents=True, exist_ok=True)
+    git_init_isolado(caminho)
+    for rel in arquivos:
+        alvo = caminho / rel
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_text(rel + "\n", encoding="utf-8")
+    _git(caminho, "add", "-A")
+    _git(caminho, "commit", "-qm", "feat: base")
+    return caminho
+
+
+def _versao_do_indice(caminho):
+    dados = (caminho / ".git" / "index").read_bytes()
+    return int.from_bytes(dados[4:8], "big"), dados
+
+
+def test_skip_hash_com_split_mensagem_nova_e_acionavel(tmp_path):
+    """CISO F3.1: a recusa diz o que desligar e como refazer o indice."""
+    repo = _repo_dividido(tmp_path / "r", 4, ("index.skipHash", "true"))
+    msg = _recusa(git_cru.entradas_indice, str(repo))
+    assert "nao verificavel" in msg
+    assert "index.skipHash" in msg
+    assert "git config index.skipHash false" in msg
+    assert "git update-index --no-split-index" in msg
+    assert "git read-tree HEAD" in msg
+    assert "extensao link" not in msg
+
+
+def test_nao_regressao_feature_manyfiles(tmp_path):
+    """feature.manyFiles liga index v4 + skipHash: tem de ler sem recusa."""
+    repo = _repo_simples(tmp_path / "r", "a.txt", "b.txt")
+    # feature.manyFiles so define os padroes no init/clone; num repo existente o
+    # efeito e o mesmo: index v4 e skipHash.
+    _git(repo, "config", "feature.manyFiles", "true")
+    _git(repo, "config", "index.version", "4")
+    _git(repo, "config", "index.skipHash", "true")
+    _git(repo, "update-index", "--index-version", "4")   # o git nao troca a versao sozinho
+    (repo / "c.txt").write_text("c\n", encoding="utf-8")
+    _git(repo, "add", "c.txt")
+    versao, dados = _versao_do_indice(repo)
+    assert versao == 4
+    assert dados[-20:] == b"\0" * 20          # skipHash gravou trailer zero
+    obtido = git_cru.entradas_indice(str(repo))
+    assert set(obtido) == {"a.txt", "b.txt", "c.txt"}
+
+
+def test_nao_regressao_untracked_cache(tmp_path):
+    repo = _repo_simples(tmp_path / "r", "a.txt")
+    _git(repo, "config", "core.untrackedCache", "true")
+    _git(repo, "update-index", "--untracked-cache")
+    _git(repo, "status", "--porcelain")
+    _, dados = _versao_do_indice(repo)
+    assert b"UNTR" in dados                    # extensao de cache de nao rastreados
+    assert set(git_cru.entradas_indice(str(repo))) == {"a.txt"}
+
+
+def test_nao_regressao_sparse_index(tmp_path):
+    repo = _repo_simples(tmp_path / "r", "x/f.txt", "y/g.txt")
+    _git(repo, "sparse-checkout", "set", "--cone", "--sparse-index", "x")
+    _, dados = _versao_do_indice(repo)
+    assert b"sdir" in dados                    # extensao de sparse index
+    git_cru.entradas_indice(str(repo))          # nao pode recusar nem devolver lixo
+
+
+def test_nao_regressao_indice_de_clone(tmp_path):
+    origem = _repo_simples(tmp_path / "o", "a.txt", "sub/b.txt")
+    clone = tmp_path / "c"
+    _git(tmp_path, "clone", "-q", "--no-local", str(origem), str(clone))
+    esperado = {ln.split("\t", 1)[1] for ln in _git(clone, "ls-files", "-s").splitlines()}
+    assert set(git_cru.entradas_indice(str(clone))) == esperado
