@@ -64,6 +64,8 @@ import stat
 import subprocess
 import tempfile
 import threading
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 SUBCOMANDOS = frozenset({"ls-files", "ls-tree", "cat-file", "rev-parse",
                          "rev-list"})
@@ -91,6 +93,8 @@ _LIMITE_SAIDA = 32 * 1024 * 1024     # stdout do git (ls-files de repo grande)
 _LIMITE_ERRO = 64 * 1024             # stderr do git (so motivo de recusa)
 _LIMITE_ENTRADAS_OBJETOS = 1_000_000  # teto da varredura de objects/ (~1000x os repos medidos)
 _LIMITE_INDICE = 64 * 1024 * 1024    # index copiado para a sombra (acima disso recusa)
+_LIMITE_ENTRADAS_INDICE = 10_000_000  # teto de entradas no parse do index (SEC-ES1)
+_LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC-ES1)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
 _ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
 _ALTERNATES_ARQUIVOS = (("objects", "info", "alternates"),
@@ -645,39 +649,205 @@ def _dono_do_commondir(common):
     return os.stat(common).st_uid
 
 
-def _copia_indice(caminho, common, pasta):
-    """Copia validada do index para a pasta-sombra (privada, modo 700). Abre com
-    O_NOFOLLOW (e O_NONBLOCK, para um FIFO nao travar) e valida COM FSTAT NO
-    PROPRIO DESCRITOR: regular; nlink == 1 (hard link para o index de outro repo
-    recusa; objetos com nlink > 1 seguem aceitos: clone local); dono igual ao
-    dono do commondir (POSIX); tamanho dentro de _LIMITE_INDICE. Os bytes lidos
-    desse mesmo descritor viram a copia que o git le, entao nao ha janela entre
-    validar e usar. Ausente: devolve o caminho da copia, sem arquivo (repo sem
-    index, como antes)."""
-    destino = os.path.join(pasta, "index")
-    flags = os.O_RDONLY | _O_BINARIO | _O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+def _erro_indice(motivo):
+    return GitCruErro(f"nao verificavel: indice {motivo}")
+
+
+def _erro_split(hexa, motivo):
+    """Recusa do split index: sempre com o desligamento sugerido (SEC-ES1, 8.3)."""
+    return GitCruErro(f"nao verificavel: split index: sharedindex.{hexa} {motivo}; "
+                      "para desligar: git update-index --no-split-index")
+
+
+def _erro_link(motivo):
+    return GitCruErro(f"nao verificavel: split index: extensao link {motivo}; "
+                      "para desligar: git update-index --no-split-index")
+
+
+def _ler_validado(caminho, common, limite, erro):
+    """Bytes de um index ou sharedindex, validados: lstat antes (link, ponto de
+    reparse e nao-regular recusam: e o que vale no Windows, onde O_NOFOLLOW e 0);
+    depois open com O_NOFOLLOW e O_NONBLOCK, e fstat NO PROPRIO DESCRITOR
+    (regular, nlink == 1, dono do commondir, teto). Os bytes lidos desse
+    descritor sao os usados, sem janela. None se o arquivo nao existe."""
+    try:
+        st = os.lstat(caminho)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise erro(f"ilegivel ({type(exc).__name__})") from exc
+    if stat.S_ISLNK(st.st_mode) or _reparse(st) or not stat.S_ISREG(st.st_mode):
+        raise erro("nao e arquivo regular (link ou especial)")
+    flags = os.O_RDONLY | _O_BINARIO | _O_NOFOLLOW | _O_NONBLOCK
     try:
         fd = os.open(caminho, flags)
     except FileNotFoundError:
-        return destino
+        return None
     except OSError as exc:
-        raise GitCruErro(f"nao verificavel: indice ilegivel ({type(exc).__name__})") from exc
+        raise erro(f"ilegivel ({type(exc).__name__})") from exc
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            raise GitCruErro("nao verificavel: indice nao e arquivo regular")
+            raise erro("nao e arquivo regular (link ou especial)")
         if st.st_nlink != 1:
-            raise GitCruErro("nao verificavel: indice com hard link (nlink != 1)")
+            raise erro("tem hard link (nlink != 1)")
         dono = _dono_do_commondir(common)
         if dono is not None and st.st_uid != dono:
-            raise GitCruErro("nao verificavel: indice de outro dono")
-        if st.st_size > _LIMITE_INDICE:
-            raise GitCruErro("nao verificavel: indice grande demais")
-        dados = _ler_fd(fd, _LIMITE_INDICE)
+            raise erro("e de outro dono")
+        if st.st_size > limite:
+            raise erro("grande demais")
+        return _ler_fd(fd, limite)
     finally:
         os.close(fd)
+
+
+def _tam_hash(fmt):
+    return 32 if fmt == "sha256" else 20
+
+
+def _pula_entrada(dados, pos, fim, versao, h, prev):
+    """Uma entrada do index (formato git: v2/v3 com padding ate multiplo de 8;
+    v4 com prefixo comprimido). Devolve (posicao seguinte, nome completo)."""
+    base = 40 + h + 2                       # metadados (40) + oid + flags (2)
+    if pos + base > fim:
+        raise _erro_indice("truncado (entrada)")
+    flags = int.from_bytes(dados[pos + 40 + h:pos + base], "big")
+    tam_fixo = base
+    if versao >= 3 and flags & 0x4000:     # extended flags (2 bytes)
+        tam_fixo += 2
+        if pos + tam_fixo > fim:
+            raise _erro_indice("truncado (entrada)")
+    ini = pos + tam_fixo
+    if versao == 4:
+        tirar, ini = _varint(dados, ini, fim)
+        if tirar > len(prev):
+            raise _erro_indice("prefixo comprimido invalido")
+        fim_nome = dados.find(b"\0", ini, fim)
+        if fim_nome < 0 or fim_nome - ini > _LIMITE_NOME_INDICE:
+            raise _erro_indice("nome de entrada invalido")
+        return fim_nome + 1, prev[:len(prev) - tirar] + dados[ini:fim_nome]
+    nlen = flags & 0x0FFF
+    if nlen == 0x0FFF:
+        fim_nome = dados.find(b"\0", ini, fim)
+        if fim_nome < 0 or fim_nome - ini > _LIMITE_NOME_INDICE:
+            raise _erro_indice("nome de entrada invalido")
+        nlen = fim_nome - ini
+    else:
+        fim_nome = ini + nlen
+        if fim_nome >= fim or dados[fim_nome] != 0:
+            raise _erro_indice("nome de entrada invalido")
+    if nlen > _LIMITE_NOME_INDICE:
+        raise _erro_indice("nome de entrada invalido")
+    novo = pos + ((tam_fixo + nlen + 8) & ~7)
+    if novo > fim:
+        raise _erro_indice("truncado (entrada)")
+    return novo, dados[ini:ini + nlen]
+
+
+def _varint(dados, pos, fim):
+    """Inteiro de tamanho variavel do index v4 (mesmo codigo do git)."""
+    if pos >= fim:
+        raise _erro_indice("truncado (varint)")
+    c = dados[pos]
+    pos += 1
+    val = c & 127
+    while c & 128:
+        if pos >= fim or val > (1 << 40):
+            raise _erro_indice("varint invalido")
+        val += 1
+        c = dados[pos]
+        pos += 1
+        val = (val << 7) + (c & 127)
+    return val, pos
+
+
+def _analisa_indice(dados, fmt):
+    """Le o index so o bastante para achar a extensao `link` (SEC-ES1, decisao
+    D3(1)). Devolve o hex do sharedindex, ou None (sem split, ou link de hash
+    zero). Qualquer desvio do formato e GitCruErro, nunca excecao crua.
+    Checksum: conferido quando o trailer nao e zero. Trailer zero e o que
+    index.skipHash (e feature.manyFiles) grava; nao e corrupcao.
+    Nao executa nada: so leitura de bytes."""
+    h = _tam_hash(fmt)
+    if len(dados) < 12 + h or dados[:4] != b"DIRC":
+        raise _erro_indice("com cabecalho invalido")
+    versao = int.from_bytes(dados[4:8], "big")
+    n = int.from_bytes(dados[8:12], "big")
+    if versao not in (2, 3, 4):
+        raise _erro_indice(f"com versao nao suportada ({versao})")
+    if n > _LIMITE_ENTRADAS_INDICE:
+        raise _erro_indice("com entradas demais")
+    fim = len(dados) - h
+    trailer = dados[fim:]
+    if trailer != b"\0" * h and hashlib.new(fmt, dados[:fim]).digest() != trailer:
+        raise _erro_indice("com checksum divergente")
+    try:
+        pos, prev = 12, b""
+        for _ in range(n):
+            pos, prev = _pula_entrada(dados, pos, fim, versao, h, prev)
+        link = None
+        while pos < fim:
+            if fim - pos < 8:
+                raise _erro_indice("com extensao truncada")
+            sig = dados[pos:pos + 4]
+            tam = int.from_bytes(dados[pos + 4:pos + 8], "big")
+            if tam > _LIMITE_INDICE:
+                raise _erro_indice("com extensao grande demais")
+            ini = pos + 8
+            if ini + tam > fim:
+                raise _erro_indice("com extensao truncada")
+            if sig == b"link":
+                # Hash base (h bytes) seguido dos bitmaps de delecao e de
+                # substituicao: o tamanho passa de h de proposito. Menor que h = truncada.
+                if link is not None or tam < h:
+                    raise _erro_link("truncada ou repetida")
+                link = dados[ini:ini + h]
+            pos = ini + tam
+        if pos != fim:
+            raise _erro_indice("com bytes sobrando")
+    except (IndexError, ValueError) as exc:
+        raise _erro_indice("invalido (formato)") from exc
+    if link is None or link == b"\0" * h:
+        return None
+    return link.hex()
+
+
+def _copia_compartilhado(pasta_origem, common, pasta_destino, hexa, fmt):
+    """Copia o sharedindex.<hex> para a sombra, ao lado da copia do index (e onde
+    o git procura, medido). O nome vem do index e so e aceito com hex do tamanho
+    do hash; o conteudo tem de hashar para o proprio nome."""
+    nome = "sharedindex." + hexa
+    def erro(motivo):
+        return _erro_split(hexa, motivo)
+    if not _hex_ok(hexa, fmt):
+        raise erro("nome invalido")
+    dados = _ler_validado(os.path.join(pasta_origem, nome), common, _LIMITE_INDICE, erro)
+    if dados is None:
+        raise erro("ausente")
+    h = _tam_hash(fmt)
+    fim = len(dados) - h
+    if fim <= 0 or dados[fim:] != bytes.fromhex(hexa) \
+            or hashlib.new(fmt, dados[:fim]).digest() != dados[fim:]:
+        raise erro("invalido (hash divergente)")
+    with open(os.path.join(pasta_destino, nome), "xb") as fh:
+        fh.write(dados)
+
+
+def _copia_indice(caminho, common, pasta, fmt):
+    """Copia validada do index para a pasta-sombra (privada, modo 700). Ver
+    _ler_validado: os bytes validados do descritor viram a copia que o git le.
+    Com split index (extensao link de hash nao zero), o sharedindex vai junto,
+    validado da mesma forma. Ausente: devolve o caminho da copia, sem arquivo
+    (repo sem index, como antes). Qualquer falha e recusa, nunca fail-open."""
+    destino = os.path.join(pasta, "index")
+    dados = _ler_validado(caminho, common, _LIMITE_INDICE, _erro_indice)
+    if dados is None:
+        return destino
+    hexa = _analisa_indice(dados, fmt)
     with open(destino, "xb") as fh:
         fh.write(dados)
+    if hexa is not None:
+        _copia_compartilhado(os.path.dirname(caminho), common, pasta, hexa, fmt)
     return destino
 
 
@@ -842,7 +1012,7 @@ def git_cru(args, cwd=None, timeout=15):
     with _sombra(fmt, shallow) as sombra:
         # O git le uma COPIA validada do index, dentro da sombra privada: a
         # validacao e a leitura usam o mesmo descritor (sem janela de troca).
-        copia = _copia_indice(index, common, sombra)
+        copia = _copia_indice(index, common, sombra, fmt)
         argv = ["git", *_flags_neutras(), *traduzidos]
         rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, copia), timeout)
     if rc != 0:
@@ -853,6 +1023,31 @@ def git_cru(args, cwd=None, timeout=15):
 
 def git_cru_texto(args, cwd=None, timeout=15):
     return git_cru(args, cwd=cwd, timeout=timeout).decode("utf-8", "replace")
+
+
+if TYPE_CHECKING:  # pragma: no cover
+    import es_confinada as es
+
+
+@dataclass(frozen=True)
+class RaizesRepo:
+    """As tres raizes do repo, para os modulos que usam es_confinada (SEC-ES1, 9.1.1)."""
+    worktree: es.Raiz
+    gitdir: es.Raiz
+    commondir: es.Raiz
+
+
+def raizes(cwd=None):
+    """Raizes do repo. Levanta SemRepositorio ou GitCruErro (repo recusado);
+    nunca devolve vazio. O import de es_confinada e feito aqui dentro: o modulo
+    entra na onda 1 (F1); sem ele, esta funcao falha alto (ImportError)."""
+    import es_confinada as es
+    gd, wt, _index, common, _fmt = _repo(cwd)
+    return RaizesRepo(
+        worktree=es.raiz_de_repo(os.path.realpath(wt), "worktree"),
+        gitdir=es.raiz_de_repo(gd, "gitdir"),
+        commondir=es.raiz_de_repo(common, "commondir"),
+    )
 
 
 def raiz_do_repo(cwd=None):
