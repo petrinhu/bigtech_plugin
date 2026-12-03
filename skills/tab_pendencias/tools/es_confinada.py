@@ -123,6 +123,11 @@ def _motivo_os(exc: OSError) -> str:
     return _MAPA_ERRNO.get(exc.errno, "erro_es")
 
 
+def _dono_de(st: os.stat_result) -> int | None:
+    """W4 (secao 6.3): o dono so e verificavel no POSIX. No nt sai None, declarado."""
+    return st.st_uid if POSIX else None
+
+
 def _perfil_canonico() -> str:
     """Perfil do usuario, canonico (W1, secao 6.3). Isolado para o teste injetar."""
     return os.path.realpath(os.path.expanduser("~"))
@@ -772,7 +777,7 @@ def info(raiz: Raiz, rel: str) -> Info | None:
         if classe == "especial":
             raise _recusa("nao_regular", raiz.tipo, rel)
     return Info(tamanho=st.st_size, mtime=st.st_mtime, nlink=st.st_nlink,
-                dono=st.st_uid if POSIX else None, modo=st.st_mode)
+                dono=_dono_de(st), modo=st.st_mode)
 
 
 def _ler(raiz: Raiz, rel: str, teto: int, op: str, *, dono: bool) -> bytes | None:
@@ -1191,6 +1196,7 @@ REGISTRO: tuple[Caminho, ...] = (
             ("concurrent_inbox",)),
     Caminho("worktree", "**/*.[mM][dD]", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
             ("chk21",)),
+    Caminho("worktree", ".git", frozenset({"tipo", "ler"}), _L_GITFILE, ("git_cru_descoberta",)),
     Caminho("worktree", "**", frozenset({"ler_rastreado"}), _L_ARQUIVO,
             ("git_cru_entradas",)),
     Caminho("sem_repo", "TODO.md", frozenset({"tipo", "info", "ler", "substituir", "travar"}),

@@ -828,3 +828,30 @@ def test_ambiente_perfil_contem_o_temp_da_sombra(ambiente):
     """Causa do 'modo' no [sombra] no NT (CI be66ccb): W1 exige que o temp da sombra
     esteja dentro do perfil. O fixture tem de honrar isso, como o Windows real."""
     assert es._no_perfil(tempfile.gettempdir(), es._perfil_canonico())
+
+
+def test_tipo_dot_git_registrado_e_gitfile_com_teto_4096(ambiente):
+    """Secao 9.1 (M3 .git): worktree/.git com tipo e ler, teto _L_GITFILE = 4096.
+    Um componente so: .git/HEAD continua fora da raiz (sem prefixo)."""
+    repo = ambiente["repo"]
+    assert es._L_GITFILE == 4096
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.tipo(w, ".git") == "pasta"
+        with pytest.raises(es.Recusa) as info:
+            es.ler_bytes(w, ".git/HEAD", teto=10)
+        assert info.value.motivo == "fora_da_raiz"
+    gitfile = ambiente["tmp"] / "wt"
+    gitfile.mkdir()
+    (gitfile / ".git").write_bytes(b"gitdir: x\n" + b"a" * 5000)
+    with es.raiz_de_repo(str(gitfile), "worktree") as w2, pytest.raises(es.Recusa) as info2:
+        es.ler_bytes(w2, ".git", teto=es._L_GITFILE)
+    assert info2.value.motivo == "grande"
+
+
+def test_w4_dono_e_nao_verificavel_no_nt(monkeypatch):
+    """W4 (secao 6.3): no nt o dono nao e verificavel. Info.dono e None, declarado, nunca 0."""
+    from types import SimpleNamespace
+    st = SimpleNamespace(st_uid=1000)
+    assert es._dono_de(st) == 1000
+    monkeypatch.setattr(es, "POSIX", False)
+    assert es._dono_de(st) is None
