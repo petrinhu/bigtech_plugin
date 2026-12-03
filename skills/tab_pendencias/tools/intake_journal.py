@@ -111,10 +111,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import re
 import secrets
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -292,6 +294,37 @@ def redact_secrets(text):
 # escrita atomica
 # ---------------------------------------------------------------------------
 
+# Retry do os.replace SOMENTE no Windows, SOMENTE para PermissionError.
+# No Windows, MoveFileEx falha com WinError 5 (sharing violation) quando o
+# destino esta aberto por outro processo/thread sem FILE_SHARE_DELETE; dois
+# gravadores do mesmo candidate_id disputam o mesmo destino. O temporario
+# continua integro apos a falha (o swap nao aconteceu), entao repetir o
+# os.replace com o mesmo origem e seguro. POSIX: rename e atomico e nao
+# produz esse erro -> sem retry. Limite curto: esgotadas as tentativas, o
+# PermissionError sobe e vira IntakeJournalError no chamador.
+_IS_WINDOWS = os.name == "nt"
+_REPLACE_TENTATIVAS = 5
+_REPLACE_ESPERA_MIN_S = 0.010
+_REPLACE_ESPERA_MAX_S = 0.050
+_sleep = time.sleep  # indirecao para teste (monkeypatch)
+
+
+def _replace_com_retry(origem, destino):
+    """os.replace com retry limitado a sharing violation no Windows.
+    Espera uniforme em [10, 50] ms por tentativa (jitter: os gravadores
+    concorrentes sao simetricos, espera fixa os faria colidir de novo)."""
+    tentativa = 1
+    while True:
+        try:
+            os.replace(origem, destino)
+            return
+        except PermissionError:
+            if not _IS_WINDOWS or tentativa >= _REPLACE_TENTATIVAS:
+                raise
+            _sleep(random.uniform(_REPLACE_ESPERA_MIN_S, _REPLACE_ESPERA_MAX_S))
+            tentativa += 1
+
+
 def _atomic_write_json(path, record):
     """Escreve `record` como JSON em `path` de forma atomica: arquivo
     temporario no MESMO diretorio (mesmo filesystem -- `os.replace` e
@@ -322,7 +355,7 @@ def _atomic_write_json(path, record):
                 "conteudo lido de volta do arquivo temporario diverge do "
                 "que foi escrito -- gravacao abortada antes de trocar o "
                 "arquivo real")
-        os.replace(tmp_path, path)
+        _replace_com_retry(tmp_path, path)
         tmp_path = None
     except OSError as exc:
         raise IntakeJournalError(
