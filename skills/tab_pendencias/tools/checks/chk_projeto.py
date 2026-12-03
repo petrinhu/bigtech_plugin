@@ -179,6 +179,7 @@ def _chk21(ctx):
     alvo = os.path.abspath(ctx.todo_path) if ctx.todo_path else None
 
     git = _via_git(root)
+    sem_git_recusados = []
     if git is not None:
         wt, rels_git = git
         origem = "indice do git"
@@ -199,10 +200,12 @@ def _chk21(ctx):
         with raiz:
             varredura = es.varrer(raiz, "", sufixos=_EXTS_MD, pular=_DIRS_PULADOS)
         arquivos, truncado = _candidatos(list(varredura.arquivos), ctx.config)
+        # FIFO, link e especial na varredura viram recusa (nao somem em silencio)
+        sem_git_recusados = list(varredura.recusados)
 
     out = []
     grandes = []
-    recusados = []
+    recusados = list(sem_git_recusados)
     with raiz:
         for rel in arquivos:
             if alvo and os.path.abspath(os.path.join(wt, rel.replace("/", os.sep))) == alvo:
