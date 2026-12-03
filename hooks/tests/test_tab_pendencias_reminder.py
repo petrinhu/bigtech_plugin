@@ -1,6 +1,5 @@
 import json
 import os
-import subprocess
 import sys
 import threading
 
@@ -203,16 +202,13 @@ def test_staleness_symlink_para_fora_nao_e_lido(tmp_path):
         fora.unlink()
 
 
-# --- ALTA da revisao 2314 pre (review_2314_pre.txt, I-1): o hook de topo nao pode
-# travar o processo quando .tab-staleness.json e FIFO. Ponta a ponta: o processo
-# real do hook, com limite de tempo; sem a correcao ele nao termina (TimeoutExpired).
-
-HOOK_TOPO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "tab_pendencias_reminder.py")
-
+# --- ALTA da revisao 2314 pre (review_2314_pre.txt, I-1): o caminho UserPromptSubmit
+# nao pode travar quando .tab-staleness.json e FIFO. Em processo, com limite de tempo
+# (sem subprocess: o guard de processos da suite exige lista propria para isso).
+# Sem a correcao, avaliar_userprompt nao retorna e a thread fica viva.
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem mkfifo nesta plataforma (Windows)")
-def test_userprompt_com_fifo_no_staleness_nao_trava_o_processo(tmp_path, estado):
+def test_userprompt_com_fifo_no_staleness_nao_trava(tmp_path, estado):
     git_init_isolado(tmp_path)
     (tmp_path / "TODO.md").write_text("# x\n", encoding="utf-8")
     (tmp_path / ".bigtech-porte").write_text("", encoding="utf-8")
@@ -222,8 +218,18 @@ def test_userprompt_com_fifo_no_staleness_nao_trava_o_processo(tmp_path, estado)
     estado.mkdir(mode=0o700)
     (estado / "claude-tab-sess-fifo-e2e.json").write_text(
         json.dumps({"start": 1, "avisado": False}), encoding="utf-8")
-    entrada = json.dumps({"hook_event_name": "UserPromptSubmit",
-                          "cwd": str(tmp_path), "session_id": "fifo-e2e", "prompt": "oi"})
-    r = subprocess.run([sys.executable, HOOK_TOPO], input=entrada, capture_output=True,
-                       text=True, timeout=10)  # TimeoutExpired = o hook travou
-    assert r.returncode == 0, r.stderr
+    data = {"hook_event_name": "UserPromptSubmit", "cwd": str(tmp_path),
+            "session_id": "fifo-e2e", "prompt": "oi"}
+    saida = {}
+
+    def alvo():
+        try:
+            saida["msg"] = t.avaliar_userprompt(data, 1.0)
+        except Exception as exc:  # o teste registra qualquer falha
+            saida["erro"] = exc
+
+    th = threading.Thread(target=alvo, daemon=True)
+    th.start()
+    th.join(timeout=5)
+    assert not th.is_alive(), "hook travou no .tab-staleness.json FIFO (UserPromptSubmit)"
+    assert "erro" not in saida, saida
