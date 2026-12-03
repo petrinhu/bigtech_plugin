@@ -132,13 +132,20 @@ def test_apply_troca_o_todo_inteiro_sem_temporario_e_sem_leitor_ver_meio(tmp_pat
         thread.join()
 
     depois = todo.read_bytes()
+    assert leituras, "o leitor concorrente nao leu nada"
+    parciais = [leitura for leitura in leituras if leitura not in (antes, depois)]
+    assert not parciais, f"leitor viu {len(parciais)} leitura(s) pela metade"
+    if os.name == "nt" and rc != 0:
+        # No NT o open() do CPython nao pede FILE_SHARE_DELETE: o leitor concorrente segura o
+        # TODO, o os.replace esgota o retry e a recusa e aceita. A falha tem de ser segura:
+        # TODO intacto, conteudo velho inteiro, nenhum temporario.
+        assert depois == antes, "falha no NT deixou o TODO alterado"
+        assert sorted(os.listdir(raiz)) == nomes_antes, "falha no NT deixou temporario"
+        return
     assert rc == 0 and applied
     assert _linha_v12(depois) != _linha_v12(antes), "o TODO.md deve ter o conteudo novo"
     assert os.stat(todo).st_ino != ino_antes, "a troca deve dar inode novo (troca, nao escrita)"
     assert sorted(os.listdir(raiz)) == nomes_antes, "nenhum temporario pode sobrar na pasta"
-    assert leituras, "o leitor concorrente nao leu nada"
-    parciais = [leitura for leitura in leituras if leitura not in (antes, depois)]
-    assert not parciais, f"leitor viu {len(parciais)} leitura(s) pela metade"
 
 
 def test_falha_na_troca_deixa_todo_intacto_e_sem_tmp(tmp_path, monkeypatch):
