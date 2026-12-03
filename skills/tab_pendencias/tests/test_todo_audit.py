@@ -876,3 +876,16 @@ def test_chk00_nao_existe_mais_no_registro_de_producao():
     exemplo de AUDIT-ENG; com os checks reais (CHK-01..11) ja registrados,
     ele so somava ruido a qualquer auditoria real."""
     assert not any(c.id == "CHK-00" for c in A.CHECKS)
+
+
+def test_ini_link_para_fora_e_recusado(tmp_path):
+    """SEC-ES1: `.tab_pendencias.ini` que e link para arquivo de fora nao e lido: Recusa.
+    A config de fora nunca vira perfil."""
+    import es_confinada as es
+
+    root, _ = _repo(tmp_path)
+    fora = tmp_path.parent / "fora_audit_ini.ini"
+    fora.write_text("[profile]\nname = casa\n", encoding="utf-8")
+    os.symlink(str(fora), str(root / ".tab_pendencias.ini"))
+    with pytest.raises(es.Recusa):
+        A.load_config(str(root))
