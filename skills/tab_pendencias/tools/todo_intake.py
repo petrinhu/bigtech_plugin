@@ -450,7 +450,14 @@ def _working_tree_dirty(todo_path: str) -> tuple[bool, str | None]:
             "nao e um repositorio git resolvivel -- --apply exige git "
             "para provar a working tree limpa antes de escrever"
         )
-    rel = os.path.relpath(abs_todo, root)
+    # O TODO tem de estar DENTRO do repo resolvido. Sem isto, o fallback pelo
+    # cwd checava a arvore de outro repo (e relpath entre volumes lancava).
+    try:
+        rel = os.path.relpath(abs_todo, root)
+    except ValueError:
+        return True, "TODO fora do repositorio git resolvido (outro volume)"
+    if rel.startswith(os.pardir) or os.path.isabs(rel):
+        return True, "TODO fora do repositorio git resolvido -- --apply exige git do proprio TODO"
     try:
         sujo, motivo = git_cru.arquivo_sujo(root, rel)
     except Exception as exc:

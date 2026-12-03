@@ -385,3 +385,15 @@ def test_arvore_do_head_rejeita_pai_e_absoluto(monkeypatch):
     monkeypatch.setattr(git_cru, "git_cru", falso)
     with pytest.raises(git_cru.GitCruErro):
         git_cru.entradas_head("/qualquer")
+
+
+def test_intake_nao_checa_repo_do_cwd_quando_o_todo_e_de_outro(tmp_path, monkeypatch):
+    """Fallback pelo cwd: um repo LIMPO no cwd nao pode provar a arvore de um
+    TODO que esta em repo nao verificavel. Antes: checava o repo errado (e,
+    entre volumes, lancava ValueError no relpath)."""
+    todo_repo = _repo_reftable(tmp_path / "todo", com_travessao=False)
+    cwd_repo = _repo(tmp_path / "limpo")
+    monkeypatch.chdir(cwd_repo)
+    import todo_intake
+    sujo, _motivo = todo_intake._working_tree_dirty(str(todo_repo / "TODO.md"))
+    assert sujo is True

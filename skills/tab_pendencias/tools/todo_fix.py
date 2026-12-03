@@ -352,7 +352,10 @@ def _working_tree_status(root, todo_path):
     # máquina, o que não é uma fronteira que este código deva policiar.
     # Diferente de `todo_audit.py` (`--output`/`--todo` recebem caminho
     # arbitrário do chamador), aqui não há superfície de ataque a fechar.
-    rel = os.path.relpath(os.path.abspath(todo_path), rr)
+    try:
+        rel = os.path.relpath(os.path.abspath(todo_path), rr)
+    except ValueError:
+        return True, "TODO fora do repositorio git resolvido (outro volume)"
     try:
         sujo, motivo = git_cru.arquivo_sujo(rr, rel)
     except Exception as exc:
