@@ -719,6 +719,10 @@ def main(argv):
     except es.Recusa as exc:
         print(f"TODO/config recusado: {exc.mensagem()}", file=sys.stderr)
         return 1
+    except git_cru.GitCruErro:
+        # SEC-ES1-RES: o mesmo texto e rc do caminho sem --todo (linha limpa, nao traceback).
+        print(L.motivo_sem_repo(root))
+        return 1
 
     print(result.report_text)
     if args.output:

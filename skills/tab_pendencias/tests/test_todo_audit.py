@@ -915,3 +915,33 @@ def test_output_hard_link_para_o_todo_e_recusado_sem_tocar_o_todo(tmp_path):
     assert todo.stat().st_ino == ino, "o inode do TODO.md mudou"
     assert alias.read_bytes() == antes, "o alias foi escrito"
     assert todo.stat().st_nlink == 2
+
+
+def test_todo_em_repo_nao_verificavel_sai_como_sem_todo(tmp_path):
+    """SEC-ES1-RES (achado de conferencia): --todo num repo que nao se verifica
+    (.git link) saia com traceback de GitCruErro. Tem que sair com a mesma linha
+    limpa e o mesmo rc do caminho sem --todo (cwd no repo)."""
+    import subprocess
+    import sys
+    if not hasattr(os, "symlink"):
+        pytest.skip("sem symlink nesta plataforma")
+    real = tmp_path / "real"
+    real.mkdir()
+    subprocess.run(["git", "init", "-q", str(real)], check=True)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "TODO.md").write_text("# TODO\n", encoding="utf-8")
+    try:
+        os.symlink(real / ".git", repo / ".git", target_is_directory=True)
+    except OSError:
+        pytest.skip("symlink indisponivel (sem privilegio no Windows)")
+    from tab_helpers import ENV_GIT_TESTE
+    script = AUDIT
+    sem = subprocess.run([sys.executable, script], cwd=str(repo),
+                         capture_output=True, text=True, env=ENV_GIT_TESTE)
+    com = subprocess.run([sys.executable, script, "--todo", str(repo / "TODO.md")],
+                         cwd=str(tmp_path), capture_output=True, text=True,
+                         env=ENV_GIT_TESTE)
+    assert "Traceback" not in com.stderr, com.stderr
+    assert com.returncode == sem.returncode == 1
+    assert com.stdout == sem.stdout, (com.stdout, sem.stdout)

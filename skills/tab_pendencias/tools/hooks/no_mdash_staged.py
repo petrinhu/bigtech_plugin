@@ -28,9 +28,10 @@ Contrato de saida:
   - exit 1: em-dash/en-dash encontrado em algum candidato, OU a analise
     de algum candidato falhou (git show quebrou) -- ambos contam como
     reprovacao, nunca sucesso silencioso.
-  - exit 0 com aviso em stderr: SO quando o ambiente nao tem git, ou nao
-    esta dentro de um repositorio git. Fail-open documentado, nunca
-    fail-open em silencio.
+  - exit 0 com aviso em stderr: SO quando o cwd nao esta dentro de um
+    repositorio git (nada a varrer). Fail-open documentado, nunca silencioso.
+  - exit 1 com motivo em stderr: quando o git nao pode ser resolvido por caminho
+    absoluto no PATH (B-2, fail-secure). Sem git o gate recusa, nao libera.
   - exit 1 com aviso em stderr: quando o no_mdash.py de referencia nao
     existe no disco (fail-closed). O aviso diz qual caminho procurou.
 
