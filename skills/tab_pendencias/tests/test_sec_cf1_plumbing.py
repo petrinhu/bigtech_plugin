@@ -779,11 +779,41 @@ def _alternates(b, *alvos):
         "".join(str(a) + "\n" for a in alvos).encode("utf-8"))
 
 
+_LINKS = []  # links e junctions criados pelos testes; desfeitos no teardown
+
+
+@pytest.fixture(autouse=True)
+def _desfaz_links_do_teste():
+    """Remove link/junction ANTES do rmtree do pytest. Junction (Windows) sai
+    com rmdir, que remove o ponto de montagem sem descer no alvo."""
+    yield
+    while _LINKS:
+        p = str(_LINKS.pop())
+        if not os.path.lexists(p):
+            continue
+        try:
+            os.unlink(p)
+        except OSError:
+            try:
+                os.rmdir(p)
+            except OSError:
+                pass
+
+
+def _remove_arvore(caminho):
+    """rmtree que tira o somente-leitura do git (no Windows os objetos sao 0444)."""
+    def forca(func, alvo, _exc):
+        os.chmod(alvo, stat.S_IWRITE)
+        func(alvo)
+    shutil.rmtree(str(caminho), onerror=forca)
+
+
 def _symlink(alvo, link):
     try:
-        os.symlink(str(alvo), str(link))
+        os.symlink(str(alvo), str(link), target_is_directory=os.path.isdir(str(alvo)))
     except OSError as exc:
         pytest.skip(f"symlink indisponivel neste runner: {exc}")
+    _LINKS.append(link)
 
 
 def _recusa_loja(fn, *args, **kw):
@@ -849,7 +879,7 @@ def _loja_hostil(tmp_path, caso):
     objs_a = a / ".git" / "objects"
     objs_b = b / ".git" / "objects"
     if caso == "objects_symlink":
-        shutil.rmtree(objs_b)
+        _remove_arvore(objs_b)
         _symlink(objs_a, objs_b)
     elif caso == "objeto_solto_symlink":
         pasta = objs_b / sha[:2]
@@ -966,12 +996,14 @@ def test_junction_em_objects_recusa(tmp_path):
     a = _repo_segredo(tmp_path / "a")
     sha = _git(a, "rev-parse", "HEAD").strip()
     b = _repo_b(tmp_path / "b")
-    shutil.rmtree(b / ".git" / "objects")
+    _remove_arvore(b / ".git" / "objects")
+    junction = b / ".git" / "objects"
     try:
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(b / ".git" / "objects"),
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(junction),
                         str(a / ".git" / "objects")], check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError) as exc:
         pytest.skip(f"mklink /J indisponivel neste runner: {exc}")
+    _LINKS.append(junction)
     _recusa_loja(git_cru.mensagem_commit, str(b), rev=sha)
 
 
