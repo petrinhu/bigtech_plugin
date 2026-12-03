@@ -323,8 +323,8 @@ def redact_secrets(text):
 # escrita atomica
 # ---------------------------------------------------------------------------
 
-# Retry do os.replace (Windows, so PermissionError): helper unico em
-# diretorio_seguro.replace_com_retry (RACE-WR1), usado por todos os gravadores.
+# Escrita pela porta es_confinada (es.garantir_pasta / es.substituir): o retry do
+# Windows (PermissionError do rename) vive no modulo da porta, nao aqui.
 
 
 def _registro_em_bytes(record):
