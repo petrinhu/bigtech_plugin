@@ -302,11 +302,24 @@ def _ler_texto(raiz, rel: str) -> str | None:
     return es.ler_texto(raiz, rel, teto=TETO_TODO)
 
 
-def escrever_atomico(raiz, rel: str, novo_texto: str) -> None:
+def _escrever_pela_raiz(raiz, rel: str, novo_texto: str) -> None:
     """Substitui o TODO por `novo_texto` com es.substituir: temporario no mesmo
     descritor, fsync, releitura de conferencia e rename. Falha em qualquer passo
-    deixa o arquivo real intocado; link no lugar e trocado, nunca seguido."""
+    deixa o arquivo real intocado; link no lugar e trocado, nunca seguido.
+    Recusa propaga (o main a trata)."""
     es.substituir(raiz, rel, novo_texto.encode("utf-8"), conferir=True)
+
+
+def escrever_atomico(path: str, novo_texto: str) -> tuple[bool, str | None]:
+    """Contrato de sempre, usado por todo_sync: (ok, motivo). A escrita passa pela
+    raiz do TODO (SEC-ES1); recusa vira (False, motivo) e nunca e seguida."""
+    try:
+        raiz, rel = L.raiz_do_todo(path)
+        with raiz:
+            _escrever_pela_raiz(raiz, rel, novo_texto)
+    except es.Recusa as exc:
+        return False, f"falha de I/O: {exc.mensagem()}"
+    return True, None
 
 
 # ---------------------------------------------------------------------------
@@ -421,7 +434,7 @@ def _executa(raiz, rel: str, path: str, args) -> int:
     if not mudou:
         print("ja esta na ordem canonica -- nada a fazer.")
         return 0
-    escrever_atomico(raiz, rel, novo)
+    _escrever_pela_raiz(raiz, rel, novo)
     print("migrado: INBOX movida para antes da tabela; arquivo termina na "
           "tabela.")
     return 0
