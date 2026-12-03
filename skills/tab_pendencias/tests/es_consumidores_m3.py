@@ -11,6 +11,7 @@ seguem como xfail ate a migracao do git_cru (bloqueada, ver relatorio).
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -272,10 +273,42 @@ def _cenario_git_cru_sombra(caixa):
     assert out.startswith("NAOVERIF:"), out
 
 
+def _cenario_git_cru_entradas(caixa):
+    # C1: repo normal (objects/ pasta real, sem grafts): entradas verificam.
+    r = _repo(caixa, "c1")
+    assert _indice(r).startswith("OK:"), _indice(r)
+
+    # A1: objects/ e link para pasta de fora: nao verificavel (CVE-2024-32021).
+    fora = os.path.join(caixa, "fora-objs")
+    os.mkdir(fora)
+    r = _repo(caixa, "link-objs")
+    gd = os.path.join(r, ".git")
+    shutil.rmtree(os.path.join(gd, "objects"))
+    os.symlink(fora, os.path.join(gd, "objects"))
+    out = _indice(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # A2: info/grafts presente (mesmo vazio): nao verificavel, nunca aberto.
+    r = _repo(caixa, "grafts")
+    gd = os.path.join(r, ".git")
+    os.makedirs(os.path.join(gd, "info"), exist_ok=True)
+    with open(os.path.join(gd, "info", "grafts"), "w", encoding="utf-8") as fh:
+        fh.write("")
+    out = _indice(r)
+    assert out.startswith("NAOVERIF:"), out
+
+    # A3: objects/ ausente: nunca vira varredura vazia (fail-open).
+    r = _repo(caixa, "sem-objects")
+    shutil.rmtree(os.path.join(r, ".git", "objects"))
+    out = _indice(r)
+    assert out.startswith("NAOVERIF:"), out
+
+
 CENARIOS = {
     "chk21": _cenario_chk21,
     "no_mdash": _cenario_no_mdash,
     "no_mdash_staged": _cenario_no_mdash_staged,
     "git_cru_descoberta": _cenario_git_cru_descoberta,
     "git_cru_sombra": _cenario_git_cru_sombra,
+    "git_cru_entradas": _cenario_git_cru_entradas,
 }
