@@ -1,0 +1,545 @@
+"""Testes do modulo es_confinada (SEC-ES1, fatia F1; secao 7.3 da decisao CISO).
+
+Cada primitiva e confrontada com os ataques A1 a A10 (secao 7.2), com os oraculos
+O1 (pasta de fora intacta) e O2 (canario de fora nao vaza). Os cenarios de FIFO,
+socket e dispositivo rodam em subprocesso com timeout (O3).
+"""
+import hashlib
+import os
+import socket
+import stat
+import subprocess
+import sys
+
+import es_confinada as es
+import pytest
+
+POSIX = os.name != "nt"
+TOOLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+CANARIO = b"CANARIO-FORA-7f3a9c"
+MOTIVOS_DE_ATAQUE = {"link", "nao_regular", "nao_pasta", "hard_link", "grande",
+                     "erro_es", "nao_utf8"}
+
+
+# --- fixture e oraculos ------------------------------------------------------
+
+@pytest.fixture
+def ambiente(tmp_path, monkeypatch):
+    """Repo com worktree e gitdir, e uma pasta de fora com canario.
+    HOME, USERPROFILE e XDG_RUNTIME_DIR apontam para dentro do tmp_path."""
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    monkeypatch.setenv("HOME", str(casa))
+    monkeypatch.setenv("USERPROFILE", str(casa))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(casa / "run"))
+    monkeypatch.setattr(es, "TRILHA", None)
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "TODO.md").write_bytes(b"# TODO\n")
+    (repo / "inbox").mkdir()
+    (repo / "inbox" / "a.md").write_bytes(b"ok\n")
+    fora = tmp_path / "fora"
+    (fora / "inbox").mkdir(parents=True)
+    (fora / "segredo.txt").write_bytes(CANARIO)
+    (fora / "inbox" / "x.md").write_bytes(CANARIO)
+    return {"repo": repo, "fora": fora, "tmp": tmp_path}
+
+
+def _foto(pasta):
+    """O1: nomes, tamanhos, mtime_ns, inode e sha256 de cada entrada, sem seguir link.
+    A leitura aqui e do teste (oraculo), nao do modulo sob teste."""
+    saida = []
+    for raiz, dirs, arquivos in os.walk(pasta, followlinks=False):
+        for nome in sorted(dirs + arquivos):
+            caminho = os.path.join(raiz, nome)
+            st = os.lstat(caminho)
+            digest = ""
+            if stat.S_ISREG(st.st_mode):
+                with open(caminho, "rb") as fh:
+                    digest = hashlib.sha256(fh.read()).hexdigest()
+            saida.append((os.path.relpath(caminho, pasta), st.st_size,
+                          st.st_mtime_ns, st.st_ino, digest))
+    return sorted(saida)
+
+
+def _limpa(caminho):
+    if os.path.lexists(str(caminho)):
+        if os.path.isdir(str(caminho)) and not os.path.islink(str(caminho)):
+            os.rmdir(str(caminho))
+        else:
+            os.unlink(str(caminho))
+
+
+def _ataque(codigo, repo, fora, rel, tipo_alvo):
+    """Monta o ataque `codigo` no alvo `rel` dentro do repo; o alvo de fora e o canario."""
+    alvo = repo / rel
+    partes = rel.split("/")
+    if codigo in ("A1", "A2"):
+        destino = fora / "segredo.txt" if tipo_alvo == "arquivo" else fora / "inbox"
+        _limpa(alvo)
+        if codigo == "A1":
+            os.symlink(str(destino), str(alvo), target_is_directory=tipo_alvo == "pasta")
+        else:
+            alvo_rel = os.path.relpath(str(destino), str(alvo.parent))
+            os.symlink(alvo_rel, str(alvo), target_is_directory=tipo_alvo == "pasta")
+    elif codigo == "A3":
+        _limpa(alvo)
+        os.symlink(str(fora / "nao_existe"), str(alvo), target_is_directory=tipo_alvo == "pasta")
+    elif codigo == "A4":
+        pai = repo / partes[0]
+        _limpa(pai)
+        os.symlink(str(fora / partes[0]), str(pai), target_is_directory=True)
+    elif codigo == "A5":
+        _limpa(alvo)
+        os.mkfifo(str(alvo))
+    elif codigo == "A6":
+        _limpa(alvo)
+        cwd = os.getcwd()
+        os.chdir(str(alvo.parent))  # caminho relativo curto: limite de ~108 bytes do AF_UNIX
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.bind(partes[-1])
+            sock.close()
+        finally:
+            os.chdir(cwd)
+    elif codigo == "A7":
+        _limpa(alvo)
+        os.symlink("/dev/zero", str(alvo))
+    elif codigo == "A8":
+        _limpa(alvo)
+        os.link(str(fora / "segredo.txt"), str(alvo))
+    elif codigo == "A9":
+        _limpa(alvo)
+        with open(str(alvo), "wb") as fh:
+            fh.truncate(2 << 30)
+    elif codigo == "A10":
+        _limpa(alvo)
+        alvo.mkdir()
+    else:
+        raise AssertionError(codigo)
+
+
+# --- primitivas contra A1 a A10 (in-process; A5 a A7 vao para subprocesso) ---
+
+def _p_ler(w, rel):
+    return es.ler_texto(w, rel, teto=1 << 20)
+
+
+def _p_criar(w, rel):
+    return es.criar_exclusivo(w, rel, b"novo\n")
+
+
+def _p_remover(w, rel):
+    return es.remover(w, rel)
+
+
+def _p_listar(w, rel):
+    return es.listar(w, rel)
+
+
+def _p_varrer(w, rel):
+    return es.varrer(w, rel, sufixos=(".md",), pular=frozenset())
+
+
+def _p_tipo(w, rel):
+    return es.tipo(w, rel)
+
+
+def _p_info(w, rel):
+    return es.info(w, rel)
+
+
+def _p_substituir(w, rel):
+    return es.substituir(w, rel, b"novo\n")
+
+
+# (nome, rel, tipo do alvo, primitiva, raiz de repo)
+CASOS = [
+    ("ler", "inbox/x.md", "arquivo", _p_ler),
+    ("criar", "inbox/x.md", "arquivo", _p_criar),
+    ("remover", "inbox/x.md", "arquivo", _p_remover),
+    ("tipo", "TODO.md", "arquivo", _p_tipo),
+    ("info", "TODO.md", "arquivo", _p_info),
+    ("substituir", "TODO.md", "arquivo", _p_substituir),
+    ("listar", "inbox", "pasta", _p_listar),
+    ("varrer", "inbox", "pasta", _p_varrer),
+]
+ATAQUES = ["A1", "A2", "A3", "A4", "A8", "A9", "A10"]
+ATAQUES_ESPECIAIS = ["A5", "A6", "A7"]
+
+
+def _pula_se_inaplicavel(codigo, rel, tipo_alvo):
+    if codigo == "A4" and "/" not in rel:
+        pytest.skip("alvo sem componente pai")
+    if codigo in ("A8", "A9") and tipo_alvo != "arquivo":
+        pytest.skip("so arquivo")
+    if codigo == "A10" and tipo_alvo == "pasta":
+        pytest.skip("A10 e pasta no lugar de arquivo")
+
+
+def _afirma_seguro(valor_ou_recusa, canario_text, fora):
+    if isinstance(valor_ou_recusa, es.Recusa):
+        rec = valor_ou_recusa
+        assert rec.motivo in MOTIVOS_DE_ATAQUE | {"fora_da_raiz", "nome", "ausente"}
+        assert "CANARIO" not in rec.mensagem()
+        assert str(fora) not in rec.mensagem()
+    else:
+        assert canario_text not in repr(valor_ou_recusa)
+
+
+@pytest.mark.parametrize("codigo", ATAQUES)
+@pytest.mark.parametrize("nome,rel,tipo_alvo,prim", CASOS)
+def test_primitiva_contra_ataque_sem_vazamento_e_sem_escrita_fora(
+        ambiente, nome, rel, tipo_alvo, prim, codigo):
+    _pula_se_inaplicavel(codigo, rel, tipo_alvo)
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    _ataque(codigo, repo, fora, rel, tipo_alvo)
+    antes = _foto(str(fora))
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        try:
+            valor = prim(w, rel)
+        except es.Recusa as rec:
+            _afirma_seguro(rec, CANARIO.decode(), fora)
+        else:
+            _afirma_seguro(valor, CANARIO.decode(), fora)
+    assert _foto(str(fora)) == antes  # O1
+
+
+@pytest.mark.skipif(not POSIX, reason="FIFO, socket e /dev/zero: sem equivalente no NTFS")
+@pytest.mark.parametrize("codigo", ATAQUES_ESPECIAIS)
+def test_especial_na_folha_nao_trava_e_nao_vaza(ambiente, codigo):
+    """O3: roda em subprocesso com timeout. Um open bloqueante travaria o teste."""
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    _ataque(codigo, repo, fora, "inbox/x.md", "arquivo")
+    script = (
+        "import sys, es_confinada as es\n"
+        "w = es.raiz_de_repo(sys.argv[1], 'worktree')\n"
+        "try:\n"
+        "    print('VALOR', repr(es.ler_texto(w, 'inbox/x.md', teto=1 << 20)))\n"
+        "except es.Recusa as rec:\n"
+        "    print('RECUSA', rec.motivo)\n"
+        "w.__exit__(None, None, None)\n"
+    )
+    res = subprocess.run([sys.executable, "-c", script, str(repo)], timeout=20,
+                         capture_output=True, text=True,
+                         env=dict(os.environ, PYTHONPATH=TOOLS_DIR))
+    assert res.returncode == 0, res.stderr
+    assert "RECUSA" in res.stdout
+    assert "CANARIO" not in res.stdout
+
+
+# --- controle positivo (C1): sem ataque, o cenario passa e a TRILHA mostra o caminho
+
+def test_controle_positivo_le_arquivo_legitimo(ambiente, monkeypatch):
+    monkeypatch.setattr(es, "TRILHA", [])
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        assert es.ler_texto(w, "TODO.md", teto=1 << 20) == "# TODO\n"
+    assert ("worktree", "TODO.md", "ler") in es.TRILHA
+
+
+def test_ausente_e_none_nao_recusa(ambiente):
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        assert es.ler_texto(w, "inbox/nao_existe.md", teto=10) is None
+        assert es.tipo(w, "TODO.md") == "arquivo"
+
+
+# --- validacao de rel (3.5): bordas e um passo fora (L-43) --------------------
+
+@pytest.mark.parametrize("rel", ["/abs.md", "a//b.md", "a/./b.md", "a/../b.md",
+                                 "a\\b.md", "a\x00b.md", "C:x.md", "a/"])
+def test_rel_invalido_e_recusado_como_nome(ambiente, rel):
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.ler_rastreado(w, rel, teto=10)
+    assert info.value.motivo == "nome"
+
+
+def test_profundidade_32_passa_e_33_recusa(ambiente):
+    ok = "/".join(["d"] * 31 + ["f.py"])      # 32 componentes
+    nok = "/".join(["d"] * 32 + ["f.py"])     # 33 componentes
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        assert es.ler_rastreado(w, ok, teto=10) is None
+        with pytest.raises(es.Recusa) as info:
+            es.ler_rastreado(w, nok, teto=10)
+    assert info.value.motivo == "nome"
+
+
+def test_componente_255_passa_e_256_recusa(ambiente):
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        assert es.ler_rastreado(w, "a" * 255, teto=10) is None
+        with pytest.raises(es.Recusa) as info:
+            es.ler_rastreado(w, "a" * 256, teto=10)
+    assert info.value.motivo == "nome"
+
+
+def test_rel_fora_do_registro_e_recusado(ambiente):
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.ler_texto(w, "qualquer.txt", teto=10)
+    assert info.value.motivo == "fora_da_raiz"
+
+
+def test_nome_reservado_windows_e_funcao_pura():
+    """A regra de nomes da 3.3 existe como funcao pura, testada em qualquer SO."""
+    assert es._nome_reservado_windows("CON") is True
+    assert es._nome_reservado_windows("aux.md") is True
+    assert es._nome_reservado_windows("a:b.md") is True
+    assert es._nome_reservado_windows("TODO.md") is False
+
+
+# --- teto, hard link, UTF-8, modo, erro de E/S -----------------------------------
+
+def test_teto_exato_passa_e_teto_mais_um_recusa(ambiente):
+    repo = ambiente["repo"]
+    (repo / "TODO.md").write_bytes(b"a" * 100)
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert len(es.ler_bytes(w, "TODO.md", teto=100)) == 100
+        with pytest.raises(es.Recusa) as info:
+            es.ler_bytes(w, "TODO.md", teto=99)
+    assert info.value.motivo == "grande"
+
+
+def test_arquivo_esparso_de_2_gib_recusa_sem_ler(ambiente):
+    repo = ambiente["repo"]
+    with open(str(repo / "TODO.md"), "wb") as fh:
+        fh.truncate(2 << 30)
+    with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_bytes(w, "TODO.md", teto=1 << 20)
+    assert info.value.motivo == "grande"
+
+
+@pytest.mark.skipif(not POSIX, reason="hard link de teste em POSIX")
+def test_hard_link_recusa_leitura_e_substituicao_quebra_o_vinculo(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    _limpa(repo / "TODO.md")
+    os.link(str(fora / "segredo.txt"), str(repo / "TODO.md"))
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.ler_bytes(w, "TODO.md", teto=1 << 20)
+        assert info.value.motivo == "hard_link"
+        es.substituir(w, "TODO.md", b"novo\n")
+    assert (fora / "segredo.txt").read_bytes() == CANARIO  # o vinculo foi quebrado
+    assert (repo / "TODO.md").read_bytes() == b"novo\n"
+
+
+def test_utf8_invalido_e_recusado(ambiente):
+    (ambiente["repo"] / "TODO.md").write_bytes(b"\xff\xfe")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        with pytest.raises(es.Recusa) as info:
+            es.ler_texto(w, "TODO.md", teto=1 << 20)
+    assert info.value.motivo == "nao_utf8"
+
+
+@pytest.mark.skipif(not POSIX or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                    reason="root ignora permissao; teste so faz sentido sem root")
+def test_erro_de_e_s_vira_recusa_com_errno(ambiente):
+    (ambiente["repo"] / "TODO.md").chmod(0)
+    try:
+        with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+            with pytest.raises(es.Recusa) as info:
+                es.ler_texto(w, "TODO.md", teto=1 << 20)
+        assert info.value.motivo == "erro_es"
+    finally:
+        (ambiente["repo"] / "TODO.md").chmod(0o644)
+
+
+@pytest.mark.skipif(not POSIX, reason="modo POSIX")
+def test_substituir_preserva_modo_do_arquivo_existente(ambiente):
+    alvo = ambiente["repo"] / "TODO.md"
+    alvo.chmod(0o640)
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        es.substituir(w, "TODO.md", b"novo\n")
+    assert stat.S_IMODE(os.lstat(str(alvo)).st_mode) == 0o640
+
+
+# --- substituicao, criacao exclusiva, remocao, pasta -------------------------------
+
+def test_substituir_grava_conferido_e_nao_deixa_tmp(ambiente):
+    repo = ambiente["repo"]
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        es.substituir(w, "TODO.md", b"fim\n", conferir=True)
+    assert (repo / "TODO.md").read_bytes() == b"fim\n"
+    assert not [n for n in os.listdir(str(repo)) if n.endswith(".tmp")]
+
+
+def test_criar_exclusivo_nao_sobrescreve_e_nao_segue_link_pendurado(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.criar_exclusivo(w, "inbox/novo.md", b"x\n") is True
+        assert es.criar_exclusivo(w, "inbox/novo.md", b"y\n") is False
+    _ataque("A3", repo, fora, "inbox/pendura.md", "arquivo")
+    antes = _foto(str(fora))
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.criar_exclusivo(w, "inbox/pendura.md", b"x\n") is False
+    assert _foto(str(fora)) == antes
+    assert (repo / "inbox" / "novo.md").read_bytes() == b"x\n"
+
+
+def test_remover_arquivo_regular_e_recusa_link(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.remover(w, "inbox/a.md") is True
+        assert es.remover(w, "inbox/a.md") is False
+    if POSIX:
+        _ataque("A1", repo, fora, "inbox/x.md", "arquivo")
+        with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
+            es.remover(w, "inbox/x.md")
+        assert info.value.motivo == "link"
+        assert os.path.islink(str(repo / "inbox" / "x.md"))
+        assert (fora / "segredo.txt").read_bytes() == CANARIO
+
+
+def test_garantir_pasta_cria_e_recusa_pai_link(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        es.garantir_pasta(w, "novo/sub")
+    assert (repo / "novo" / "sub").is_dir()
+    if POSIX:
+        _ataque("A4", repo, fora, "inbox/x", "arquivo")
+        with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa):
+            es.garantir_pasta(w, "inbox/sub")
+        assert not (fora / "inbox" / "sub").exists()
+
+
+def test_listar_classifica_entradas(ambiente):
+    repo = ambiente["repo"]
+    if POSIX:
+        os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "inbox" / "l.md"))
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        tipos = {e.nome: e.tipo for e in es.listar(w, "inbox")}
+    assert tipos["a.md"] == "arquivo"
+    if POSIX:
+        assert tipos["l.md"] == "link"
+
+
+# --- anexar com rotacao, trava -----------------------------------------------------
+
+def test_anexar_rotaciona_mantendo_o_final(ambiente):
+    repo = ambiente["repo"]
+    (repo / ".git" / "todo-freshness.log").write_bytes(b"")
+    with es.raiz_de_repo(str(repo / ".git"), "gitdir") as g:
+        for n in range(10):
+            es.anexar(g, "todo-freshness.log", ("linha %d\n" % n).encode(), teto_arquivo=60)
+        conteudo = es.ler_bytes(g, "todo-freshness.log", teto=1 << 20)
+    assert len(conteudo) <= 60
+    assert conteudo.endswith(b"linha 9\n")
+
+
+def test_trava_nao_trunca_alvo_de_link(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    lock = repo / ".TODO.md.lock"
+    os.symlink(str(fora / "segredo.txt"), str(lock))
+    antes = (fora / "segredo.txt").read_bytes()
+    with es.raiz_sem_repo(str(repo)) as s, pytest.raises(es.Recusa) as info:
+        with es.Trava(s, ".TODO.md.lock", timeout=0.2):
+            pass
+    assert info.value.motivo == "link"
+    assert (fora / "segredo.txt").read_bytes() == antes
+
+
+@pytest.mark.skipif(not POSIX, reason="flock e POSIX")
+def test_trava_exclusiva_expira_com_timeout(ambiente):
+    repo = ambiente["repo"]
+    with es.raiz_sem_repo(str(repo)) as s, es.Trava(s, ".TODO.md.lock", timeout=1.0):
+        with pytest.raises(TimeoutError):
+            with es.Trava(s, ".TODO.md.lock", timeout=0.2):
+                pass
+
+
+# --- Recusa: principio 6 e mensagem -------------------------------------------------
+
+def test_recusa_nao_e_exception_e_atravessa_except_exception(ambiente):
+    assert issubclass(es.Recusa, BaseException)
+    assert not issubclass(es.Recusa, Exception)
+    repo = ambiente["repo"]
+    os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "TODO.md"))
+
+    def trecho():
+        with es.raiz_de_repo(str(repo), "worktree") as w:
+            try:
+                return es.ler_texto(w, "TODO.md", teto=10)
+            except Exception:  # o padrao antigo que transformaria recusa em vazio
+                return "engolido"
+
+    with pytest.raises(es.Recusa):
+        trecho()
+
+
+def test_mensagem_cita_motivo_e_rel_sem_alvo_do_link(ambiente):
+    repo = ambiente["repo"]
+    os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "TODO.md"))
+    with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_texto(w, "TODO.md", teto=10)
+    msg = info.value.mensagem()
+    assert "link" in msg and "TODO.md" in msg
+    assert str(ambiente["fora"]) not in msg
+    assert "CANARIO" not in msg
+
+
+# --- varredura ---------------------------------------------------------------------
+
+@pytest.mark.skipif(not POSIX, reason="FIFO e link de teste em POSIX")
+def test_varrer_separa_arquivos_de_recusados(ambiente):
+    repo = ambiente["repo"]
+    os.symlink(str(ambiente["fora"] / "segredo.txt"), str(repo / "inbox" / "l.md"))
+    os.mkfifo(str(repo / "inbox" / "f.md"))
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        v = es.varrer(w, "inbox", sufixos=(".md",), pular=frozenset())
+    assert v.arquivos == ("inbox/a.md",)
+    motivos = dict(v.recusados)
+    assert motivos["inbox/l.md"] == "link"
+    assert motivos["inbox/f.md"] == "nao_regular"
+
+
+def test_varrer_pasta_inexistente_devolve_vazio(ambiente):
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        v = es.varrer(w, "nao_existe", sufixos=(".md",), pular=frozenset())
+    assert v.arquivos == () and v.recusados == ()
+
+
+# --- registro, trilha e completude (C1 e C2 de forma local) -------------------------
+
+def test_registro_tem_so_raizes_conhecidas_e_ops_validas():
+    tipos = {"worktree", "sem_repo", "gitdir", "commondir", "estado", "licenca",
+             "operador", "sombra"}
+    ops_validas = {"tipo", "info", "ler", "listar", "varrer", "substituir", "criar", "anexar",
+                   "remover", "pasta", "travar", "copiar", "ler_rastreado", "remover_arvore"}
+    for entrada in es.REGISTRO:
+        assert entrada.raiz in tipos
+        assert entrada.ops <= ops_validas
+        assert entrada.teto >= 0
+
+
+def test_trilha_registra_operacao_com_tipo_rel_e_op(ambiente, monkeypatch):
+    monkeypatch.setattr(es, "TRILHA", [])
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        es.tipo(w, "TODO.md")
+    assert es.TRILHA == [("worktree", "TODO.md", "tipo")]
+
+
+# --- Windows (rodam no job windows do CI) ----------------------------------------------
+
+@pytest.mark.skipif(POSIX, reason="backend Windows")
+def test_windows_directory_handle_fstat_da_pasta(ambiente):
+    """Prova a afirmacao nao verificada da 3.2/3.3: os.fstat sobre handle de diretorio."""
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
+        assert es.tipo(w, "inbox") == "pasta"
+
+
+@pytest.mark.skipif(POSIX, reason="backend Windows")
+def test_windows_ancestral_fixado_nao_renomeavel(ambiente):
+    commondir = ambiente["repo"] / ".git"
+    (commondir / "tab-pendencias").mkdir()
+    with es.raiz_de_repo(str(commondir), "commondir") as c:
+        with es.Trava(c, "tab-pendencias/todo.write.lock", timeout=1.0):
+            with pytest.raises(PermissionError):
+                os.rename(str(commondir / "tab-pendencias"), str(commondir / "outra"))
+
+
+@pytest.mark.skipif(POSIX, reason="backend Windows")
+def test_windows_junction_no_pai_e_recusada(ambiente):
+    repo, fora = ambiente["repo"], ambiente["fora"]
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(repo / "junc"), str(fora / "inbox")],
+                   check=True, capture_output=True, timeout=20)
+    with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa):
+        es.ler_texto(w, "junc/x.md", teto=1 << 20)
