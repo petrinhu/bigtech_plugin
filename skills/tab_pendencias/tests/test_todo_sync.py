@@ -1,6 +1,8 @@
 import os
 import subprocess
 
+import pytest
+
 import todo_sync as S
 
 
@@ -169,3 +171,23 @@ def test_range_vazio_nao_cai_no_fallback_de_historico(tmp_path):
     # ref gravada, nada novo desde ela -> janela vazia, nada a propor
     rc, flip, _ = S.run([], root=str(root))
     assert flip == [], f"caiu no fallback e varreu o historico: {flip}"
+
+
+# --- SEC-ES1 achado ALTO 3: todo-sync-ref FIFO nao trava (open bloqueante) ----
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem mkfifo nesta plataforma (Windows)")
+def test_todo_sync_ref_fifo_nao_trava_e_recusa(tmp_path):
+    import threading
+    root, _g, _todo, _base = _repo(tmp_path)
+    os.mkfifo(os.path.join(str(root), ".git", "todo-sync-ref"))
+    saida = {}
+
+    def alvo():
+        saida["r"] = S.run([], root=str(root))  # sem --since: le o ref
+
+    th = threading.Thread(target=alvo, daemon=True)
+    th.start()
+    th.join(timeout=10)
+    assert not th.is_alive(), "todo_sync travou no todo-sync-ref FIFO"
+    rc, _flip, _applied = saida["r"]
+    assert rc == 1, "FIFO no ref tem de ser recusa (rc 1), nao 1a execucao"

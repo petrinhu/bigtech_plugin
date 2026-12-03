@@ -199,3 +199,24 @@ def test_run_intake_apply_waits_on_held_lock(tmp_path):
     assert result.rc == 1
     assert result.error and "todo_lock" in result.error
     assert "#99" not in todo.read_text(encoding="utf-8")
+
+
+# --- SEC-ES1 achado ALTO 1: o lock nao segue link (truncava o alvo de fora) ----
+
+def test_lock_symlink_no_lugar_do_lock_nao_trunca_alvo_de_fora(tmp_path):
+    from tab_helpers import git_init_isolado
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_init_isolado(repo)
+    todo = repo / "TODO.md"
+    todo.write_text("# t\n", encoding="utf-8")
+    lock_dir = repo / ".git" / "tab-pendencias"
+    lock_dir.mkdir()
+    fora = tmp_path / "fora.txt"
+    original = "CONTEUDO-DE-FORA-DO-REPO\n" * 3
+    fora.write_text(original, encoding="utf-8")
+    os.symlink(str(fora), str(lock_dir / "todo.write.lock"))
+    with pytest.raises(LK.TodoLockError):
+        with LK.TodoWriteLock(str(todo), timeout=0.5):
+            pass
+    assert fora.read_text(encoding="utf-8") == original, "alvo de fora foi alterado"

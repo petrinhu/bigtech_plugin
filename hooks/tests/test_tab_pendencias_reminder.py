@@ -156,3 +156,20 @@ def test_save_emitted_avisa_quando_a_troca_falha(tmp_path, monkeypatch, capsys):
     R._save_emitted(str(alvo), {"x"})  # nao levanta (fail-open)
     assert "nao gravado" in capsys.readouterr().err
     assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]
+
+
+# --- SEC-ES1 achado ALTO 4: .tab-staleness.json FIFO nao trava o hook ----------
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem mkfifo nesta plataforma (Windows)")
+def test_staleness_fifo_nao_trava_o_hook(tmp_path):
+    import threading
+    os.mkfifo(os.path.join(str(tmp_path), ".tab-staleness.json"))
+    saida = {}
+
+    def alvo():
+        saida["cfg"] = t.carregar_config(str(tmp_path))
+
+    th = threading.Thread(target=alvo, daemon=True)
+    th.start()
+    th.join(timeout=10)
+    assert not th.is_alive(), "hook travou no .tab-staleness.json FIFO"
