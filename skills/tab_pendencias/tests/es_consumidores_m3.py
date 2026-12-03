@@ -1,0 +1,164 @@
+"""SEC-ES1 M3 (decisao CISO, secao 7.2): cenarios de consumidor das migracoes de
+chk_projeto (chk21), no_mdash e no_mdash_staged.
+
+Cada cenario roda numa caixa de areia (pasta temporaria), tem um controle
+positivo (C1, sem ataque) antes do ataque, executa o consumidor em processo
+filho com timeout (um FIFO travaria o processo de teste) e confere a recusa
+e que o canario de fora nao aparece na saida.
+
+Consumidores de git_cru (git_cru_entradas, git_cru_sombra) NAO estao aqui:
+seguem como xfail ate a migracao do git_cru (bloqueada, ver relatorio).
+"""
+
+import os
+import subprocess
+import sys
+import textwrap
+
+from tab_helpers import ENV_GIT_TESTE
+
+TESTS = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.normpath(os.path.join(TESTS, "..", "tools"))
+HOOKS = os.path.join(TOOLS, "hooks")
+GATE = os.path.join(HOOKS, "no_mdash_staged.py")
+
+CANARIO = "CANARIO-M3-es-7c2e"
+TABELA = ("| ID | Item | Status |\n"
+          "|---|---|---|\n"
+          "| 1 | primeiro | ✅ |\n"
+          "| 2 | segundo | ⏳ |\n")
+TIMEOUT = 20
+
+
+def _git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, env=ENV_GIT_TESTE,
+                   capture_output=True, text=True, check=True, timeout=TIMEOUT)
+
+
+def _repo(caixa, nome):
+    pasta = os.path.join(caixa, nome)
+    os.makedirs(pasta)
+    _git(pasta, "init", "-q")
+    with open(os.path.join(pasta, "base.txt"), "w", encoding="utf-8") as fh:
+        fh.write("base\n")
+    _git(pasta, "add", "base.txt")
+    _git(pasta, "commit", "-qm", "base")
+    return pasta
+
+
+def _filho(codigo, cwd=None, argv=()):
+    """Roda `codigo` (python) em processo filho com timeout. Devolve o CompletedProcess."""
+    return subprocess.run([sys.executable, "-c", codigo, *argv], cwd=cwd,
+                          capture_output=True, text=True, timeout=TIMEOUT)
+
+
+def _chk21_codigo(raiz):
+    return textwrap.dedent(f"""
+        import sys, types
+        sys.path.insert(0, {TOOLS!r})
+        from checks import chk_projeto
+        ctx = types.SimpleNamespace(root={raiz!r}, todo_path=None, config=None)
+        print("\\n".join(a.message for a in chk_projeto.chk21(ctx)))
+    """)
+
+
+def _cenario_chk21(caixa):
+    # C1: tabela regular rastreada gera achado (sem ataque).
+    r = _repo(caixa, "c1")
+    with open(os.path.join(r, "lista.md"), "w", encoding="utf-8") as fh:
+        fh.write(TABELA)
+    _git(r, "add", "lista.md")
+    _git(r, "commit", "-qm", "lista")
+    proc = _filho(_chk21_codigo(r))
+    assert proc.returncode == 0, proc.stderr[-400:]
+    assert "Tabela de checklist" in proc.stdout and "lista.md" in proc.stdout, proc.stdout
+
+    # A5: FIFO rastreado com nome .md: nao trava e vira recusado.
+    r = _repo(caixa, "fifo")
+    with open(os.path.join(r, "lista.md"), "w", encoding="utf-8") as fh:
+        fh.write("base\n")
+    _git(r, "add", "lista.md")
+    _git(r, "commit", "-qm", "lista")
+    os.remove(os.path.join(r, "lista.md"))
+    os.mkfifo(os.path.join(r, "lista.md"))
+    proc = _filho(_chk21_codigo(r))
+    assert proc.returncode == 0, proc.stderr[-400:]
+    assert "recusado" in proc.stdout and "lista.md" in proc.stdout, proc.stdout
+
+    # A1: .md rastreado que e symlink para fora: nada lido de fora, canario ausente.
+    fora = os.path.join(caixa, "fora.md")
+    with open(fora, "w", encoding="utf-8") as fh:
+        fh.write(TABELA + CANARIO + "\n")
+    r = _repo(caixa, "link")
+    os.symlink(fora, os.path.join(r, "doc.md"))
+    _git(r, "add", "doc.md")
+    _git(r, "commit", "-qm", "doc")
+    proc = _filho(_chk21_codigo(r))
+    assert proc.returncode == 0, proc.stderr[-400:]
+    assert not any("Tabela de checklist" in ln and "doc.md" in ln
+                   for ln in proc.stdout.splitlines()), proc.stdout
+    assert CANARIO not in proc.stdout + proc.stderr
+
+
+_OPTIN_CODIGO = textwrap.dedent("""
+    import sys
+    sys.path.insert(0, {hooks!r})
+    sys.path.insert(0, {tools!r})
+    import no_mdash
+    import es_confinada as es
+    try:
+        publico, aviso = no_mdash.carregar_optin(sys.argv[1])
+        print("OK:" + repr(publico))
+    except es.Recusa as exc:
+        print("RECUSA:" + exc.motivo)
+""")
+
+
+def _cenario_no_mdash(caixa):
+    # C1: .no_mdash.json comum e lido.
+    r = _repo(caixa, "c1")
+    with open(os.path.join(r, ".no_mdash.json"), "w", encoding="utf-8") as fh:
+        fh.write('{"publico": ["docs/*"]}')
+    proc = _filho(_OPTIN_CODIGO.format(hooks=HOOKS, tools=TOOLS), argv=(r,))
+    assert proc.stdout.strip() == "OK:['docs/*']", proc.stdout + proc.stderr[-300:]
+
+    # A1: opt-in que e symlink para fora: recusado (link), canario ausente.
+    fora = os.path.join(caixa, "fora.json")
+    with open(fora, "w", encoding="utf-8") as fh:
+        fh.write('{"publico": ["' + CANARIO + '"]}')
+    r = _repo(caixa, "link")
+    os.symlink(fora, os.path.join(r, ".no_mdash.json"))
+    proc = _filho(_OPTIN_CODIGO.format(hooks=HOOKS, tools=TOOLS), argv=(r,))
+    assert proc.stdout.strip() == "RECUSA:link", proc.stdout + proc.stderr[-300:]
+    assert CANARIO not in proc.stdout + proc.stderr
+
+
+def _cenario_no_mdash_staged(caixa):
+    # C1: texto sem travessao, sem opt-in: o gate passa e conta o arquivo.
+    r = _repo(caixa, "c1")
+    with open(os.path.join(r, "public.html"), "w", encoding="utf-8") as fh:
+        fh.write("<p>Passo um.</p>\n")
+    _git(r, "add", "public.html")
+    proc = subprocess.run([sys.executable, GATE], cwd=r, env=ENV_GIT_TESTE,
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    assert proc.returncode == 0, proc.stdout + proc.stderr[-300:]
+    assert "analisados=1" in proc.stdout, proc.stdout
+
+    # A1: opt-in staged que e symlink para fora: o gate BLOQUEIA (rc 1), sem canario.
+    fora = os.path.join(caixa, "fora-gate.json")
+    with open(fora, "w", encoding="utf-8") as fh:
+        fh.write('{"publico": ["' + CANARIO + '"]}')
+    r = _repo(caixa, "link")
+    os.symlink(fora, os.path.join(r, ".no_mdash.json"))
+    _git(r, "add", ".no_mdash.json")
+    proc = subprocess.run([sys.executable, GATE], cwd=r, env=ENV_GIT_TESTE,
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    assert proc.returncode == 1, proc.stdout + proc.stderr[-300:]
+    assert CANARIO not in proc.stdout + proc.stderr
+
+
+CENARIOS = {
+    "chk21": _cenario_chk21,
+    "no_mdash": _cenario_no_mdash,
+    "no_mdash_staged": _cenario_no_mdash_staged,
+}

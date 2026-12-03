@@ -343,13 +343,9 @@ def varrer(raiz=PLUGIN):
 # (release/2.3.14, tip 8a5af2b). Pode so cair. Nenhuma fatia edita isto para subir.
 _PENDENTE = {
     "hooks/tab_pendencias_reminder.py": 22,
-    "skills/tab_pendencias/tools/checks/chk_frescor.py": 1,
-    "skills/tab_pendencias/tools/checks/chk_projeto.py": 5,
     "skills/tab_pendencias/tools/concurrent_inbox.py": 13,
     "skills/tab_pendencias/tools/diretorio_seguro.py": 3,
     "skills/tab_pendencias/tools/git_cru.py": 41,
-    "skills/tab_pendencias/tools/hooks/no_mdash.py": 13,
-    "skills/tab_pendencias/tools/hooks/no_mdash_staged.py": 6,
     "skills/tab_pendencias/tools/hooks/tab_pendencias_reminder.py": 16,
     "skills/tab_pendencias/tools/intake_journal.py": 13,
     "skills/tab_pendencias/tools/session_signals.py": 4,
