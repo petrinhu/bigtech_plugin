@@ -21,7 +21,6 @@ import textwrap
 import types
 
 import pytest
-
 from tab_helpers import ENV_GIT_TESTE
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
@@ -29,10 +28,10 @@ TOOLS = os.path.normpath(os.path.join(TESTS, "..", "tools"))
 NO_MDASH = os.path.join(TOOLS, "hooks", "no_mdash.py")
 sys.path.insert(0, TOOLS)
 
-import es_confinada as es  # noqa: E402
-import git_cru  # noqa: E402
-import todo_lib as L  # noqa: E402
-from checks import chk_projeto  # noqa: E402
+import es_confinada as es
+import git_cru
+import todo_lib as L
+from checks import chk_projeto
 
 CANARIO = "CANARIO-M3-5e1d"
 TABELA = ("| ID | Item | Status |\n"

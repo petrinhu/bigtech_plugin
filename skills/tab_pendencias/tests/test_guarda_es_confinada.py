@@ -345,7 +345,7 @@ _PENDENTE = {
     "hooks/tab_pendencias_reminder.py": 22,
     "skills/tab_pendencias/tools/concurrent_inbox.py": 13,
     "skills/tab_pendencias/tools/diretorio_seguro.py": 3,
-    "skills/tab_pendencias/tools/git_cru.py": 40,
+    "skills/tab_pendencias/tools/git_cru.py": 25,
     "skills/tab_pendencias/tools/hooks/tab_pendencias_reminder.py": 16,
     "skills/tab_pendencias/tools/intake_journal.py": 13,
     "skills/tab_pendencias/tools/session_signals.py": 4,

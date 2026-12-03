@@ -97,8 +97,7 @@ _LIMITE_ENTRADAS_INDICE = 10_000_000  # teto de entradas no parse do index (SEC-
 _LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC-ES1)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
 _ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
-_ALTERNATES_ARQUIVOS = (("objects", "info", "alternates"),
-                        ("objects", "info", "http-alternates"))
+_ALTERNATES_ARQUIVOS = ("objects/info/alternates", "objects/info/http-alternates")
 _HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
 _REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]+$")
 _NOME_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
@@ -107,12 +106,10 @@ _CFG_SECAO_RE = re.compile(
     r'^\[([A-Za-z][A-Za-z0-9-]*)(?: "((?:[^"\\\n]|\\["\\])*)")?\]\s*(?:[#;].*)?$')
 _CFG_CHAVE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$")
 
-_O_DIR = getattr(os, "O_DIRECTORY", 0)
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _O_BINARIO = getattr(os, "O_BINARY", 0)
 # openat por componente so onde o SO oferece (POSIX). Windows: fallback lstat.
-_USA_OPENAT = bool(_O_NOFOLLOW and _O_DIR and os.open in os.supports_dir_fd)
 
 
 class GitCruErro(RuntimeError):
@@ -219,101 +216,46 @@ def _ler_fd(fd, limite):
     return b"".join(pedacos)
 
 
-def _ler_openat(base, partes, limite):
-    """POSIX: cada componente aberto contra o dir_fd anterior, com O_NOFOLLOW.
-    Um symlink em QUALQUER componente falha (ELOOP/ENOTDIR), nao so no final."""
+def _porta_bytes(caminho, tipo, rel, teto):
+    """Bytes de `rel` dentro da raiz `tipo` (gitdir|commondir) pela porta de E/S
+    (SEC-ES1). None se ausente. Recusa da porta vira GitCruErro (nao verificavel):
+    os consumidores nao veem Recusa."""
+    import es_confinada as es
     try:
-        fd = os.open(base, os.O_RDONLY | _O_DIR | _O_NOFOLLOW)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: raiz {type(exc).__name__}") from exc
-    try:
-        for parte in partes[:-1]:
-            try:
-                nfd = os.open(parte, os.O_RDONLY | _O_DIR | _O_NOFOLLOW, dir_fd=fd)
-            except FileNotFoundError:
-                return None
-            except OSError as exc:
-                raise GitCruErro("nao verificavel: componente e symlink ou nao e pasta") \
-                    from exc
-            os.close(fd)
-            fd = nfd
-        try:
-            ffd = os.open(partes[-1], os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK
-                          | _O_BINARIO, dir_fd=fd)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise GitCruErro("nao verificavel: arquivo e symlink ou nao abre") from exc
-        try:
-            st = os.fstat(ffd)
-            if not stat.S_ISREG(st.st_mode):
-                raise GitCruErro("nao verificavel: nao e arquivo regular")
-            if st.st_size > limite:
-                raise GitCruErro("nao verificavel: arquivo grande demais")
-            return _ler_fd(ffd, limite)
-        finally:
-            os.close(ffd)
-    finally:
-        os.close(fd)
+        with es.raiz_de_repo(caminho, tipo) as raiz:
+            return es.ler_bytes(raiz, rel, teto=teto)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
 
 
-def _ler_por_componente(base, partes, limite):
-    """Sem dir_fd (Windows): lstat por componente e conferencia do caminho real
-    (junction e symlink resolvidos por realpath). Mais fraco que openat: o
-    intervalo entre lstat e open e TOCTOU, declarado no relatorio."""
-    raiz = os.path.realpath(base)
-    atual = raiz
-    for parte in partes[:-1]:
-        atual = os.path.join(atual, parte)
-        try:
-            st = os.lstat(atual)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) \
-                or not _dentro(os.path.realpath(atual), raiz):
-            raise GitCruErro("nao verificavel: componente nao e pasta real")
-    caminho = os.path.join(atual, partes[-1])
-    try:
-        st = os.lstat(caminho)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: {type(exc).__name__}") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) \
-            or not _dentro(os.path.realpath(caminho), raiz):
-        raise GitCruErro("nao verificavel: arquivo nao regular ou fora da raiz")
-    if st.st_size > limite:
-        raise GitCruErro("nao verificavel: arquivo grande demais")
-    fd = os.open(caminho, os.O_RDONLY | _O_BINARIO)
-    try:
-        return _ler_fd(fd, limite)
-    finally:
-        os.close(fd)
-
-
-def _ler_confinado(base, partes, limite):
-    """Bytes de base/partes..., ou None se nao existe. `base` deve ser caminho
-    real. GitCruErro se algum componente for symlink, o arquivo nao for regular
-    ou passar do teto."""
-    if not partes or any(p in ("", ".", "..") for p in partes):
-        raise GitCruErro("nao verificavel: caminho interno invalido")
-    if _USA_OPENAT:
-        return _ler_openat(base, partes, limite)
-    return _ler_por_componente(base, partes, limite)
-
-
-def _ler_texto(base, partes, limite):
-    dados = _ler_confinado(base, partes, limite)
+def _porta_texto(caminho, tipo, rel, teto):
+    dados = _porta_bytes(caminho, tipo, rel, teto)
     if dados is None:
         return None
     try:
         return dados.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise GitCruErro("nao verificavel: arquivo nao-texto") from exc
+
+
+def _porta_tipo(caminho, tipo, rel):
+    """'ausente', 'arquivo', 'pasta', 'link' ou 'especial' pela porta. Recusa = erro."""
+    import es_confinada as es
+    try:
+        with es.raiz_de_repo(caminho, tipo) as raiz:
+            return es.tipo(raiz, rel)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
+
+
+def _porta_dono(caminho, tipo):
+    """Abre a raiz pela porta, que exige o dono do processo em gitdir/commondir."""
+    import es_confinada as es
+    try:
+        with es.raiz_de_repo(caminho, tipo):
+            pass
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: {exc.motivo}") from exc
 
 
 def _hex_ok(valor, fmt):
@@ -328,7 +270,7 @@ def _validar_refname(nome):
 
 
 def _packed(repo, nome):
-    texto = _ler_texto(repo.common, ["packed-refs"], _LIMITE_PACKED)
+    texto = _porta_texto(repo.common, "commondir", "packed-refs", _LIMITE_PACKED)
     if texto is None:
         return None
     for linha in texto.split("\n"):
@@ -352,11 +294,10 @@ def _ref_resolve(repo, nome, prof=0):
     if prof > 5:
         raise GitCruErro("nao verificavel: cadeia de symref longa")
     if nome == "HEAD":
-        base, partes = repo.gd, ["HEAD"]
+        solto = _porta_texto(repo.gd, "gitdir", "HEAD", _LIMITE_REF)
     else:
         _validar_refname(nome)
-        base, partes = repo.common, nome.split("/")
-    solto = _ler_texto(base, partes, _LIMITE_REF)
+        solto = _porta_texto(repo.common, "commondir", nome, _LIMITE_REF)
     if solto is not None:
         valor = solto.strip()
         if valor.startswith("ref: "):
@@ -439,7 +380,7 @@ def _formato_e_extensoes(common):
     GitCruErro (nao verificavel)."""
     if os.path.lexists(os.path.join(common, "reftable")):
         raise GitCruErro("nao verificavel: refs em reftable (formato que o gate nao le)")
-    texto = _ler_texto(common, ["config"], _LIMITE_CONFIG) or ""
+    texto = _porta_texto(common, "commondir", "config", _LIMITE_CONFIG) or ""
     fmt, versao, vistos = "sha1", "0", set()
     for nome, valor in _nomes_chaves_config(texto):
         if nome.startswith("extensions."):
@@ -545,28 +486,22 @@ def _achar_repo(start):
         d = pai
 
 
-def _mesmo_dono(caminho):
-    """POSIX: dono do caminho == usuario atual. Windows sem st_uid: a
-    contencao por caminho ja foi exigida antes (ver _repo)."""
-    if not hasattr(os, "getuid"):
-        return True
-    return os.stat(caminho).st_uid == os.getuid()
-
-
 def _eh_worktree_ligado(gd, common, ponto):
     """gd = <common>/worktrees/<id>, back-link <gd>/gitdir aponta para este
     `.git`, e (POSIX) dono do usuario. Modelo do git para worktrees."""
     pai = os.path.dirname(gd)
     if os.path.basename(pai) != "worktrees" or not _mesmo(os.path.dirname(pai), common):
         return False
-    back = _ler_texto(gd, ["gitdir"], _LIMITE_REF)
+    back = _porta_texto(gd, "gitdir", "gitdir", _LIMITE_REF)
     if back is None:
         return False
     back = back.strip()
     alvo = os.path.realpath(back if os.path.isabs(back) else os.path.join(gd, back))
     if not _mesmo(alvo, os.path.realpath(ponto)):
         return False
-    return _mesmo_dono(gd) and _mesmo_dono(common)
+    _porta_dono(gd, "gitdir")
+    _porta_dono(common, "commondir")
+    return True
 
 
 def _eh_submodulo(gd, common, wt):
@@ -581,7 +516,7 @@ def _eh_submodulo(gd, common, wt):
         if os.path.basename(os.path.dirname(atual)) != "modules":
             return False
         atual = os.path.dirname(os.path.dirname(atual))
-    cfg = _ler_texto(gd, ["config"], _LIMITE_CONFIG)
+    cfg = _porta_texto(gd, "commondir", "config", _LIMITE_CONFIG)
     if cfg is None:
         return False
     valores = [v for n, v in _nomes_chaves_config(cfg) if n == "core.worktree"]
@@ -591,7 +526,9 @@ def _eh_submodulo(gd, common, wt):
     alvo = os.path.realpath(cw if os.path.isabs(cw) else os.path.join(gd, cw))
     if not _mesmo(alvo, wt):
         return False
-    return _mesmo_dono(gd) and _mesmo_dono(atual)
+    _porta_dono(gd, "commondir")
+    _porta_dono(atual, "gitdir")
+    return True
 
 
 def _reparse(st):
@@ -642,8 +579,8 @@ def _loja_confinada(common):
         raise GitCruErro(f"nao verificavel: objects/ ausente ou ilegivel ({type(exc).__name__})") from exc
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or _reparse(st):
         raise GitCruErro("nao verificavel: objects/ nao e pasta real")
-    for partes in _ALTERNATES_ARQUIVOS:
-        if os.path.lexists(os.path.join(common, *partes)):
+    for rel in _ALTERNATES_ARQUIVOS:
+        if _porta_tipo(common, "commondir", rel) != "ausente":
             raise GitCruErro("nao verificavel: objetos fora do repo (objects/info/alternates "
                              "ou http-alternates); rode `git repack -a -d` e remova o arquivo")
     _varre_objetos(obj, 0, [0])
@@ -908,7 +845,7 @@ def _repo(cwd):
     wt_real = os.path.realpath(wt)
     gd_real = os.path.realpath(gd_bruto)
     common = gd_real
-    rel = _ler_texto(gd_real, ["commondir"], _LIMITE_GITFILE)
+    rel = _porta_texto(gd_real, "gitdir", "commondir", _LIMITE_GITFILE)
     if rel is not None:
         rel = rel.strip()
         common = os.path.realpath(rel if os.path.isabs(rel)
@@ -938,7 +875,7 @@ def _ler_shallow(repo):
     (info/grafts) mudam a historia e nao sao suportados: nao verificavel."""
     if os.path.lexists(os.path.join(repo.common, "info", "grafts")):
         raise GitCruErro("nao verificavel: info/grafts (historia reescrita)")
-    texto = _ler_texto(repo.common, ["shallow"], _LIMITE_PACKED)
+    texto = _porta_texto(repo.common, "commondir", "shallow", _LIMITE_PACKED)
     if texto is None:
         return None
     linhas = [ln for ln in texto.split("\n") if ln]
@@ -1210,10 +1147,12 @@ def arquivo_sujo(root, rel):
     head = entradas_head(root, rel)
     if head.get(rel, (None, None))[1] != oid:
         return True, "mudanca staged (indice differs de HEAD)"
+    import es_confinada as es
     try:
-        dados = _ler_confinado(os.path.realpath(root), rel.split("/"), _LIMITE_ARQUIVO)
-    except GitCruErro as exc:
-        return True, f"arquivo da pasta de trabalho {exc}"
+        with es.raiz_de_repo(os.path.realpath(root), "worktree") as raiz:
+            dados = es.ler_rastreado(raiz, rel, teto=_LIMITE_ARQUIVO)
+    except es.Recusa as exc:
+        return True, f"arquivo da pasta de trabalho nao verificavel: {exc.motivo}"
     if dados is None:
         return True, "arquivo removido da pasta de trabalho"
     algo = hashlib.sha256 if len(oid) == 64 else hashlib.sha1
