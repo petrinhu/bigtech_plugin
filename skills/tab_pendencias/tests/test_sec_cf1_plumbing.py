@@ -314,7 +314,7 @@ def test_sombra_tem_modo_700(tmp_path, monkeypatch):
         criados.append((d, stat.S_IMODE(os.stat(d).st_mode)))
         return d
 
-    monkeypatch.setattr(git_cru.tempfile, "mkdtemp", mk)
+    monkeypatch.setattr(tempfile, "mkdtemp", mk)  # a sombra e criada pela porta (CISO 12 a)
     git_cru.staged_vs_head(str(repo))
     assert criados and all(modo == 0o700 for _d, modo in criados)
 

@@ -337,6 +337,7 @@ def test_sombra_nao_sobra_no_disco(tmp_path, monkeypatch):
     _git(repo, "commit", "--allow-empty", "-qm", "base")
     tmp = tmp_path / "tmp"
     tmp.mkdir()
-    monkeypatch.setattr(git_cru.tempfile, "tempdir", str(tmp))
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp))
     git_cru.git_cru(["rev-parse", "HEAD"], cwd=str(repo))
     assert list(tmp.iterdir()) == []

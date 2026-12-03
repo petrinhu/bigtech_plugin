@@ -59,10 +59,7 @@ import contextlib
 import hashlib
 import os
 import re
-import shutil
-import stat
 import subprocess
-import tempfile
 import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -716,15 +713,15 @@ def _analisa_indice(dados, fmt):
     return link.hex()
 
 
-def _escreve_na_sombra(pasta, nome, dados):
-    """Unico ponto de escrita na sombra para index e sharedindex (CISO F3.8: um
-    escritor so, criacao exclusiva "xb")."""
-    with open(os.path.join(pasta, nome), "xb") as fh:
-        fh.write(dados)
-    return os.path.join(pasta, nome)
+def _escreve_na_sombra(raiz, nome, dados):
+    """Unico ponto de escrita na sombra para index e sharedindex (CISO 12 b): criacao
+    exclusiva da porta. Nome ja existente e recusa, nunca sobrescrita."""
+    import es_confinada as es
+    if not es.criar_exclusivo(raiz, nome, dados):
+        raise GitCruErro(f"nao verificavel: copia {nome} ja existe na sombra")
 
 
-def _copia_compartilhado(gd, pasta_destino, hexa, fmt):
+def _copia_compartilhado(gd, raiz_sombra, hexa, fmt):
     """Copia o gitdir/sharedindex.<hex> para a sombra, ao lado da copia do index (e
     onde o git procura, medido). O nome vem do index e so e aceito com hex do
     tamanho do hash; o conteudo tem de hashar para o proprio nome."""
@@ -741,23 +738,23 @@ def _copia_compartilhado(gd, pasta_destino, hexa, fmt):
     if fim <= 0 or dados[fim:] != bytes.fromhex(hexa) \
             or hashlib.new(fmt, dados[:fim]).digest() != dados[fim:]:
         raise erro("invalido (hash divergente)")
-    _escreve_na_sombra(pasta_destino, nome, dados)
+    _escreve_na_sombra(raiz_sombra, nome, dados)
 
 
-def _copia_indice(gd, nome, pasta, fmt):
+def _copia_indice(gd, nome, sombra, fmt):
     """Copia validada do index (gitdir/<nome>) para a pasta-sombra (privada, modo
     700). Os bytes validados pela porta viram a copia que o git le. Com split index
     (extensao link de hash nao zero), o sharedindex vai junto, validado da mesma
     forma. Ausente: devolve o caminho da copia, sem arquivo (repo sem index, como
     antes). Qualquer falha e recusa, nunca fail-open."""
-    destino = os.path.join(pasta, "index")
+    destino = os.path.join(sombra.caminho, "index")
     dados = _ler_validado(gd, nome, _LIMITE_INDICE, _erro_indice)
     if dados is None:
         return destino
     hexa = _analisa_indice(dados, fmt)
-    _escreve_na_sombra(pasta, "index", dados)
+    _escreve_na_sombra(sombra.raiz, "index", dados)
     if hexa is not None:
-        _copia_compartilhado(gd, pasta, hexa, fmt)
+        _copia_compartilhado(gd, sombra.raiz, hexa, fmt)
     return destino
 
 
@@ -812,29 +809,48 @@ def _ler_shallow(repo):
     return "".join(ln + "\n" for ln in linhas)
 
 
+class _Sombra:
+    """Raiz da sombra da porta e o caminho que o GIT_DIR usa (CISO 12 a)."""
+    __slots__ = ("caminho", "raiz")
+
+    def __init__(self, raiz, caminho):
+        self.caminho, self.raiz = caminho, raiz
+
+
+def _criar_na_sombra(raiz, nome, dados):
+    import es_confinada as es
+    if not es.criar_exclusivo(raiz, nome, dados):
+        raise GitCruErro(f"nao verificavel: sombra ja tem {nome}")
+
+
 @contextlib.contextmanager
 def _sombra(fmt, shallow=None):
-    """Pasta-sombra: GIT_DIR temporario com config minimo escrito por nos."""
-    pasta = tempfile.mkdtemp(prefix="git-sombra-")
+    """Pasta-sombra: GIT_DIR privado com config minimo escrito por nos. A raiz e da
+    porta (raiz_sombra); config, HEAD e shallow sao criacao exclusiva; objects e refs
+    sao pastas da porta. Ao sair, a arvore inteira e removida; falha de limpeza nao
+    substitui a excecao original (como o ignore_errors de antes)."""
+    import es_confinada as es
+    raiz = es.raiz_sombra()
     try:
-        os.chmod(pasta, 0o700)
-        os.mkdir(os.path.join(pasta, "objects"))
-        os.mkdir(os.path.join(pasta, "refs"))
-        with open(os.path.join(pasta, "HEAD"), "w", encoding="ascii") as fh:
-            fh.write("ref: refs/heads/sombra\n")
+        _criar_na_sombra(raiz, "HEAD", b"ref: refs/heads/sombra\n")
         if shallow is not None:
-            with open(os.path.join(pasta, "shallow"), "w", encoding="ascii") as fh:
-                fh.write(shallow)
+            _criar_na_sombra(raiz, "shallow", shallow.encode("ascii"))
         if fmt == "sha256":
             cfg = ("[core]\n\trepositoryformatversion = 1\n\tbare = true\n"
                    "[extensions]\n\tobjectformat = sha256\n")
         else:
             cfg = "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-        with open(os.path.join(pasta, "config"), "w", encoding="ascii") as fh:
-            fh.write(cfg)
-        yield pasta
+        _criar_na_sombra(raiz, "config", cfg.encode("ascii"))
+        es.garantir_pasta(raiz, "objects")
+        es.garantir_pasta(raiz, "refs")
+        yield _Sombra(raiz, es.caminho_da_sombra(raiz))
     finally:
-        shutil.rmtree(pasta, ignore_errors=True)
+        try:
+            es.remover_arvore(raiz)
+        except es.Recusa:
+            pass
+        finally:
+            raiz.fechar()
 
 
 def _ambiente(sombra, repo, index):
@@ -925,7 +941,8 @@ def git_cru(args, cwd=None, timeout=15):
         # validacao e a leitura usam o mesmo descritor (sem janela de troca).
         copia = _copia_indice(gd, os.path.basename(index), sombra, fmt)
         argv = ["git", *_flags_neutras(), *traduzidos]
-        rc, out, err = _executa(argv, sombra, _ambiente(sombra, repo, copia), timeout)
+        rc, out, err = _executa(argv, sombra.caminho,
+                                _ambiente(sombra.caminho, repo, copia), timeout)
     if rc != 0:
         msg = err.decode("utf-8", "replace").strip()
         raise GitCruErro(msg or f"git {args[0]} falhou (rc={rc})")
