@@ -40,6 +40,9 @@ def abre_regular(dir_fd, nome, flags):
             recusa(f"{nome} nao e arquivo regular do dono")
         # Arquivo regular nao usa O_NONBLOCK; tira o flag para nao afetar as escritas seguintes.
         fcntl.fcntl(fd, fcntl.F_SETFL, fcntl.fcntl(fd, fcntl.F_GETFL) & ~os.O_NONBLOCK)
+    except OSError as e:
+        os.close(fd)
+        recusa(f"{nome} inacessivel ({e.strerror})")
     except SystemExit:
         os.close(fd)
         raise
