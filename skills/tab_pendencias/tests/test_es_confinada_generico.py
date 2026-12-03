@@ -429,3 +429,20 @@ def test_consumidor_do_registro_tem_cenario(consumidor, tmp_path):
     cenarios = C.carregar_cenarios()
     assert consumidor in cenarios, f"consumidor {consumidor} sem cenario"
     cenarios[consumidor](str(tmp_path))
+
+
+def test_ambiente_do_cenario_poe_estado_dentro_do_perfil(tmp_path):
+    """W1 (secao 6.3, es_confinada._exige_no_perfil): no Windows a base de estado so e
+    aceita dentro do perfil. O cenario precisa montar XDG_RUNTIME_DIR dentro do
+    USERPROFILE da caixa; fora dele o backend recusa com 'modo' e o estado nao existe
+    (falha vista no CI 47116615909, reminder_userprompt, Windows)."""
+    import importlib.util
+    caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "es_consumidores_m1.py")
+    spec = importlib.util.spec_from_file_location("es_consumidores_m1_ambiente", caminho)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with mod._ambiente(str(tmp_path)) as run:
+        perfil = os.path.realpath(os.environ["USERPROFILE"])
+        run_real = os.path.realpath(run)
+        assert os.path.commonpath([run_real, perfil]) == perfil, (
+            f"estado fora do perfil: run={run_real} perfil={perfil}")
