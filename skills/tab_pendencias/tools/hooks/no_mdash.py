@@ -66,8 +66,8 @@ sys.path.insert(0, os.path.normpath(os.path.join(_AQUI, "..")))
 import es_confinada as es  # noqa: E402
 import git_cru  # noqa: E402
 
-EM_DASH = "—"
-EN_DASH = "–"
+EM_DASH = "\u2014"
+EN_DASH = "\u2013"
 
 # Glyph-block markers: a matched pair that delimits character art (not read
 # text). Only the matched pair is removed before counting; an opening without a
@@ -568,9 +568,9 @@ def main() -> int:
     cleaned = strip_urls(sem_glifos)
     bad = []
     if EM_DASH in cleaned:
-        bad.append(f"em-dash (—, U+2014): {cleaned.count(EM_DASH)} occurrence(s)")
+        bad.append(f"em-dash (U+2014): {cleaned.count(EM_DASH)} occurrence(s)")
     if EN_DASH in cleaned:
-        bad.append(f"en-dash (–, U+2013): {cleaned.count(EN_DASH)} occurrence(s)")
+        bad.append(f"en-dash (U+2013): {cleaned.count(EN_DASH)} occurrence(s)")
 
     if not bad:
         return 0
