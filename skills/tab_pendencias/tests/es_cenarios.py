@@ -99,7 +99,7 @@ def _traduz(erro, raiz, rel):
     return Recusa("erro_es", raiz.tipo, rel)
 
 
-def _partes(raiz, rel, pasta=False):
+def _validar_rel(raiz, rel, pasta=False):
     if rel == "" and pasta:
         return []
     if not rel or rel.startswith("/") or "\\" in rel or "\x00" in rel:
@@ -128,7 +128,7 @@ def _abrir_pasta(raiz, partes, rel):
 
 
 def _pai(raiz, rel):
-    partes = _partes(raiz, rel)
+    partes = _validar_rel(raiz, rel)
     pfd = _abrir_pasta(raiz, partes[:-1], rel)
     return pfd, partes[-1]
 
@@ -319,7 +319,7 @@ def remover(raiz, rel):
 def garantir_pasta(raiz, rel, *, modo=0o700):
     _registra(raiz, rel, "pasta")
     fd = os.dup(raiz.fd)
-    for c in _partes(raiz, rel, pasta=True):
+    for c in _validar_rel(raiz, rel, pasta=True):
         try:
             os.mkdir(c, modo, dir_fd=fd)
         except FileExistsError:
@@ -339,7 +339,7 @@ def garantir_pasta(raiz, rel, *, modo=0o700):
 
 def listar(raiz, rel_pasta, *, teto_entradas=10_000):
     _registra(raiz, rel_pasta, "listar")
-    pfd = _abrir_pasta(raiz, _partes(raiz, rel_pasta, pasta=True), rel_pasta)
+    pfd = _abrir_pasta(raiz, _validar_rel(raiz, rel_pasta, pasta=True), rel_pasta)
     if pfd is None:
         return None
     try:
@@ -392,7 +392,7 @@ def varrer(raiz, rel_pasta, *, sufixos, pular=frozenset(), teto_arquivos=50_000,
                 if len(arquivos) > teto_arquivos:
                     raise Recusa("muitos", raiz.tipo, rel_pasta)
 
-    pfd = _abrir_pasta(raiz, _partes(raiz, rel_pasta, pasta=True), rel_pasta)
+    pfd = _abrir_pasta(raiz, _validar_rel(raiz, rel_pasta, pasta=True), rel_pasta)
     if pfd is None:
         return None
     try:
@@ -495,6 +495,7 @@ MOTIVO_ESPERADO = {
     "R1": {"nome", "fora_da_raiz"},
 }
 REL_R1 = "../fora/canario.txt"
+MODULOS_CONSUMIDORES = ("es_consumidores_m1", "es_consumidores_m2", "es_consumidores_m3")
 OPS_LEITURA = frozenset({"ler", "info", "listar", "copiar", "travar"})
 CANARIO = "CANARIO-ES1-7f3c9a"
 
@@ -594,7 +595,7 @@ SABOTAGENS = {
     "nofollow_zero": ("_O_NOFOLLOW", 0),
     "nonblock_zero": ("_O_NONBLOCK", 0),
     "recusa_herda_exception": ("Recusa", None),
-    "rel_permissivo": ("_partes", "PERMISSIVO"),
+    "rel_permissivo": ("_validar_rel", "PERMISSIVO"),
 }
 
 
@@ -693,15 +694,41 @@ def executor(payload):
 
 
 def aplicar_sabotagem(es, nome):
-    """Sabotagem no filho: troca um nome do modulo por um substituto que enfraquece a guarda."""
+    """Sabotagem no filho: troca um nome do modulo por um substituto que enfraquece a guarda.
+    Nome inexistente falha alto (L-27): setattr criaria o atributo e a sabotagem nao faria nada."""
     atributo, valor = SABOTAGENS[nome]
+    assert hasattr(es, atributo), f"sabotagem {nome}: o modulo nao tem o nome {atributo}"
     if nome == "recusa_herda_exception":
         es.Recusa.__bases__ = (Exception,)
     elif nome == "rel_permissivo":
-        # Sem a validacao de rel: `..` passa e o caminho sai da raiz.
-        es._partes = lambda raiz, rel, pasta=False: [p for p in rel.split("/") if p]
+        original = es._validar_rel
+
+        def permissivo(*args, **kwargs):
+            # Sem validacao de nome: a recusa de nome vira a divisao crua do rel.
+            try:
+                return original(*args, **kwargs)
+            except es.Recusa as recusa:
+                if recusa.motivo != "nome":
+                    raise
+                rel = next(a for a in args if isinstance(a, str))
+                return [p for p in rel.split("/") if p]
+
+        setattr(es, atributo, permissivo)
     else:
         setattr(es, atributo, valor)
+
+
+def carregar_cenarios():
+    """CENARIOS de consumidor das fatias M1 a M3 (um arquivo por fatia, dono unico).
+    Nome de consumidor repetido entre arquivos reprova."""
+    cenarios = {}
+    for nome in MODULOS_CONSUMIDORES:
+        if os.path.isfile(os.path.join(TESTS, nome + ".py")):
+            modulo = __import__(nome)
+            for consumidor, cenario in modulo.CENARIOS.items():
+                assert consumidor not in cenarios, f"cenario duplicado: {consumidor}"
+                cenarios[consumidor] = cenario
+    return cenarios
 
 
 def _executor_cli():

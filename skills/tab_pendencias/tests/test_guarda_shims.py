@@ -24,23 +24,36 @@ HOOKS = "skills/tab_pendencias/tools/hooks"
 # que guarda o dirname em $d antes de chamar.
 _CHAIN = r'\.\s+"(?:\$\(dirname "\$0"\)|\$d)/_chain\.sh"'
 _SEM_ESCRITA = r"(?:\s+>/dev/null)?(?:\s+2>&1|\s+2>/dev/null)?"
-_COND_OK = (
-    r"(?:command -v \S+" + _SEM_ESCRITA + r"|\[ .* \])"
+# Dentro de [ ] e de condicao nao cabe ; | & < > (nem substituicao, ja barrada abaixo).
+_COND = r"\[ [^;|&<>`]* \]"
+_COND_OK = r"(?:command -v \S+" + _SEM_ESCRITA + r"|" + _COND + r")"
+
+# Substituicao de comando so nas formas literais que os shims usam em 8a5af2b.
+# Antes de procurar `$(` e crase, estas formas saem da linha.
+SUBST_LITERAIS = (
+    '$(dirname "$0")',
+    '$(basename "$0")',
+    '$(git rev-parse --git-common-dir 2>/dev/null)',
 )
 
 PERMITIDAS = [
     re.compile(r"^#.*$"),                                              # comentario
     re.compile(r"^$"),                                                  # em branco
-    re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=.*$'),                        # atribuicao
+    re.compile(r'^__name=\$\(basename "\$0"\)$'),
+    re.compile(r'^d=\$\(dirname "\$0"\)$'),
     re.compile(r'^__gd=\$\(git rev-parse --git-common-dir 2>/dev/null\) \|\| exit 0$'),
+    re.compile(r'^__local="\$__gd/hooks/\$__name"$'),
+    re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=[^;|&<>()`]*$'),              # atribuicao sem substituicao
     re.compile(r"^command -v \S+" + _SEM_ESCRITA + r"$"),              # command -v
     re.compile(r"^if " + _COND_OK + r"; then$"),                       # estrutura
     re.compile(r"^elif " + _COND_OK + r"; then$"),
     re.compile(r"^(?:else|fi|then)$"),
-    re.compile(r"^if \[ .* \]; then$"),
-    re.compile(r"^\[ .* \] && exec .*$"),                              # [ ] && exec
-    re.compile(r'^\[ .* \] && (?:python3|"?\$PY"?) .*\.py"?(?:\s.*)?$'),
-    re.compile(r'^(?:python3|"?\$PY"?) .*\.py"?(?:\s.*)?$'),           # script do plugin
+    re.compile(r"^if " + _COND + r"; then$"),
+    # Unico `exec` permitido: o E5 literal, condicionado ao hook local existir.
+    re.compile(r'^\[ -x "\$__local" \] && exec "\$__local" "\$@"$'),
+    # Shell chamando script do proprio plugin (python3 ou $PY), com argumentos sem `;|&<>`.
+    re.compile(r'^\[ [^;|&<>`]* \] && (?:python3|"?\$PY"?) [^;|&<>`]*\.py"?(?:\s[^;|&<>`]*)?$'),
+    re.compile(r'^(?:python3|"?\$PY"?) [^;|&<>`]*\.py"?(?:\s[^;|&<>`]*)?$'),
     re.compile(r"^" + _CHAIN + r"$"),                                  # E5 / source do _chain
     re.compile(r"^exit (?:\d+|\"?\$\w+\"?)$"),                          # exit N
     re.compile(r"^exit$"),
@@ -61,6 +74,11 @@ def escanear_linha(linha):
         return None
     if PROIBIDAS.search(s):
         return "comando de escrita"
+    resto = s
+    for literal in SUBST_LITERAIS:
+        resto = resto.replace(literal, "")
+    if "$(" in resto or "`" in resto:
+        return "substituição de comando"
     if REDIRECIONA.search(s.replace("2>&1", "").replace(">/dev/null", "")):
         return "redirecionamento para arquivo"
     if any(p.match(s) for p in PERMITIDAS):
@@ -140,6 +158,10 @@ NEGATIVOS = (  # (linha, regra esperada)
     ('echo x >> "$f"', "redirecionamento para arquivo"),
     ('echo x 2> "$f"', "redirecionamento para arquivo"),
     ('python3 -c "print(1)"', "forma fora da allowlist"),
+    ('if [ "$(id)" ]; then', "substituição de comando"),
+    ('X=`id`', "substituição de comando"),
+    ('Y=$(id)', "substituição de comando"),
+    ('[ -f a ] && exec sh -c x', "forma fora da allowlist"),
     ('git commit -m x', "forma fora da allowlist"),
 )
 

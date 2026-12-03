@@ -181,3 +181,36 @@ def test_sabotagem_deixa_ao_menos_um_caso_vermelho(sabota, tmp_path):
         if falhas:
             vermelhos.append(f"{_id(caso)}: {falhas[0]}")
     assert vermelhos, f"sabotagem {sabota} nao deixou caso vermelho: oraculo fraco"
+
+
+def test_sabotagem_com_nome_inexistente_falha_alto():
+    """Nome de sabotagem que nao existe no modulo falha alto (L-27): setattr criaria
+    o atributo, a sabotagem ficaria sem efeito e o teste daria verde falso."""
+    import types
+    with pytest.raises(AssertionError):
+        C.aplicar_sabotagem(types.SimpleNamespace(), "rel_permissivo")
+
+
+def test_todas_as_sabotagens_apontam_nome_existente_no_modulo():
+    """Os nomes da tabela de sabotagem existem no modulo carregado (stub ou real)."""
+    es, _origem = C.carregar_modulo()
+    faltando = [n for n, (atr, _v) in C.SABOTAGENS.items() if not hasattr(es, atr)]
+    assert not faltando, f"sabotagem aponta nome que nao existe: {faltando}"
+
+
+def _consumidores(registro):
+    return sorted({c for linha in registro for c in linha[4]})
+
+
+@pytest.mark.parametrize(
+    "consumidor",
+    [pytest.param(n, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                             reason="consumidor sem cenario de CLI (M1-M3)"))
+     if n not in C.carregar_cenarios() else n
+     for n in _consumidores(_registro())],
+)
+def test_consumidor_do_registro_tem_cenario(consumidor, tmp_path):
+    """Consumidor do REGISTRO sem cenario vira xfail estrito ate a fatia M dona dele."""
+    cenarios = C.carregar_cenarios()
+    assert consumidor in cenarios, f"consumidor {consumidor} sem cenario"
+    cenarios[consumidor](str(tmp_path))
