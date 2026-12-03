@@ -71,6 +71,15 @@ _ACOES = {
 }
 
 
+def _detalhe_causa(causa: BaseException) -> str:
+    """Classe e errno da causa, nunca str(exc) (pode trazer caminho de fora, O2)."""
+    num = getattr(causa, "errno", None)
+    nome = errno.errorcode.get(num) if isinstance(num, int) else None
+    if nome is None:
+        return f"({type(causa).__name__})"
+    return f"({type(causa).__name__}, {nome})"
+
+
 class Recusa(BaseException):
     """Recusa de confinamento. motivo: link | nao_regular | nao_pasta | hard_link |
     grande | dono | modo | nome | muitos | fora_da_raiz | plataforma | erro_es |
@@ -84,9 +93,11 @@ class Recusa(BaseException):
 
     def mensagem(self) -> str:
         acao = _ACOES.get(self.motivo, _ACOES["erro_es"])
-        if self.motivo == "erro_es" and self.__cause__ is not None:
-            nome = errno.errorcode.get(getattr(self.__cause__, "errno", None) or 0, "?")
-            acao = f"Erro de E/S ({nome}); nada foi assumido no lugar do arquivo."
+        if self.motivo == "modo" and not POSIX:
+            acao = ("Pasta de estado fora do perfil do usuario; no Windows o tab_pendencias "
+                    "so usa pastas dentro do perfil (ACL privada).")
+        if self.motivo in ("erro_es", "nao_utf8") and self.__cause__ is not None:
+            acao = f"{_ACOES[self.motivo]} {_detalhe_causa(self.__cause__)}"
         return (f"tab_pendencias: RECUSADO {self.raiz}:{self.rel} ({self.motivo}). Nada foi lido nem gravado nesse caminho. {acao}")
 
 
@@ -110,6 +121,32 @@ if hasattr(errno, "EFTYPE"):  # NetBSD: mesma leitura do open_nofollow do git
 
 def _motivo_os(exc: OSError) -> str:
     return _MAPA_ERRNO.get(exc.errno, "erro_es")
+
+
+def _perfil_canonico() -> str:
+    """Perfil do usuario, canonico (W1, secao 6.3). Isolado para o teste injetar."""
+    return os.path.realpath(os.path.expanduser("~"))
+
+
+def _no_perfil(caminho: str, perfil: str) -> bool:
+    """True se `caminho` esta dentro de `perfil`, comparando por componente e sem
+    diferenca de caixa. Nunca por prefixo de string (C:\\Users\\ana != C:\\Users\\ana2)."""
+    drv_a, resto_a = os.path.splitdrive(os.path.normcase(caminho))
+    drv_b, resto_b = os.path.splitdrive(os.path.normcase(perfil))
+    if drv_a != drv_b:
+        return False
+    partes_a = [p for p in resto_a.split(os.sep) if p]
+    partes_b = [p for p in resto_b.split(os.sep) if p]
+    return partes_a[:len(partes_b)] == partes_b
+
+
+def _exige_no_perfil(caminho: str, tipo: str) -> None:
+    """W1 (secao 6.3): no nt a base de estado, licenca e sombra precisa estar dentro do
+    perfil (ACL privada). Fora dele, Recusa("modo") antes de qualquer criacao."""
+    if POSIX:
+        return
+    if not _no_perfil(os.path.realpath(caminho), _perfil_canonico()):
+        raise _recusa("modo", tipo, "")
 
 
 def _converte(fn):
@@ -326,7 +363,7 @@ def _abrir_raiz(caminho: str, tipo: str, *, exige_dono: bool = False,
         raise _recusa(_motivo_os(exc), tipo, "", exc) from exc
     try:
         st = _verificar_pasta(fd, tipo, "", exige_dono=exige_dono)
-        if proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
+        if POSIX and proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
             raise _recusa("modo", tipo, "")
     except BaseException:
         _fechar_fd(fd)
@@ -456,11 +493,41 @@ def _abrir(cad: _Cadeia, tipo: str, rel: str, nome: str, kind: str,
         return _win_abrir(os.path.join(cad.caminho, nome), acesso,
                           _wflags("FILE_SHARE_READ") | _wflags("FILE_SHARE_WRITE")
                           | _wflags("FILE_SHARE_DELETE"), criacao,
-                          _wflags("FILE_FLAG_OPEN_REPARSE_POINT"))
+                          _wflags("FILE_FLAG_OPEN_REPARSE_POINT")
+                          | (_wflags("FILE_FLAG_BACKUP_SEMANTICS") if kind == "meta" else 0))
     except (FileNotFoundError, FileExistsError):
         raise
     except OSError as exc:
+        if not POSIX and kind == "ler" and getattr(exc, "winerror", None) == 5:
+            _reclassifica_eacces_nt(cad, tipo, rel, nome, exc)
         raise _recusa(_motivo_os(exc), tipo, rel, exc) from exc
+
+
+def _reclassifica_eacces_nt(cad: _Cadeia, tipo: str, rel: str, nome: str,
+                            exc: OSError) -> None:
+    """W-A10 (secao 6.2): ERROR_ACCESS_DENIED na leitura de folha pode ser pasta, porque
+    a leitura nao usa BACKUP_SEMANTICS. Um handle so de metadado classifica e e fechado;
+    nunca e devolvido nem le dados. Pasta vira nao_regular; link vira link; o resto
+    mantem erro_es (retorna sem levantar)."""
+    try:
+        fd = _win_abrir(os.path.join(cad.caminho, nome), _wflags("FILE_READ_ATTRIBUTES"),
+                        _wflags("FILE_SHARE_READ") | _wflags("FILE_SHARE_WRITE")
+                        | _wflags("FILE_SHARE_DELETE"),
+                        _wflags("OPEN_EXISTING"),
+                        _wflags("FILE_FLAG_BACKUP_SEMANTICS")
+                        | _wflags("FILE_FLAG_OPEN_REPARSE_POINT"))
+    except OSError:
+        return
+    try:
+        classe = _classe(os.fstat(fd))
+    except OSError:
+        return
+    finally:
+        _fechar_fd(fd)
+    if classe == "link":
+        raise _recusa("link", tipo, rel, exc) from exc
+    if classe == "pasta":
+        raise _recusa("nao_regular", tipo, rel, exc) from exc
 
 
 def _stat_nome(cad: _Cadeia, nome: str) -> os.stat_result:
@@ -488,11 +555,27 @@ def _unlink_nome(cad: _Cadeia, nome: str) -> None:
         os.remove(os.path.join(cad.caminho, nome))
 
 
+_TENTATIVAS_REPLACE_NT = 5
+_ERROS_REPLACE_NT = (5, 32)  # ACCESS_DENIED, SHARING_VIOLATION (secao 8.1, item 9b)
+
+
 def _replace_nome(cad: _Cadeia, origem: str, destino: str) -> None:
+    """POSIX: renomeia pelo fd da pasta. nt: dir_fd nao existe, o caminho fica protegido
+    pelos ancestrais fixados (3.3). No nt repete ate 5 vezes so em PermissionError com
+    winerror 5 ou 32, com espera curta; qualquer outro OSError sobe na hora."""
     if POSIX:
         os.replace(origem, destino, src_dir_fd=cad.fd, dst_dir_fd=cad.fd)
-    else:
-        os.replace(os.path.join(cad.caminho, origem), os.path.join(cad.caminho, destino))
+        return
+    src, dst = os.path.join(cad.caminho, origem), os.path.join(cad.caminho, destino)
+    for tentativa in range(_TENTATIVAS_REPLACE_NT):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            ultima = tentativa == _TENTATIVAS_REPLACE_NT - 1
+            if ultima or getattr(exc, "winerror", None) not in _ERROS_REPLACE_NT:
+                raise
+            time.sleep(0.05 * (tentativa + 1))
 
 
 def _escrever_tudo(fd: int, dados: bytes) -> None:
@@ -533,6 +616,7 @@ def _abrir_raiz_em_base(base: str, nome: str, tipo: str, *, exige_dono: bool = F
     """J1 (decisao CISO onda 1, secao 5): o nome fixo da raiz e aberto a partir do fd da
     base, sem seguir link. A base segue por realpath (~/.cache pode ser link legitimo).
     Link no componente final vira Recusa("link") sem abrir o alvo."""
+    _exige_no_perfil(base, tipo)
     with _abrir_raiz(base, "base") as b:
         base_fd, base_cam = b._aberta(), b._caminho
         canon = os.path.join(base_cam, nome)
@@ -554,7 +638,7 @@ def _abrir_raiz_em_base(base: str, nome: str, tipo: str, *, exige_dono: bool = F
             raise _recusa(motivo, tipo, nome, exc) from exc
         try:
             st = _verificar_pasta(fd, tipo, nome, exige_dono=exige_dono)
-            if proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
+            if POSIX and proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
                 raise _recusa("modo", tipo, nome)
         except BaseException:
             _fechar_fd(fd)
@@ -603,6 +687,7 @@ def raiz_operador(caminho_arquivo: str) -> tuple[Raiz, str]:
 
 
 def raiz_sombra() -> Raiz:
+    _exige_no_perfil(tempfile.gettempdir(), "sombra")  # W1: antes de criar a pasta
     pasta = tempfile.mkdtemp(prefix="es_sombra_")
     base, nome = os.path.split(pasta)
     return _abrir_raiz_em_base(base, nome, "sombra", exige_dono=True, proibido_modo=0o077)
@@ -1104,12 +1189,20 @@ REGISTRO: tuple[Caminho, ...] = (
             ("concurrent_inbox", "todo_migrate_inbox")),
     Caminho("worktree", "inbox/*.md", frozenset({"ler", "criar", "remover"}), TETOS["inbox"],
             ("concurrent_inbox",)),
-    Caminho("worktree", "**/*.md", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
+    Caminho("worktree", "**/*.[mM][dD]", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
             ("chk21",)),
     Caminho("worktree", "**", frozenset({"ler_rastreado"}), _L_ARQUIVO,
             ("git_cru_entradas",)),
-    Caminho("sem_repo", "TODO.md", frozenset({"ler", "substituir", "travar"}), TETOS["todo"],
-            ("todo_lib",)),
+    Caminho("sem_repo", "TODO.md", frozenset({"tipo", "info", "ler", "substituir", "travar"}),
+            TETOS["todo"], ("todo_lib",)),
+    Caminho("sem_repo", ".tab_pendencias.ini", frozenset({"tipo", "ler"}), TETOS["config"],
+            ("todo_lib", "todo_intake", "todo_audit", "wsjf")),
+    Caminho("sem_repo", "inbox", frozenset({"listar", "pasta"}), 0,
+            ("concurrent_inbox",)),
+    Caminho("sem_repo", "inbox/*.md", frozenset({"ler", "criar", "remover"}), TETOS["inbox"],
+            ("concurrent_inbox",)),
+    Caminho("sem_repo", "**/*.[mM][dD]", frozenset({"varrer", "ler"}), _MAX_BYTES_CHK,
+            ("chk21",)),
     Caminho("sem_repo", ".TODO.md.lock", frozenset({"travar"}), 0, ("lock",)),
     Caminho("gitdir", "todo-sync-ref", frozenset({"tipo", "ler", "substituir"}), TETOS["ref"],
             ("todo_sync",)),

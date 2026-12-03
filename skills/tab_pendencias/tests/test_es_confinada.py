@@ -4,6 +4,7 @@ Cada primitiva e confrontada com os ataques A1 a A10 (secao 7.2), com os oraculo
 O1 (pasta de fora intacta) e O2 (canario de fora nao vaza). Os cenarios de FIFO,
 socket e dispositivo rodam em subprocesso com timeout (O3).
 """
+import errno
 import hashlib
 import os
 import shutil
@@ -12,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 import es_confinada as es
 import pytest
@@ -532,8 +534,10 @@ def test_trilha_registra_operacao_com_tipo_rel_e_op(ambiente, monkeypatch):
 @pytest.mark.skipif(POSIX, reason="backend Windows")
 def test_windows_directory_handle_fstat_da_pasta(ambiente):
     """Prova a afirmacao nao verificada da 3.2/3.3: os.fstat sobre handle de diretorio."""
+    # Ordem 6.3 (W-INBOX): a inbox do REGISTRO tem so listar e pasta. O fstat da pasta
+    # passa pela _cadeia, que exige S_ISDIR; por isso a prova e por listar, sem tipo.
     with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w:
-        assert es.tipo(w, "inbox") == "pasta"
+        assert "a.md" in [e.nome for e in es.listar(w, "inbox")]
 
 
 @pytest.mark.skipif(POSIX, reason="backend Windows")
@@ -681,3 +685,139 @@ def test_registro_commondir_sem_copiar():
     for entrada in es.REGISTRO:
         if entrada.raiz == "commondir":
             assert "copiar" not in entrada.ops, entrada.padrao
+
+
+def test_md_em_qualquer_caixa_no_sem_repo_e_no_worktree(ambiente):
+    """Ordem 6.5 item 2 e secao 7(a): chk21 aceita .MD, .Md e .mD (git ls-files e
+    nome.lower()). O REGISTRO precisa autorizar as quatro caixas nas duas raizes."""
+    repo = ambiente["repo"]
+    (repo / "NOTAS.MD").write_bytes(b"# n\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "Leia.Md").write_bytes(b"# l\n")
+    with es.raiz_sem_repo(str(repo)) as sem:
+        var = es.varrer(sem, "", sufixos=(".md", ".MD", ".Md", ".mD"), pular=frozenset())
+        assert {"NOTAS.MD", "sub/Leia.Md"} <= set(var.arquivos)
+        assert es.ler_texto(sem, "NOTAS.MD", teto=1000) == "# n\n"
+    with es.raiz_de_repo(str(repo), "worktree") as w:
+        assert es.ler_texto(w, "NOTAS.MD", teto=1000) == "# n\n"
+        assert es.ler_texto(w, "sub/Leia.Md", teto=1000) == "# l\n"
+
+
+def test_sem_repo_autoriza_ini_todo_metadado_e_inbox(ambiente):
+    """Secao 8.1 itens 1, 2 e 11: projeto sem git usa .tab_pendencias.ini, tipo e info do
+    TODO.md, e a inbox (listar, pasta, ler, criar, remover). Paridade com o worktree."""
+    repo = ambiente["repo"]
+    (repo / ".tab_pendencias.ini").write_bytes(b"[x]\n")
+    with es.raiz_sem_repo(str(repo)) as sem:
+        assert es.ler_texto(sem, ".tab_pendencias.ini", teto=1000) == "[x]\n"
+        assert es.tipo(sem, "TODO.md") == "arquivo"
+        assert es.info(sem, "TODO.md") is not None
+        assert "a.md" in [e.nome for e in es.listar(sem, "inbox")]
+        assert es.ler_texto(sem, "inbox/a.md", teto=1000) == "ok\n"
+        es.criar_exclusivo(sem, "inbox/b.md", b"# b\n")
+        es.remover(sem, "inbox/b.md")
+
+
+def test_mensagem_erro_traz_classe_e_errno_sem_caminho_de_fora():
+    """Secao 8.1 item 6: erro_es mostra (Classe, ERRNO); sem errno, so a classe.
+    Nunca "?" e nunca str(exc), que pode trazer o caminho de fora (O2)."""
+    causa = PermissionError(errno.EACCES, "negado", "/fora/segredo.txt")
+    msg = es._recusa("erro_es", "worktree", "TODO.md", causa).mensagem()
+    assert "(PermissionError, EACCES)" in msg
+    assert "?" not in msg and "/fora" not in msg and "segredo" not in msg
+    sem_errno = es._recusa("erro_es", "worktree", "TODO.md", OSError("sem numero")).mensagem()
+    assert "(OSError)" in sem_errno and "?" not in sem_errno and "sem numero" not in sem_errno
+
+
+def test_mensagem_nao_utf8_traz_so_a_classe(ambiente):
+    (ambiente["repo"] / "TODO.md").write_bytes(b"\xff\xfe\x00bad")
+    with es.raiz_de_repo(str(ambiente["repo"]), "worktree") as w, pytest.raises(es.Recusa) as info:
+        es.ler_texto(w, "TODO.md", teto=100)
+    msg = info.value.mensagem()
+    assert "(UnicodeDecodeError)" in msg and "bad" not in msg
+
+
+def test_no_perfil_compara_por_componente_e_nao_por_prefixo():
+    """W1 (secao 6.3): C:\\Users\\ana nao casa com C:\\Users\\ana2; a comparacao e por componente."""
+    assert es._no_perfil("/base/perfil", "/base/perfil")
+    assert es._no_perfil("/base/perfil/x/y", "/base/perfil")
+    assert not es._no_perfil("/base/perfil2/x", "/base/perfil")
+    assert not es._no_perfil("/tmp/x", "/base/perfil")
+
+
+def test_w1_base_fora_do_perfil_recusa_modo_antes_de_criar_no_nt(tmp_path, monkeypatch):
+    """W1 no nt: base fora do perfil dá Recusa("modo") antes de qualquer mkdir;
+    dentro do perfil passa. Simula o nt no Linux (funcao pura de decisao)."""
+    perfil = tmp_path / "perfil"
+    perfil.mkdir()
+    monkeypatch.setattr(es, "POSIX", False)
+    monkeypatch.setattr(es, "_perfil_canonico", lambda: os.path.realpath(str(perfil)))
+    es._exige_no_perfil(str(perfil / "estado"), "estado")
+    with pytest.raises(es.Recusa) as info:
+        es._exige_no_perfil(str(tmp_path / "temp_publico"), "sombra")
+    assert info.value.motivo == "modo"
+
+
+def test_w2_garantir_pasta_e_mkdtemp_saem_com_0o700():
+    """W2 (secao 6.3): o default de criacao e 0o700 (no nt, a DACL protegida do CPython
+    >= 3.11.10, 3.12.4, 3.13). Prova pela assinatura; a criacao real e do item do nt."""
+    import inspect
+    assert inspect.signature(es.garantir_pasta).parameters["modo"].default == 0o700
+
+
+def test_erro_win_preserva_winerror_original():
+    """W-A10 (secao 6.3): _erro_win guarda o winerror; 5, 32 e 33 viram EACCES mas
+    seguem separaveis. Funcao pura, roda em qualquer SO."""
+    import es_confinada_win as w
+    for codigo in (5, 32, 33):
+        base = OSError(codigo, "x")
+        base.winerror = codigo
+        assert w._erro_win(base).winerror == codigo
+        assert isinstance(w._erro_win(base), PermissionError)
+
+
+def test_replace_nt_repete_so_em_permissao_e_sobe_o_resto(tmp_path, monkeypatch):
+    """Item 9b (secao 8.1): no nt, replace repete em PermissionError (winerror 5 ou 32),
+    no maximo 5 vezes; outro erro sobe na primeira tentativa. Simula o nt no Linux."""
+    from types import SimpleNamespace
+    monkeypatch.setattr(es, "POSIX", False)
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    cad = SimpleNamespace(caminho=str(tmp_path))
+    chamadas = []
+
+    def ocupado_duas_vezes(origem, destino):
+        chamadas.append(1)
+        if len(chamadas) <= 2:
+            erro = PermissionError(errno.EACCES, "ocupado")
+            erro.winerror = 32
+            raise erro
+
+    monkeypatch.setattr(os, "replace", ocupado_duas_vezes)
+    es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == 3
+
+    chamadas.clear()
+
+    def sempre_negado(origem, destino):
+        chamadas.append(1)
+        erro = PermissionError(errno.EACCES, "negado")
+        erro.winerror = 5
+        raise erro
+
+    monkeypatch.setattr(os, "replace", sempre_negado)
+    with pytest.raises(PermissionError):
+        es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == es._TENTATIVAS_REPLACE_NT
+
+    chamadas.clear()
+
+    def nao_existe(origem, destino):
+        chamadas.append(1)
+        erro = FileNotFoundError(errno.ENOENT, "nao existe")
+        erro.winerror = 2
+        raise erro
+
+    monkeypatch.setattr(os, "replace", nao_existe)
+    with pytest.raises(FileNotFoundError):
+        es._replace_nome(cad, "a", "b")
+    assert len(chamadas) == 1
