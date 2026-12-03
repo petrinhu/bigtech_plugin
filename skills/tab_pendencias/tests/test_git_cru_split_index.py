@@ -51,10 +51,23 @@ def _repo_dividido(caminho, versao, *cfg):
 
 
 def _shared(caminho):
-    gd = caminho / ".git"
-    arquivos = sorted(p for p in gd.iterdir() if p.name.startswith("sharedindex."))
-    assert len(arquivos) == 1, arquivos
-    return arquivos[0]
+    """Caminho do sharedindex do index atual, pelo proprio git (nao por listagem)."""
+    out = _git(caminho, "rev-parse", "--shared-index-path").strip()
+    assert out, "repo sem split index"
+    alvo = os.path.join(str(caminho), out) if not os.path.isabs(out) else out
+    return type(caminho)(alvo)
+
+
+_LINKS = []  # symlinks criados pelos testes; desfeitos antes do rmtree
+
+
+@pytest.fixture(autouse=True)
+def _desfaz_links():
+    yield
+    while _LINKS:
+        p = str(_LINKS.pop())
+        if os.path.lexists(p):
+            os.unlink(p)
 
 
 def _sha(fmt, dados):
@@ -72,6 +85,7 @@ def _symlink_ou_pula(alvo, link):
         os.symlink(str(alvo), str(link))
     except OSError as exc:
         pytest.skip(f"symlink indisponivel neste runner: {exc}")
+    _LINKS.append(link)
 
 
 # --- caminho feliz: git real escreve o split index em cada versao -------------
@@ -146,12 +160,19 @@ def test_skip_hash_index_zerado_sem_split_nao_recusa(tmp_path):
     assert len(git_cru.entradas_indice(str(repo))) == 2
 
 
-def test_skip_hash_com_split_recusa_em_vez_de_listar_lixo(tmp_path):
-    """Medido no git 2.56.1: com split index e skipHash, o proprio `git ls-files`
-    lista entradas `./`. O git_cru recusa (fail-closed) em vez de devolver isso."""
+def test_skip_hash_com_split_recusa_no_gate_e_no_staged(tmp_path):
+    """index.skipHash + split grava hash zero: o git_cru recusa. Gate e
+    staged_vs_head tem de recusar, nunca devolver resultado sobre o lixo do git."""
     repo = _repo_dividido(tmp_path / "r", 4, ("index.skipHash", "true"))
-    msg = _recusa(git_cru.entradas_indice, str(repo))
+    (repo / "novo.md").write_text("texto\n", encoding="utf-8")
+    _git(repo, "add", "novo.md")
+    msg = _recusa(git_cru.staged_vs_head, str(repo))
     assert "nao verificavel" in msg
+    hook = os.path.join(HOOKS, "no_mdash_staged.py")
+    p = subprocess.run([sys.executable, "-I", hook], cwd=str(repo),
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode != 0, p.stdout + p.stderr
+    assert "nao verificavel" in p.stdout + p.stderr
 
 
 # --- recusas: o sharedindex e validado como o index -----------------------------
@@ -177,29 +198,43 @@ def test_shared_hash_divergente_recusa(tmp_path):
     assert "git update-index --no-split-index" in msg
 
 
-def test_shared_nome_com_hash_trocado_recusa(tmp_path):
-    """Nome do arquivo diferente do hash que o index pede: nao pode ser aceito."""
+def test_shared_de_outro_repo_no_nome_esperado_recusa_sem_vazar(tmp_path):
+    """Um sharedindex valido de OUTRO repo, colocado no nome que o index pede:
+    o hash do conteudo nao bate com o nome. Nao pode vazar o nome das entradas."""
     repo = _repo_dividido(tmp_path / "r", 4)
-    arq = _shared(repo)
-    outro = arq.with_name("sharedindex." + "0" * 40)
-    arq.rename(outro)
+    outro = tmp_path / "o"
+    outro.mkdir()
+    git_init_isolado(outro)
+    (outro / "segredo-outro.txt").write_text("x\n", encoding="utf-8")
+    _git(outro, "add", "segredo-outro.txt")
+    _git(outro, "commit", "-qm", "feat: outro")
+    _git(outro, "config", "core.splitIndex", "true")
+    _git(outro, "update-index", "--index-version", "4")
+    (outro / "segredo-outro.txt").write_text("y\n", encoding="utf-8")
+    _git(outro, "add", "segredo-outro.txt")
+    _shared(repo).write_bytes(_shared(outro).read_bytes())
     msg = _recusa(git_cru.entradas_indice, str(repo))
     assert "nao verificavel" in msg
+    assert "git update-index --no-split-index" in msg
+    assert "segredo-outro" not in msg
 
 
-def test_shared_como_symlink_recusa_sem_vazar_alvo(tmp_path):
+def test_shared_como_symlink_recusa_mesmo_com_alvo_identico(tmp_path):
+    """O alvo fora do repo tem o MESMO conteudo e hash validos: so o link e o que
+    tem de recusar. Se o alvo fosse aceito, o teste nao provaria o check de link."""
     repo = _repo_dividido(tmp_path / "r", 4)
-    fora = tmp_path / "fora"
-    fora.write_text(SEGREDO + "\n", encoding="utf-8")
     arq = _shared(repo)
+    fora = tmp_path / "fora-shared"
+    fora.write_bytes(arq.read_bytes())
     arq.unlink()
     _symlink_ou_pula(fora, arq)
     msg = _recusa(git_cru.entradas_indice, str(repo))
     assert "nao verificavel" in msg
-    assert SEGREDO not in msg
+    assert "git update-index --no-split-index" in msg
     assert str(fora) not in msg
 
 
+@pytest.mark.skipif(os.name == "nt", reason="hard link de sharedindex: teste POSIX (nlink)")
 def test_shared_com_hard_link_nlink2_recusa(tmp_path):
     repo = _repo_dividido(tmp_path / "r", 4)
     arq = _shared(repo)
@@ -249,19 +284,26 @@ def test_indice_truncado_recusa_sem_erro_cru(tmp_path):
 
 
 def test_extensao_desconhecida_e_pulada_pelo_tamanho(tmp_path):
-    """Extensao que o parser nao conhece e pulada (opcional, por tamanho): nao
-    recusa e nao confunde com link."""
-    repo = tmp_path / "r"
-    repo.mkdir()
-    git_init_isolado(repo)
-    dados, _ = _indice_sintetico("sha1", [(b"ZZZZ", b"abc"), (b"link", b"\x00" * 20)])
-    (repo / ".git" / "index").write_bytes(dados)
+    """Extensao que o parser nao conhece e pulada por tamanho: nao recusa e nao
+    e confundida com link."""
+    dados, _ = _indice_sintetico("sha1", [(b"ZZZZ", b"abc")])
     assert git_cru._analisa_indice(dados, "sha1") is None
 
 
-def test_link_zero_nao_pede_shared(tmp_path):
+def test_link_com_hash_zero_recusa_com_desligamento(tmp_path):
+    """Link de hash zero (estado do skipHash + split) nao e aceito: recusa."""
     dados, _ = _indice_sintetico("sha1", [(b"link", b"\x00" * 20)])
-    assert git_cru._analisa_indice(dados, "sha1") is None
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru._analisa_indice(dados, "sha1")
+    assert "git update-index --no-split-index" in str(info.value)
+
+
+def test_link_com_bitmaps_depois_do_hash_nao_recusa(tmp_path):
+    """Git grava o hash base seguido dos bitmaps de delecao e substituicao; o
+    tamanho passa de h. Isso e normal, nao truncado."""
+    base = b"\x11" * 20
+    dados, _ = _indice_sintetico("sha1", [(b"link", base + b"\x00" * 8)])
+    assert git_cru._analisa_indice(dados, "sha1") == base.hex()
 
 
 def test_trailer_divergente_recusa(tmp_path):
@@ -269,3 +311,71 @@ def test_trailer_divergente_recusa(tmp_path):
     ruim = dados[:-1] + bytes([dados[-1] ^ 0xFF])
     with pytest.raises(git_cru.GitCruErro):
         git_cru._analisa_indice(ruim, "sha1")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="dono por st_uid: so POSIX")
+def test_index_de_outro_dono_recusa_com_split(tmp_path, monkeypatch):
+    repo = _repo_dividido(tmp_path / "r", 4)
+    monkeypatch.setattr(git_cru, "_dono_do_commondir", lambda common: os.getuid() + 1)
+    msg = _recusa(git_cru.entradas_indice, str(repo))
+    assert "nao verificavel" in msg
+
+
+def test_index_acima_do_teto_recusa_com_split(tmp_path, monkeypatch):
+    repo = _repo_dividido(tmp_path / "r", 4)
+    monkeypatch.setattr(git_cru, "_LIMITE_INDICE", 8)
+    msg = _recusa(git_cru.entradas_indice, str(repo))
+    assert "nao verificavel" in msg
+
+
+def test_worktree_ligado_com_split_index(tmp_path):
+    """Worktree ligado com split index: o sharedindex sai de onde o git grava
+    (dirname do index usado, que e o gitdir do worktree por padrao)."""
+    repo = _repo_dividido(tmp_path / "r", 4)
+    ligado = tmp_path / "ligado"
+    _git(repo, "worktree", "add", "-q", str(ligado))
+    _git(ligado, "config", "core.splitIndex", "true")
+    _git(ligado, "update-index", "--index-version", "4")
+    (ligado / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(ligado, "add", "a.txt")
+    assert len(git_cru.entradas_indice(str(ligado))) == 2
+
+
+# --- parser v4: nomes e entradas limitados, sem copia quadratica (SEC-ES1) ------
+
+def _entrada_v4(strip, sufixo):
+    """Entrada v4 minima: metadados zerados, oid zero, flags, varint do prefixo
+    cortado (so valores < 128 aqui), sufixo e NUL. Sem padding na v4."""
+    assert strip < 128
+    return (b"\0" * 40 + b"\0" * 20 + b"\0\0" + bytes([strip]) + sufixo + b"\0")
+
+
+def _indice_v4(entradas):
+    corpo = b"DIRC" + (4).to_bytes(4, "big") + len(entradas).to_bytes(4, "big")
+    corpo += b"".join(entradas)
+    return corpo + _sha("sha1", corpo)
+
+
+def test_v4_nome_que_cresce_ate_o_teto_recusa_no_limite():
+    """Cada entrada acrescenta 2 bytes ao nome. No teto (4096) o nome ainda
+    passa; a entrada seguinte estoura e tem de recusar."""
+    entradas = [_entrada_v4(0, b"a" * 4094), _entrada_v4(0, b"bb")]   # 4094, depois 4096
+    ok = _indice_v4(entradas)
+    assert git_cru._analisa_indice(ok, "sha1") is None
+    estoura = _indice_v4(entradas + [_entrada_v4(0, b"cc")])          # 4098
+    with pytest.raises(git_cru.GitCruErro) as info:
+        git_cru._analisa_indice(estoura, "sha1")
+    assert "nao verificavel" in str(info.value)
+
+
+def test_v4_muitas_entradas_com_nome_longo_termina_rapido():
+    """Antes: cada entrada copiava o nome anterior inteiro (quadratico).
+    Agora o tamanho do nome e controlado por inteiro: milhares de entradas
+    com nome de 4000 bytes tem de terminar em poucos segundos."""
+    import time
+    entradas = [_entrada_v4(0, b"x" * 4000)]
+    entradas += [_entrada_v4(0, b"") for _ in range(50_000)]
+    dados = _indice_v4(entradas)
+    inicio = time.monotonic()
+    assert git_cru._analisa_indice(dados, "sha1") is None
+    assert time.monotonic() - inicio < 5

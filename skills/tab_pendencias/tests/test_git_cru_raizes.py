@@ -56,14 +56,27 @@ def test_worktree_ligado_devolve_gitdir_proprio(tmp_path):
 
 
 def test_repo_recusado_levanta_gitcru_erro(tmp_path):
+    """alternates como arquivo REGULAR (nao symlink): nao depende de symlink e
+    o git_cru recusa pela existencia do arquivo."""
     repo = _repo(tmp_path / "r")
-    (repo / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
-    try:
-        os.symlink(str(tmp_path), str(repo / ".git" / "objects" / "info" / "alternates"))
-    except OSError as exc:
-        pytest.skip(f"symlink indisponivel neste runner: {exc}")
+    info = repo / ".git" / "objects" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "alternates").write_text(str(tmp_path / "outro" / "objects") + "\n",
+                                     encoding="utf-8")
     with pytest.raises(git_cru.GitCruErro):
         git_cru.raizes(str(repo))
+
+
+def test_submodulo_devolve_tipos_certos(tmp_path):
+    sub = _repo(tmp_path / "sub")
+    pai = _repo(tmp_path / "pai")
+    _git(pai, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+         str(sub), "sub")
+    _git(pai, "commit", "-qm", "feat: submodulo")
+    r = git_cru.raizes(str(pai / "sub"))
+    assert r.worktree.tipo == "worktree"
+    assert r.gitdir.tipo == "gitdir"
+    assert r.commondir.tipo == "commondir"
 
 
 def test_fora_de_repo_levanta_sem_repositorio(tmp_path):

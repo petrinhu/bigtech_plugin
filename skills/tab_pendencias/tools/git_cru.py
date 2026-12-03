@@ -705,9 +705,11 @@ def _tam_hash(fmt):
     return 32 if fmt == "sha256" else 20
 
 
-def _pula_entrada(dados, pos, fim, versao, h, prev):
+def _pula_entrada(dados, pos, fim, versao, h, prev_len):
     """Uma entrada do index (formato git: v2/v3 com padding ate multiplo de 8;
-    v4 com prefixo comprimido). Devolve (posicao seguinte, nome completo)."""
+    v4 com prefixo comprimido). So o TAMANHO do nome anterior e guardado: o
+    nome em si nao e reconstruido (cada entrada e O(1), sem copia quadratica).
+    Devolve (posicao seguinte, tamanho do nome desta entrada)."""
     base = 40 + h + 2                       # metadados (40) + oid + flags (2)
     if pos + base > fim:
         raise _erro_indice("truncado (entrada)")
@@ -720,12 +722,15 @@ def _pula_entrada(dados, pos, fim, versao, h, prev):
     ini = pos + tam_fixo
     if versao == 4:
         tirar, ini = _varint(dados, ini, fim)
-        if tirar > len(prev):
+        if tirar > prev_len:
             raise _erro_indice("prefixo comprimido invalido")
         fim_nome = dados.find(b"\0", ini, fim)
         if fim_nome < 0 or fim_nome - ini > _LIMITE_NOME_INDICE:
             raise _erro_indice("nome de entrada invalido")
-        return fim_nome + 1, prev[:len(prev) - tirar] + dados[ini:fim_nome]
+        nlen = prev_len - tirar + (fim_nome - ini)
+        if nlen > _LIMITE_NOME_INDICE:
+            raise _erro_indice("nome de entrada invalido (nome completo acima do teto)")
+        return fim_nome + 1, nlen
     nlen = flags & 0x0FFF
     if nlen == 0x0FFF:
         fim_nome = dados.find(b"\0", ini, fim)
@@ -741,7 +746,7 @@ def _pula_entrada(dados, pos, fim, versao, h, prev):
     novo = pos + ((tam_fixo + nlen + 8) & ~7)
     if novo > fim:
         raise _erro_indice("truncado (entrada)")
-    return novo, dados[ini:ini + nlen]
+    return novo, nlen
 
 
 def _varint(dados, pos, fim):
@@ -782,9 +787,9 @@ def _analisa_indice(dados, fmt):
     if trailer != b"\0" * h and hashlib.new(fmt, dados[:fim]).digest() != trailer:
         raise _erro_indice("com checksum divergente")
     try:
-        pos, prev = 12, b""
+        pos, prev_len = 12, 0
         for _ in range(n):
-            pos, prev = _pula_entrada(dados, pos, fim, versao, h, prev)
+            pos, prev_len = _pula_entrada(dados, pos, fim, versao, h, prev_len)
         link = None
         while pos < fim:
             if fim - pos < 8:
@@ -807,8 +812,12 @@ def _analisa_indice(dados, fmt):
             raise _erro_indice("com bytes sobrando")
     except (IndexError, ValueError) as exc:
         raise _erro_indice("invalido (formato)") from exc
-    if link is None or link == b"\0" * h:
+    if link is None:
         return None
+    if link == b"\0" * h:
+        # Medido: com index.skipHash + split, o git grava hash zero e o proprio
+        # `ls-files` lista entradas `./`. Recusa explicita, nunca lista isso.
+        raise _erro_link("com hash zero (split sem sharedindex valido)")
     return link.hex()
 
 
