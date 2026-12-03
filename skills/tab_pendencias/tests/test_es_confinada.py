@@ -914,7 +914,9 @@ def test_w2_pasta_0o700_recebe_dacl_protegida_no_nt(tmp_path):
     env = dict(os.environ, ES_PASTA=str(pasta))
     res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
                           "(Get-Acl -LiteralPath $env:ES_PASTA).Sddl"],
-                         capture_output=True, text=True, timeout=60, env=env, check=True)
+                         capture_output=True, text=True, timeout=60, env=env)
+    # stderr e stdout vao para a mensagem: uma falha de PowerShell tem de ser diagnosticavel.
+    assert res.returncode == 0, f"Get-Acl rc={res.returncode} out={res.stdout!r} err={res.stderr!r}"
     sddl = res.stdout.strip()
     assert sddl.startswith("D:P"), sddl
     sids = set(re.findall(r"\(A;[^;]*;[^;]*;;;([A-Z]{2})\)", sddl))
