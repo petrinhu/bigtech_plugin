@@ -97,6 +97,7 @@ def test_controle_positivo_chk21_acha_tabela_regular(tmp_path):
     assert any("lista.md" in a.message for a in achados), achados
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_chk21_fifo_rastreado_nao_trava(tmp_path):
     repo = _repo(tmp_path / "repo")
     _fifo_rastreado(repo)
@@ -104,6 +105,7 @@ def test_chk21_fifo_rastreado_nao_trava(tmp_path):
     assert rc == 0, err[-400:]
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_chk21_fifo_sem_git_nao_trava(tmp_path):
     if not hasattr(L, "raiz_do_todo"):
         pytest.skip("depende de todo_lib.raiz_do_todo (costura da M1, 7b9973b): "
@@ -307,6 +309,7 @@ def test_objects_ausente_nao_vira_loja_vazia(tmp_path):
         git_cru._repo(str(repo))
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="sem FIFO no NTFS (SEC-ES1 7.2)")
 def test_objects_com_fifo_recusa_sem_travar(tmp_path):
     """CISO 12 (c): entrada especial em objects/ recusa; a varredura por tipo nao abre
     o FIFO. Controle: objects/ sem FIFO e aceito."""
