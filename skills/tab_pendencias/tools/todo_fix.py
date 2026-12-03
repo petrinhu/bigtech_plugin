@@ -341,8 +341,8 @@ def _working_tree_status(root, todo_path):
     rr = L.repo_root(root)
     if not rr:
         return True, (
-            "não é um repositório git resolvível a partir daqui -- --apply "
-            "exige git para provar a working tree limpa antes de escrever")
+            L.motivo_sem_repo(root) + " --apply exige git para provar a "
+            "working tree limpa antes de escrever")
     # SYMLINK-1 (avaliação, não alterado): `abspath`, não `realpath`.
     # `todo_path` aqui é sempre `L.find_todo(root)` = `root/TODO.md`
     # literal -- `todo_fix.py` (CLI, `main()`) não tem flag `--todo`/
@@ -706,7 +706,7 @@ def main(argv):
     args = _build_parser().parse_args(argv)
     root = L.repo_root()
     if not root:
-        print("Não é um repositório git.")
+        print(L.motivo_sem_repo(root))
         return 1
     try:
         result = run_fix(root, apply_classes=args.apply)

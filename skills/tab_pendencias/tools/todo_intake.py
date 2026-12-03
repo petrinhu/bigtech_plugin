@@ -447,7 +447,7 @@ def _working_tree_dirty(todo_path: str) -> tuple[bool, str | None]:
         root = L.repo_root(os.getcwd())
     if not root:
         return True, (
-            "nao e um repositorio git resolvivel -- --apply exige git "
+            L.motivo_sem_repo(os.path.dirname(abs_todo)) + " --apply exige git "
             "para provar a working tree limpa antes de escrever"
         )
     # O TODO tem de estar DENTRO do repo resolvido. Sem isto, o fallback pelo

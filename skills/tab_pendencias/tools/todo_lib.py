@@ -59,6 +59,16 @@ def repo_root(cwd=None):
     return git_cru.raiz_do_repo(cwd)
 
 
+def motivo_sem_repo(cwd=None):
+    """Mensagem para quando repo_root(cwd) e None. Distingue 'nao e repositorio'
+    de 'repositorio que nao pode ser verificado com seguranca' (e diz por que)."""
+    try:
+        git_cru.raiz_verificavel(cwd)
+    except git_cru.GitCruErro as exc:
+        return f"Repositorio git nao pode ser verificado com seguranca: {exc}."
+    return "Nao e um repositorio git."
+
+
 def git_dir(root):
     return git_cru.diretorio_git(root)
 

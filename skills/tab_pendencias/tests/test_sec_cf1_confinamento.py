@@ -143,12 +143,103 @@ def test_separate_git_dir_fora_da_raiz_nao_verificavel(tmp_path):
     _recusa(git_cru.mensagem_commit, str(raiz))
 
 
-def test_submodulo_nao_verificavel_pina_regra_estrita(tmp_path):
-    sup = _repo(tmp_path / "super")
-    sub = _repo(tmp_path / "sub_origem", msg="feat: sub base")
+def _submodulo(tmp):
+    """Superprojeto com um submodulo commitado; devolve (super, submodulo_path)."""
+    sup = _repo(tmp / "super")
+    sub = _repo(tmp / "sub_origem", msg="feat: sub base")
     _git(sup, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
          str(sub), "modulo")
-    _recusa(git_cru.mensagem_commit, str(sup / "modulo"))
+    _git(sup, "commit", "-qm", "feat: add submodule")
+    return sup, sup / "modulo"
+
+
+def _gd_do_submodulo(sub):
+    """gitdir real do submodulo: <super>/.git/modules/<nome>."""
+    gitfile = (sub / ".git").read_text(encoding="utf-8").strip()
+    alvo = gitfile.split("gitdir:", 1)[1].strip()
+    return os.path.normpath(os.path.join(str(sub), alvo))
+
+
+def test_submodulo_legitimo_funciona(tmp_path):
+    """Regressao corrigida: o gitdir de submodulo fica em <super>/.git/modules,
+    fora da raiz do submodulo, e o gate e o --audit tem de funcionar la dentro."""
+    _sup, sub = _submodulo(tmp_path)
+    assert "feat: sub base" in git_cru.mensagem_commit(str(sub))
+    assert git_cru.staged_vs_head(str(sub)) == []
+    (sub / "NEW.md").write_text("texto simples\n", encoding="utf-8")
+    _git(sub, "add", "NEW.md")
+    assert git_cru.staged_vs_head(str(sub)) == ["NEW.md"]
+    res = subprocess.run([sys.executable, GATE], cwd=str(sub), capture_output=True,
+                         text=True, env=ENV_GIT_TESTE)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_submodulo_core_worktree_divergente_recusa(tmp_path):
+    """A ligacao core.worktree do modulo e o back-link: aponta para outra pasta
+    -> nao verificavel."""
+    _sup, sub = _submodulo(tmp_path)
+    cfg = os.path.join(_gd_do_submodulo(sub), "config")
+    texto = open(cfg, encoding="utf-8").read()
+    outro = str(tmp_path / "outra")
+    novo = "\n".join(
+        f"\tworktree = {outro}" if "worktree" in ln else ln for ln in texto.split("\n"))
+    open(cfg, "w", encoding="utf-8", newline="\n").write(novo)
+    _recusa(git_cru.mensagem_commit, str(sub))
+
+
+def test_submodulo_sem_core_worktree_recusa(tmp_path):
+    _sup, sub = _submodulo(tmp_path)
+    cfg = os.path.join(_gd_do_submodulo(sub), "config")
+    texto = open(cfg, encoding="utf-8").read()
+    open(cfg, "w", encoding="utf-8", newline="\n").write(
+        "\n".join(ln for ln in texto.split("\n") if "worktree" not in ln))
+    _recusa(git_cru.mensagem_commit, str(sub))
+
+
+def test_gitfile_para_repo_comum_com_core_worktree_forjado_recusa(tmp_path):
+    """Um .git que aponta para o .git de um repo comum (nao modules/) nao vira
+    submodulo, mesmo que o config desse repo declare core.worktree de volta."""
+    vit = _vitima(tmp_path)
+    atk = tmp_path / "atacante"
+    atk.mkdir()
+    _git(vit, "config", "core.worktree", str(atk))
+    (atk / ".git").write_text(f"gitdir: {vit}/.git\n", encoding="utf-8")
+    _recusa(git_cru.mensagem_commit, str(atk))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")
+def test_submodulo_de_superprojeto_de_outro_dono_recusa(tmp_path, monkeypatch):
+    _sup, sub = _submodulo(tmp_path)
+    alvo = str(_sup / ".git")
+
+    class _Dono:
+        def __init__(self, st):
+            self._st = st
+        st_uid = 4242424
+
+        def __getattr__(self, n):
+            return getattr(self._st, n)
+
+    real = os.stat
+
+    def falso(c, *a, **kw):
+        st = real(c, *a, **kw)
+        return _Dono(st) if str(c).startswith(alvo) else st
+    monkeypatch.setattr(git_cru.os, "stat", falso)
+    _recusa(git_cru.mensagem_commit, str(sub))
+
+
+def test_mensagem_de_repo_nao_verificavel_nao_diz_nao_e_repo(tmp_path):
+    """Repo que existe e nao se verifica nao pode ser descrito como 'nao e um
+    repositorio git' (confunde quem esta num repo de verdade)."""
+    import todo_lib
+    r = _repo_reftable(tmp_path / "msg", com_travessao=False)
+    motivo = todo_lib.motivo_sem_repo(str(r))
+    assert motivo and "nao pode ser verificado" in motivo and "reftable" in motivo
+    assert "nao e um repositorio" not in motivo.lower()
+    solto = tmp_path / "solto"
+    solto.mkdir()
+    assert "nao e um repositorio" in todo_lib.motivo_sem_repo(str(solto)).lower()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="dono POSIX (st_uid)")

@@ -497,27 +497,53 @@ def _achar_repo(start):
         d = pai
 
 
-def _verifica_worktree_ligado(gd, common, ponto):
-    """gitdir FORA da raiz so e aceito se for um worktree ligado do mesmo
-    commondir (gd = common/worktrees/<id>) cujo back-link aponta de volta para
-    este `.git` e (POSIX) cujo dono e o usuario atual. Qualquer outro caso
-    levanta GitCruErro. Sem isto, um gitfile ou commondir hostil lia o
-    historico e o indice de outro repo."""
+def _mesmo_dono(caminho):
+    """POSIX: dono do caminho == usuario atual. Windows sem st_uid: a
+    contencao por caminho ja foi exigida antes (ver _repo)."""
+    if not hasattr(os, "getuid"):
+        return True
+    return os.stat(caminho).st_uid == os.getuid()
+
+
+def _eh_worktree_ligado(gd, common, ponto):
+    """gd = <common>/worktrees/<id>, back-link <gd>/gitdir aponta para este
+    `.git`, e (POSIX) dono do usuario. Modelo do git para worktrees."""
     pai = os.path.dirname(gd)
     if os.path.basename(pai) != "worktrees" or not _mesmo(os.path.dirname(pai), common):
-        raise GitCruErro("nao verificavel: gitdir fora da raiz sem back-link de worktree")
+        return False
     back = _ler_texto(gd, ["gitdir"], _LIMITE_REF)
     if back is None:
-        raise GitCruErro("nao verificavel: worktree ligado sem back-link")
+        return False
     back = back.strip()
     alvo = os.path.realpath(back if os.path.isabs(back) else os.path.join(gd, back))
     if not _mesmo(alvo, os.path.realpath(ponto)):
-        raise GitCruErro("nao verificavel: back-link nao aponta para este worktree")
-    if hasattr(os, "getuid"):
-        uid = os.getuid()
-        for caminho in (gd, common):
-            if os.stat(caminho).st_uid != uid:
-                raise GitCruErro("nao verificavel: gitdir de outro dono")
+        return False
+    return _mesmo_dono(gd) and _mesmo_dono(common)
+
+
+def _eh_submodulo(gd, common, wt):
+    """gd = <super>/.git/modules/<nome> (aninhados: /modules/ repetido). O
+    core.worktree do proprio gitdir tem de resolver para a raiz atual (o git
+    grava relativo ao gitdir), e o .git do superprojeto e o do usuario (POSIX).
+    Sem commondir: o submodulo nao tem worktrees."""
+    if not _mesmo(common, gd) or os.path.basename(os.path.dirname(gd)) != "modules":
+        return False
+    atual = gd
+    while os.path.basename(atual) != ".git":
+        if os.path.basename(os.path.dirname(atual)) != "modules":
+            return False
+        atual = os.path.dirname(os.path.dirname(atual))
+    cfg = _ler_texto(gd, ["config"], _LIMITE_CONFIG)
+    if cfg is None:
+        return False
+    valores = [v for n, v in _nomes_chaves_config(cfg) if n == "core.worktree"]
+    if len(valores) != 1:
+        return False
+    cw = valores[0].strip()
+    alvo = os.path.realpath(cw if os.path.isabs(cw) else os.path.join(gd, cw))
+    if not _mesmo(alvo, wt):
+        return False
+    return _mesmo_dono(gd) and _mesmo_dono(atual)
 
 
 def _repo(cwd):
@@ -537,7 +563,10 @@ def _repo(cwd):
         common = os.path.realpath(rel if os.path.isabs(rel)
                                   else os.path.join(gd_real, rel))
     if not (_dentro(gd_real, wt_real) and _dentro(common, wt_real)):
-        _verifica_worktree_ligado(gd_real, common, ponto)
+        if not (_eh_worktree_ligado(gd_real, common, ponto)
+                or _eh_submodulo(gd_real, common, wt_real)):
+            raise GitCruErro("nao verificavel: gitdir fora da raiz sem back-link de "
+                             "worktree nem core.worktree de submodulo")
     fmt = _formato_e_extensoes(common)
     index = os.path.join(gd_real, "index")
     alvo = os.environ.get("GIT_INDEX_FILE", "")

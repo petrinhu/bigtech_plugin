@@ -653,7 +653,7 @@ def main(argv):
         todo_path = None
         root = L.repo_root()
         if not root:
-            print("Nao e um repositorio git.")
+            print(L.motivo_sem_repo())
             return 1
 
     if args.output and _output_forbidden(args.output, root):
