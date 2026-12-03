@@ -470,7 +470,15 @@ def _stat_nome(cad: _Cadeia, nome: str) -> os.stat_result:
 
 
 def _nomes(cad: _Cadeia) -> list[str]:
-    return os.listdir(cad.fd) if POSIX else os.listdir(cad.caminho)
+    """Nomes da pasta. Em POSIX lista por uma abertura nova de "." relativa ao fd: o
+    offset de um fd compartilhado (dup) ja pode estar no fim e devolver lista vazia."""
+    if not POSIX:
+        return os.listdir(cad.caminho)
+    fd = os.open(".", os.O_RDONLY | _O_DIRECTORY | _O_CLOEXEC, dir_fd=cad.fd)
+    try:
+        return os.listdir(fd)
+    finally:
+        _fechar_fd(fd)
 
 
 def _unlink_nome(cad: _Cadeia, nome: str) -> None:
@@ -520,23 +528,56 @@ def raiz_sem_repo(pasta: str) -> Raiz:
 _ESTADOS_PERMITIDOS = frozenset({"tab_pendencias_hook_state", "bigtech_tab_sessao"})
 
 
+def _abrir_raiz_em_base(base: str, nome: str, tipo: str, *, exige_dono: bool = False,
+                        proibido_modo: int = 0) -> Raiz:
+    """J1 (decisao CISO onda 1, secao 5): o nome fixo da raiz e aberto a partir do fd da
+    base, sem seguir link. A base segue por realpath (~/.cache pode ser link legitimo).
+    Link no componente final vira Recusa("link") sem abrir o alvo."""
+    with _abrir_raiz(base, "base") as b:
+        base_fd, base_cam = b._aberta(), b._caminho
+        canon = os.path.join(base_cam, nome)
+        try:
+            if POSIX:
+                fd = os.open(nome, os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC,
+                             dir_fd=base_fd)
+            else:
+                fd = _win_abrir(canon, _wflags("GENERIC_READ"),
+                                _wflags("FILE_SHARE_READ") | _wflags("FILE_SHARE_WRITE"),
+                                _wflags("OPEN_EXISTING"),
+                                _wflags("FILE_FLAG_BACKUP_SEMANTICS")
+                                | _wflags("FILE_FLAG_OPEN_REPARSE_POINT"))
+        except FileNotFoundError:
+            raise
+        except OSError as exc:
+            motivo = _motivo_componente(base_fd, base_cam, nome, exc) \
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR) else _motivo_os(exc)
+            raise _recusa(motivo, tipo, nome, exc) from exc
+        try:
+            st = _verificar_pasta(fd, tipo, nome, exige_dono=exige_dono)
+            if proibido_modo and stat.S_IMODE(st.st_mode) & proibido_modo:
+                raise _recusa("modo", tipo, nome)
+        except BaseException:
+            _fechar_fd(fd)
+            raise
+        return Raiz(tipo, canon, fd, exige_dono=exige_dono)
+
+
 def raiz_estado(nome: str, *, criar: bool) -> Raiz | None:
     if nome not in _ESTADOS_PERMITIDOS:
         raise _recusa("nome", "estado", nome)
     _validar_rel("estado", nome)
     base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".cache")
-    caminho = os.path.join(base, nome)
     try:
-        return _abrir_raiz(caminho, "estado", exige_dono=True, proibido_modo=0o022)
+        return _abrir_raiz_em_base(base, nome, "estado", exige_dono=True, proibido_modo=0o022)
     except FileNotFoundError:
         if not criar:
             return None
     os.makedirs(base, mode=0o700, exist_ok=True)
     try:
-        os.mkdir(caminho, 0o700)
+        os.mkdir(os.path.join(base, nome), 0o700)  # link pendurado: EEXIST, depois recusa link
     except FileExistsError:
         pass
-    return _abrir_raiz(caminho, "estado", exige_dono=True, proibido_modo=0o022)
+    return _abrir_raiz_em_base(base, nome, "estado", exige_dono=True, proibido_modo=0o022)
 
 
 def raiz_licenca_no_mdash() -> Raiz | None:
@@ -544,8 +585,8 @@ def raiz_licenca_no_mdash() -> Raiz | None:
     if not base:
         return None
     try:
-        return _abrir_raiz(os.path.join(base, "no_mdash"), "licenca", exige_dono=True,
-                           proibido_modo=0o077)
+        return _abrir_raiz_em_base(base, "no_mdash", "licenca", exige_dono=True,
+                                   proibido_modo=0o077)
     except FileNotFoundError:
         return None
 
@@ -563,7 +604,8 @@ def raiz_operador(caminho_arquivo: str) -> tuple[Raiz, str]:
 
 def raiz_sombra() -> Raiz:
     pasta = tempfile.mkdtemp(prefix="es_sombra_")
-    return _abrir_raiz(pasta, "sombra", exige_dono=True, proibido_modo=0o077)
+    base, nome = os.path.split(pasta)
+    return _abrir_raiz_em_base(base, nome, "sombra", exige_dono=True, proibido_modo=0o077)
 
 
 def procurar_acima(inicio: str, nome: str) -> str | None:
@@ -1080,13 +1122,13 @@ REGISTRO: tuple[Caminho, ...] = (
     Caminho("gitdir", "HEAD", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
     Caminho("gitdir", "commondir", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
     Caminho("gitdir", "gitdir", frozenset({"ler"}), _L_GITFILE, ("git_cru_entradas",)),
-    Caminho("commondir", "config", frozenset({"tipo", "ler", "copiar"}), _L_CONFIG,
+    Caminho("commondir", "config", frozenset({"tipo", "ler"}), _L_CONFIG,
             ("git_cru_sombra",)),
-    Caminho("commondir", "packed-refs", frozenset({"tipo", "ler", "copiar"}), _L_PACKED,
+    Caminho("commondir", "packed-refs", frozenset({"tipo", "ler"}), _L_PACKED,
             ("git_cru_sombra",)),
-    Caminho("commondir", "refs/**", frozenset({"tipo", "ler", "copiar"}), _L_REF,
+    Caminho("commondir", "refs/**", frozenset({"tipo", "ler"}), _L_REF,
             ("git_cru_sombra",)),
-    Caminho("commondir", "shallow", frozenset({"tipo", "ler", "copiar"}), _L_REF,
+    Caminho("commondir", "shallow", frozenset({"tipo", "ler"}), _L_REF,
             ("git_cru_sombra",)),
     Caminho("commondir", "objects/**", frozenset({"varrer"}), 0, ("git_cru_entradas",)),
     Caminho("commondir", "objects/info/alternates", frozenset({"tipo"}), 0,
@@ -1114,10 +1156,12 @@ REGISTRO: tuple[Caminho, ...] = (
     # porque o irmao do no_mdash (excecao_de_origem) precisa de tipo antes de ler.
     Caminho("operador", "*", frozenset({"tipo", "ler", "substituir"}), TETOS["todo"],
             ("todo_audit", "todo_intake", "todo_migrate_inbox", "no_mdash")),
-    Caminho("sombra", "config", frozenset({"criar", "pasta", "copiar"}), 0, ("git_cru_sombra",)),
+    Caminho("sombra", "config", frozenset({"criar"}), 0, ("git_cru_sombra",)),
+    Caminho("sombra", "HEAD", frozenset({"criar"}), 0, ("git_cru_sombra",)),
+    Caminho("sombra", "shallow", frozenset({"criar"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "objects", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
+    Caminho("sombra", "refs", frozenset({"pasta"}), 0, ("git_cru_sombra",)),
     Caminho("sombra", "index", frozenset({"copiar"}), _L_INDICE, ("git_cru_sombra",)),
-    Caminho("sombra", "shallow", frozenset({"copiar"}), _L_REF, ("git_cru_sombra",)),
     Caminho("sombra", "sharedindex.*", frozenset({"copiar"}), _L_INDICE, ("git_cru_sombra",)),
     Caminho("sombra", "", frozenset({"remover_arvore"}), 0, ("git_cru_sombra",)),
 )
