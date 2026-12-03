@@ -139,8 +139,9 @@ def _carrega_no_mdash():
 def test_controle_positivo_optin_regular_vale(tmp_path):
     """C1: .no_mdash.json comum e valido e lido."""
     nm = _carrega_no_mdash()
-    (tmp_path / ".no_mdash.json").write_text('{"publico": ["docs/*"]}', encoding="utf-8")
-    publico, aviso = nm.carregar_optin(str(tmp_path))
+    raiz = _repo(tmp_path / "repo")
+    (raiz / ".no_mdash.json").write_text('{"publico": ["docs/*"]}', encoding="utf-8")
+    publico, aviso = nm.carregar_optin(str(raiz))
     assert publico == ["docs/*"] and aviso is None
 
 
@@ -150,9 +151,10 @@ def test_optin_read_symlink_para_fora_nao_vale(tmp_path):
     fora.write_text('{"publico": ["*"]}', encoding="utf-8")
     raiz = _repo(tmp_path / "repo")
     os.symlink(fora, raiz / ".no_mdash.json")
-    publico, aviso = nm.carregar_optin(str(raiz))
-    assert publico is None, "opt-in lido por symlink para fora do repo"
-    assert aviso, "recusa do opt-in precisa de aviso, nao de silencio"
+    # Fail-secure: a recusa propaga (quem chama bloqueia); nunca vira "sem opt-in".
+    with pytest.raises(es.Recusa) as exc:
+        nm.carregar_optin(str(raiz))
+    assert exc.value.motivo == "link"
 
 
 # --- git_cru.entradas_head ------------------------------------------------

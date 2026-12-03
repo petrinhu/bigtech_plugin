@@ -133,6 +133,9 @@ class TestOptInStaged(unittest.TestCase):
         # SEC-CF1: o hook importa o gate git_cru, que vive um nivel acima
         shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), "git_cru.py"),
                     os.path.join(base, "git_cru.py"))
+        # SEC-ES1: o gate e o canon importam a E/S confinada, da mesma pasta tools/
+        for nome in ("es_confinada.py", "es_confinada_win.py"):
+            shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), nome), os.path.join(base, nome))
         with open(os.path.join(base, "hooks", "no_mdash.py"), "w", encoding="utf-8") as f:
             f.write(CANON_ANTIGO)
         self.novo_repo(None)
@@ -151,6 +154,9 @@ class TestOptInStaged(unittest.TestCase):
         # SEC-CF1: o hook importa o gate git_cru, que vive um nivel acima
         shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), "git_cru.py"),
                     os.path.join(base, "git_cru.py"))
+        # SEC-ES1: o gate e o canon importam a E/S confinada, da mesma pasta tools/
+        for nome in ("es_confinada.py", "es_confinada_win.py"):
+            shutil.copy(os.path.join(os.path.dirname(_TWIN_DIR), nome), os.path.join(base, nome))
         with open(os.path.join(base, "hooks", "no_mdash.py"), "w", encoding="utf-8") as f:
             f.write(CANON_ANTIGO)
         self.novo_repo('{"publico": ["docs/nota.md"]}')

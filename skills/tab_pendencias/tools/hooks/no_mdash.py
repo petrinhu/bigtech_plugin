@@ -56,10 +56,15 @@ Usage (in the settings.json of your Claude Code config dir):
 import hashlib
 import json
 import os
-import stat
 import sys
 import re
 import time
+
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+# E/S confinada (SEC-ES1): o modulo e o gate de git ficam em tools/, um nivel acima.
+sys.path.insert(0, os.path.normpath(os.path.join(_AQUI, "..")))
+import es_confinada as es  # noqa: E402
+import git_cru  # noqa: E402
 
 EM_DASH = "—"
 EN_DASH = "–"
@@ -214,15 +219,25 @@ def carregar_optin(raiz: str):
 
     publico is None when there is no file or it is invalid (the default rule
     applies); aviso is None, or a text that names the file for the owner to fix.
-    Never raises: bad JSON must not break the commit.
+    Lido pela raiz worktree confinada (SEC-ES1): link, FIFO, arquivo grande ou de
+    outro dono levanta es.Recusa, e isso NAO vira "sem opt-in" (fail-secure): quem
+    chama bloqueia. Repo que existe e nao se verifica levanta GitCruErro.
     """
-    caminho = os.path.join(raiz, ARQUIVO_OPTIN)
-    if not os.path.isfile(caminho):
+    try:
+        raizes = git_cru.raizes(raiz)
+    except git_cru.SemRepositorio:
         return None, None
     try:
-        with open(caminho, encoding="utf-8") as f:
-            dados = json.load(f)
-    except Exception as e:
+        texto = es.ler_texto(raizes.worktree, ARQUIVO_OPTIN, teto=es.TETOS["config"])
+    finally:
+        for r in (raizes.worktree, raizes.gitdir, raizes.commondir):
+            r.fechar()
+    if texto is None:
+        return None, None
+    caminho = os.path.join(raiz, ARQUIVO_OPTIN)
+    try:
+        dados = json.loads(texto)
+    except ValueError as e:
         return None, (f"{caminho}: invalid JSON ({e.__class__.__name__}); "
                       f"following the default rule")
     lista = dados.get("publico") if isinstance(dados, dict) else None
@@ -256,17 +271,11 @@ def casa_optin(rel: str, publico) -> bool:
 
 def raiz_do_repo(file_path: str):
     """Climbs from the file up to the first folder with .git (a folder or a file, because of
-    worktree). None when none is found: no repo, no opt-in."""
+    worktree). None when none is found: no repo, no opt-in. So metadado (lstat, via
+    es.procurar_acima); Recusa propaga."""
     if not file_path:
         return None
-    d = os.path.dirname(os.path.abspath(file_path))
-    while True:
-        if os.path.exists(os.path.join(d, ".git")):
-            return d
-        pai = os.path.dirname(d)
-        if pai == d:
-            return None
-        d = pai
+    return es.procurar_acima(os.path.dirname(os.path.abspath(file_path)), ".git")
 
 
 def decidir(file_path: str, publico=None, rel=None):
@@ -431,40 +440,36 @@ def contar_travessoes(texto: str) -> dict:
     return cont
 
 
-def _caminho_licenca(destino: str):
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    if not runtime:
-        return None
-    digest = hashlib.sha256(os.path.realpath(destino).encode("utf-8")).hexdigest()[:16]
-    return os.path.join(runtime, "no_mdash", "licenca_" + digest + ".json")
+def _nome_licenca(destino: str) -> str:
+    """Nome do arquivo de licenca dentro de XDG_RUNTIME_DIR/no_mdash (chave: caminho canonico)."""
+    digest = hashlib.sha256(es.caminho_canonico(destino).encode("utf-8")).hexdigest()[:16]
+    return "licenca_" + digest + ".json"
 
 
 def licenca_valida(destino: str, agora=None) -> bool:
     """True only with a license for the destination: folder 0700 and file 0600,
     owned by the process owner, version 1, destination equal to the real path,
-    created within VALIDADE_LICENCA_S. Any doubt returns False (fail-closed)."""
+    created within VALIDADE_LICENCA_S. Any doubt returns False (fail-closed).
+    Lida pela raiz licenca (SEC-ES1): a fabrica confere a pasta; aqui, o arquivo."""
     try:
-        arq = _caminho_licenca(destino)
-        if arq is None:
+        nome = _nome_licenca(destino)
+        raiz = es.raiz_licenca_no_mdash()
+        if raiz is None:
             return False
-        dst = os.lstat(os.path.dirname(arq))
-        if not stat.S_ISDIR(dst.st_mode) or stat.S_IMODE(dst.st_mode) != 0o700:
+        with raiz:
+            meta = es.info(raiz, nome)
+            if meta is None or meta.dono != os.getuid() or (meta.modo & 0o777) != 0o600:
+                return False
+            texto = es.ler_texto(raiz, nome, teto=es.TETOS["licenca"])
+        if texto is None:
             return False
-        if dst.st_uid != os.getuid():
-            return False
-        st = os.lstat(arq)
-        if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600:
-            return False
-        if st.st_uid != os.getuid():
-            return False
-        with open(arq, encoding="utf-8") as f:
-            dados = json.load(f)
+        dados = json.loads(texto)
         if not isinstance(dados, dict):
             return False
         versao = dados.get("versao")
         if type(versao) is not int or versao != 1:
             return False
-        if dados.get("destino") != os.path.realpath(destino):
+        if dados.get("destino") != es.caminho_canonico(destino):
             return False
         criada = dados.get("criada")
         if type(criada) not in (int, float):
@@ -474,6 +479,8 @@ def licenca_valida(destino: str, agora=None) -> bool:
         if agora - criada > VALIDADE_LICENCA_S:
             return False
         return True
+    except es.Recusa:
+        return False
     except Exception:
         return False
 
@@ -492,7 +499,8 @@ def _resumo_contagens(novo: dict, base) -> str:
 def excecao_de_origem(tool: str, file_path: str, content: str):
     """(released, motivo). Only Write, only <raiz>_humanizado[_n].md, only with a
     valid license, and only if each class of the content is less than or equal to that of
-    the sibling <raiz>.md or <raiz>.txt in the same folder, read here from disk."""
+    the sibling <raiz>.md or <raiz>.txt in the same folder, read here from disk through
+    the confined operator root (SEC-ES1). A refusal blocks, with its reason."""
     try:
         if tool != "Write":
             return False, "the exception only applies to Write; " + (tool or "unknown tool") + " blocked"
@@ -501,23 +509,25 @@ def excecao_de_origem(tool: str, file_path: str, content: str):
             return False, "destination does not match <raiz>_humanizado[_n].md; blocked"
         if not licenca_valida(file_path):
             return False, "no valid license for this destination; blocked"
-        pasta = os.path.dirname(os.path.abspath(file_path))
-        raiz = m.group("raiz")
-        irmaos = [
-            os.path.join(pasta, raiz + ext)
-            for ext in (".md", ".txt")
-            if os.path.exists(os.path.join(pasta, raiz + ext))
-        ]
-        if len(irmaos) != 1:
-            return False, "sibling <raiz>.md or <raiz>.txt missing or ambiguous; blocked"
-        with open(irmaos[0], encoding="utf-8") as f:
-            base = contar_travessoes(f.read())
+        raiz, _folha = es.raiz_operador(file_path)
+        with raiz:
+            base_nome = m.group("raiz")
+            irmaos = [base_nome + ext for ext in (".md", ".txt")
+                      if es.tipo(raiz, base_nome + ext) == "arquivo"]
+            if len(irmaos) != 1:
+                return False, "sibling <raiz>.md or <raiz>.txt missing or ambiguous; blocked"
+            base_txt = es.ler_texto(raiz, irmaos[0], teto=es.TETOS["todo"])
+        if base_txt is None:
+            return False, "sibling <raiz>.md or <raiz>.txt unreadable; blocked"
+        base = contar_travessoes(base_txt)
         novo = contar_travessoes(content)
         for chave in CLASSES:
             if novo[chave] > base[chave]:
                 return False, ("count above the base (" + _resumo_contagens(novo, base)
                                + "); blocked")
         return True, "origin exception applied (" + _resumo_contagens(novo, base) + ")"
+    except es.Recusa as exc:
+        return False, "refused (" + exc.motivo + ") reading the sibling or license; blocked"
     except Exception as e:
         return False, "error analyzing the exception (" + e.__class__.__name__ + "); blocked"
 
@@ -535,11 +545,18 @@ def main() -> int:
 
     # Per-project opt-in: only applies when the file is inside a repo.
     publico, aviso_optin = None, None
-    raiz = raiz_do_repo(file_path)
     rel = None
-    if raiz is not None:
-        publico, aviso_optin = carregar_optin(raiz)
-        rel = os.path.relpath(os.path.abspath(file_path), raiz).replace(os.sep, "/")
+    try:
+        raiz = raiz_do_repo(file_path)
+        if raiz is not None:
+            publico, aviso_optin = carregar_optin(raiz)
+            rel = os.path.relpath(os.path.abspath(file_path), raiz).replace(os.sep, "/")
+    except es.Recusa as exc:
+        print(f"no_mdash hook: {exc.mensagem()}", file=sys.stderr)
+        return 2
+    except git_cru.GitCruErro as exc:
+        print(f"no_mdash hook: repositorio nao verificavel ({exc}); blocked.", file=sys.stderr)
+        return 2
     if aviso_optin:
         print(f"no_mdash hook: {aviso_optin}", file=sys.stderr)
     if not is_user_facing(file_path, publico, rel):
