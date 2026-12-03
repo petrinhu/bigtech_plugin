@@ -1120,6 +1120,8 @@ def test_hard_link_objeto_so_em_commondir_objects_e_na_varredura(monkeypatch):
     assert not es._hard_link_objeto("gitdir", "index", 0)
     assert not es._hard_link_objeto("commondir", "config", 0)
     monkeypatch.setattr(es, "POSIX", True)
+    if not hasattr(os, "getuid"):  # o ramo POSIX precisa de os.getuid (ausente no NT)
+        pytest.skip("parte POSIX do dono: os.getuid nao existe neste sistema")
     assert es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid())
     assert not es._hard_link_objeto("commondir", "objects/ab/cdef", os.getuid() + 1)
     assert not es._hard_link_objeto("worktree", "TODO.md", os.getuid())
