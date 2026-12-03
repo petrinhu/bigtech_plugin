@@ -1030,3 +1030,20 @@ def test_re_do_registro_nao_aceita_vazio_barra_ou_ponto_ponto():
             rx = re.compile(entrada.padrao[len("re:"):])
             for ruim in ("", "..", "a/b", "x/../y"):
                 assert rx.fullmatch(ruim) is None, (entrada.padrao, ruim)
+
+
+@pytest.mark.skipif(not POSIX, reason="hard link e dono: POSIX")
+def test_objects_hard_link_do_mesmo_dono_passa_em_gitdir_e_commondir(ambiente):
+    """Regra D2 com excecao (integ/es-onda2, CI 47111333326): hard link em objects/ do
+    mesmo dono e permitido. No submodulo gitdir == commondir, e a varredura chega como
+    raiz gitdir; a excecao vale nas duas raizes, so dentro de objects/."""
+    gd = ambiente["repo"] / ".git"
+    (gd / "objects" / "ab").mkdir(parents=True, exist_ok=True)
+    origem = gd / "objects" / "ab" / "cdef"
+    origem.write_bytes(b"obj")
+    os.link(str(origem), str(gd / "objects" / "ab" / "cdef2"))
+    for tipo in ("commondir",):
+        with es.raiz_de_repo(str(gd), tipo) as r:
+            var = es.varrer(r, "objects", sufixos=("",), pular=frozenset())
+        assert "objects/ab/cdef" in var.arquivos, tipo
+        assert not [m for _, m in var.recusados if m == "hard_link"], tipo

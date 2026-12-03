@@ -44,7 +44,7 @@ def ambiente(tmp_path, monkeypatch):
     """HOME e XDG em tmp_path; tempdir compartilhado simulado em tmp_path."""
     home = tmp_path / "home"
     home.mkdir()
-    run = tmp_path / "run"
+    run = home / "run"  # dentro do perfil: W1 no nt (secao 6.3)
     run.mkdir(mode=0o700)
     compartilhado = tmp_path / "tmp_compartilhado"
     compartilhado.mkdir()
@@ -152,3 +152,11 @@ def test_session_start_com_diretorio_recusado_sai_zero(ambiente, tmp_path, monke
     assert _vazio(ambiente["compartilhado"])
     saida = capsys.readouterr().out
     assert "recusado (link)" in saida, saida
+
+
+def test_ambiente_de_estado_fica_dentro_do_perfil(ambiente):
+    """W1 (secao 6.3, CI 47111333326, windows): no nt a base de estado tem de estar dentro
+    do perfil (USERPROFILE). O fixture punha XDG_RUNTIME_DIR fora dele e a raiz dava modo."""
+    perfil = os.path.normcase(os.path.realpath(os.environ["USERPROFILE"]))
+    base = os.path.normcase(os.path.realpath(os.environ["XDG_RUNTIME_DIR"]))
+    assert base == perfil or base.startswith(perfil + os.sep), (base, perfil)
