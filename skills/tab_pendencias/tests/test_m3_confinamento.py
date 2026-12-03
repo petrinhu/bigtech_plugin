@@ -271,3 +271,47 @@ def test_git_index_file_fora_dos_nomes_do_gitdir_nao_verificavel(tmp_path, monke
     monkeypatch.setenv("GIT_INDEX_FILE", str(gd / nome))
     with pytest.raises(git_cru.GitCruErro):
         git_cru._repo(str(repo))
+
+
+def test_reftable_presente_recusa_sem_abrir(tmp_path):
+    """CISO 12 (d): reftable presente recusa (nao verificavel) e nunca e aberto.
+    Controle (L-36): o mesmo repo sem reftable e aceito."""
+    repo = _repo(tmp_path / "r")
+    git_cru._repo(str(repo))
+    (repo / ".git" / "reftable").mkdir()
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._repo(str(repo))
+
+
+def test_info_grafts_presente_recusa(tmp_path):
+    """CISO 12 (d): info/grafts presente (mesmo vazio) recusa; link conta como existente.
+    Controle: sem o arquivo, o repo e aceito."""
+    repo = _repo(tmp_path / "r")
+    _git(repo, "commit", "--allow-empty", "-qm", "base")
+    git_cru.git_cru(["rev-parse", "HEAD"], cwd=str(repo))
+    info = repo / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "grafts").write_text("", encoding="utf-8")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru.git_cru(["rev-parse", "HEAD"], cwd=str(repo))
+
+
+def test_objects_ausente_nao_vira_loja_vazia(tmp_path):
+    """CISO 12 (c): objects/ ausente nunca vira varredura vazia (fail-open). Controle:
+    com objects/ presente, o repo e aceito."""
+    repo = _repo(tmp_path / "r")
+    git_cru._repo(str(repo))
+    import shutil
+    shutil.rmtree(repo / ".git" / "objects")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._repo(str(repo))
+
+
+def test_objects_com_fifo_recusa_sem_travar(tmp_path):
+    """CISO 12 (c): entrada especial em objects/ recusa; a varredura por tipo nao abre
+    o FIFO. Controle: objects/ sem FIFO e aceito."""
+    repo = _repo(tmp_path / "r")
+    git_cru._repo(str(repo))
+    os.mkfifo(repo / ".git" / "objects" / "fifo-x")
+    with pytest.raises(git_cru.GitCruErro):
+        git_cru._repo(str(repo))

@@ -96,7 +96,6 @@ _LIMITE_INDICE = 64 * 1024 * 1024    # index copiado para a sombra (acima disso 
 _LIMITE_ENTRADAS_INDICE = 10_000_000  # teto de entradas no parse do index (SEC-ES1)
 _LIMITE_NOME_INDICE = 4096           # teto do nome de uma entrada do index (SEC-ES1)
 _PROFUNDIDADE_OBJETOS = 3            # objects/<xx>/ e objects/pack|info/ bastam; mais fundo recusa
-_ATRIB_REPARSE = 0x400               # FILE_ATTRIBUTE_REPARSE_POINT (junction, link no Windows)
 _NOME_INDICE_RE = re.compile(r"^(index|index\.lock|next-index-[0-9]+\.lock)$")
 _ALTERNATES_ARQUIVOS = ("objects/info/alternates", "objects/info/http-alternates")
 _HEX = {"sha1": re.compile(r"^[0-9a-f]{40}$"), "sha256": re.compile(r"^[0-9a-f]{64}$")}
@@ -363,7 +362,7 @@ def _formato_e_extensoes(common):
     """'sha1' ou 'sha256' do repo. Le so o texto de `config` do commondir.
     Extensao fora da allowlist, reftable/ ou formato desconhecido levantam
     GitCruErro (nao verificavel)."""
-    if os.path.lexists(os.path.join(common, "reftable")):
+    if _porta_tipo(common, "commondir", "reftable") != "ausente":
         raise GitCruErro("nao verificavel: refs em reftable (formato que o gate nao le)")
     texto = _porta_texto(common, "commondir", "config", _LIMITE_CONFIG) or ""
     fmt, versao, vistos = "sha1", "0", set()
@@ -516,59 +515,37 @@ def _eh_submodulo(gd, common, wt):
     return True
 
 
-def _reparse(st):
-    """Ponto de reparse do Windows (junction ou link). Em POSIX nunca e True."""
-    return bool(getattr(st, "st_file_attributes", 0) & _ATRIB_REPARSE)
-
-
-def _varre_objetos(caminho, profundidade, conta):
-    """Cada entrada de `caminho` tem de ser arquivo regular ou pasta real, por
-    lstat (nada e seguido nem aberto). Symlink, FIFO, socket, dispositivo e
-    ponto de reparse recusam. Regra por TIPO, nao por nome: o layout do git
-    cresce (commit-graph, multi-pack-index, .rev, .bitmap, .mtimes)."""
+def _varre_objetos_pela_porta(common):
+    """Varredura de objects/ pela porta (CISO 12, c; CVE-2024-32021): regra por tipo,
+    sem seguir link e sem abrir FIFO. Qualquer entrada recusada (link, especial,
+    hard link, teto, profundidade) e nao verificavel."""
+    import es_confinada as es
     try:
-        it = os.scandir(caminho)
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: objects/ ilegivel ({type(exc).__name__})") from exc
-    with it:
-        for entrada in it:
-            conta[0] += 1
-            if conta[0] > _LIMITE_ENTRADAS_OBJETOS:
-                raise GitCruErro("nao verificavel: objects/ grande demais")
-            try:
-                st = entrada.stat(follow_symlinks=False)
-            except OSError as exc:
-                raise GitCruErro(f"nao verificavel: objects/ ({type(exc).__name__})") from exc
-            if _reparse(st):
-                raise GitCruErro("nao verificavel: objects/ tem ponto de reparse")
-            if stat.S_ISDIR(st.st_mode):
-                if profundidade >= _PROFUNDIDADE_OBJETOS:
-                    raise GitCruErro("nao verificavel: objects/ mais fundo que o previsto")
-                _varre_objetos(entrada.path, profundidade + 1, conta)
-            elif not stat.S_ISREG(st.st_mode):
-                raise GitCruErro("nao verificavel: objects/ tem entrada que nao e arquivo nem pasta")
+        with es.raiz_de_repo(common, "commondir") as raiz:
+            varredura = es.varrer(raiz, "objects", sufixos=("",), pular=frozenset(),
+                                  teto_arquivos=_LIMITE_ENTRADAS_OBJETOS,
+                                  profundidade=_PROFUNDIDADE_OBJETOS)
+    except es.Recusa as exc:
+        raise GitCruErro(f"nao verificavel: objects/ ({exc.motivo})") from exc
+    if varredura.recusados:
+        motivo = varredura.recusados[0][1]
+        raise GitCruErro(f"nao verificavel: objects/ tem entrada recusada ({motivo})")
 
 
 def _loja_confinada(common):
-    """Opcao C ampliada (decisao CISO 02/12, SEC-CF1). A loja de objetos tem de
-    ficar dentro do proprio commondir:
-    - objects/ tem de ser pasta real (lstat);
-    - objects/info/alternates e http-alternates recusam POR EXISTENCIA
-      (lexists): o arquivo nao e aberto, entao um FIFO nao trava o git;
-    - cada entrada de objects/ tem de ser arquivo regular ou pasta real.
+    """Opcao C ampliada (decisao CISO 02/12, SEC-CF1; CISO 12). A loja de objetos
+    tem de ficar dentro do proprio commondir:
+    - objects/ tem de ser pasta pela porta (tipo): ausente, link ou outra coisa recusa;
+    - objects/info/alternates e http-alternates recusam POR EXISTENCIA (tipo);
+    - cada entrada de objects/ passa pela varredura da porta.
     Recusa = GitCruErro "nao verificavel"; o conserto esta na mensagem."""
-    obj = os.path.join(common, "objects")
-    try:
-        st = os.lstat(obj)
-    except OSError as exc:
-        raise GitCruErro(f"nao verificavel: objects/ ausente ou ilegivel ({type(exc).__name__})") from exc
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or _reparse(st):
+    if _porta_tipo(common, "commondir", "objects") != "pasta":
         raise GitCruErro("nao verificavel: objects/ nao e pasta real")
     for rel in _ALTERNATES_ARQUIVOS:
         if _porta_tipo(common, "commondir", rel) != "ausente":
             raise GitCruErro("nao verificavel: objetos fora do repo (objects/info/alternates "
                              "ou http-alternates); rode `git repack -a -d` e remova o arquivo")
-    _varre_objetos(obj, 0, [0])
+    _varre_objetos_pela_porta(common)
 
 
 def _erro_indice(motivo):
@@ -824,7 +801,7 @@ def _ler_shallow(repo):
     """Conteudo de `shallow` (limite de clone raso) validado, ou None. O git le
     esse arquivo do GIT_DIR, entao a sombra recebe uma copia validada. Grafts
     (info/grafts) mudam a historia e nao sao suportados: nao verificavel."""
-    if os.path.lexists(os.path.join(repo.common, "info", "grafts")):
+    if _porta_tipo(repo.common, "commondir", "info/grafts") != "ausente":
         raise GitCruErro("nao verificavel: info/grafts (historia reescrita)")
     texto = _porta_texto(repo.common, "commondir", "shallow", _LIMITE_PACKED)
     if texto is None:
