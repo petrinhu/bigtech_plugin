@@ -1055,15 +1055,33 @@ def inbox_entries(text):
                     por uma lista de motivos proibidos a policiar."""
     out = []
     for raw in inbox_items(text):
-        head, sep, rest = raw.partition(":")
-        if sep:
-            iid, desc = head.strip(), rest.strip()
-        else:
-            iid, desc = None, raw
+        iid, desc = _split_inbox_id(raw)
         triage = parse_triage_metadata(desc)
         out.append({"raw": raw, "id": iid, "description": desc,
                     "triage": triage, "classifiable": not triage["valid"]})
     return out
+
+
+# TAB-DR2: token de ID da INBOX. Sem espaco, sem backtick/colchete/asterisco
+# e sem '/' (uma URL no inicio da linha nao e ID). Prosa com ':' depois de
+# texto com espaco nunca vira ID.
+_INBOX_ID_TOKEN = re.compile(r"^[^\s`\[\]*/]+$")
+
+
+def _split_inbox_id(raw):
+    """(id, descricao) de uma linha da INBOX, sem depender da posicao do
+    1o ':' do texto. Ordem: (1) bloco [triage ...] no inicio da linha crua
+    -> sem ID, descricao = linha inteira; (2) '<token>: resto' com token de
+    ID valido -> (token, resto); (3) qualquer outra coisa -> (None, linha).
+    Forma escrita pelo drain ('<ID-ou-travessao>: [triage ...] livre') cai
+    em (2). Linhas com ID e prosa com ':' seguem em (2)."""
+    if parse_triage_metadata(raw)["present"]:
+        return None, raw
+    head, sep, rest = raw.partition(":")
+    if sep and _INBOX_ID_TOKEN.match(head.strip() or " ") \
+            and not rest.startswith("//"):
+        return head.strip(), rest.strip()
+    return None, raw
 
 
 def residual_is_aged(entry, *, now, max_cycles=2, max_age_days=1):

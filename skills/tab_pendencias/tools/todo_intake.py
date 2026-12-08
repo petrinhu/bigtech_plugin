@@ -1697,6 +1697,7 @@ def run_intake(*, todo_path: str, candidate: WorkCandidate,
               enforce_clean_tree: bool = True,
               enforce_empty_classifiable: bool = True,
               skip_classifiable_ids: set | frozenset | None = None,
+              gate_exempt_keys: set | frozenset | None = None,
               lock_timeout: float | None = None) -> IntakeResult:
     """Decide rota e, se apply, persiste. Nunca levanta para fluxos
     esperados -- devolve IntakeResult com rc.
@@ -1721,12 +1722,14 @@ def run_intake(*, todo_path: str, candidate: WorkCandidate,
                     enforce_clean_tree=enforce_clean_tree,
                     enforce_empty_classifiable=enforce_empty_classifiable,
                     skip_classifiable_ids=skip_classifiable_ids,
+                    gate_exempt_keys=gate_exempt_keys,
                 )
         return _run_intake_inner(
             todo_path=todo_path, candidate=candidate, apply=apply,
             enforce_clean_tree=enforce_clean_tree,
             enforce_empty_classifiable=enforce_empty_classifiable,
             skip_classifiable_ids=skip_classifiable_ids,
+            gate_exempt_keys=gate_exempt_keys,
         )
     except TL.TodoLockError as exc:
         return IntakeResult(
@@ -1750,6 +1753,7 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
                       enforce_clean_tree: bool = True,
                       enforce_empty_classifiable: bool = True,
                       skip_classifiable_ids: set | frozenset | None = None,
+                      gate_exempt_keys: set | frozenset | None = None,
                       ) -> IntakeResult:
     if not candidate.candidate_id:
         raise IntakeError("candidate_id obrigatorio")
@@ -1821,11 +1825,13 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
 
     if enforce_empty_classifiable:
         skip = {str(x) for x in (skip_classifiable_ids or ())}
+        exempt = {str(x) for x in (gate_exempt_keys or ())}
         blocked = [
             _judgment_key_for_entry(e)
             for e in inbox
             if e.get("classifiable")
             and _judgment_key_for_entry(e) not in skip
+            and _judgment_key_for_entry(e) not in exempt
         ]
         if blocked:
             raise IntakeError(
@@ -2245,6 +2251,12 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         f"mode: {'apply' if apply else 'dry-run'}",
         f"classifiable: {len(classifiable)}",
         f"residual: {len(residual)}",
+        # TAB-DR3: chaves completas (sem corte) em JSON, legivel por maquina.
+        # As linhas 'classifiable:' truncam a descricao em 60; a chave nao.
+        "judgment_keys: " + json.dumps(
+            [_judgment_key_for_entry(e) for e in classifiable],
+            ensure_ascii=False,
+        ),
     ]
 
     missing_judgments: list[str] = []
@@ -2354,6 +2366,10 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         _judgment_key_for_entry(e) for e, _cands in integrate_groups
     }
 
+    # Chaves de TODAS as linhas classificaveis desta chamada: o drain julgou
+    # todas (missing_judgments acima). O portao do intake ignora so essas
+    # linhas (TAB-DR1), sem remove-las do dedup: keep continua visivel la.
+    gate_exempt = {_judgment_key_for_entry(e) for e in classifiable}
     # 1) run_intake por candidato ANTES de strip da linha de origem.
     #    Se falhar: TODO sem strip dessa origem (e das ainda nao processadas).
     #    Sucessos parciais de grupos anteriores podem ja estar na tabela
@@ -2368,6 +2384,7 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
                 enforce_clean_tree=False,
                 enforce_empty_classifiable=True,
                 skip_classifiable_ids=skip_classifiable,
+                gate_exempt_keys=gate_exempt,
             )
             if result.rc != 0:
                 raise IntakeError(
