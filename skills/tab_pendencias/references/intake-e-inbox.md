@@ -206,12 +206,14 @@ Behavior:
    TODO working tree is clean at the start of the apply. The count and the strip refer only to the
    bullets of the residual section in the TODO -- `inbox/*.md` stays intact even when the drain is
    green.
-6. **Atomic apply (TAB-DR1):** an apply that fails in the middle (an intake fails, or the
-   post-condition fails) restores the TODO to the original text, byte for byte (BOM and CRLF
-   included), and removes the journal records created in that call. Nothing stays half-written.
-   Retry with corrected judgments integrates everything. The classifiable lines judged by the same
-   drain are exempt from the intake's `classifiable_inbox_present` gate, so a `keep` line does not
-   block an `integrate` line in the same file; they stay visible to the dedup.
+6. **Partial success (TAB-DR1, decisao do lider 07/12):** the apply is **not** atomic. What an
+   intake already wrote stays written. If an intake fails, the drain stops with rc=1, the lines
+   of the sources not yet converted remain in the INBOX as classifiable (zero loss: nothing
+   disappears), and a retry with corrected judgments continues from there. The classifiable lines
+   judged by the same drain are exempt from the intake's `classifiable_inbox_present` gate, so a
+   `keep` line does not block an `integrate` line in the same file; they stay visible to the dedup.
+   A `keep` line is converted only after the intakes, so an intake failure leaves it unconverted
+   in the INBOX, not lost.
 7. **Triage position (TAB-DR2):** the `[triage ...]` block is recognized at the start of the raw
    line (no ID) or right after `ID: `. A `:` in the free text does not change the result. A line
    whose head is not an ID token (spaces, backtick, bracket, `*`, `/`, or a URL) has no ID.

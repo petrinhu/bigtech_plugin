@@ -1704,7 +1704,6 @@ def test_drain_split_segundo_filho_falha_preserva_origem(tmp_path):
         + "- BUNDLE-1: two risks that must split\n"
     )
     repo, todo = _repo_com_todo(tmp_path, texto=texto)
-    antes = todo.read_text(encoding="utf-8")
     judgments = {
         "BUNDLE-1": {
             "action": "split",
@@ -1734,11 +1733,10 @@ def test_drain_split_segundo_filho_falha_preserva_origem(tmp_path):
         todo_path=str(todo), apply=True, judgments=judgments,
     )
     assert result.rc == 1
-    # TAB-DR1: atomico -- 1o filho NAO fica na tabela; TODO byte-igual.
-    assert todo.read_text(encoding="utf-8") == antes
     texto2 = todo.read_text(encoding="utf-8")
     ids = {it["id"] for it in L.parse_table(texto2)["items"]}
-    assert "BUNDLE-A" not in ids
+    assert "BUNDLE-A" in ids  # sucesso parcial na tabela
+    # origem ainda na INBOX (nao stripada porque o grupo nao fechou)
     assert any(e.get("id") == "BUNDLE-1" for e in L.inbox_entries(texto2))
     assert "BUNDLE-B" not in ids
 
@@ -1807,16 +1805,10 @@ def test_drain_misto_integrate_e_keep_grava_tudo(tmp_path):
     _assert_journal_done(repo, "drain-b")
 
 
-@pytest.mark.parametrize("crlf_bom", [False, True], ids=["lf", "crlf_bom"])
-def test_drain_intake_falha_no_meio_deixa_todo_byte_igual(tmp_path, crlf_bom):
-    """TAB-DR1: se um intake falha no meio, o TODO volta byte a byte.
-
-    A integracao de LEG-A ja foi gravada quando LEG-B falha (sem item_id).
-    O drain precisa desfazer tudo: nada fica gravado pela metade, nenhum
-    registro de journal desta chamada sobra como DONE.
-    """
-    # sem keep: LEG-A integra (grava) e so depois LEG-B falha -- o caso que
-    # exige reversao. Com keep o portao barra antes de gravar (ver misto).
+def test_drain_intake_falha_no_meio_preserva_gravado_e_zero_perda(tmp_path):
+    """TAB-DR1 (decisao do lider, 07/12): apply NAO e atomico. O que ja foi
+    gravado (LEG-A) fica gravado; LEG-B falha e a linha dela continua na INBOX
+    (zero-perda: nenhuma linha some)."""
     sem_keep = (
         TODO_BASE
         + "\n## INBOX (descobertas não priorizadas)\n"
@@ -1824,12 +1816,6 @@ def test_drain_intake_falha_no_meio_deixa_todo_byte_igual(tmp_path, crlf_bom):
         + "- LEG-B: integrate candidate beta\n"
     )
     repo, todo = _repo_com_todo(tmp_path, texto=sem_keep)
-    if crlf_bom:
-        raw = "﻿" + todo.read_text(encoding="utf-8").replace("\n", "\r\n")
-        todo.write_bytes(raw.encode("utf-8"))
-        _git(repo, "add", "TODO.md")
-        _git(repo, "commit", "-q", "-m", "crlf")
-    antes = todo.read_bytes()
     ruim = {
         "LEG-A": _integrate("drain-a", "LEG-A", "integrate candidate alpha"),
         "LEG-B": _integrate("drain-b", None, "integrate candidate beta"),
@@ -1837,22 +1823,27 @@ def test_drain_intake_falha_no_meio_deixa_todo_byte_igual(tmp_path, crlf_bom):
     del ruim["LEG-B"]["items"][0]["item_id"]
     result = I.run_drain(todo_path=str(todo), apply=True, judgments=ruim)
     assert result.rc == 1
-    assert result.applied is False
-    assert todo.read_bytes() == antes, "TODO gravado pela metade"
-    jd = J.journal_dir_for(cwd=str(repo))
-    if jd and os.path.isdir(jd):
-        assert not [p for p in os.listdir(jd) if "drain-a" in p]
+    texto2 = todo.read_text(encoding="utf-8")
+    ids = {it["id"] for it in L.parse_table(texto2)["items"]}
+    assert "LEG-A" in ids
+    assert "LEG-B" not in ids
+    entradas = {e["id"]: e for e in L.inbox_entries(texto2)}
+    assert "LEG-A" not in entradas  # origem integrada saiu da INBOX
+    assert "LEG-B" in entradas  # zero-perda: origem que falhou permanece
+    assert entradas["LEG-B"]["classifiable"] is True
 
 
 def test_drain_retry_apos_falha_integra_tudo(tmp_path):
-    """TAB-DR1: apos a falha atomica, o retry com julgamento corrigido integra
-    tudo. Prova que o rollback nao deixa registro DONE do candidato que
-    engoleria o retry."""
+    """TAB-DR1: apos a falha parcial (LEG-A gravada), o retry com julgamento
+    corrigido integra LEG-B; LEG-A ja nao e classificavel e nao e repetida."""
     repo, todo = _repo_com_todo(tmp_path, texto=_todo_misto())
     ruim = _judgments_misto(item_b=None)
     del ruim["LEG-B"]["items"][0]["item_id"]
     falhou = I.run_drain(todo_path=str(todo), apply=True, judgments=ruim)
     assert falhou.rc == 1
+    # apply parcial deixa o TODO sujo; o operador commita antes do retry
+    _git(repo, "add", "TODO.md")
+    _git(repo, "commit", "-q", "-m", "chore: estado parcial do drain")
     result = I.run_drain(
         todo_path=str(todo), apply=True, judgments=_judgments_misto(),
     )
