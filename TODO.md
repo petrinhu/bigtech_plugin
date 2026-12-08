@@ -151,7 +151,7 @@ Trabalho novo que aparecer no meio do caminho entra aqui como bullet e só depoi
 - Corridas de gravação de severidade MÉDIO do TDD (estado, trust store, fd do lock, migração do TODO; ramo `fix/atomic-write-races`, 2cd36d1). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
 - TAB-DR1 (`--drain` misto: integrate + keep no mesmo arquivo falhava com `classifiable_inbox_present`; portão isenta só as linhas julgadas na chamada; sucesso parcial mantido por decisão do líder; ramo `fix/drain-mixed-judgments`, 7be2331). Sem linha na tabela: ✅ Concluído (CI da main verde, run 47962702286, merge 0c0287c).
 - TAB-DR2 (`--drain`: bloco `[triage ...]` dependia do 1º `:` da linha e linhas sem ID perdiam texto no keep; ramo `fix/drain-mixed-judgments`, 12c6875). Sem linha na tabela: ✅ Concluído (CI da main verde, run 47962702286, merge 0c0287c).
-- TAB-DR3 (`--drain --json`: relatório de texto sem chaves legíveis por máquina; ramo `fix/drain-mixed-judgments`, 7be2331; decisão pendente do líder sobre flag de saída JSON). Sem linha na tabela: ✅ Concluído (CI da main verde, run 47962702286, merge 0c0287c).
+- TAB-DR3 (`--drain --json`: relatório de texto sem chaves legíveis por máquina; ramo `fix/drain-mixed-judgments`, 7be2331; decisão do líder em 07/12: sem flag nova, a linha judgment_keys basta). Sem linha na tabela: ✅ Concluído (CI da main verde, run 47962702286, merge 0c0287c).
 
 
 ## TABELA UNIFICADA

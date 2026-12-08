@@ -1,6 +1,6 @@
 # Segurança
 
-Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.3.14).
+Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.3.15).
 
 Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
