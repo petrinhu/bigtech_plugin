@@ -1697,6 +1697,7 @@ def run_intake(*, todo_path: str, candidate: WorkCandidate,
               enforce_clean_tree: bool = True,
               enforce_empty_classifiable: bool = True,
               skip_classifiable_ids: set | frozenset | None = None,
+              gate_exempt_keys: set | frozenset | None = None,
               lock_timeout: float | None = None) -> IntakeResult:
     """Decide rota e, se apply, persiste. Nunca levanta para fluxos
     esperados -- devolve IntakeResult com rc.
@@ -1721,12 +1722,14 @@ def run_intake(*, todo_path: str, candidate: WorkCandidate,
                     enforce_clean_tree=enforce_clean_tree,
                     enforce_empty_classifiable=enforce_empty_classifiable,
                     skip_classifiable_ids=skip_classifiable_ids,
+                    gate_exempt_keys=gate_exempt_keys,
                 )
         return _run_intake_inner(
             todo_path=todo_path, candidate=candidate, apply=apply,
             enforce_clean_tree=enforce_clean_tree,
             enforce_empty_classifiable=enforce_empty_classifiable,
             skip_classifiable_ids=skip_classifiable_ids,
+            gate_exempt_keys=gate_exempt_keys,
         )
     except TL.TodoLockError as exc:
         return IntakeResult(
@@ -1750,6 +1753,7 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
                       enforce_clean_tree: bool = True,
                       enforce_empty_classifiable: bool = True,
                       skip_classifiable_ids: set | frozenset | None = None,
+                      gate_exempt_keys: set | frozenset | None = None,
                       ) -> IntakeResult:
     if not candidate.candidate_id:
         raise IntakeError("candidate_id obrigatorio")
@@ -1821,11 +1825,13 @@ def _run_intake_inner(*, todo_path: str, candidate: WorkCandidate,
 
     if enforce_empty_classifiable:
         skip = {str(x) for x in (skip_classifiable_ids or ())}
+        exempt = {str(x) for x in (gate_exempt_keys or ())}
         blocked = [
             _judgment_key_for_entry(e)
             for e in inbox
             if e.get("classifiable")
             and _judgment_key_for_entry(e) not in skip
+            and _judgment_key_for_entry(e) not in exempt
         ]
         if blocked:
             raise IntakeError(
@@ -2245,6 +2251,12 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         f"mode: {'apply' if apply else 'dry-run'}",
         f"classifiable: {len(classifiable)}",
         f"residual: {len(residual)}",
+        # TAB-DR3: chaves completas (sem corte) em JSON, legivel por maquina.
+        # As linhas 'classifiable:' truncam a descricao em 60; a chave nao.
+        "judgment_keys: " + json.dumps(
+            [_judgment_key_for_entry(e) for e in classifiable],
+            ensure_ascii=False,
+        ),
     ]
 
     missing_judgments: list[str] = []
@@ -2354,101 +2366,122 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         _judgment_key_for_entry(e) for e, _cands in integrate_groups
     }
 
-    # 1) run_intake por candidato ANTES de strip da linha de origem.
-    #    Se falhar: TODO sem strip dessa origem (e das ainda nao processadas).
-    #    Sucessos parciais de grupos anteriores podem ja estar na tabela
-    #    (melhor que perda); a linha de origem so some apos o grupo OK.
+    # Chaves de TODAS as linhas classificaveis desta chamada: o drain julgou
+    # todas (missing_judgments acima). O portao do intake ignora so essas
+    # linhas (TAB-DR1), sem remove-las do dedup: keep continua visivel la.
+    gate_exempt = {_judgment_key_for_entry(e) for e in classifiable}
+    # Atomicidade (TAB-DR1): ou tudo grava, ou o TODO volta byte a byte ao
+    # original (`text`, lido sob o TodoWriteLock). Journal: so os registros
+    # criados nesta chamada sao removidos na reversao.
+    jd = _journal_dir_for_todo(todo_path) if integrate_groups else None
+    cids_novos: list[str] = []
     integrated_ids: list[str] = []
-    for e, cands in integrate_groups:
-        for cand in cands:
-            result = run_intake(
-                todo_path=todo_path,
-                candidate=cand,
-                apply=True,
-                enforce_clean_tree=False,
-                enforce_empty_classifiable=True,
-                skip_classifiable_ids=skip_classifiable,
-            )
-            if result.rc != 0:
-                raise IntakeError(
-                    f"intake falhou para {cand.candidate_id!r} "
-                    f"(route={result.route}): "
-                    f"{result.error or result.report_text}"
+    try:
+        # 1) run_intake por candidato ANTES de strip da linha de origem.
+        for e, cands in integrate_groups:
+            for cand in cands:
+                if jd is not None and not os.path.exists(
+                        J.candidate_path(jd, cand.candidate_id)):
+                    cids_novos.append(cand.candidate_id)
+                result = run_intake(
+                    todo_path=todo_path,
+                    candidate=cand,
+                    apply=True,
+                    enforce_clean_tree=False,
+                    enforce_empty_classifiable=True,
+                    skip_classifiable_ids=skip_classifiable,
+                    gate_exempt_keys=gate_exempt,
                 )
-            integrated_ids.append(cand.item_id or cand.candidate_id)
-            report_lines.append(
-                f"integrated: {cand.item_id or cand.candidate_id!r} "
-                f"route={result.route}"
+                if result.rc != 0:
+                    raise IntakeError(
+                        f"intake falhou para {cand.candidate_id!r} "
+                        f"(route={result.route}): "
+                        f"{result.error or result.report_text}"
+                    )
+                integrated_ids.append(cand.item_id or cand.candidate_id)
+                report_lines.append(
+                    f"integrated: {cand.item_id or cand.candidate_id!r} "
+                    f"route={result.route}"
+                )
+            # Strip da origem so depois de TODOS os filhos deste judgment.
+            cur = _read_todo(todo_path)
+            stripped = _strip_inbox_raw(cur, e.get("raw") or "")
+            src_key = _judgment_key_for_entry(e)
+            if src_key and src_key not in ("-", PLACEHOLDER):
+                stripped = _strip_inbox_id_classifiable(stripped, src_key)
+            if stripped != cur:
+                ok, motivo = _escrever_atomico(todo_path, stripped)
+                if not ok:
+                    raise IntakeError(
+                        f"escrita atomica (strip pos-intake) falhou: {motivo}"
+                    )
+
+        # 2) residual cycles++ e keep -- so apos intakes OK.
+        work = _read_todo(todo_path)
+        base_after_intake = work
+        bumped: list[str] = []
+        for e in residual:
+            fields = dict((e.get("triage") or {}).get("fields") or {})
+            free = _inbox_free_description(e)
+            new_fields = _bump_cycles_fields(fields)
+            body = _format_residual_body(e, new_fields, free)
+            work = _rewrite_inbox_entry_line(
+                work, match_raw=e.get("raw"), new_body=body,
             )
-        # Strip da origem so depois de TODOS os filhos deste judgment.
-        # L0/SCOPED/FULL ja podem ter removido residual do mesmo item_id;
-        # split com ids novos precisa deste strip explicito.
-        cur = _read_todo(todo_path)
-        stripped = _strip_inbox_raw(cur, e.get("raw") or "")
-        src_key = _judgment_key_for_entry(e)
-        if src_key and src_key not in ("-", PLACEHOLDER):
-            stripped = _strip_inbox_id_classifiable(stripped, src_key)
-        if stripped != cur:
-            ok, motivo = _escrever_atomico(todo_path, stripped)
+            bumped.append(str(e.get("id") or e.get("raw")))
+
+        kept_ids: list[str] = []
+        for e, j in keep_specs:
+            reason = j.get("reason") or "missing-info"
+            free = _inbox_free_description(e)
+            if j.get("description"):
+                free = str(j["description"])
+            fields = {
+                "since": _utc_date_iso(),
+                "reason": reason,
+                "source": j.get("source") or "agent",
+                "cycles": "0",
+            }
+            body = _format_residual_body(e, fields, free)
+            work = _rewrite_inbox_entry_line(
+                work, match_raw=e.get("raw"), new_body=body,
+            )
+            kept_ids.append(_judgment_key_for_entry(e))
+
+        if work != base_after_intake:
+            ok, motivo = _escrever_atomico(todo_path, work)
             if not ok:
                 raise IntakeError(
-                    f"escrita atomica (strip pos-intake) falhou: {motivo}"
+                    f"escrita atomica (residual/keep) falhou: {motivo}"
                 )
 
-    # 2) residual cycles++ e keep -- so apos intakes OK (se intake falhou
-    #    acima, residual/classifiable de origem permanecem intactos).
-    work = _read_todo(todo_path)
-    base_after_intake = work
-    bumped: list[str] = []
-    for e in residual:
-        fields = dict((e.get("triage") or {}).get("fields") or {})
-        free = _inbox_free_description(e)
-        new_fields = _bump_cycles_fields(fields)
-        body = _format_residual_body(e, new_fields, free)
-        work = _rewrite_inbox_entry_line(
-            work, match_raw=e.get("raw"), new_body=body,
-        )
-        bumped.append(str(e.get("id") or e.get("raw")))
+        final_text = _read_todo(todo_path)
+        remaining = classifiable_inbox_count(final_text)
+        report_lines.append(f"classifiable_remaining: {remaining}")
+        report_lines.append(f"residual_bumped: {bumped}")
+        report_lines.append(f"kept: {kept_ids}")
+        report_lines.append(f"integrated: {integrated_ids}")
 
-    kept_ids: list[str] = []
-    for e, j in keep_specs:
-        reason = j.get("reason") or "missing-info"
-        free = _inbox_free_description(e)
-        if j.get("description"):
-            free = str(j["description"])
-        fields = {
-            "since": _utc_date_iso(),
-            "reason": reason,
-            "source": j.get("source") or "agent",
-            "cycles": "0",
-        }
-        body = _format_residual_body(e, fields, free)
-        work = _rewrite_inbox_entry_line(
-            work, match_raw=e.get("raw"), new_body=body,
-        )
-        kept_ids.append(_judgment_key_for_entry(e))
-
-    if work != base_after_intake:
-        ok, motivo = _escrever_atomico(todo_path, work)
-        if not ok:
-            raise IntakeError(
-                f"escrita atomica (residual/keep) falhou: {motivo}"
+        if remaining != 0:
+            falha = _desfazer_drain(todo_path, original=text, jd=jd,
+                                    cids_novos=cids_novos)
+            msg = "classifiable_inbox_count != 0"
+            if falha:
+                msg += f"; reversao incompleta: {falha}"
+            else:
+                msg += "; TODO revertido ao estado anterior"
+            report_lines.append(f"erro: {msg}")
+            return DrainResult(
+                rc=1, applied=False, error=msg,
+                report_text="\n".join(report_lines) + "\n",
+                classifiable_remaining=remaining,
             )
-
-    final_text = _read_todo(todo_path)
-    remaining = classifiable_inbox_count(final_text)
-    report_lines.append(f"classifiable_remaining: {remaining}")
-    report_lines.append(f"residual_bumped: {bumped}")
-    report_lines.append(f"kept: {kept_ids}")
-    report_lines.append(f"integrated: {integrated_ids}")
-
-    if remaining != 0:
-        report = "\n".join(report_lines) + "\n"
-        return DrainResult(
-            rc=1, applied=True, error="classifiable_inbox_count != 0",
-            report_text=report, classifiable_remaining=remaining,
-            residual_bumped=bumped, integrated=integrated_ids, kept=kept_ids,
-        )
+    except Exception as exc:
+        falha = _desfazer_drain(todo_path, original=text, jd=jd,
+                                cids_novos=cids_novos)
+        if falha:
+            raise IntakeError(f"{exc} (reversao incompleta: {falha})") from exc
+        raise
 
     report_lines.append("drain ok: classifiable_inbox_count == 0")
     return DrainResult(
@@ -2457,6 +2490,26 @@ def _run_drain_inner(*, todo_path: str, apply: bool,
         classifiable_remaining=0,
         residual_bumped=bumped, integrated=integrated_ids, kept=kept_ids,
     )
+
+
+def _desfazer_drain(todo_path: str, *, original: str, jd: str | None,
+                    cids_novos: list[str]) -> str | None:
+    """Reverte um drain apply que falhou no meio (TAB-DR1): restaura o TODO
+    ao texto original (escrita atomica, sob o TodoWriteLock do apply) e
+    remove os registros de journal criados nesta chamada. Devolve None se
+    tudo foi revertido; senao, o motivo da reversao incompleta."""
+    erros: list[str] = []
+    if _read_todo(todo_path) != original:
+        ok, motivo = _escrever_atomico(todo_path, original)
+        if not ok:
+            erros.append(f"restauracao do TODO: {motivo}")
+    if jd is not None:
+        for cid in cids_novos:
+            try:
+                J.remove_candidate(jd, cid)
+            except J.IntakeJournalError as exc:
+                erros.append(f"journal {cid!r}: {exc}")
+    return "; ".join(erros) or None
 
 
 # ---------------------------------------------------------------------------

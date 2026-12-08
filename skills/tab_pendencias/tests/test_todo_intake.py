@@ -12,6 +12,8 @@ em ingles (agnosticismo / ADR-0001).
 """
 from __future__ import annotations
 
+import io
+import json
 import os
 import subprocess
 import sys
@@ -1702,6 +1704,7 @@ def test_drain_split_segundo_filho_falha_preserva_origem(tmp_path):
         + "- BUNDLE-1: two risks that must split\n"
     )
     repo, todo = _repo_com_todo(tmp_path, texto=texto)
+    antes = todo.read_text(encoding="utf-8")
     judgments = {
         "BUNDLE-1": {
             "action": "split",
@@ -1731,12 +1734,197 @@ def test_drain_split_segundo_filho_falha_preserva_origem(tmp_path):
         todo_path=str(todo), apply=True, judgments=judgments,
     )
     assert result.rc == 1
+    # TAB-DR1: atomico -- 1o filho NAO fica na tabela; TODO byte-igual.
+    assert todo.read_text(encoding="utf-8") == antes
     texto2 = todo.read_text(encoding="utf-8")
     ids = {it["id"] for it in L.parse_table(texto2)["items"]}
-    assert "BUNDLE-A" in ids  # sucesso parcial na tabela
-    # origem ainda na INBOX (nao stripada porque o grupo nao fechou)
+    assert "BUNDLE-A" not in ids
     assert any(e.get("id") == "BUNDLE-1" for e in L.inbox_entries(texto2))
     assert "BUNDLE-B" not in ids
+
+
+# TAB-DR1 -- drain misto (integrate + keep) e atomicidade do apply
+# ---------------------------------------------------------------------------
+
+_JUD_OK = {"fields_complete": True, "is_local": True, "authority_ok": True,
+           "source": "audit"}
+
+
+def _integrate(cid, item_id, desc):
+    return {"action": "integrate", "items": [dict(
+        _JUD_OK, candidate_id=cid, item_id=item_id, description=desc)]}
+
+
+def _todo_misto():
+    return (
+        TODO_BASE
+        + "\n## INBOX (descobertas não priorizadas)\n"
+        + "- LEG-A: integrate candidate alpha\n"
+        + "- LEG-B: integrate candidate beta\n"
+        + "- KEEP-1: keep line about seals\n"
+        + "- KEEP-2: keep line about belts\n"
+    )
+
+
+def _judgments_misto(item_b="LEG-B"):
+    kept = {"action": "keep", "reason": "missing-info"}
+    b = _integrate("drain-b", item_b, "integrate candidate beta")
+    return {
+        "LEG-A": _integrate("drain-a", "LEG-A", "integrate candidate alpha"),
+        "LEG-B": b,
+        "KEEP-1": dict(kept),
+        "KEEP-2": dict(kept),
+    }
+
+
+def test_drain_misto_integrate_e_keep_grava_tudo(tmp_path):
+    """TAB-DR1: integrate + keep no mesmo arquivo drenam por inteiro.
+
+    Antes da correcao, o intake do integrate recusava com
+    classifiable_inbox_present porque as keep ainda eram classificaveis.
+    """
+    repo, todo = _repo_com_todo(tmp_path, texto=_todo_misto())
+    result = I.run_drain(
+        todo_path=str(todo), apply=True, judgments=_judgments_misto(),
+    )
+    assert result.rc == 0, result.error or result.report_text
+    texto2 = todo.read_text(encoding="utf-8")
+    assert I.classifiable_inbox_count(texto2) == 0
+    ids = {it["id"] for it in L.parse_table(texto2)["items"]}
+    assert {"LEG-A", "LEG-B"} <= ids
+    entries = {e["id"]: e for e in L.inbox_entries(texto2)}
+    # nenhuma linha perdida: as duas keep continuam, com triage valido
+    assert set(entries) == {"KEEP-1", "KEEP-2"}
+    for kid, texto_livre in (("KEEP-1", "keep line about seals"),
+                             ("KEEP-2", "keep line about belts")):
+        tri = entries[kid]["triage"]
+        assert tri["valid"] is True
+        assert tri["fields"]["reason"] == "missing-info"
+        assert tri["description"] == texto_livre
+    assert result.kept == ["KEEP-1", "KEEP-2"]
+    assert result.integrated == ["LEG-A", "LEG-B"]
+    _assert_journal_done(repo, "drain-a")
+    _assert_journal_done(repo, "drain-b")
+
+
+@pytest.mark.parametrize("crlf_bom", [False, True], ids=["lf", "crlf_bom"])
+def test_drain_intake_falha_no_meio_deixa_todo_byte_igual(tmp_path, crlf_bom):
+    """TAB-DR1: se um intake falha no meio, o TODO volta byte a byte.
+
+    A integracao de LEG-A ja foi gravada quando LEG-B falha (sem item_id).
+    O drain precisa desfazer tudo: nada fica gravado pela metade, nenhum
+    registro de journal desta chamada sobra como DONE.
+    """
+    # sem keep: LEG-A integra (grava) e so depois LEG-B falha -- o caso que
+    # exige reversao. Com keep o portao barra antes de gravar (ver misto).
+    sem_keep = (
+        TODO_BASE
+        + "\n## INBOX (descobertas não priorizadas)\n"
+        + "- LEG-A: integrate candidate alpha\n"
+        + "- LEG-B: integrate candidate beta\n"
+    )
+    repo, todo = _repo_com_todo(tmp_path, texto=sem_keep)
+    if crlf_bom:
+        raw = "﻿" + todo.read_text(encoding="utf-8").replace("\n", "\r\n")
+        todo.write_bytes(raw.encode("utf-8"))
+        _git(repo, "add", "TODO.md")
+        _git(repo, "commit", "-q", "-m", "crlf")
+    antes = todo.read_bytes()
+    ruim = {
+        "LEG-A": _integrate("drain-a", "LEG-A", "integrate candidate alpha"),
+        "LEG-B": _integrate("drain-b", None, "integrate candidate beta"),
+    }
+    del ruim["LEG-B"]["items"][0]["item_id"]
+    result = I.run_drain(todo_path=str(todo), apply=True, judgments=ruim)
+    assert result.rc == 1
+    assert result.applied is False
+    assert todo.read_bytes() == antes, "TODO gravado pela metade"
+    jd = J.journal_dir_for(cwd=str(repo))
+    if jd and os.path.isdir(jd):
+        assert not [p for p in os.listdir(jd) if "drain-a" in p]
+
+
+def test_drain_retry_apos_falha_integra_tudo(tmp_path):
+    """TAB-DR1: apos a falha atomica, o retry com julgamento corrigido integra
+    tudo. Prova que o rollback nao deixa registro DONE do candidato que
+    engoleria o retry."""
+    repo, todo = _repo_com_todo(tmp_path, texto=_todo_misto())
+    ruim = _judgments_misto(item_b=None)
+    del ruim["LEG-B"]["items"][0]["item_id"]
+    falhou = I.run_drain(todo_path=str(todo), apply=True, judgments=ruim)
+    assert falhou.rc == 1
+    result = I.run_drain(
+        todo_path=str(todo), apply=True, judgments=_judgments_misto(),
+    )
+    assert result.rc == 0, result.error or result.report_text
+    texto2 = todo.read_text(encoding="utf-8")
+    assert I.classifiable_inbox_count(texto2) == 0
+    ids = {it["id"] for it in L.parse_table(texto2)["items"]}
+    assert {"LEG-A", "LEG-B"} <= ids
+    _assert_journal_done(repo, "drain-a")
+    _assert_journal_done(repo, "drain-b")
+
+
+def test_drain_cli_json_emite_chaves_completas_legiveis(tmp_path, capsys,
+                                                        monkeypatch):
+    """TAB-DR3: a chave completa de julgamento (inclusive com virgula e
+    mais de 60 caracteres) sai inteira e tambem como linha JSON legivel
+    por maquina. O corte do relatorio (desc[:60]) fica so na descricao."""
+    longa = "- LONGA-1, com virgula: " + ("texto longo " * 8) + "fim"
+    texto = (
+        TODO_BASE + "\n## INBOX (descobertas não priorizadas)\n" + longa + "\n"
+    )
+    _repo_com_todo(tmp_path, texto=texto)
+    todo = tmp_path / "repo" / "TODO.md"
+    chave = I._judgment_key_for_entry(L.inbox_entries(texto)[0])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    rc = I.main(["--todo", str(todo), "--drain", "--json"])
+    assert rc == 2
+    out = capsys.readouterr().out
+    assert repr(chave) in out
+    linhas = [ln for ln in out.splitlines() if ln.startswith("judgment_keys: ")]
+    assert len(linhas) == 1, out
+    assert json.loads(linhas[0][len("judgment_keys: "):]) == [chave]
+
+
+# TAB-DR2 -- a forma escrita pelo proprio drain e reconhecida em qualquer linha
+_LINHAS_CLASSIFICAVEIS_DR2 = [
+    ("`[inbox 2026-09-05]` **Título.** texto: mais texto",
+     "`[inbox 2026-09-05]` **Título.** texto: mais texto"),
+    ("LEG-9: prosa com dois pontos: mais texto",
+     "prosa com dois pontos: mais texto"),
+    ("https://exemplo.test/a:b texto: mais",
+     "https://exemplo.test/a:b texto: mais"),
+]
+
+
+@pytest.mark.parametrize("corpo,livre", _LINHAS_CLASSIFICAVEIS_DR2)
+def test_drain_keep_preserva_texto_livre_e_faz_round_trip(tmp_path, corpo,
+                                                          livre):
+    """TAB-DR2: keep grava [triage] e o texto livre sai LITERAL (sem perder
+    o prefixo anterior ao ':'); reparse nao classifica; o 2o drain ainda
+    reconhece o residual e so incrementa cycles."""
+    texto = TODO_BASE + "\n## INBOX (descobertas não priorizadas)\n- " + corpo + "\n"
+    repo, todo = _repo_com_todo(tmp_path, texto=texto)
+    (entry,) = L.inbox_entries(texto)
+    key = I._judgment_key_for_entry(entry)
+    r1 = I.run_drain(todo_path=str(todo), apply=True, judgments={
+        key: {"action": "keep", "reason": "missing-info"},
+    })
+    assert r1.rc == 0, r1.error or r1.report_text
+    depois = todo.read_text(encoding="utf-8")
+    (e2,) = L.inbox_entries(depois)
+    assert e2["classifiable"] is False
+    assert e2["triage"]["valid"] is True
+    assert e2["triage"]["description"] == livre
+    assert e2["triage"]["fields"]["cycles"] == "0"
+    _git(repo, "add", "TODO.md")
+    _git(repo, "commit", "-q", "-m", "chore: keep")
+    r2 = I.run_drain(todo_path=str(todo), apply=True, judgments={})
+    assert r2.rc == 0, r2.error or r2.report_text
+    (e3,) = L.inbox_entries(todo.read_text(encoding="utf-8"))
+    assert e3["triage"]["fields"]["cycles"] == "1"
+    assert e3["triage"]["description"] == livre
 
 
 @pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
