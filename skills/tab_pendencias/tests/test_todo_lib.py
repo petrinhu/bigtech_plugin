@@ -326,3 +326,36 @@ def test_raiz_do_todo_recusa_do_modulo_atravessa(tmp_path, monkeypatch):
     monkeypatch.setattr(L.git_cru, "raizes", recusado)
     with pytest.raises(es.Recusa):
         L.raiz_do_todo(str(tmp_path / "TODO.md"))
+
+
+
+# TAB-DR2 -- o bloco [triage ...] nao depende da posicao do 1o ':' da linha.
+# (linha crua, classificavel?, id esperado, texto livre esperado)
+_FORMAS_LINHA_INBOX = [
+    ("`[inbox 2026-09-05]` **Título.** texto: mais texto",
+     True, None, "`[inbox 2026-09-05]` **Título.** texto: mais texto"),
+    ("[triage since=2026-09-05 reason=missing-info cycles=0 source=audit] "
+     "`[inbox 2026-09-05]` **Título.** texto: mais texto",
+     False, None, "`[inbox 2026-09-05]` **Título.** texto: mais texto"),
+    ("LEG-9: [triage since=2026-09-05 reason=missing-info cycles=0] "
+     "prosa: mais texto",
+     False, "LEG-9", "prosa: mais texto"),
+    ("LEG-9: prosa com dois pontos: mais texto",
+     True, "LEG-9", "prosa com dois pontos: mais texto"),
+    ("https://exemplo.test/a:b texto: mais",
+     True, None, "https://exemplo.test/a:b texto: mais"),
+]
+
+
+@pytest.mark.parametrize("corpo,classificavel,iid,livre", _FORMAS_LINHA_INBOX)
+def test_inbox_triage_independe_do_primeiro_dois_pontos(corpo, classificavel,
+                                                        iid, livre):
+    texto = "# T\n\n## INBOX (descobertas)\n- " + corpo + "\n\n| ID | S |\n"
+    (entry,) = L.inbox_entries(texto)
+    assert entry["classifiable"] is classificavel
+    assert entry["id"] == iid
+    if classificavel:
+        assert entry["description"] == livre
+    else:
+        assert entry["triage"]["valid"] is True
+        assert entry["triage"]["description"] == livre
