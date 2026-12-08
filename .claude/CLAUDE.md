@@ -1,92 +1,92 @@
-# CLAUDE.md - proj_exemplo (sessão local)
+# CLAUDE.md - proj_exemplo (local session)
 
-> Preferências e contexto **deste repositório**. Preferências universais da casa vivem em `~/.claude/CLAUDE.md`.  
-> **Não** reescreve o [LLM.md](../LLM.md) (roteiro de instalação do plugin).
+> Preferences and context of **this repository**. The house's universal preferences live in `~/.claude/CLAUDE.md`.  
+> **Does not** rewrite [LLM.md](../LLM.md) (the plugin's installation script).
 
-## Identidade
+## Identity
 
 | | |
 |---|---|
-| Produto | Plugin **bigtech** para Claude Code |
-| Versão package | **2.3.15** (`plugin.json`, `marketplace.json` e `bigtech-completo`). Cada tag nova sai com o CI verde e o OK do líder no momento |
-| Campanha 2026-08-16 | **FECHADA** - tag `campanha/2026-08-16-fechada` |
-| Pacote | 71 agents (12 C-level + 59 operacionais), 15 skills, hooks TDD + governança |
-| Licença | Apache-2.0 |
-| Autor | petrinhu |
+| Product | **bigtech** plugin for Claude Code |
+| Package version | **2.3.15** (`plugin.json`, `marketplace.json` and `bigtech-completo`). Each new tag ships with green CI and the leader's OK at the time |
+| Campaign 2026-08-16 | **CLOSED** - tag `campanha/2026-08-16-fechada` |
+| Package | 71 agents (12 C-level + 59 operational), 15 skills, TDD + governance hooks |
+| License | Apache-2.0 |
+| Author | petrinhu |
 
-**Release atual:** 2.3.15 (tag `v2.3.15` pendente, sai com o CI verde da main); antes dela, as tags `v2.3.14`, `v2.3.13`, `v2.3.12`, `v2.3.11`, `v2.3.10`, `v2.3.9`, `v2.3.8`, `v2.3.7`, `v2.3.6`, `v2.3.5`, `v2.3.4`, `v2.3.3`, `v2.3.2`, `v2.3.1`, `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` e `v2.0.0`. A campanha 2026-08-16 fechou na tag `campanha/2026-08-16-fechada`.  
-Antes de citar uma contagem desta página (agents, skills, versão), confira-a no repositório.
+**Current release:** 2.3.15 (tag `v2.3.15`); before it, the tags `v2.3.14`, `v2.3.13`, `v2.3.12`, `v2.3.11`, `v2.3.10`, `v2.3.9`, `v2.3.8`, `v2.3.7`, `v2.3.6`, `v2.3.5`, `v2.3.4`, `v2.3.3`, `v2.3.2`, `v2.3.1`, `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` and `v2.0.0`. The 2026-08-16 campaign closed at tag `campanha/2026-08-16-fechada`.  
+Before citing a count from this page (agents, skills, version), check it in the repository.
 
-Release GitHub: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  
-Índice de relatórios: [docs/campanha/README.md](../docs/campanha/README.md)
+GitHub release: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  
+Report index: [docs/campanha/README.md](../docs/campanha/README.md)
 
-## Status pós-campanha
+## Post-campaign status
 
-- Campanha de melhoria 2026-08-16 **não está** em “PHASE 0 in progress”.
-- Entregas BT-0..BT-9 + TST-BT-1 + AUD-BT-1 fechadas no repo (GitHub-only, CI multi-OS, ADR SoT, porte early, dual-authority inventário/plano, drift gate, evals, branch protection, house manuals).
-- **Próximo (opcional, não automático):** canário de cutover de `~/.claude` conforme [docs/campanha/2026-08-16-dual-authority-cutover-plan.md](../docs/campanha/2026-08-16-dual-authority-cutover-plan.md) - só com ordem explícita do líder.
-- **Não cutover** destrutivo de agents/skills/hooks/settings globais sem canário + autorização no contexto.
+- The 2026-08-16 improvement campaign **is not** in “PHASE 0 in progress”.
+- Deliveries BT-0..BT-9 + TST-BT-1 + AUD-BT-1 closed in the repo (GitHub-only, multi-OS CI, ADR SoT, early size tier, dual-authority inventory/plan, drift gate, evals, branch protection, house manuals).
+- **Next (optional, not automatic):** `~/.claude` cutover canary per [docs/campanha/2026-08-16-dual-authority-cutover-plan.md](../docs/campanha/2026-08-16-dual-authority-cutover-plan.md) - only with an explicit order from the leader.
+- **No destructive cutover** of global agents/skills/hooks/settings without a canary + authorization in context.
 
-## Modo sessão (orquestração)
+## Session mode (orchestration)
 
-Quando a main/orquestrador está em modo campanha ou release:
+When the main thread/orchestrator is in campaign or release mode:
 
-1. **Só** interage com o líder, **despacha agents** dentro do teto das instruções do usuário e **verifica** entregas.
-2. **Não implementa produto** (código, docs de campanha, inventário mecânico, patches) na thread principal.
-3. Implementação, inventário e artefatos = **sempre subagent** especialista (papel resolvido no spawn).
+1. **Only** interacts with the leader, **dispatches agents** within the ceiling of the user's instructions and **verifies** deliveries.
+2. **Does not implement product** (code, campaign docs, mechanical inventory, patches) in the main thread.
+3. Implementation, inventory and artifacts = **always a specialist subagent** (role resolved at spawn).
 
-Ver também memória de feedback: `feedback_main_orquestrador_only` (espelho na memória de projeto do Claude).
+See also the feedback memory: `feedback_main_orquestrador_only` (mirrored in Claude's project memory).
 
-## Modelos (herdados, sem hardcode de geração)
+## Models (inherited, no hardcoded generation)
 
-**Proibido** gravar slugs de versão de modelo (“4.5”, “4.6”, “Sonnet 4”, “Opus 5”) em prosa
-operacional. Os agents usam `model: inherit`: herdam o modelo de quem os despacha. Quem
-despacha escolhe o modelo, dentro das regras do usuário. O ID concreto resolve-se **só na
-hora do spawn**, consultando o catálogo vivo do host.
+**Do not** write model version slugs (“4.5”, “4.6”, “Sonnet 4”, “Opus 5”) in operational
+prose. The agents use `model: inherit`: they inherit the model of whoever dispatches them. Whoever
+dispatches chooses the model, within the user's rules. The concrete ID is resolved **only at
+spawn time**, by consulting the host's live catalog.
 
-## Runbook da campanha (arquivo histórico)
+## Campaign runbook (historical archive)
 
-**Canônico da leva 2026-08-16:** [PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md](../docs/campanha/PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md)  
-PHASE 0 e ondas BT-* estão **fechadas**; o plano permanece como registro, não como “em execução”.
+**Canonical for the 2026-08-16 batch:** [PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md](../docs/campanha/PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md)  
+PHASE 0 and the BT-* waves are **closed**; the plan remains as a record, not as “in progress”.
 
-## Pendências
+## Pending items
 
-- Tabela local (se existir): `TODO.md` (working file).
-- Skill de planejamento: **`tab_pendencias`**, que agora vem no próprio plugin (`skills/tab_pendencias`).
-- Health de referência da campanha tab (não reabrir sem re-medir): 59 ✅, 1 🔄 (N9), 9 🔍 legados OS/TOOL, INBOX 0; wiring **LIGADO_OK** em v1.2.x.
+- Local table (if it exists): `TODO.md` (working file).
+- Planning skill: **`tab_pendencias`**, which now comes in the plugin itself (`skills/tab_pendencias`).
+- Reference health of the tab campaign (do not reopen without re-measuring): 59 ✅, 1 🔄 (N9), 9 🔍 legacy OS/TOOL, INBOX 0; wiring **LIGADO_OK** in v1.2.x.
 
-## Manuais e docs
+## Manuals and docs
 
-1. **Vault claudebrain** (autoridade da casa, se presente nesta máquina): `CONTRACT.md`, `TESTES.md`, `AUDITORIAS.md`, `AGILE.md`, `DEPLOY_CHECKLIST.md`, `ORG.md`, `TOOLING.md`, `pipeline_release_1.0.md`, `lideranca_pipeline_release.md`, `Standards.md` na raiz do vault.
-2. **Cópia no produto:** `docs/house/` (manuais syncados na campanha). Vault prevalece em conflito material; divergência material → classificar e elevar ao líder.
-3. Docs do plugin: `docs/`, README, SECURITY, LLM.md (install), `docs/campanha/` (relatórios 2026-08-16).
+1. **claudebrain vault** (house authority, if present on this machine): `CONTRACT.md`, `TESTES.md`, `AUDITORIAS.md`, `AGILE.md`, `DEPLOY_CHECKLIST.md`, `ORG.md`, `TOOLING.md`, `pipeline_release_1.0.md`, `lideranca_pipeline_release.md`, `Standards.md` at the vault root.
+2. **Copy in the product:** `docs/house/` (manuals synced during the campaign). The vault prevails in a material conflict; material divergence → classify and escalate to the leader.
+3. Plugin docs: `docs/`, README, SECURITY, LLM.md (install), `docs/campanha/` (2026-08-16 reports).
 
-## Proibições (permanentes de produto / cutover)
+## Prohibitions (permanent, product / cutover)
 
-- **Sem merge em main, tag, deploy ou release** sem autorização explícita do usuário no contexto. Push para ramo de trabalho segue as regras do usuário.
-- **Não cutover** destrutivo de `~/.claude` (agents/skills/hooks/settings) **antes do canário** e ordem do líder.
-- **Dual authority / classificação** de diferença vault×plugin: `CORE-GENERIC` | `PERSONAL-OVERLAY` | `STALE` | `INTENTIONAL-EXCLUSION` - nunca apagar diferença só para “ficar igual”.
-- Subagents **não** pusham salvo brief que autorize push/tag nesta fatia. Main re-verifica claims; relatório de agent ≠ prova.
-- Não editar secrets (`settings.json` com tokens, credentials).
+- **No merge into main, tag, deploy or release** without the user's explicit authorization in context. Push to a working branch follows the user's rules.
+- **No destructive cutover** of `~/.claude` (agents/skills/hooks/settings) **before the canary** and the leader's order.
+- **Dual authority / classification** of a vault×plugin difference: `CORE-GENERIC` | `PERSONAL-OVERLAY` | `STALE` | `INTENTIONAL-EXCLUSION` - never delete a difference just to “make them equal”.
+- Subagents **do not** push unless a brief authorizes push/tag in this slice. The main thread re-verifies claims; an agent's report ≠ proof.
+- Do not edit secrets (`settings.json` with tokens, credentials).
 
-## Host git
+## Git host
 
-- **GitHub único e oficial:** `https://github.com/petrinhu/bigtech_plugin` - `origin` aponta para este host.
-- **BT-3 ✅** (`origin` GitHub; `.forgejo` ausente; 0 `codeberg.org` em product paths).
+- **GitHub, sole and official:** `https://github.com/petrinhu/bigtech_plugin` - `origin` points to this host.
+- **BT-3 ✅** (`origin` GitHub; `.forgejo` absent; 0 `codeberg.org` in product paths).
 - **BT-4 ✅** (`.github/workflows/ci.yml` multi-OS: ubuntu/windows + debian/fedora/arch + gitleaks).
-- **AUD-BT-1 ✅** (W7): `docs/campanha/2026-08-16-aud-bt1-campaign-audit.md` - APROVADO 96/100. Sem cutover de `~/.claude`.
-- Snapshots PHASE 0 (`docs/campanha/phase0-metrics-before.json` e baseline md) preservam medição **before** como prova histórica; não são instrução operacional.
+- **AUD-BT-1 ✅** (W7): `docs/campanha/2026-08-16-aud-bt1-campaign-audit.md` - APPROVED 96/100. No cutover of `~/.claude`.
+- PHASE 0 snapshots (`docs/campanha/phase0-metrics-before.json` and the baseline md) preserve the **before** measurement as historical proof; they are not operational instructions.
 
 ## Reopen (claude --resume)
 
-Neste cwd:
+In this cwd:
 
-1. Ler **este** `CLAUDE.md`.
-2. Se precisar do histórico da leva: runbook [PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md](../docs/campanha/PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md) + [docs/campanha/README.md](../docs/campanha/README.md).
+1. Read **this** `CLAUDE.md`.
+2. If you need the batch's history: runbook [PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md](../docs/campanha/PLANO-MELHORIA-BIGTECH-CLAUDE-CODE-2026-08-16.md) + [docs/campanha/README.md](../docs/campanha/README.md).
 3. Snapshot: `~/.claude/projects/<projeto-do-cwd>/memory/project_session_atual.md`.
-4. Confirmar `git rev-parse HEAD` e tags `campanha/*` / `bigtech--v0.2.0`.
-5. Main em modo orquestrador only quando em execução multi-agent; despachar agents dentro do teto das instruções do usuário; não implementar produto na main.
+4. Confirm `git rev-parse HEAD` and the tags `campanha/*` / `bigtech--v0.2.0`.
+5. Main thread in orchestrator-only mode when running multi-agent; dispatch agents within the ceiling of the user's instructions; do not implement product in the main thread.
 
-## Nota (não alterar LLM.md por campanha)
+## Note (do not change LLM.md for a campaign)
 
-`LLM.md` permanece o **script de instalação** do plugin para um agente que instala o marketplace. Contexto de **campanha 2026-08-16 (fechada)**, dual-host e regras de orquestração ficam **aqui** e nas memórias de projeto - não no install script.
+`LLM.md` remains the plugin's **installation script** for an agent that installs the marketplace. The context of the **2026-08-16 campaign (closed)**, dual-host and orchestration rules stay **here** and in the project memories - not in the install script.
