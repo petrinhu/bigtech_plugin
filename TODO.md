@@ -149,6 +149,9 @@ Trabalho novo que aparecer no meio do caminho entra aqui como bullet e só depoi
 
 - Journal do intake do `tab_pendencias` sem falha no Windows quando o arquivo está aberto (retry de `os.replace`; ramo `fix/intake-journal-windows-rename`, a39829d). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
 - Corridas de gravação de severidade MÉDIO do TDD (estado, trust store, fd do lock, migração do TODO; ramo `fix/atomic-write-races`, 2cd36d1). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
+- TAB-DR1 (`--drain` misto: integrate + keep no mesmo arquivo falhava com `classifiable_inbox_present`; apply agora atômico, com reversão do TODO e do journal; ramo `fix/drain-mixed-judgments`, 7be2331). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
+- TAB-DR2 (`--drain`: bloco `[triage ...]` dependia do 1º `:` da linha e linhas sem ID perdiam texto no keep; ramo `fix/drain-mixed-judgments`, 12c6875). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
+- TAB-DR3 (`--drain --json`: relatório de texto sem chaves legíveis por máquina; ramo `fix/drain-mixed-judgments`, 7be2331; decisão pendente do líder sobre flag de saída JSON). Sem linha na tabela: 🔍 Pendente verificação, nada de ✅.
 
 
 ## TABELA UNIFICADA
