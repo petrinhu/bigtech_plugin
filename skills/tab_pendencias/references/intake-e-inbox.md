@@ -219,8 +219,9 @@ Behavior:
    whose head is not an ID token (spaces, backtick, bracket, `*`, `/`, or a URL) has no ID.
 8. **Full keys (TAB-DR3):** the report carries a `judgment_keys: [...]` line (JSON list, the full
    keys of `_judgment_key_for_entry`, no truncation). The `classifiable:` lines still cut the
-   description at 60 characters. `--json` with `--drain` still means judgments on stdin; a flag to
-   emit the report as JSON is a pending leader decision.
+   description at 60 characters. `--json` with `--drain` still means judgments on stdin. There is no
+   flag to emit the report as JSON (leader decision, 2026-12-07): the `judgment_keys:` line is the
+   machine-readable part.
 
 Health (`todo_health.py`) consumes `session_signals.collect_signals` and prints the `TAB_*` lines
 (see the section **Freshness signals** and `sinais-de-frescor.md`). `TAB_TRIAGE_REQUIRED` =
