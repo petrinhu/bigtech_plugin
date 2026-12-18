@@ -1,0 +1,51 @@
+{
+  "case": "v2-on-worktree-cwd",
+  "note": "Session in a linked worktree outside the main root; git-common-dir resolves to the main root, so the flag covers it.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-277ae841.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj-feature-a",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": true,
+  "reason": "OK",
+  "effective": {
+    "nivel": "on",
+    "dormindo": false,
+    "escopos": [
+      "push",
+      "merge",
+      "tag",
+      "clean"
+    ],
+    "irreversivel": []
+  },
+  "grants": []
+}

@@ -1,0 +1,41 @@
+{
+  "case": "v2-project-root-is-worktree",
+  "note": "project_root names a linked worktree instead of the main root: the main root is the only valid value.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-feature-a-6fab976f.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj-feature-a",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "PROJECT_MISMATCH",
+  "effective": null,
+  "grants": []
+}

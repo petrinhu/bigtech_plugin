@@ -1,0 +1,41 @@
+{
+  "case": "v2-project-root-slash",
+  "note": "project_root \"/\" has no component: a canonical path needs at least one.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-root.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj/src",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "BAD_VALUE",
+  "effective": null,
+  "grants": []
+}

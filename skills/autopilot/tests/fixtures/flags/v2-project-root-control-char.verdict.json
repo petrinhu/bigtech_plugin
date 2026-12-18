@@ -1,0 +1,41 @@
+{
+  "case": "v2-project-root-control-char",
+  "note": "project_root holds a line feed (U+000A): control characters are invalid in every path, even when the session resolves to the same root.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "pro-j-b2931ee2.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/pro\nj/src",
+      "git_common_dir": "/work/pro\nj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "BAD_VALUE",
+  "effective": null,
+  "grants": []
+}

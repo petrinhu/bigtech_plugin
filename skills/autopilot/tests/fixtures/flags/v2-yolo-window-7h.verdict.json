@@ -1,0 +1,41 @@
+{
+  "case": "v2-yolo-window-7h",
+  "note": "A 7 h yolo window: the window is exactly 8 h, shorter is invalid as well as longer.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-277ae841.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj/src",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "WINDOW_INVALID",
+  "effective": null,
+  "grants": []
+}

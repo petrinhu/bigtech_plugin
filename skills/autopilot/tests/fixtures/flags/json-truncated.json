@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "project_root": "/work/proj",
+  "ligado_em_epoch": 1796996400,
+  "ligado_em_legivel": "2026-12-11T10:40:00-0300",
+  "nivel": "on",
+  "dormindo": false,
+  "escopos": [
+    "push",
+    "merge",
+    "tag",
+    "clean"
+  ],
+  "nunca": [
+    "spend",
+    "dangerous"
+  ],
+  "ordem_verbatim": "/bigtech:autopilot --on",
+  

@@ -1,0 +1,49 @@
+{
+  "case": "v1-flag",
+  "note": "A genuine version 1 flag (old writer format): version 1 is no longer accepted, so it grants nothing.",
+  "context": {
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj/src",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "UNSUPPORTED_VERSION",
+  "effective": null,
+  "grants": [
+    {
+      "operation": {
+        "op": "push",
+        "target": "other"
+      },
+      "allowed": false
+    }
+  ]
+}
