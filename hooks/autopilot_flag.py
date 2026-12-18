@@ -137,6 +137,7 @@ class Veredito:
     reason: str
     effective: Efetivo | None
     detalhe: str = dataclasses.field(default="", compare=False)
+    raiz: str | None = dataclasses.field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -170,6 +171,10 @@ class Contexto:
     configuracoes: Any
     posix: bool = POSIX
     platform: str = sys.platform
+    git: str = "unknown"  # repo | none | unknown (2.2); o padrao falha fechado
+    cwd: str | None = None
+    home: str | None = None
+    config_dir: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -405,10 +410,7 @@ def _valida(data: bytes | None, ctx: Contexto, *, verificar_plugin: bool) -> Ver
     if verificar_plugin:
         _exige(_plugin_ativo(ctx.configuracoes), "PLUGIN_DISABLED")
 
-    # Etapa H: projeto. A raiz principal e o diretorio pai do .git comum.
-    comum = ctx.git_common_dir
-    _exige(comum is not None and posixpath.basename(comum) == ".git", "PROJECT_UNRESOLVED")
-    _exige(posixpath.dirname(comum) == obj["project_root"], "PROJECT_MISMATCH")
+    _etapa_h(obj, ctx)
 
     # Etapa I: resultado. Degradacao calculada, nunca escrita.
     razao = "OK"
@@ -422,8 +424,77 @@ def _valida(data: bytes | None, ctx: Contexto, *, verificar_plugin: bool) -> Ver
     if dormindo and ctx.agora >= obj["sleep_expira_epoch"]:
         razao = "OK_SLEEP_DEGRADED"
         efetivo_dormindo = False
-    efetivo = Efetivo(efetivo_nivel, efetivo_dormindo, obj["_escopos"], efetivo_irrev)
-    return Veredito(True, razao, efetivo)
+    efetivo_escopos = obj["_escopos"]
+    if ctx.git == "none":  # I4 (5.6): fora de git, sem escopos nem classes de git
+        efetivo_escopos = efetivo_escopos - {"push", "merge", "tag"}
+        efetivo_irrev = efetivo_irrev - {"force-push", "history-rewrite", "merge-main"}
+    efetivo = Efetivo(efetivo_nivel, efetivo_dormindo, efetivo_escopos, efetivo_irrev)
+    return Veredito(True, razao, efetivo, raiz=obj["project_root"])
+
+
+def _etapa_h(obj: dict[str, Any], ctx: Contexto) -> None:
+    """Etapa H (6.2): H0 estado desconhecido, H1 e H2 em git, H3 e H4 fora de git."""
+    if ctx.git == "unknown":
+        raise _Falha("PROJECT_UNRESOLVED")  # H0: sem busca por ancestral
+    if ctx.git == "repo":
+        comum = ctx.git_common_dir
+        _exige(comum is not None and _caminho_canonico_ok(comum)
+               and posixpath.basename(comum) == ".git", "PROJECT_UNRESOLVED")  # H1
+        _exige(posixpath.dirname(comum) == obj["project_root"], "PROJECT_MISMATCH")  # H2
+        return
+    _exige(ctx.git == "none", "PROJECT_UNRESOLVED")
+    _exige(all(isinstance(x, str) and _caminho_canonico_ok(x)
+               for x in (ctx.cwd, ctx.home, ctx.config_dir)), "PROJECT_UNRESOLVED")  # H3
+    _exige(obj["project_root"] in raizes_cobrindo(ctx.cwd, ctx.home, ctx.config_dir, ctx.platform),
+           "PROJECT_MISMATCH")  # H4
+
+
+def _dentro(caminho: str, pai: str) -> bool:
+    """Comparacao por componentes inteiros: /work/notes-evil nao esta dentro de /work/notes."""
+    return caminho == pai or caminho.startswith(pai.rstrip("/") + "/")
+
+
+DIRETORIOS_PROIBIDOS = (
+    "/etc", "/usr", "/var", "/boot", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
+    "/proc", "/sys", "/dev", "/run", "/tmp", "/opt", "/srv", "/mnt", "/media",
+)
+
+
+def _proibidos(platform: str) -> tuple[str, ...]:
+    """2.2: formas canonicas. Em macOS /etc, /var e /tmp estao sob /private."""
+    if platform == "darwin":
+        return tuple(("/private" + d) if d in ("/etc", "/var", "/tmp") else d
+                     for d in DIRETORIOS_PROIBIDOS)
+    return DIRETORIOS_PROIBIDOS
+
+
+def raiz_nao_git_permitida(caminho: str, home: str | None, cfg: str | None, platform: str) -> bool:
+    """2.2: raiz fora de git permitida. Negada: /, HOME e ancestrais, o diretorio de config e
+    o que esta dentro dele, e diretorios proibidos, salvo quando estao dentro de HOME."""
+    if caminho == "/" or home is None or not _caminho_canonico_ok(caminho):
+        return False
+    if caminho == home or _dentro(home, caminho):
+        return False
+    if cfg is not None and _dentro(caminho, cfg):
+        return False
+    if _dentro(caminho, home):
+        return True  # excecao de HOME: diretorios proibidos abaixo de HOME sao usaveis
+    return not any(_dentro(caminho, d) for d in _proibidos(platform))
+
+
+def raizes_cobrindo(cwd: str | None, home: str | None, cfg: str | None, platform: str) -> list[str]:
+    """2.2: raizes permitidas que cobrem o cwd, a mais proxima primeiro."""
+    if cwd is None:
+        return []
+    raizes: list[str] = []
+    atual = cwd
+    while True:
+        if raiz_nao_git_permitida(atual, home, cfg, platform):
+            raizes.append(atual)
+        pai = posixpath.dirname(atual)
+        if pai == atual:
+            return raizes
+        atual = pai
 
 
 def validate(data: bytes | None, ctx: Contexto) -> Veredito:
@@ -483,11 +554,29 @@ def pode_autorizar(verdict: Veredito, operation: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def git_common_dir(cwd: str) -> str | None:
-    """Diretorio git comum da sessao (2.2, passos 1 a 3). None se desconhecido.
+def _existe_entrada_git(cwd: str) -> bool:
+    """2.2, passo 3: ha uma entrada `.git` (de qualquer tipo) no cwd ou em ancestral?
+    Qualquer erro que nao seja ENOENT conta como existente (falha fechada)."""
+    atual = cwd
+    while True:
+        try:
+            os.lstat(os.path.join(atual, ".git"))
+            return True
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return True
+        pai = posixpath.dirname(atual)
+        if pai == atual:
+            return False
+        atual = pai
 
-    A saida do git e lida como bytes: so a primeira quebra de linha separa o caminho (um
-    nome de pasta com LF nao pode forjar outra raiz), e o caminho tem de ser canonico.
+
+def sonda_git(cwd: str) -> tuple[str, str | None]:
+    """Estado git da sessao (2.2): ("repo", C), ("none", None) ou ("unknown", None).
+
+    A saida e lida como bytes: so a primeira quebra de linha separa o caminho (um nome de
+    pasta com LF nao pode forjar outra raiz), e ele tem de ser UTF-8 estrito.
     """
     ambiente = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
@@ -500,20 +589,56 @@ def git_common_dir(cwd: str) -> str | None:
             timeout=5,
             check=False,
         )
+    except FileNotFoundError:
+        # git ausente (ou cwd inexistente): so e `none` sem nenhuma entrada .git
+        return ("unknown", None) if _existe_entrada_git(cwd) else ("none", None)
     except (OSError, subprocess.SubprocessError):
-        return None
+        return ("unknown", None)  # inclui timeout
     if proc.returncode != 0:
-        return None
+        return ("unknown", None) if _existe_entrada_git(cwd) else ("none", None)
     indice = proc.stdout.find(b"\n")
     if indice <= 0:
-        return None
+        return ("unknown", None)
     try:
-        caminho = os.fsdecode(proc.stdout[:indice])
-    except (UnicodeError, ValueError):
+        caminho = proc.stdout[:indice].decode("utf-8")
+    except UnicodeError:
+        return ("unknown", None)
+    return ("repo", os.path.realpath(caminho))
+
+
+def git_common_dir(cwd: str) -> str | None:
+    """Compatibilidade: o diretorio git comum canonico quando o estado e `repo`, senao None."""
+    estado, comum = sonda_git(cwd)
+    if estado != "repo" or comum is None or not _caminho_canonico_ok(comum):
         return None
-    if not _caminho_canonico_ok(caminho):
-        return None
-    return os.path.realpath(caminho)
+    return comum
+
+
+@dataclass(frozen=True)
+class Sessao:
+    """Fatos da sessao que o leitor e o escritor usam (2.2). Caminhos ja canonicos ou None."""
+
+    git: str
+    comum: str | None
+    cwd: str | None
+    home: str | None
+    config_dir: str | None
+
+
+def _home(home: str | None) -> str | None:
+    if home is not None:
+        return home
+    valor = os.path.expanduser("~")
+    return None if valor == "~" else valor
+
+
+def _canonico(valor: str | None) -> str | None:
+    return None if not valor else os.path.realpath(valor)
+
+
+def _sessao(cwd: str, *, config_dir: str, home: str | None) -> Sessao:
+    estado, comum = sonda_git(cwd)
+    return Sessao(estado, comum, _canonico(cwd), _canonico(home), _canonico(config_dir))
 
 
 def raiz_principal(comum: str | None) -> str | None:
@@ -660,11 +785,18 @@ def _uid_leitor() -> int | None:
     return geteuid() if geteuid is not None else None
 
 
-def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | None = None) -> Selecao:
+def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | None = None,
+                    home: str | None = None, verificar_plugin: bool = True) -> Selecao:
     """Secao 6.4 com E/S: le e valida cada candidato da pasta. Nunca escreve."""
     if not PLATAFORMA_SUPORTADA:
         return Selecao("UNSUPPORTED_PLATFORM", (), None, None, None)
     cfg = config_dir or diretorio_config()
+    return _selecionar(_sessao(cwd, config_dir=cfg, home=_home(home)), cfg, agora,
+                       verificar_plugin)
+
+
+def _selecionar(sessao: Sessao, cfg: str, agora: int | None, verificar_plugin: bool) -> Selecao:
+    """6.4 sobre uma sessao ja medida. verificar_plugin=False so no caminho do escritor (W12)."""
     pasta = diretorio_bandeiras(cfg)
     relogio = int(time.time()) if agora is None else agora
     try:
@@ -682,7 +814,6 @@ def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | Non
     if not candidatos:
         return Selecao("NO_FLAG", (), None, None, None)
 
-    comum = git_common_dir(cwd)
     settings = ler_configuracoes(cfg)
     uid = _uid_leitor()
     registros: list[tuple[str, Veredito]] = []
@@ -696,14 +827,20 @@ def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | Non
         if not existe or arq is None:
             registros.append((nome, Veredito(False, "UNREADABLE", None)))
             continue
-        ctx = Contexto(relogio, uid, diretorio, arq, comum, settings)
-        registros.append((nome, validate(dados, ctx)))
+        ctx = Contexto(relogio, uid, diretorio, arq, sessao.comum, settings, git=sessao.git,
+                       cwd=sessao.cwd, home=sessao.home, config_dir=sessao.config_dir)
+        registros.append((nome, _validate_com_etapas(dados, ctx, verificar_plugin=verificar_plugin)))
 
     validos = [(n, v) for n, v in registros if v.valid]
     candidatos_out = tuple((n, v.reason) for n, v in registros)
     if not validos:
         return Selecao("NONE_VALID", candidatos_out, None, None, None)
-    if len(validos) > 1:
+    if len({v.raiz for _, v in validos}) < len(validos):  # 6.4 passo 6: mesma raiz, inativo
+        return Selecao("AMBIGUOUS", candidatos_out, None, None, None)
+    if sessao.git == "none":  # 6.4 passo 4: a valida de raiz mais proxima do cwd vence
+        cobertura = raizes_cobrindo(sessao.cwd, sessao.home, sessao.config_dir, sys.platform)
+        validos.sort(key=lambda nv: cobertura.index(nv[1].raiz))
+    elif len(validos) > 1:  # 6.4 passo 3 e 6: dentro de git, mais de uma valida e ambigua
         return Selecao("AMBIGUOUS", candidatos_out, None, None, None)
     nome, veredito = validos[0]
     return Selecao("ACTIVE", candidatos_out, veredito, nome, veredito.effective)
@@ -1069,20 +1206,21 @@ def _bytes_do_registro(registro: dict[str, Any]) -> bytes:
     return (json.dumps(registro, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def _valida_escrita(pasta: str, tmp: str, final: str, agora: int, comum: str) -> None:
+def _valida_escrita(pasta: str, tmp: str, final: str, agora: int, sessao: Sessao) -> None:
     """W7: valida os bytes temporarios com os fatos do arquivo final, sem a etapa G."""
     _, arq, dados = _coleta(pasta, os.path.basename(tmp))
     if arq is None or dados is None:
         raise _Recusa("VALIDACAO_ESCRITA")
     arq = dataclasses.replace(arq, nome=os.path.basename(final))
-    ctx = Contexto(agora, _uid_leitor(), _facts_diretorio(pasta), arq, comum, None)
+    ctx = Contexto(agora, _uid_leitor(), _facts_diretorio(pasta), arq, sessao.comum, None,
+                   git=sessao.git, cwd=sessao.cwd, home=sessao.home, config_dir=sessao.config_dir)
     veredito = _validate_com_etapas(dados, ctx, verificar_plugin=False)
     if veredito.reason != "OK":
         raise _Recusa("VALIDACAO_ESCRITA")
 
 
 def _escreve_atomico(pasta: str, final: str, dados: bytes, slug: str, agora: int,
-                     comum: str) -> tuple[str, ...]:
+                     sessao: Sessao) -> tuple[str, ...]:
     """3.4: temporario O_EXCL, valida, rename atomico, fsync do diretorio.
 
     Falha antes do rename remove o temporario. Falha do fsync depois do rename nao desfaz o
@@ -1101,7 +1239,7 @@ def _escreve_atomico(pasta: str, final: str, dados: bytes, slug: str, agora: int
             os.fsync(fd)
         finally:
             os.close(fd)
-        _valida_escrita(pasta, tmp, final, agora, comum)
+        _valida_escrita(pasta, tmp, final, agora, sessao)
         os.replace(tmp, final)
     except BaseException:
         try:
@@ -1116,10 +1254,26 @@ def _escreve_atomico(pasta: str, final: str, dados: bytes, slug: str, agora: int
     return ()
 
 
+def _raiz_da_escrita(sessao: Sessao) -> str:
+    """W3 (2.2): a raiz do projeto para a escrita, ou recusa. Fora de git o cwd e a raiz
+    provisoria; a trava pode trocar por um ancestral ativo (ver aplicar_ordem)."""
+    if sessao.git == "repo":
+        root = raiz_principal(sessao.comum)
+        if root is None or not _caminho_canonico_ok(root):
+            raise _Recusa("PROJECT_UNRESOLVED")
+        return root
+    if sessao.git != "none" or sessao.cwd is None or sessao.home is None \
+            or not _caminho_canonico_ok(sessao.cwd) or not _caminho_canonico_ok(sessao.home):
+        raise _Recusa("PROJECT_UNRESOLVED")
+    if not raiz_nao_git_permitida(sessao.cwd, sessao.home, sessao.config_dir, sys.platform):
+        raise _Recusa("ROOT_NOT_ALLOWED")
+    return sessao.cwd
+
+
 def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
                   plugin_root: str | None, sessao_interativa: bool | None,
                   config_dir: str | None = None, state_home: str | None = None,
-                  agora: int | None = None) -> Resultado:
+                  agora: int | None = None, home: str | None = None) -> Resultado:
     """Unico escritor da versao 2 (W1). Segue a ordem de verificacao da secao 11.2.
 
     sessao_interativa: resultado da inspecao do processo ancestral (11.2 passo 4, AP-6).
@@ -1147,21 +1301,22 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
         if not _caminho_canonico_ok(cfg) or estado_dir is None or fila is None \
                 or not _caminho_canonico_ok(fila):
             raise _Recusa("ENTRADA_INVALIDA")
-        comum = git_common_dir(cwd)                                 # 8
-        root = raiz_principal(comum)
-        if root is None:
-            raise _Recusa("PROJECT_UNRESOLVED")
-        slug = slug_do_projeto(root)
+        sessao = _sessao(cwd, config_dir=cfg, home=_home(home))     # 8 (W3, 2.2)
+        root = _raiz_da_escrita(sessao)
         pasta = diretorio_bandeiras(cfg)
-        final = os.path.join(pasta, f"{slug}.json")
+        final = os.path.join(pasta, f"{slug_do_projeto(root)}.json")
         if ordem_de_tokens(tokens).off and not os.path.lexists(pasta):
             return Resultado("SEM_ESCRITA", "NADA_LIGADO", final)
         _garante_pasta(pasta)
         fd = _trava(pasta)
         try:
-            return _sob_trava(pasta, final, slug, ordem_de_tokens(tokens), relogio, comum,
-                              root, origem, corpo, install_id, versao, fila,
-                              (cwd, root))
+            if sessao.git == "none":  # W3: sob a trava, o flag ativo de um ancestral governa o cwd
+                selecao = _selecionar(sessao, cfg, relogio, verificar_plugin=False)
+                if selecao.status == "ACTIVE" and selecao.ativo is not None and selecao.ativo.raiz:
+                    root = selecao.ativo.raiz
+                    final = os.path.join(pasta, f"{slug_do_projeto(root)}.json")
+            return _sob_trava(pasta, final, slug_do_projeto(root), ordem_de_tokens(tokens),
+                              relogio, sessao, root, origem, corpo, install_id, versao, fila)
         finally:
             _destrava(fd)
     except _Recusa as recusa:
@@ -1170,15 +1325,17 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
         return Resultado("FALHOU", "FALHA_IO", None, None, (type(erro).__name__,))
 
 
-def _sob_trava(pasta: str, final: str, slug: str, ordem: Ordem, agora: int, comum: str,
+def _sob_trava(pasta: str, final: str, slug: str, ordem: Ordem, agora: int, sessao: Sessao,
                root: str, origem: Origem, corpo: str, install_id: str, versao: str,
-               fila: str, _contexto: tuple[str, str]) -> Resultado:
+               fila: str) -> Resultado:
     existe, arq, dados = _coleta(pasta, os.path.basename(final))  # 9
     registro: dict[str, Any] | None = None
     if existe and arq is not None:
         veredito = _validate_com_etapas(
             dados, Contexto(agora, _uid_leitor(), _facts_diretorio(pasta),
-                            dataclasses.replace(arq, nome=os.path.basename(final)), comum, None),
+                            dataclasses.replace(arq, nome=os.path.basename(final)), sessao.comum,
+                            None, git=sessao.git, cwd=sessao.cwd, home=sessao.home,
+                            config_dir=sessao.config_dir),
             verificar_plugin=False,
         )
         if not veredito.valid:
@@ -1202,7 +1359,7 @@ def _sob_trava(pasta: str, final: str, slug: str, ordem: Ordem, agora: int, comu
     decisoes = registro["decisoes"] if registro is not None else decisoes_do_projeto(root)
     novo = montar_registro(estado, project_root=root, ordem_verbatim=corpo, origem=origem,
                            install_id=install_id, versao=versao, fila=fila, decisoes=decisoes)
-    pendencias = _escreve_atomico(pasta, final, _bytes_do_registro(novo), slug, agora, comum)  # 11
+    pendencias = _escreve_atomico(pasta, final, _bytes_do_registro(novo), slug, agora, sessao)  # 11
     return Resultado("GRAVADO", estado.tipo, final, novo, pendencias, plano.fila_devida)
 
 
@@ -1230,7 +1387,10 @@ def main(argv: list[str]) -> int:
     selecao = avaliar_projeto(cwd)
     for nome, razao in selecao.candidatos:
         sys.stderr.write(f"candidato {nome}: {razao}\n")
-    raiz = project_root_de(cwd)
+    if selecao.status == "ACTIVE" and selecao.ativo is not None:
+        raiz = selecao.ativo.raiz
+    else:
+        raiz = project_root_de(cwd)
     saida = {
         "status": selecao.status,
         "arquivo": selecao.nome_ativo,

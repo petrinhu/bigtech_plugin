@@ -316,7 +316,7 @@ def test_registro_novo_passa_pela_validacao_com_slug_do_arquivo():
         agora=AGORA, uid_leitor=1000,
         diretorio=af.Diretorio(True, False, 1000, 0o700),
         arquivo=af.Arquivo("proj-277ae841.json", True, False, 1000, 0o600, True),
-        git_common_dir="/work/proj/.git",
+        git_common_dir="/work/proj/.git", git="repo",
         configuracoes={"enabledPlugins": {"bigtech@petrinhu": True}},
     )
     assert af.validate(dados, ctx).reason == "OK"
@@ -382,3 +382,122 @@ def test_e17_recusa_ordem_que_nao_e_gramatica_de_escrita(ordem):
     dados = json.dumps(obj).encode("utf-8")
     veredito = af.validate(dados, contexto_de(verdict, af))
     assert (veredito.valid, veredito.reason) == (False, "BAD_VALUE"), ordem
+
+
+# ---------------------------------------------------------------------------
+# Revisao 6: raiz fora de git (2.2), etapas H0, H3, H4 e I4 (6.2)
+# ---------------------------------------------------------------------------
+
+HOME_T = "/users/user"
+CFG_T = "/users/user/.claude"
+PROIBIDOS_LINUX = [
+    "/", "/users", HOME_T, CFG_T, CFG_T + "/autonomo", "/etc", "/etc/x", "/usr/lib/x",
+    "/var/x", "/boot", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/proc", "/sys",
+    "/dev", "/run", "/tmp", "/tmp/x", "/opt/x", "/srv/x", "/mnt/x", "/media/x",
+]
+
+
+@pytest.mark.parametrize("caminho", PROIBIDOS_LINUX)
+def test_raiz_fora_de_git_recusa_diretorio_proibido_home_e_config(caminho):
+    assert af.raiz_nao_git_permitida(caminho, HOME_T, CFG_T, "linux") is False
+
+
+@pytest.mark.parametrize(("caminho", "home", "cfg"), [
+    ("/work/notes", HOME_T, CFG_T),
+    (HOME_T + "/proj", HOME_T, CFG_T),
+    ("/var/lib/u/proj", "/var/lib/u", "/var/lib/u/.claude"),
+    ("/mnt/disco/home/u/proj", "/mnt/disco/home/u", "/mnt/disco/home/u/.claude"),
+    ("/srv/home/u/proj", "/srv/home/u", "/srv/home/u/.claude"),
+])
+def test_raiz_fora_de_git_aceita_caminho_comum_e_excecao_de_home(caminho, home, cfg):
+    assert af.raiz_nao_git_permitida(caminho, home, cfg, "linux") is True
+
+
+def test_raiz_fora_de_git_em_macos_usa_a_forma_privada_dos_proibidos():
+    assert af.raiz_nao_git_permitida("/private/tmp/x", HOME_T, CFG_T, "darwin") is False
+    assert af.raiz_nao_git_permitida("/private/etc/x", HOME_T, CFG_T, "darwin") is False
+    assert af.raiz_nao_git_permitida("/work/x", HOME_T, CFG_T, "darwin") is True
+
+
+def test_cobertura_fora_de_git_vai_do_cwd_ate_antes_de_home_nunca_o_home():
+    assert af.raizes_cobrindo("/work/notes/a/b", HOME_T, CFG_T, "linux") == [
+        "/work/notes/a/b", "/work/notes/a", "/work/notes", "/work"]
+
+
+def test_cobertura_compara_componentes_inteiros_e_nao_prefixo():
+    cobertos = af.raizes_cobrindo("/work/notes-evil/x", HOME_T, CFG_T, "linux")
+    assert "/work/notes" not in cobertos
+    assert cobertos == ["/work/notes-evil/x", "/work/notes-evil", "/work"]
+
+
+def test_cobertura_nunca_inclui_home_nem_seus_ancestrais():
+    cobertos = af.raizes_cobrindo(HOME_T + "/proj/a", HOME_T, CFG_T, "linux")
+    assert HOME_T not in cobertos and "/users" not in cobertos and "/" not in cobertos
+
+
+def _bytes_de_raiz(raiz, **extra):
+    reg = _montar(af.Estado("ON", ligado=AGORA))
+    reg["project_root"] = raiz
+    reg["decisoes"] = raiz + "/docs/decisoes_autopilot.md"  # E21: dentro da raiz declarada
+    reg.update(extra)
+    return json.dumps(reg).encode("utf-8")
+
+
+def _ctx_sem_git(cwd, *, raiz_nome_de, git="none", home=HOME_T, cfg=CFG_T, **kw):
+    return af.Contexto(
+        agora=AGORA, uid_leitor=1000,
+        diretorio=af.Diretorio(True, False, 1000, 0o700),
+        arquivo=af.Arquivo(af.slug_do_projeto(raiz_nome_de) + ".json", True, False, 1000, 0o600, True),
+        git_common_dir=None, configuracoes={"enabledPlugins": {"bigtech@petrinhu": True}},
+        git=git, cwd=cwd, home=home, config_dir=cfg, **kw)
+
+
+def test_h0_estado_git_desconhecido_nao_busca_ancestral_e_recusa():
+    ctx = _ctx_sem_git("/work/notes/a", raiz_nome_de="/work/notes", git="unknown")
+    veredito = af.validate(_bytes_de_raiz("/work/notes"), ctx)
+    assert (veredito.valid, veredito.reason) == (False, "PROJECT_UNRESOLVED")
+
+
+def test_h3_cwd_fora_de_forma_canonica_e_recusado_sem_raiz():
+    ctx = _ctx_sem_git("/work/notes/", raiz_nome_de="/work/notes")
+    assert af.validate(_bytes_de_raiz("/work/notes"), ctx).reason == "PROJECT_UNRESOLVED"
+
+
+def test_h3_home_ausente_e_recusado_sem_raiz():
+    ctx = _ctx_sem_git("/work/notes/a", raiz_nome_de="/work/notes", home=None)
+    assert af.validate(_bytes_de_raiz("/work/notes"), ctx).reason == "PROJECT_UNRESOLVED"
+
+
+def test_h4_flag_de_raiz_proibida_nao_cobre_mesmo_sendo_ancestral():
+    ctx = _ctx_sem_git("/tmp/x", raiz_nome_de="/tmp")
+    assert af.validate(_bytes_de_raiz("/tmp"), ctx).reason == "PROJECT_MISMATCH"
+
+
+def test_h4_flag_com_raiz_home_nao_cobre_o_projeto_do_home():
+    ctx = _ctx_sem_git(HOME_T + "/proj", raiz_nome_de=HOME_T)
+    assert af.validate(_bytes_de_raiz(HOME_T), ctx).reason == "PROJECT_MISMATCH"
+
+
+def test_h4_flag_do_ancestral_permitido_cobre_o_cwd():
+    ctx = _ctx_sem_git("/work/notes/a/b", raiz_nome_de="/work/notes")
+    veredito = af.validate(_bytes_de_raiz("/work/notes"), ctx)
+    assert (veredito.valid, veredito.reason, veredito.raiz) == (True, "OK", "/work/notes")
+
+
+def test_i4_fora_de_git_remove_escopos_e_classes_de_git_sem_mudar_o_codigo():
+    reg = _montar(af.Estado("YOLO", ligado=AGORA, yolo_ini=AGORA, escopos=ESCOPOS_TODOS, irrev=TODAS))
+    reg["project_root"] = "/work/notes"
+    reg["decisoes"] = "/work/notes/docs/decisoes_autopilot.md"
+    dados = json.dumps(reg).encode("utf-8")
+    fora = af.validate(dados, _ctx_sem_git("/work/notes", raiz_nome_de="/work/notes"))
+    dentro = af.validate(dados, af.Contexto(
+        agora=AGORA, uid_leitor=1000,
+        diretorio=af.Diretorio(True, False, 1000, 0o700),
+        arquivo=af.Arquivo(af.slug_do_projeto("/work/notes") + ".json", True, False, 1000, 0o600, True),
+        git_common_dir="/work/notes/.git", configuracoes={"enabledPlugins": {"bigtech@petrinhu": True}},
+        git="repo"))
+    assert fora.reason == dentro.reason == "OK"
+    assert "push" not in fora.effective.escopos and "clean" in fora.effective.escopos
+    assert not {"force-push", "history-rewrite", "merge-main"} & set(fora.effective.irreversivel)
+    assert "deploy-irreversible" in fora.effective.irreversivel
+    assert "push" in dentro.effective.escopos and "force-push" in dentro.effective.irreversivel

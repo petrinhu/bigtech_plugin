@@ -644,8 +644,6 @@ _AUDITADOS["hooks/tests/autopilot_cmd_helpers.py"] = (
     "stdin so com payload fixo do teste; pty so para dar terminal de controle ao hook, "
     "fechado no finally; roda so em fixture temporaria")
 for _nome in (
-    "hooks/tests/test_autopilot_flag_fixtures.py",
-    "hooks/tests/test_autopilot_flag_maquina.py",
     "hooks/tests/test_autopilot_flag_vivo.py",
     "hooks/tests/test_autopilot_flag_sabotagem.py",
 ):

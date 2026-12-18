@@ -57,6 +57,10 @@ def contexto_de(caso: dict[str, Any], modulo: ModuleType) -> Any:
         configuracoes=ctx["settings"],
         posix=True,
         platform=ctx["platform"],
+        git=ctx["session"]["git"],
+        cwd=ctx["session"]["cwd"],
+        home=ctx["session"]["home"],
+        config_dir=ctx["session"]["config_dir"],
     )
 
 

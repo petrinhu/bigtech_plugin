@@ -352,11 +352,11 @@ def test_sem_prova_de_origem_nada_e_criado(amb):
     assert not os.path.exists(amb.pasta())
 
 
-def test_fora_de_repositorio_recusa_sem_escrever(amb):
+def test_fora_de_git_sob_tmp_recusa_com_root_not_allowed_sem_escrever(amb):
     solta = amb.tmp / "solta"
     solta.mkdir()
     res = amb.escreve(solta)
-    assert (res.acao, res.motivo) == ("RECUSADO", "PROJECT_UNRESOLVED")
+    assert (res.acao, res.motivo) == ("RECUSADO", "ROOT_NOT_ALLOWED")
     assert not os.path.exists(amb.pasta())
 
 
@@ -870,3 +870,151 @@ def test_flag_com_ligacao_extra_nao_e_aberto(amb, monkeypatch):
         os.unlink(caminho + ".extra")
     assert sel.candidatos[0][1] == "NOT_REGULAR_FILE"
     assert abertos == []
+
+
+# ---------------------------------------------------------------------------
+# Revisao 6: sem git (2.2, R8, R9, R15, W3). As pastas ficam sob HOME: fora dele, a
+# raiz de /tmp e recusada (ROOT_NOT_ALLOWED).
+# ---------------------------------------------------------------------------
+
+ORIGEM_T = af.Origem("/bigtech:autopilot", "p-1", "sess-1", "a" * 64)
+
+
+def _sob_home(amb, *partes):
+    caminho = amb.tmp.joinpath("home", *partes)
+    caminho.mkdir(parents=True, exist_ok=True)
+    return caminho.resolve()
+
+
+def _grava_flag_direto(amb, raiz):
+    """Grava um flag valido sem o escritor, que segue o flag ativo do ancestral (W3)."""
+    reg = af.montar_registro(
+        af.Estado("ON", ligado=AGORA), project_root=str(raiz), ordem_verbatim=PROMPT,
+        origem=ORIGEM_T, install_id="b" * 64, versao="2.4.0", fila=amb.fila(raiz),
+        decisoes=os.path.join(str(raiz), "docs", "decisoes_autopilot.md"))
+    os.makedirs(amb.pasta(), mode=0o700, exist_ok=True)
+    caminho = amb.arquivo(raiz)
+    with open(caminho, "w", encoding="utf-8") as arq:
+        json.dump(reg, arq)
+    os.chmod(caminho, 0o600)
+
+
+def test_sonda_git_distingue_none_de_repo(amb):
+    sem = _sob_home(amb, "sem")
+    assert af.sonda_git(str(sem)) == ("none", None)
+    repo = amb.repo("proj")
+    assert af.sonda_git(str(repo)) == ("repo", str(repo / ".git"))
+
+
+def test_entrada_git_que_git_nao_le_torna_o_estado_desconhecido(amb):
+    pai = _sob_home(amb, "pai")
+    (pai / ".git").write_text("gitdir: /nao/existe\n", encoding="utf-8")
+    filho = pai / "a"
+    filho.mkdir()
+    assert af.sonda_git(str(filho.resolve())) == ("unknown", None)
+
+
+def test_entrada_git_ilegivel_nao_cai_no_estado_none(amb, monkeypatch):
+    sem = _sob_home(amb, "ilegivel")
+    real = os.lstat
+
+    def lstat_negado(caminho, *args, **kwargs):
+        if str(caminho).endswith(".git"):
+            raise PermissionError(13, "negado", str(caminho))
+        return real(caminho, *args, **kwargs)
+
+    monkeypatch.setattr(af.os, "lstat", lstat_negado)
+    assert af.sonda_git(str(sem)) == ("unknown", None)
+
+
+def test_escritor_recusa_raiz_nao_git_fora_de_home_com_root_not_allowed(amb):
+    fora = amb.tmp / "fora"
+    fora.mkdir()
+    res = amb.escreve(fora.resolve())
+    assert (res.acao, res.motivo) == ("RECUSADO", "ROOT_NOT_ALLOWED")
+
+
+def test_escritor_recusa_home_como_raiz_com_root_not_allowed(amb):
+    res = amb.escreve(_sob_home(amb))
+    assert (res.acao, res.motivo) == ("RECUSADO", "ROOT_NOT_ALLOWED")
+
+
+def test_sem_git_grava_e_leitor_aplica_a_raiz_do_cwd_sem_escopos_de_git(amb):
+    cwd = _sob_home(amb, "notes", "a")
+    res = amb.escreve(cwd)
+    assert res.acao == "GRAVADO", res
+    sel = amb.sel(cwd)
+    assert (sel.status, sel.nome_ativo) == ("ACTIVE", af.slug_do_projeto(str(cwd)) + ".json")
+    assert "push" not in sel.efetivo.escopos and "clean" in sel.efetivo.escopos
+
+
+def test_sem_git_o_flag_ancestral_vale_para_o_subdiretorio(amb):
+    notes = _sob_home(amb, "notes")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    sel = amb.sel(cwd)
+    assert (sel.status, sel.nome_ativo) == ("ACTIVE", af.slug_do_projeto(str(notes)) + ".json")
+
+
+def test_sem_git_vence_o_flag_valido_mais_proximo_do_cwd(amb):
+    notes = _sob_home(amb, "notes")
+    inner = _sob_home(amb, "notes", "a")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    _grava_flag_direto(amb, inner)
+    sel = amb.sel(cwd)
+    assert (sel.status, sel.nome_ativo) == ("ACTIVE", af.slug_do_projeto(str(inner)) + ".json")
+
+
+def test_sem_git_flag_valido_distante_vence_flag_proximo_invalido(amb):
+    notes = _sob_home(amb, "notes")
+    inner = _sob_home(amb, "notes", "a")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    caminho = amb.arquivo(inner)
+    with open(caminho, "w", encoding="utf-8") as arq:
+        arq.write("{}")
+    os.chmod(caminho, 0o600)
+    sel = amb.sel(cwd)
+    assert (sel.status, sel.nome_ativo) == ("ACTIVE", af.slug_do_projeto(str(notes)) + ".json")
+
+
+def test_sem_git_escritor_age_sobre_o_flag_ativo_do_ancestral(amb):
+    notes = _sob_home(amb, "notes")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    res = amb.escreve(cwd, ordem=ORDEM(off=True))
+    assert (res.acao, res.motivo) == ("GRAVADO", "APAGADO")
+    assert res.arquivo == amb.arquivo(notes)
+    assert not os.path.exists(amb.arquivo(notes))
+
+
+def test_flag_ancestral_nao_vale_quando_git_nao_le_entrada_acima(amb):
+    notes = _sob_home(amb, "notes")
+    _grava_flag_direto(amb, notes)
+    (notes / ".git").write_text("gitdir: /nao/existe\n", encoding="utf-8")
+    cwd = notes / "a"
+    cwd.mkdir()
+    sel = amb.sel(cwd.resolve())
+    assert sel.status == "NONE_VALID"
+    assert dict(sel.candidatos)[af.slug_do_projeto(str(notes)) + ".json"] == "PROJECT_UNRESOLVED"
+
+
+def test_git_que_esgota_o_tempo_torna_o_estado_desconhecido(amb, monkeypatch):
+    lento = _sob_home(amb, "lento")
+
+    def expira(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="git", timeout=5)
+
+    monkeypatch.setattr(af.subprocess, "run", expira)
+    assert af.sonda_git(str(lento)) == ("unknown", None)
+
+
+def test_git_com_erro_de_sistema_torna_o_estado_desconhecido(amb, monkeypatch):
+    quebrado = _sob_home(amb, "quebrado")
+
+    def falha(*args, **kwargs):
+        raise OSError(5, "erro de entrada e saida")
+
+    monkeypatch.setattr(af.subprocess, "run", falha)
+    assert af.sonda_git(str(quebrado)) == ("unknown", None)
