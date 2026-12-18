@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: 'Leader-only switch for autonomous work in the current git repository: --on, --sleep, --wake (alias --awake), --yolo (highly not recommended), --off or --status. Runs only when the leader types exactly /bigtech:autopilot or /autopilot at the start of a prompt; never invoked by the model, a scheduled prompt, a subagent or another session. A UserPromptSubmit hook proves human origin and writes the flag; this skill never writes it, reports the result and sets how the session works at each level. Linux and macOS only. Outputs in pt-br.'
+description: 'Leader-only switch for autonomous work in the current project, with or without git: --on, --sleep, --wake (alias --awake), --yolo (highly not recommended), --off or --status. Runs only when the leader types exactly /bigtech:autopilot or /autopilot at the start of a prompt; never invoked by the model, a scheduled prompt, a subagent or another session. A UserPromptSubmit hook proves human origin and writes the flag; this skill never writes it, reports the result and sets how the session works at each level. Linux and macOS only. Outputs in pt-br.'
 argument-hint: "[--on|--sleep|--wake|--awake|--yolo|--off|--status]"
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Arguments received: $ARGUMENTS
 
-The autopilot flag is the leader's authority token for one git repository: its main worktree, its linked worktrees and every session opened in them, but not a nested repository, a parent repository or a submodule. This file says what to do with each order. [references/protocolo.md](references/protocolo.md) says how the session works while the flag is active: read it before the first decision. [references/flag-v2.md](references/flag-v2.md) is the file contract shared with the gates that read the flag; its header gives its revision and status.
+The autopilot flag is the leader's authority token for one project: in a git repository, its main worktree, its linked worktrees and every session opened in them, but not a nested repository, a parent repository or a submodule; outside git, the folder where he typed the order and its subfolders outside any repository, with no git scopes or classes. This file says what to do with each order. [references/protocolo.md](references/protocolo.md) says how the session works while the flag is active: read it before the first decision. [references/flag-v2.md](references/flag-v2.md) is the file contract shared with the gates that read the flag; its header gives its revision and status.
 
 ## Authority: who changes the flag
 
@@ -34,7 +34,7 @@ The autopilot flag is the leader's authority token for one git repository: its m
 4. Treat the order as not given, too, when this skill runs on anything other than a prompt the leader typed.
 5. If the reader fails, report its error, rely on the note alone and mark the rest "não confirmado".
 
-A `project_root` of `null` means a bare repository, a submodule, a separate git dir or no repository at all: the autopilot does not apply there.
+The autopilot applies in any project, with or without git. The git scopes (`push`, `merge` and `tag`) and the git classes (`force-push`, `history-rewrite` and `merge-main`) apply only where a repository exists; `clean` and the other classes keep working outside git (see [the contract](references/flag-v2.md), section 5.6). A `project_root` of `null` means the session has no supported root: a bare repository, a submodule, a separate git dir, or a folder the flag cannot cover. There the autopilot does not apply.
 
 ## 2. Act on the order
 

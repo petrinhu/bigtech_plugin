@@ -13,7 +13,7 @@
 # dormir e acordar foram removidos (AP-4): a ausencia do lider vem do autopilot (skills/autopilot).
 set -euo pipefail
 
-# Pasta de configuracao do Claude: a mesma regra do leitor (CLAUDE_CONFIG_DIR, senao ~/.claude).
+# Pasta de configuracao do Claude: a mesma regra do leitor (CLAUDE_CONFIG_DIR, senao a pasta padrao do Claude Code).
 CFG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 SESS_DIR="$CFG_DIR/sessions"
 PROJ_DIR="$HOME/.claude/projects"

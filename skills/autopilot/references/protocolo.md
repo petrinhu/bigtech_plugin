@@ -1,6 +1,6 @@
 # Autopilot protocol
 
-> Reference of `/bigtech:autopilot` ([SKILL.md](../SKILL.md)). Audience: the main thread and the agents of a session in a repository covered by the autopilot flag. It stands alone: the banner that the plugin's prompt hook adds to the context at every prompt of the leader names this file, so a session applies it without loading the skill. Reviewed on 18/12/2026.
+> Reference of `/bigtech:autopilot` ([SKILL.md](../SKILL.md)). Audience: the main thread and the agents of a session in a project covered by the autopilot flag, with or without git. It stands alone: the banner that the plugin's prompt hook adds to the context at every prompt of the leader names this file, so a session applies it without loading the skill. Reviewed on 18/12/2026.
 
 ## 1. Read the level first
 
@@ -10,7 +10,7 @@ Take the effective level from the hook's note or banner, and confirm it with the
 python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
 ```
 
-`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this repository, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue (`bigtech-eficacia/fila.md`), one file shared by every project on the machine (section 7), and `decisoes`, this repository's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
+`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this project, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue (`bigtech-eficacia/fila.md`), one file shared by every project on the machine (section 7), and `decisoes`, this project's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
 
 | Level | Lasts | A class Q question goes to |
 |---|---|---|
@@ -43,9 +43,11 @@ The default branches are `main`, `master` and the branch that the remote's `HEAD
 | Class | Covers | Who decides |
 |---|---|---|
 | **R** | a reversible choice inside the requested scope | the C-level of the topic (section 4), after research (section 5), recorded live (section 6), with no question to the leader |
-| **Q** | everything else, in particular: an irreversible action, spending, a legal act, a change to the user's rules or laws, use of a dedicated GPU the user reserves, an install, a merge into the default branch outside yolo | the leader: through AskUserQuestion when present, through the queue when asleep |
+| **Q** | everything else, in particular: an irreversible action, spending, a legal act, a change to the user's rules or laws, use of a dedicated GPU the user reserves, a merge into the default branch outside yolo | the leader: through AskUserQuestion when present, through the queue when asleep |
 
-**Under yolo**, an action in one of the eight irreversible classes leaves Q. The C-level of the topic decides and executes it, with no question to the leader, by the same rite as class R: research (section 5), the most complete option within the requested scope, and the decision recorded with its sources and its rollback plan before acting (section 8). A change to the user's rules or laws and the dedicated GPU stay with the leader at every level, and spending never happens. When the class is in doubt, it is Q.
+**Under yolo**, an action in one of the eight irreversible classes leaves Q. The C-level of the topic decides it, with no question to the leader, by the same rite as class R: research (section 5), the most complete option within the requested scope, and the decision recorded with its sources and its rollback plan before acting (section 8). A specialist agent executes it. A change to the user's rules or laws and the dedicated GPU stay with the leader at every level, and spending never happens. When the class is in doubt, it is Q.
+
+**Installs** are not a question for the leader under `--on`: they follow the user's own install rules, never with `sudo` (a dangerous command, section 2), and the flag grants them only under `--yolo`, as the `install` class.
 
 ## 4. Route by topic
 
@@ -59,7 +61,7 @@ Cósimo (`bigtech:cosimo-chief-of-staff`) routes, with this map:
 | legal | Cláudio, CLO (`bigtech:claudio-clo`) |
 | cost | Confúcio, CFO (`bigtech:confucio-cfo`) |
 
-When the topic fits one row, dispatch that C-level; when it fits none or several, dispatch Cósimo to route it. Give each C-level the model and effort the user has set for C-levels in this session, if any; otherwise the agent's default. For class R, the C-level decides and writes the work order without editing any file, and the main thread records the decision and hands the work to a specialist agent. Under yolo, for the eight classes, the C-level also executes, in the order of section 8.
+When the topic fits one row, dispatch that C-level; when it fits none or several, dispatch Cósimo to route it. Give each C-level the model and effort the user has set for C-levels in this session, if any; otherwise the agent's default. For class R, the C-level decides and writes the work order without editing any file, and the main thread records the decision and hands the work to a specialist agent. Under yolo, for the eight classes, a specialist agent executes, in the order of section 8.
 
 ## 5. Research before deciding
 
@@ -107,7 +109,7 @@ Yolo never coexists with sleep. Each irreversible action follows this order:
 
 1. The C-level returns its decision with the three extra fields below.
 2. The main thread appends the entry to the log (section 6).
-3. The main thread dispatches the C-level to execute the action.
+3. The main thread dispatches a specialist agent to execute the action.
 4. Before acting, the executor confirms that the entry is in the file.
 5. After the action, the outcome is appended as a new entry that names the decision.
 
