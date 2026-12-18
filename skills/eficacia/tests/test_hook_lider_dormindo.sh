@@ -25,9 +25,9 @@ out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "sem bandeira: exit 0"
 assert_eq "$out" "" "sem bandeira: nenhuma saida"
 
-echo "== dormir cria a bandeira; hook nega"
-bash "$VIGIA" dormir >/dev/null
-if [ -e "$FLAG" ]; then pass "dormir cria a bandeira"; else fail "dormir nao criou a bandeira"; fi
+echo "== bandeira ligada (criada pelo teste); hook nega"
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+if [ -e "$FLAG" ]; then pass "bandeira ligada"; else fail "bandeira nao foi criada"; fi
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "com bandeira: exit 0 (a negacao vai no JSON)"
 assert_has "$out" '"permissionDecision":"deny"' "com bandeira: nega"
@@ -39,9 +39,10 @@ else
   fail "saida com bandeira nao e JSON valido"
 fi
 
-echo "== acordar apaga a bandeira; hook volta ao silencio"
-bash "$VIGIA" acordar < /dev/null >/dev/null
-if [ ! -e "$FLAG" ]; then pass "acordar apaga a bandeira"; else fail "acordar nao apagou a bandeira"; fi
+echo "== entregar nao mexe na bandeira; sem bandeira o hook fica calado"
+bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null >/dev/null
+if [ -e "$FLAG" ]; then pass "entregar nao apaga a bandeira"; else fail "entregar apagou a bandeira"; fi
+rm -f "$FLAG"
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "sem bandeira de novo: exit 0"
 assert_eq "$out" "" "sem bandeira de novo: silencio"

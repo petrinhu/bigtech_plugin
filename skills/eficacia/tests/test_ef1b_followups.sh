@@ -22,7 +22,7 @@ mkdir -m 700 "$ST"
 echo "== 1. acordar: falha ao criar arquivo/ sai com rc != 0 e nao diz 'movido'"
 printf 'fila teste\n' > "$ST/fila.md"
 : > "$ST/arquivo"   # arquivo regular no lugar da pasta arquivo/
-out1="$(bash "$VIGIA" acordar < /dev/null 2>&1)"; rc1=$?
+out1="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"; rc1=$?
 if [ "$rc1" -ne 0 ]; then pass "acordar com arquivo/ invalido: rc nao zero"; else fail "acordar com arquivo/ invalido: rc 0"; fi
 if printf '%s' "$out1" | grep -q "movido para"; then fail "acordar com arquivo/ invalido: diz 'movido para' falso"; else pass "acordar com arquivo/ invalido: sem 'movido para'"; fi
 rm -f "$ST/arquivo" "$ST/fila.md"

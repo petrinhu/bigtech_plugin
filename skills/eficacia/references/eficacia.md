@@ -66,7 +66,7 @@ Where to measure: `vigia.sh status` gives availability (fraction of the timer's 
 | Running a command (`executando`) | `status` equal to `shell` means a command is running (a foreground Bash tool or the `!` mode); the CLI UI shows it as "working". The transcript stays still while the command runs, so `shell` has its own state with no `TRAVADA` alarm until the transcript has stalled above `limiar_shell_min` (default 60 min, a larger threshold than `limiar_travada_min` so a truly hung command still alerts). Without a transcript, the age comes from `statusUpdatedAt` (or the mtime of the session file); with no date at all the row stays `executando`. The threshold is finite on purpose: if `shell` turns out to mean something else (for example an idle session with a flag), a misread costs at most a late `TRAVADA` alarm, never silence. Confidence: medium (about 70% that it is command execution, about 30% on the exact trigger); the Claude Code documentation does not define the `shell` status, so this is a gap of the CLI, not of the plugin | A |
 | Clock skew (`RELOGIO`) | a timestamp more than 60 s in the future (`statusUpdatedAt`, session file mtime or transcript mtime) is discarded as unknown, the next source is used, and a `RELOGIO` deviation is raised once; a future value never gives a negative age that hides an alarm | V (tests) |
 | `status` values | `busy`, `shell`, `idle` and `waiting` are not documented by Claude Code (the CHANGELOG only names busy, waiting and idle); watch the file during an AskUserQuestion, a permission prompt and a foreground command. The JSON also carries `waitingFor`, which the watchman does not read yet | A |
-| Leader presence | explicit flag (`vigia.sh dormir` and `vigia.sh acordar`); `IdleHint` and `LockedHint` from logind; never `UserPromptSubmit`, which also fires on cron ticks | V (flag), A (logind) |
+| Leader presence | explicit flag (set by `/autopilot --sleep`; this skill no longer sets or clears it, AP-4); `IdleHint` and `LockedHint` from logind; never `UserPromptSubmit`, which also fires on cron ticks | V (flag), A (logind) |
 
 ## The 3 decision classes
 
@@ -95,7 +95,7 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 | `status` | per session and in total, the availability and the minutes waiting over the last 24 h, read from `log.tsv` |
 | `instalar [--intervalo MIN]` | installs and enables the systemd --user timer `bigtech-eficacia.timer`, with minimum priority (default 5 min); without `systemctl`, it fails with a clear message |
 | `remover` | turns off and deletes the timer and the service |
-| `dormir` and `acordar` | create and delete the `lider_dormindo` flag |
+| `entregar --projeto <raiz>` | delivers and archives the queue; never touches the `lider_dormindo` flag |
 
 **Optional config** at `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json`. The `esperadas` key lists the session names (the `name` field of the session JSON, as `check --dry-run` shows them). Without the file, the defaults apply and no session counts as expected, and the dead-session detector stays off.
 
@@ -122,8 +122,8 @@ rm -f "$d/projeto-a"                    # resume
 ## "Leader asleep" lock: verification status
 
 - **Status: verified live on 24/11/2026: with the flag on, the question was denied.** The script `bin/hook_lider_dormindo.sh` is in the plugin's `hooks/hooks.json`, on PreToolUse with matcher `AskUserQuestion`. With the flag, it denies the question and makes it be recorded in the pending items and switch work; without it, it exits silently. The official documentation says PreToolUse covers every tool call, and the script has its own test (`tests/test_hook_lider_dormindo.sh`).
-- **Queue and decisions:** the blocked question goes to `<estado>/fila.md`, with time, session and options (written under flock). C-level decision: `vigia.sh registrar "<texto>"` writes to `decisoes_clevel.md`. `vigia.sh acordar` prints both and moves them to `arquivo/<data-hora>/`. The Stop hook (`bin/hook_fim_turno.sh`) blocks the end of the turn once with the flag on, per the official documentation (`stop_hook_active`, `decision: block`); with `stop_hook_active` true, it releases, with no loop.
-- **How to check:** at the plugin root, `grep -n lider_dormindo hooks/hooks.json` shows the registration. For the live proof, in a test profile (isolated `CLAUDE_CONFIG_DIR`) with the plugin installed, run `vigia.sh dormir`, provoke a question and confirm it comes back denied with the reason; then run `vigia.sh acordar`.
+- **Queue and decisions:** the blocked question goes to `<estado>/fila.md`, with time, session and options (written under flock). C-level decision: `vigia.sh registrar "<texto>"` writes to `decisoes_clevel.md`. `vigia.sh entregar --projeto <raiz>` prints both and moves them to `arquivo/<data-hora>/`. The Stop hook (`bin/hook_fim_turno.sh`) blocks the end of the turn once with the flag on, per the official documentation (`stop_hook_active`, `decision: block`); with `stop_hook_active` true, it releases, with no loop.
+- **How to check:** at the plugin root, `grep -n lider_dormindo hooks/hooks.json` shows the registration. For the live proof, in a test profile (isolated `CLAUDE_CONFIG_DIR`) with the plugin installed, set the flag as `/autopilot --sleep` will (for the test, create the file `lider_dormindo` in the state folder by hand), provoke a question and confirm it comes back denied with the reason; then run `vigia.sh entregar --projeto <raiz>`.
 - **If the proof fails,** the flag only works if the session reads it before asking (`projeto` mode, step 2). That is a reminder, and a reminder does not hold (last topic on this page).
 
 ## Management spend diet

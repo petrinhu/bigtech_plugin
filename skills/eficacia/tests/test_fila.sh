@@ -30,7 +30,7 @@ FLAG="$ST/lider_dormindo"
 FILA="$ST/fila.md"
 
 echo "== hook com bandeira: nega, grava na fila com nome da sessao"
-bash "$VIGIA" dormir >/dev/null
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "hook com bandeira: exit 0"
 assert_has "$out" '"permissionDecision":"deny"' "hook com bandeira: nega"
@@ -62,9 +62,10 @@ if [ -f "$DEC" ]; then pass "decisoes_clevel.md criado"; else fail "decisoes_cle
 assert_has "$(cat "$DEC" 2>/dev/null)" "Escolhi o indice B, ratificar" "registrar grava o texto"
 assert_has "$(cat "$DEC" 2>/dev/null)" "alfa" "registrar grava a sessao casada pelo cwd"
 
-echo "== acordar: imprime e move (nao apaga)"
-out="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
-if [ ! -e "$FLAG" ]; then pass "acordar apaga a bandeira"; else fail "acordar nao apagou a bandeira"; fi
+echo "== entregar: imprime e move (nao apaga a bandeira)"
+out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
+if [ -e "$FLAG" ]; then pass "entregar nao apaga a bandeira"; else fail "entregar apagou a bandeira"; fi
+rm -f "$FLAG"
 assert_has "$out" "Trocar o banco agora?" "acordar imprime a fila"
 assert_has "$out" "Escolhi o indice B" "acordar imprime as decisoes"
 if [ ! -e "$FILA" ]; then pass "fila saiu da raiz"; else fail "fila ficou na raiz"; fi
@@ -79,7 +80,7 @@ assert_eq "$rc" "0" "Stop sem bandeira: exit 0"
 assert_eq "$out" "" "Stop sem bandeira: silencio"
 
 echo "== hook Stop: bloqueia uma vez com a bandeira"
-bash "$VIGIA" dormir >/dev/null
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"; rc=$?
 assert_eq "$rc" "0" "Stop com bandeira: exit 0"
 assert_has "$out" '"decision":"block"' "Stop com bandeira e active false: bloqueia"

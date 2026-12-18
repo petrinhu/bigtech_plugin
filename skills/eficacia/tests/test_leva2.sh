@@ -55,7 +55,7 @@ EVT_P='{"hook_event_name":"PermissionRequest","session_id":"sid-alfa","cwd":"'"$
 out="$(printf '%s' "$EVT_P" | bash "$PERM")"; rc=$?
 assert_eq "$rc" "0" "sem bandeira: exit 0"
 assert_eq "$out" "" "sem bandeira: silencio (fluxo normal)"
-bash "$VIGIA" dormir >/dev/null
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
 out="$(printf '%s' "$EVT_P" | bash "$PERM")"; rc=$?
 assert_eq "$rc" "0" "com bandeira: exit 0"
 assert_has "$out" '"hookEventName":"PermissionRequest"' "com bandeira: evento PermissionRequest"
@@ -73,27 +73,6 @@ echo "== 3. Stop com bandeira: motivo pede o proximo item do TODO.md"
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"
 assert_has "$out" "an item with no dependency in TODO.md" "Stop: motivo cita o TODO.md"
 
-echo "== 4. bandeira automatica por tela bloqueada"
-rm -f "$ST/lider_dormindo"
-mkdir -p "$ST"; printf '%s\n' $(( EPOCHSECONDS - 40*60 )) > "$ST/lock_desde"
-PATH="$SANDBOX/bin:$PATH" LOCKED=yes bash "$VIGIA" check >/dev/null 2>&1
-if [ -e "$ST/lider_dormindo" ]; then pass "tela bloqueada ha 40 min cria a bandeira"; else fail "tela bloqueada 40 min nao criou bandeira"; fi
-assert_eq "$(cat "$ST/lider_dormindo" 2>/dev/null)" "automatica" "bandeira automatica e marcada"
-PATH="$SANDBOX/bin:$PATH" LOCKED=no bash "$VIGIA" check >/dev/null 2>&1
-if [ ! -e "$ST/lider_dormindo" ]; then pass "desbloqueio apaga a bandeira automatica"; else fail "desbloqueio nao apagou a automatica"; fi
-echo "== 4b. bandeira manual nunca e apagada sozinha"
-bash "$VIGIA" dormir >/dev/null
-printf '%s\n' $(( EPOCHSECONDS - 40*60 )) > "$ST/lock_desde"
-PATH="$SANDBOX/bin:$PATH" LOCKED=no bash "$VIGIA" check >/dev/null 2>&1
-if [ -e "$ST/lider_dormindo" ]; then pass "bandeira manual sobrevive ao desbloqueio"; else fail "bandeira manual foi apagada sozinha"; fi
-bash "$VIGIA" acordar < /dev/null >/dev/null 2>&1
-echo "== 4c. bandeira_auto_min 0 desliga"
-mkdir -p "$XDG_CONFIG_HOME/bigtech"; printf '{"bandeira_auto_min":0}\n' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
-printf '%s\n' $(( EPOCHSECONDS - 40*60 )) > "$ST/lock_desde"
-PATH="$SANDBOX/bin:$PATH" LOCKED=yes bash "$VIGIA" check >/dev/null 2>&1
-if [ ! -e "$ST/lider_dormindo" ]; then pass "com 0 a bandeira automatica fica desligada"; else fail "com 0 a bandeira foi criada"; fi
-rm -f "$XDG_CONFIG_HOME/bigtech/eficacia.json"
-
 echo "== 5. status: tokens, entregas e tokens por entrega"
 mkdir -p "$PROJ/$(printf '%s' "$SANDBOX/work/alfa" | sed 's/[^A-Za-z0-9]/-/g')"
 printf '%s\n' '{"message":{"usage":{"input_tokens":100,"output_tokens":50,"cache_creation_input_tokens":10,"cache_read_input_tokens":40}}}' \
@@ -105,13 +84,13 @@ assert_has "$out" "alfa" "status lista alfa"
 assert_has "$out" "200" "status soma input+output+cache (100+50+10+40)"
 
 echo "== 6. acordar: agrupa por sessao, imprime desvios e arquiva"
-# Os passos 4 desligaram a bandeira e arquivaram a fila; recria fila e um desvio novo.
-bash "$VIGIA" dormir >/dev/null
+# entregar nao apaga a bandeira; recria a bandeira, a fila e um desvio novo.
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
 printf '%s' "$EVT_P" | bash "$PERM" >/dev/null
 rm -f "$ST/desvios.txt"
 bash "$VIGIA" check >/dev/null 2>&1
 bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 || true
-out="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
+out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 assert_has "$out" "== sessao: alfa ==" "acordar agrupa por sessao"
 assert_has "$out" "PERMISSAO: Bash: rm (+2 args)" "acordar imprime a permissao barrada"
 assert_has "$out" "ESPERANDO" "acordar imprime os desvios da noite"
@@ -121,11 +100,11 @@ if [ -n "$arq" ]; then pass "desvios_noite.md arquivado junto com a fila"; else 
 echo "== 7. escape de terminal nao sai no acordar"
 ESC=$'\e]0;x\a'
 CLR=$'\e[2J'
-bash "$VIGIA" dormir >/dev/null
+mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
 EVT_Q='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/work/alfa"'","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"oi\u001b]0;x\u0007\u001b[2J","options":[{"label":"Sim"}]}]}}'
 printf '%s' "$EVT_Q" | bash "$HOOK" >/dev/null
 bash "$VIGIA" registrar "$ESC$CLR decisao" >/dev/null 2>&1 || true
-out_raw="$(bash "$VIGIA" acordar < /dev/null 2>&1)"
+out_raw="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\033')"; then fail "acordar imprimiu ESC"; else pass "acordar nao imprime ESC (\\e)"; fi
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\007')"; then fail "acordar imprimiu BEL"; else pass "acordar nao imprime BEL (\\a)"; fi
 if LC_ALL=C grep -rq "$(printf '\033')" "$ST/arquivo" 2>/dev/null; then fail "arquivo guardou ESC"; else pass "arquivo nao guarda ESC"; fi

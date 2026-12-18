@@ -8,7 +8,8 @@
 #   status                     disponibilidade e tempo em "esperando" (log das ultimas 24 h)
 #   instalar [--intervalo MIN] timer systemd --user bigtech-eficacia.timer (padrao 5 min)
 #   remover                    apaga o timer e o service
-#   dormir | acordar           cria/apaga a bandeira lider_dormindo (o hook PreToolUse le)
+#   entregar --projeto <raiz>  entrega e arquiva a fila (nunca toca a bandeira lider_dormindo)
+# dormir e acordar foram removidos (AP-4): a bandeira de ausencia do lider vem de /autopilot --sleep.
 set -euo pipefail
 
 SESS_DIR="$HOME/.claude/sessions"
@@ -42,7 +43,7 @@ vigia_notify() {
 }
 
 # Leitura unica: python3 -I le config e sessoes e devolve TSV. Nunca abre os .key.
-# Linhas: C<esp><trav><auto><ociosa><shell> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo><mtime_sessao_s>
+# Linhas: C<esp><trav><ociosa><shell> | E<nome> (esperada) | S<pid><nome><status><statusUpdatedAt_s><mtime_transcript_s><vivo><mtime_sessao_s>
 # statusUpdatedAt ausente ou zero: a idade de waiting/idle vem do mtime do arquivo de sessao (EFI-2).
 # updatedAt NAO e usado como batimento (nao confiavel).
 PY_READ='
@@ -61,7 +62,6 @@ try:
         raise ValueError("raiz deve ser objeto")
     esp = int(cfg.get("limiar_espera_min", 10))
     trav = int(cfg.get("limiar_travada_min", 15))
-    auto = int(cfg.get("bandeira_auto_min", 30))
     ocio = int(cfg.get("limiar_ociosa_min", 10))
     shel = int(cfg.get("limiar_shell_min", 60))
     nomes = cfg.get("esperadas", [])
@@ -71,7 +71,7 @@ except (OSError, ValueError, TypeError) as e:
     sys.stderr.write("vigia: config invalida em %s (%s)\n" % (cfg_path, e))
     sys.exit(2)
 
-print("C\t%d\t%d\t%d\t%d\t%d" % (esp, trav, auto, ocio, shel))
+print("C\t%d\t%d\t%d\t%d" % (esp, trav, ocio, shel))
 for n in nomes:
     print("E\t%s" % clean(n))
 
@@ -111,37 +111,6 @@ vigia_read() {
     || die "falha ao ler config ou sessoes" 2
 }
 
-# bandeira_auto <dry> <minutos>: tela bloqueada ha mais de N min cria a bandeira marcada
-# "automatica"; desbloqueio apaga so ela e roda acordar. Manual (dormir) nunca e apagada aqui.
-# Le LockedHint de loginctl (sessao do usuario). 0 desliga.
-bandeira_auto() {
-  local dry="$1" auto_min="$2" sid locked since agora
-  [ "$auto_min" -gt 0 ] || return 0
-  sid="${XDG_SESSION_ID:-}"
-  if [ -z "$sid" ]; then
-    sid="$(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="${USER:-$(id -un)}" '$3==u{print $1; exit}')" || true
-  fi
-  [ -n "$sid" ] || return 0
-  locked="$(loginctl show-session "$sid" -p LockedHint 2>/dev/null | sed -n 's/^LockedHint=//p')" || true
-  agora=$EPOCHSECONDS
-  if [ "$locked" = yes ]; then
-    if [ "$dry" = 1 ]; then printf 'bandeira auto: tela bloqueada (dry-run, nada gravado)\n'; return 0; fi
-    ( umask 077; mkdir -p "$STATE_DIR" )
-    [ -s "$STATE_DIR/lock_desde" ] || printf '%s\n' "$agora" > "$STATE_DIR/lock_desde"
-    since="$(cat "$STATE_DIR/lock_desde")"; fixnum since
-    if [ $(( agora - since )) -gt $(( auto_min * 60 )) ] && [ ! -e "$STATE_DIR/lider_dormindo" ]; then
-      printf 'automatica\n' > "$STATE_DIR/lider_dormindo"
-      printf 'bandeira automatica criada (tela bloqueada ha mais de %s min)\n' "$auto_min"
-    fi
-  else
-    [ "$dry" = 1 ] && return 0
-    rm -f "$STATE_DIR/lock_desde"
-    if [ "$(cat "$STATE_DIR/lider_dormindo" 2>/dev/null || true)" = automatica ]; then
-      cmd_acordar
-    fi
-  fi
-}
-
 # desde_visto <nome> <token> <dry>: primeira vez que o vigia viu este token (status e statusUpdatedAt
 # brutos) da sessao. Gravado em $STATE_DIR/vistos; token diferente reinicia a contagem. Define VISTO_DESDE
 # (epoca do primeiro registro, vazio sem registro) e VISTO_FALHA=1 quando o estado nao pode ser usado
@@ -179,14 +148,14 @@ cmd_check() {
   done
 
   vigia_read
-  local now=$EPOCHSECONDS esp=10 trav=15 auto=30 ocio=10 shel=60 kind a b c d e f g
+  local now=$EPOCHSECONDS esp=10 trav=15 ocio=10 shel=60 kind a b c d e f g
   local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=()
   local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
   declare -A alive=()
 
   while IFS=$'\t' read -r kind a b c d e f g; do
     case "$kind" in
-      C) esp="$a"; trav="$b"; auto="$c"; ocio="$d"; shel="$e"; fixnum esp; fixnum trav; fixnum auto; fixnum ocio; fixnum shel ;;
+      C) esp="$a"; trav="$b"; ocio="$c"; shel="$d"; fixnum esp; fixnum trav; fixnum ocio; fixnum shel ;;
       E) E_NAMES+=("$a") ;;
       S)
         fixnum a; fixnum d; fixnum e; fixnum f; fixnum g
@@ -196,7 +165,6 @@ cmd_check() {
     esac
   done <<< "$PYOUT"
 
-  bandeira_auto "$dry" "$auto"
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
   add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
 
@@ -558,12 +526,6 @@ cmd_remover() {
   printf 'removido: %s\n' "$UNIT"
 }
 
-cmd_dormir() {
-  ( umask 077; mkdir -p "$STATE_DIR" )
-  : > "$STATE_DIR/lider_dormindo"
-  printf 'bandeira lider_dormindo criada\n'
-}
-
 # Nome da sessao pelo cwd (PWD): casa com $HOME/.claude/sessions/*.json. Uma chamada de python3.
 PY_NOME='
 import glob, json, os, sys
@@ -636,9 +598,21 @@ for nome in ordem:
     print()
 '
 
-cmd_acordar() {
-  rm -f "$STATE_DIR/lider_dormindo"
-  printf 'bandeira lider_dormindo apagada\n'
+# entregar --projeto <raiz>: entrega a fila e a arquiva. Nunca cria nem apaga a bandeira lider_dormindo.
+# A raiz e so validada por enquanto: a fila e unica por maquina (ver a pergunta em AP-4).
+cmd_entregar() {
+  local raiz=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --projeto)
+        [ $# -ge 2 ] || die "--projeto exige a raiz do projeto" 2
+        raiz="$2"; shift ;;
+      *) die "argumento desconhecido: $1" 2 ;;
+    esac
+    shift
+  done
+  [ -n "$raiz" ] || die "uso: vigia.sh entregar --projeto <raiz>" 2
+  [ -d "$raiz" ] || die "raiz do projeto nao e uma pasta: $raiz" 2
   [ -d "$STATE_DIR" ] || { printf 'fila vazia\n'; return 0; }
   # Secao critica (leitura e mv da fila) roda como filho do escreve_fila --com-lock: o lock e
   # tomado pelo helper (sem 9> no shell, que seguia symlink e truncava o alvo).
@@ -666,7 +640,7 @@ cmd_acordar() {
 
 usage() {
   cat <<'EOF'
-uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | dormir | acordar | registrar "<texto>"}
+uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | entregar --projeto <raiz> | registrar "<texto>"}
 EOF
 }
 
@@ -675,9 +649,10 @@ case "${1:-help}" in
   status) cmd_status; cmd_tokens; vigia_avisa_copia ;;
   instalar) shift; cmd_instalar "$@" ;;
   remover) cmd_remover ;;
-  dormir) cmd_dormir ;;
+  dormir) die "dormir foi removido: a ausencia do lider agora se liga por /autopilot --sleep, no chat" 2 ;;
+  acordar) die "acordar foi renomeado para entregar: use vigia.sh entregar --projeto <raiz>" 2 ;;
   registrar) shift; cmd_registrar "$@" ;;
-  acordar) cmd_acordar ;;
+  entregar) shift; cmd_entregar "$@" ;;
   -h|--help|help) usage ;;
   *) usage >&2; die "subcomando desconhecido: $1" 2 ;;
 esac
