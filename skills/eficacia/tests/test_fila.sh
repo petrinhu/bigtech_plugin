@@ -26,11 +26,13 @@ printf '{"pid":%s,"sessionId":"sid-alfa","name":"alfa","cwd":"%s","status":"busy
   "$$" "$SANDBOX/work/alfa" > "$SESS/alfa.json"
 
 EVT='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/work/alfa"'","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Trocar o banco agora?","header":"Banco","options":[{"label":"Sim","description":"migra hoje"},{"label":"Nao","description":"segue"}],"multiSelect":false}]}}'
-FLAG="$ST/lider_dormindo"
 FILA="$ST/fila.md"
+# Janela valida do autopilot: o stub diz que o projeto de teste esta dormindo (AP-4b).
+export AUTOPILOT_READER="$DIR/tests/stub_leitor.py"
+export STUB_LEITOR_RAIZ="$SANDBOX"
 
-echo "== hook com bandeira: nega, grava na fila com nome da sessao"
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+echo "== hook com janela valida: nega, grava na fila com nome da sessao e a raiz"
+export STUB_LEITOR_MODO=dormindo
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "hook com bandeira: exit 0"
 assert_has "$out" '"permissionDecision":"deny"' "hook com bandeira: nega"
@@ -62,26 +64,27 @@ if [ -f "$DEC" ]; then pass "decisoes_clevel.md criado"; else fail "decisoes_cle
 assert_has "$(cat "$DEC" 2>/dev/null)" "Escolhi o indice B, ratificar" "registrar grava o texto"
 assert_has "$(cat "$DEC" 2>/dev/null)" "alfa" "registrar grava a sessao casada pelo cwd"
 
-echo "== entregar: imprime e move (nao apaga a bandeira)"
+echo "== entregar --projeto: imprime e arquiva a fila da raiz; decisoes ficam para o entregar simples"
 out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
-if [ -e "$FLAG" ]; then pass "entregar nao apaga a bandeira"; else fail "entregar apagou a bandeira"; fi
-rm -f "$FLAG"
-assert_has "$out" "Trocar o banco agora?" "acordar imprime a fila"
-assert_has "$out" "Escolhi o indice B" "acordar imprime as decisoes"
+assert_has "$out" "Trocar o banco agora?" "entregar imprime a fila da raiz"
 if [ ! -e "$FILA" ]; then pass "fila saiu da raiz"; else fail "fila ficou na raiz"; fi
 arq="$(find "$ST/arquivo" -name fila.md 2>/dev/null | head -n1)"
 if [ -n "$arq" ]; then pass "fila movida para arquivo/<data-hora>/"; else fail "fila nao foi movida para arquivo/"; fi
 assert_has "$(cat "$arq" 2>/dev/null)" "Trocar o banco agora?" "conteudo movido integro"
-assert_has "$(cat "$(dirname "$arq")/decisoes_clevel.md" 2>/dev/null)" "Escolhi o indice B" "decisoes movidas junto"
+if [ -f "$DEC" ]; then pass "--projeto deixa decisoes_clevel.md na pasta"; else fail "--projeto moveu decisoes_clevel.md"; fi
+out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"
+assert_has "$out" "Escolhi o indice B" "entregar simples imprime as decisoes"
+if [ ! -e "$DEC" ]; then pass "entregar simples move decisoes_clevel.md"; else fail "entregar simples deixou decisoes_clevel.md"; fi
 
-echo "== hook Stop: silencio sem bandeira"
-out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"; rc=$?
-assert_eq "$rc" "0" "Stop sem bandeira: exit 0"
-assert_eq "$out" "" "Stop sem bandeira: silencio"
+echo "== hook Stop: silencio sem janela valida"
+export STUB_LEITOR_MODO=acordado
+out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"/tmp"}' | bash "$STOP")"; rc=$?
+assert_eq "$rc" "0" "Stop sem janela valida: exit 0"
+assert_eq "$out" "" "Stop sem janela valida: silencio"
 
-echo "== hook Stop: bloqueia uma vez com a bandeira"
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
-out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"; rc=$?
+echo "== hook Stop: bloqueia uma vez com janela valida"
+export STUB_LEITOR_MODO=dormindo
+out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"/tmp"}' | bash "$STOP")"; rc=$?
 assert_eq "$rc" "0" "Stop com bandeira: exit 0"
 assert_has "$out" '"decision":"block"' "Stop com bandeira e active false: bloqueia"
 assert_has "$out" "do not stop waiting for the leader" "Stop: motivo presente"
@@ -91,7 +94,7 @@ else
   fail "Stop: saida nao e JSON valido"
 fi
 echo "== hook Stop: libera com stop_hook_active verdadeiro (sem laco)"
-out="$(printf '{"hook_event_name":"Stop","stop_hook_active":true}' | bash "$STOP")"; rc=$?
+out="$(printf '{"hook_event_name":"Stop","stop_hook_active":true,"cwd":"/tmp"}' | bash "$STOP")"; rc=$?
 assert_eq "$rc" "0" "Stop com active true: exit 0"
 assert_eq "$out" "" "Stop com active true: silencio, deixa parar"
 

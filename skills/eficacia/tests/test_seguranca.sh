@@ -48,7 +48,7 @@ nao_tem "registrar: sem bidi (U+202E)" "$dec" "$BIDI"
 nao_tem "registrar: sem ESC" "$dec" "$ESC"
 
 echo "== 2. acordar: nada de controle sai na tela"
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+export AUTOPILOT_READER="$DIR/tests/stub_leitor.py" STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/tmp
 printf '%s' '{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"x","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"a\u009b2J‮b\u001b]0;x\u0007","options":[{"label":"Sim"}]}]}}' | bash "$DIR/bin/hook_lider_dormindo.sh" >/dev/null
 out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 nao_tem "acordar: sem C1 (U+009B)" "$out" "$C1"
@@ -94,8 +94,8 @@ rm -f "$ST/.fila.lock" "$ST/fila.md"
 echo "== 5b. acordar concorrente: duas instancias nao intercalam nem duplicam a fila (guarda)"
 rm -rf "$ST/arquivo"; for i in $(seq 200); do echo "linha $i"; done > "$ST/fila.md"
 antes="$(ls -1 "$ST/arquivo" 2>/dev/null | wc -l)"
-bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null >"$SANDBOX/c_a" 2>&1 & pa=$!
-bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null >"$SANDBOX/c_b" 2>&1 & pb=$!
+bash "$VIGIA" entregar < /dev/null >"$SANDBOX/c_a" 2>&1 & pa=$!
+bash "$VIGIA" entregar < /dev/null >"$SANDBOX/c_b" 2>&1 & pb=$!
 wait "$pa"; wait "$pb"
 depois="$(ls -1 "$ST/arquivo" 2>/dev/null | wc -l)"
 if [ $((depois - antes)) -eq 1 ]; then pass "acordar concorrente: exatamente um arquivamento"; else fail "acordar concorrente: arquivamentos=$((depois - antes))"; fi

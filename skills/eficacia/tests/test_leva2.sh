@@ -8,6 +8,10 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PERM="$DIR/bin/hook_permissao.sh"
 STOP="$DIR/bin/hook_fim_turno.sh"
 HOOK="$DIR/bin/hook_lider_dormindo.sh"
+# Janela do autopilot por stub (AP-4b): acordado por padrao; cada bloco liga com STUB_LEITOR_MODO.
+export AUTOPILOT_READER="$DIR/tests/stub_leitor.py"
+export STUB_LEITOR_MODO=acordado
+export STUB_LEITOR_RAIZ="${TMPDIR:-/tmp}"
 VIGIA="$DIR/bin/vigia.sh"
 FAILS=0
 pass() { printf '  ok  - %s\n' "$1"; }
@@ -55,7 +59,7 @@ EVT_P='{"hook_event_name":"PermissionRequest","session_id":"sid-alfa","cwd":"'"$
 out="$(printf '%s' "$EVT_P" | bash "$PERM")"; rc=$?
 assert_eq "$rc" "0" "sem bandeira: exit 0"
 assert_eq "$out" "" "sem bandeira: silencio (fluxo normal)"
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+export STUB_LEITOR_MODO=dormindo
 out="$(printf '%s' "$EVT_P" | bash "$PERM")"; rc=$?
 assert_eq "$rc" "0" "com bandeira: exit 0"
 assert_has "$out" '"hookEventName":"PermissionRequest"' "com bandeira: evento PermissionRequest"
@@ -63,14 +67,14 @@ assert_has "$out" '"behavior":"deny"' "com bandeira: nega"
 assert_has "$out" "switch work" "com bandeira: manda trocar de trabalho"
 assert_has "$(cat "$ST/fila.md" 2>/dev/null)" "PERMISSAO: Bash: rm (+2 args)" "fila recebe 'permissao: ferramenta resumo'"
 
-echo "== 2. check com bandeira: nao avisa o celular, grava desvios da noite"
+echo "== 2. check sem marcador: avisa o celular; nao existe pilha da noite (AP-4b)"
 rm -f "$SANDBOX/avisos.txt"
 bash "$VIGIA" check >/dev/null 2>&1
-if [ ! -e "$SANDBOX/avisos.txt" ]; then pass "check com bandeira nao avisa o celular"; else fail "check com bandeira avisou o celular"; fi
-assert_has "$(cat "$ST/desvios_noite.md" 2>/dev/null)" "ESPERANDO" "desvio gravado em desvios_noite.md"
+assert_has "$(cat "$SANDBOX/avisos.txt" 2>/dev/null)" "ESPERANDO" "check avisa o desvio ESPERANDO"
+if [ ! -e "$ST/desvios_noite.md" ]; then pass "check nao grava desvios_noite.md"; else fail "check gravou desvios_noite.md"; fi
 
-echo "== 3. Stop com bandeira: motivo pede o proximo item do TODO.md"
-out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$STOP")"
+echo "== 3. Stop com janela valida: motivo pede o proximo item do TODO.md"
+out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"/tmp"}' | bash "$STOP")"
 assert_has "$out" "an item with no dependency in TODO.md" "Stop: motivo cita o TODO.md"
 
 echo "== 5. status: tokens, entregas e tokens por entrega"
@@ -83,24 +87,21 @@ assert_has "$out" "tokens" "status tem coluna de tokens"
 assert_has "$out" "alfa" "status lista alfa"
 assert_has "$out" "200" "status soma input+output+cache (100+50+10+40)"
 
-echo "== 6. acordar: agrupa por sessao, imprime desvios e arquiva"
-# entregar nao apaga a bandeira; recria a bandeira, a fila e um desvio novo.
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+echo "== 6. entregar simples: agrupa por sessao e imprime a permissao barrada (AP-4b)"
+# The queue item is written with the stub's project root; plain entregar delivers it all.
+export STUB_LEITOR_MODO=dormindo
 printf '%s' "$EVT_P" | bash "$PERM" >/dev/null
 rm -f "$ST/desvios.txt"
 bash "$VIGIA" check >/dev/null 2>&1
 bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 || true
-out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
+out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"
 assert_has "$out" "== sessao: alfa ==" "acordar agrupa por sessao"
 assert_has "$out" "PERMISSAO: Bash: rm (+2 args)" "acordar imprime a permissao barrada"
-assert_has "$out" "ESPERANDO" "acordar imprime os desvios da noite"
-arq="$(find "$ST/arquivo" -name desvios_noite.md 2>/dev/null | head -n1)"
-if [ -n "$arq" ]; then pass "desvios_noite.md arquivado junto com a fila"; else fail "desvios_noite.md nao arquivado"; fi
 
 echo "== 7. escape de terminal nao sai no acordar"
 ESC=$'\e]0;x\a'
 CLR=$'\e[2J'
-mkdir -p "$XDG_STATE_HOME/bigtech-eficacia" && : > "$XDG_STATE_HOME/bigtech-eficacia/lider_dormindo"
+export STUB_LEITOR_MODO=dormindo
 EVT_Q='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/work/alfa"'","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"oi\u001b]0;x\u0007\u001b[2J","options":[{"label":"Sim"}]}]}}'
 printf '%s' "$EVT_Q" | bash "$HOOK" >/dev/null
 bash "$VIGIA" registrar "$ESC$CLR decisao" >/dev/null 2>&1 || true

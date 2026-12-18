@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # hook_permissao.sh - PermissionRequest (doc oficial: decision.behavior "deny" + message).
-# Com a bandeira lider_dormindo: nega o pedido, grava "PERMISSAO: <ferramenta>: <resumo>"
-# em <estado>/fila.md (flock) e manda trocar de trabalho. Sem a bandeira: silencio, saida 0.
+# Com janela valida do autopilot para o projeto do cwd (skills/autopilot/bin/estado.py, AP-4b):
+# nega o pedido, grava "PERMISSAO: <ferramenta>: <resumo>" com a raiz do projeto em
+# <estado>/fila.md (flock) e manda trocar de trabalho. Sem janela valida, ou com falha do
+# leitor: silencio, saida 0 (fail-open).
 #
 # Leitura: <config do Claude>/sessions/*.json, so o nome e o cwd da sessao (para o cabecalho).
 #
@@ -30,8 +32,14 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
 SESS_DIR="$HOME/.claude/sessions"
 IN="$(cat || true)"
 LIMPA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limpa_texto.py"
+ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado.py"
 
-if [ ! -e "$STATE_DIR/lider_dormindo" ]; then
+# Portao (AP-4b): DORMINDO<TAB><raiz> so com a bandeira v2 valida, on ou yolo, dormindo e janela
+# aberta. Qualquer outro veredito, ou falha do leitor, sai calado (fail-open).
+GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+RAIZ=""
+if [[ "$GATE" == DORMINDO$'\t'* ]]; then RAIZ="${GATE#DORMINDO$'\t'}"; fi
+if [ -z "$RAIZ" ]; then
   exit 0
 fi
 
@@ -104,6 +112,7 @@ def resumo_bash(cmd):
     marca = ", composto" if composto else ""
     return "%s (+%d args%s)" % (head, len(rest), marca)
 sess_dir = sys.argv[1]
+raiz = sys.argv[2]
 try:
     data = json.loads(sys.stdin.read() or "{}")
 except ValueError:
@@ -139,12 +148,13 @@ else:
     chaves = sorted(k for k in ti if isinstance(k, str) and CHAVE.match(k))
     resumo = ("chaves: " + ", ".join(chaves)) if chaves else "sem chaves"
 print("## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), nome))
+print("- PROJETO: " + lim(raiz))
 print("- PERMISSAO: %s: %s" % (ferr, resumo))
 '
 
 ESCREVE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py"
 
-BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_PERM" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || true)"
+BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_PERM" "$SESS_DIR" "$RAIZ" 2>/dev/null | python3 -I "$LIMPA" || true)"
 
 falha() { printf 'eficacia: %s; entrada da permissao nao gravada\n' "$1" >&2; }
 

@@ -22,7 +22,7 @@ export XDG_STATE_HOME="$SANDBOX/state"
 STATE="$XDG_STATE_HOME/bigtech-eficacia"
 FILA="$STATE/fila.md"
 mkdir -p "$HOME/.claude/sessions" "$STATE"
-: > "$STATE/lider_dormindo"
+export AUTOPILOT_READER="$DIR/tests/stub_leitor.py" STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/tmp
 
 DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
 DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
@@ -247,7 +247,7 @@ rm -f "$FILA"
 
 echo "== SEC-EF1 follow-up: pasta de estado symlink e recusada (nada gravado no alvo)"
 REAL2="$SANDBOX/real_state"; XDG2="$SANDBOX/state2"
-mkdir -m 700 "$REAL2"; : > "$REAL2/lider_dormindo"; mkdir -p "$XDG2"
+mkdir -m 700 "$REAL2"; mkdir -p "$XDG2"
 ln -s "$REAL2" "$XDG2/bigtech-eficacia"
 printf '%s' "$EVT_SEG" | XDG_STATE_HOME="$XDG2" bash "$HOOK_PERM" >/dev/null 2>"$SANDBOX/err_sd"
 if [ ! -e "$REAL2/fila.md" ]; then pass "pasta symlink: fila.md nao gravado no alvo"; else fail "pasta symlink: gravou fila.md pelo symlink"; fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Testes do AP-4: remocao dos caminhos fragis da eficacia.
 #   - vigia.sh dormir sai com erro e aponta /autopilot --sleep;
-#   - bandeira_auto (30 min com tela travada) nunca liga a bandeira lider_dormindo;
+#   - bandeira_auto (30 min com tela travada) nunca liga a janela de sono do autopilot;
 #   - vigia.sh acordar vira entregar --projeto <raiz>: entrega e arquiva, nunca toca a bandeira;
 #   - a descricao do SKILL.md nao tem mais os gatilhos de sono em linguagem natural.
 # Tudo num HOME temporario: nunca toca o HOME real nem a bandeira real.
@@ -24,7 +24,8 @@ export XDG_CONFIG_HOME="$SANDBOX/conf"
 export USER=tester
 unset XDG_SESSION_ID
 ST="$XDG_STATE_HOME/bigtech-eficacia"
-FLAG="$ST/lider_dormindo"
+FLAG="$HOME/.claude/autonomo/proj-0000.json"   # the autopilot flag; the old marker is gone (AP-4b)
+mkdir -p "$(dirname "$FLAG")"
 mkdir -p "$HOME/.claude/sessions" "$HOME/.claude/projects" "$SANDBOX/bin"
 
 # loginctl stub: tela travada (LOCKED=yes) ou livre, vinda do ambiente.
@@ -49,10 +50,9 @@ out="$(bash "$VIGIA" acordar < /dev/null 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then pass "acordar: rc nao zero"; else fail "acordar: rc 0 (o nome antigo ainda funciona)"; fi
 assert_has "$out" "entregar" "acordar: mensagem aponta entregar"
 
-echo "== 3. entregar exige --projeto <raiz> existente"
+echo "== 3. entregar sem --projeto entrega tudo; --projeto exige raiz existente (AP-4b)"
 out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"; rc=$?
-if [ "$rc" -ne 0 ]; then pass "entregar sem --projeto: rc nao zero"; else fail "entregar sem --projeto: rc 0"; fi
-assert_has "$out" "--projeto" "entregar sem --projeto: mensagem cita --projeto"
+assert_eq "$rc" "0" "entregar sem --projeto: rc 0 (entrega tudo)"
 out="$(bash "$VIGIA" entregar --projeto "$SANDBOX/nao-existe" < /dev/null 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then pass "entregar com raiz inexistente: rc nao zero"; else fail "entregar com raiz inexistente: rc 0"; fi
 
@@ -60,7 +60,8 @@ echo "== 4. entregar entrega e arquiva, e nao toca a bandeira"
 mkdir -p "$ST"
 printf 'Pergunta AP4 para entregar\n' > "$ST/fila.md"
 printf 'manual\n' > "$FLAG"
-out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"; rc=$?
+# A legacy item with no "- PROJETO:" line is delivered only by the plain entregar (AP-4b).
+out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"; rc=$?
 assert_eq "$rc" "0" "entregar com fila: rc 0"
 assert_has "$out" "Pergunta AP4 para entregar" "entregar imprime a fila"
 if [ ! -e "$ST/fila.md" ]; then pass "entregar tirou a fila da raiz"; else fail "entregar deixou a fila na raiz"; fi

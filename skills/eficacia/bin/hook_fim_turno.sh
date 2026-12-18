@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# hook_fim_turno.sh - Stop: com a bandeira lider_dormindo, a sessao nao para esperando o
-# lider. Bloqueia UMA vez (stop_hook_active falso); com stop_hook_active verdadeiro sai 0
-# para nao entrar em laco. Sem a bandeira: silencio, saida 0.
+# hook_fim_turno.sh - Stop: com janela valida do autopilot para o projeto do cwd
+# (skills/autopilot/bin/estado.py, AP-4b), a sessao nao para esperando o lider. Bloqueia UMA vez
+# (stop_hook_active falso); com stop_hook_active verdadeiro sai 0 para nao entrar em laco.
+# Sem janela valida, ou com falha do leitor: silencio, saida 0 (fail-open).
 # Doc oficial (Stop): stop_hook_active e campo de entrada; saida {"decision":"block","reason":...}.
 set -euo pipefail
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
 IN="$(cat || true)"
+ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado.py"
 
-if [ ! -e "$STATE_DIR/lider_dormindo" ]; then
+# Portao (AP-4b): so DORMINDO<TAB><raiz> bloqueia. Qualquer outro veredito, ou falha, sai calado.
+GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+if [[ "$GATE" != DORMINDO$'\t'* ]]; then
   exit 0
 fi
 

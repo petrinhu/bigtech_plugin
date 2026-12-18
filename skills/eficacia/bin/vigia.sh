@@ -8,8 +8,8 @@
 #   status                     disponibilidade e tempo em "esperando" (log das ultimas 24 h)
 #   instalar [--intervalo MIN] timer systemd --user bigtech-eficacia.timer (padrao 5 min)
 #   remover                    apaga o timer e o service
-#   entregar --projeto <raiz>  entrega e arquiva a fila (nunca toca a bandeira lider_dormindo)
-# dormir e acordar foram removidos (AP-4): a bandeira de ausencia do lider vem de /autopilot --sleep.
+#   entregar [--projeto <raiz>] entrega e arquiva a fila; com --projeto, so os itens daquela raiz
+# dormir e acordar foram removidos (AP-4): a ausencia do lider vem do autopilot (skills/autopilot).
 set -euo pipefail
 
 SESS_DIR="$HOME/.claude/sessions"
@@ -317,16 +317,11 @@ cmd_check() {
     printf '%s\t%s\t%s\n' "$now" "${R_NAME[i]}" "${R_STATE[i]}" >> "$STATE_DIR/log.tsv"
   done
 
-  if [ -e "$STATE_DIR/lider_dormindo" ]; then
-    # Com a bandeira ligada, nao acorda o celular: os desvios novos vao para a pilha da noite.
-    for j in "${NOVOS[@]}"; do
-      printf -- '- %s %s\n' "$(date +%H:%M)" "${D_MSG[j]}" >> "$STATE_DIR/desvios_noite.md"
-    done
-  else
-    for j in "${NOVOS[@]}"; do
-      vigia_notify "${D_MSG[j]}"
-    done
-  fi
+  # The sleep marker is gone (AP-4b). Sleep is per project and read by the hooks, so the
+  # deviations always notify for now. Open question: a per-project night pile.
+  for j in "${NOVOS[@]}"; do
+    vigia_notify "${D_MSG[j]}"
+  done
   return 0
 }
 
@@ -598,8 +593,50 @@ for nome in ordem:
     print()
 '
 
-# entregar --projeto <raiz>: entrega a fila e a arquiva. Nunca cria nem apaga a bandeira lider_dormindo.
-# A raiz e so validada por enquanto: a fila e unica por maquina (ver a pergunta em AP-4).
+# Splits fila.md in two by the "- PROJETO:" line of each "## " block (AP-4b). argv: fila, raiz,
+# arquivo de saida (itens da raiz), arquivo de saida (o resto). Blocks with no project line stay.
+# Opens with O_NOFOLLOW and O_EXCL; never writes the real fila.md (the caller swaps it in).
+PY_SEPARA='
+import os, sys
+fila, raiz, sel, rest = sys.argv[1:5]
+alvo = os.path.normpath(os.path.abspath(raiz))
+def le(caminho):
+    fd = os.open(caminho, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        return f.read()
+def escreve(caminho, texto):
+    fd = os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+        f.write(texto)
+def divide(texto):
+    linhas = texto.split("\n")
+    blocos, atual = [], []
+    for i, linha in enumerate(linhas):
+        if linha.startswith("## ") and atual:
+            blocos.append("".join(atual))
+            atual = []
+        atual.append(linha + ("\n" if i < len(linhas) - 1 else ""))
+    if atual:
+        blocos.append("".join(atual))
+    return blocos
+def projeto(bloco):
+    for linha in bloco.split("\n"):
+        if linha.startswith("- PROJETO: "):
+            return os.path.normpath(os.path.abspath(linha[len("- PROJETO: "):].strip()))
+    return None
+blocos = divide(le(fila))
+da_raiz = [b for b in blocos if projeto(b) == alvo]
+resto = [b for b in blocos if projeto(b) != alvo]
+escreve(sel, "".join(da_raiz))
+escreve(rest, "".join(resto))
+sys.stdout.write("itens do projeto: %d; mantidos na fila: %d\n" % (len(da_raiz), len(resto)))
+'
+
+# entregar [--projeto <raiz>]: delivers and archives the queue (AP-4b).
+#   --projeto <raiz>  only the items whose "- PROJETO:" line is that root; the rest of the queue
+#                     stays in place, and items with no root wait for the plain entregar.
+#   no --projeto      delivers everything: fila.md, decisoes_clevel.md and desvios_noite.md.
+# Reads and moves the queue only. Never creates or removes the autopilot flag.
 cmd_entregar() {
   local raiz=""
   while [ $# -gt 0 ]; do
@@ -611,15 +648,39 @@ cmd_entregar() {
     esac
     shift
   done
-  [ -n "$raiz" ] || die "uso: vigia.sh entregar --projeto <raiz>" 2
-  [ -d "$raiz" ] || die "raiz do projeto nao e uma pasta: $raiz" 2
+  if [ -n "$raiz" ]; then
+    [ -d "$raiz" ] || die "raiz do projeto nao e uma pasta: $raiz" 2
+  fi
   [ -d "$STATE_DIR" ] || { printf 'fila vazia\n'; return 0; }
   # Secao critica (leitura e mv da fila) roda como filho do escreve_fila --com-lock: o lock e
   # tomado pelo helper (sem 9> no shell, que seguia symlink e truncava o alvo).
   python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py" --com-lock "$STATE_DIR/.fila.lock" -- \
     bash -c '
-      STATE_DIR="$1"; LIMPA="$2"; PY_AGRUPA="$3"
+      umask 077
+      STATE_DIR="$1"; LIMPA="$2"; PY_AGRUPA="$3"; PY_SEPARA="$4"; RAIZ="$5"
       f=""; dest=""; tem=0
+      mkdir -p "$STATE_DIR/arquivo" || exit 1
+      if [ -n "$RAIZ" ]; then
+        if [ ! -e "$STATE_DIR/fila.md" ]; then printf "fila vazia\n"; exit 0; fi
+        dest="$(mktemp -d "$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)-XXXXXX")" || exit 1
+        rm -f "$STATE_DIR/fila.md.tmp" || exit 1
+        python3 -I -c "$PY_SEPARA" "$STATE_DIR/fila.md" "$RAIZ" "$dest/fila.md" "$STATE_DIR/fila.md.tmp" || exit 1
+        if [ ! -s "$dest/fila.md" ]; then
+          rm -f "$STATE_DIR/fila.md.tmp" "$dest/fila.md" || exit 1
+          rmdir "$dest" || exit 1
+          printf "nenhum item deste projeto\n"
+          exit 0
+        fi
+        # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
+        python3 -I -c "$PY_AGRUPA" "$dest" | python3 -I "$LIMPA" || true
+        if [ -s "$STATE_DIR/fila.md.tmp" ]; then
+          mv -f "$STATE_DIR/fila.md.tmp" "$STATE_DIR/fila.md" || exit 1
+        else
+          rm -f "$STATE_DIR/fila.md.tmp" "$STATE_DIR/fila.md" || exit 1
+        fi
+        printf "\nmovido para %s\n" "$dest"
+        exit 0
+      fi
       for f in fila.md decisoes_clevel.md desvios_noite.md; do
         [ -s "$STATE_DIR/$f" ] && tem=1
       done
@@ -628,19 +689,18 @@ cmd_entregar() {
       else
         # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
         python3 -I -c "$PY_AGRUPA" "$STATE_DIR" | python3 -I "$LIMPA" || true
-        dest="$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)"
-        ( umask 077; mkdir -p "$dest" ) || exit 1
+        dest="$(mktemp -d "$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)-XXXXXX")" || exit 1
         for f in fila.md decisoes_clevel.md desvios_noite.md; do
           if [ -e "$STATE_DIR/$f" ]; then mv -f "$STATE_DIR/$f" "$dest/$f" || exit 1; fi
         done
         printf "\nmovido para %s\n" "$dest"
       fi
-    ' _ "$STATE_DIR" "$LIMPA" "$PY_AGRUPA"
+    ' _ "$STATE_DIR" "$LIMPA" "$PY_AGRUPA" "$PY_SEPARA" "$raiz"
 }
 
 usage() {
   cat <<'EOF'
-uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | entregar --projeto <raiz> | registrar "<texto>"}
+uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | entregar [--projeto <raiz>] | registrar "<texto>"}
 EOF
 }
 

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # hook_lider_dormindo.sh - PreToolUse para AskUserQuestion enquanto o lider dorme.
-# Com a bandeira lider_dormindo (criada por `vigia.sh dormir`): nega a pergunta, grava
-# a pergunta barrada em <estado>/fila.md (flock, varias sessoes ao mesmo tempo) e manda
-# o agente seguir sem o lider. Sem a bandeira: silencio, saida 0.
+# O lider dorme so com a bandeira v2 valida do autopilot para o projeto do cwd, lida por
+# skills/autopilot/bin/estado.py (AP-4b; o marcador antigo lider_dormindo nao e mais lido).
+# Nesse estado: nega a pergunta, grava a pergunta barrada em <estado>/fila.md com a raiz do
+# projeto (flock, varias sessoes ao mesmo tempo) e manda o agente seguir sem o lider.
+# Sem janela valida, ou com falha do leitor: silencio, saida 0 (fail-open).
 # Le <config do Claude>/sessions/*.json (so nome e cwd da sessao) para identificar a sessao.
 # fila.md fica em modo 600 (escreve_fila.py, sem seguir symlink, sob o flock do .fila.lock). Symlink
 # ou falha de escrita: a entrada nao e gravada e ha aviso curto em stderr (fail-closed). Texto das
@@ -15,16 +17,24 @@ SESS_DIR="$HOME/.claude/sessions"
 # Le o JSON do evento uma vez (stdin).
 IN="$(cat || true)"
 LIMPA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limpa_texto.py"
+ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado.py"
 
-if [ ! -e "$STATE_DIR/lider_dormindo" ]; then
+# Portao (AP-4b): DORMINDO<TAB><raiz> so com a bandeira v2 valida, on ou yolo, dormindo e janela
+# aberta. Qualquer outro veredito, ou falha do leitor, sai calado (fail-open).
+GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+RAIZ=""
+if [[ "$GATE" == DORMINDO$'\t'* ]]; then RAIZ="${GATE#DORMINDO$'\t'}"; fi
+if [ -z "$RAIZ" ]; then
   exit 0
 fi
 
 # Bloco de texto da fila, montado por python3 -I (uma chamada). Nome da sessao:
-# casa pelo session_id e, se nao achar, pelo cwd do JSON de entrada.
+# casa pelo session_id e, se nao achar, pelo cwd do JSON de entrada. A raiz do projeto vai
+# na linha "- PROJETO:", que entregar --projeto usa para filtrar.
 PY_FILA='
 import glob, json, os, sys, time
 sess_dir = sys.argv[1]
+raiz = sys.argv[2]
 try:
     data = json.loads(sys.stdin.read() or "{}")
 except ValueError:
@@ -50,7 +60,7 @@ def lim(v):
     return " ".join(str(v).split())
 ti = data.get("tool_input") or {}
 perguntas = ti.get("questions") or []
-out = ["## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), lim(nome))]
+out = ["## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), lim(nome)), "- PROJETO: " + lim(raiz)]
 for q in perguntas:
     if not isinstance(q, dict):
         continue
@@ -67,7 +77,7 @@ print("\n".join(out))
 '
 
 ESCREVE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py"
-BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_FILA" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || true)"
+BLOCO="$(printf '%s' "$IN" | python3 -I -c "$PY_FILA" "$SESS_DIR" "$RAIZ" 2>/dev/null | python3 -I "$LIMPA" || true)"
 
 falha() { printf 'eficacia: %s; entrada da pergunta nao gravada\n' "$1" >&2; }
 
