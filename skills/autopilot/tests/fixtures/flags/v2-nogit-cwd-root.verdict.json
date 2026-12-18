@@ -1,0 +1,94 @@
+{
+  "case": "v2-nogit-cwd-root",
+  "note": "Outside git the root is the directory where the order was typed. Git scopes are not granted without a repository: effective escopos keep only clean. Grants: clean only.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "notes-a20997b2.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "none",
+      "git_common_dir": null,
+      "cwd": "/work/notes",
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": true,
+  "reason": "OK",
+  "effective": {
+    "nivel": "on",
+    "dormindo": false,
+    "escopos": [
+      "clean"
+    ],
+    "irreversivel": []
+  },
+  "grants": [
+    {
+      "operation": {
+        "op": "push",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "push",
+        "target": "other"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "merge",
+        "target": "other"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "merge",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "tag"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "clean"
+      },
+      "allowed": true
+    }
+  ]
+}

@@ -21,8 +21,11 @@
       "readable": true
     },
     "session": {
+      "git": "repo",
+      "git_common_dir": "/work/Ação/.git",
       "cwd": "/work/Ação/src",
-      "git_common_dir": "/work/Ação/.git"
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
     },
     "settings": {
       "enabledPlugins": {

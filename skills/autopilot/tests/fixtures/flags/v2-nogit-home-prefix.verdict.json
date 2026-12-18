@@ -1,0 +1,46 @@
+{
+  "case": "v2-nogit-home-prefix",
+  "note": "HOME is /var/users/user and the root is /var/users/user-evil/notes: a string prefix of HOME, not inside it, so the HOME exception does not apply and /var refuses it.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "notes-a43a3cbd.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "none",
+      "git_common_dir": null,
+      "cwd": "/var/users/user-evil/notes",
+      "home": "/var/users/user",
+      "config_dir": "/var/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "PROJECT_MISMATCH",
+  "effective": null,
+  "grants": []
+}

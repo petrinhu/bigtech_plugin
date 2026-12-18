@@ -1,0 +1,46 @@
+{
+  "case": "v2-nogit-nested-git",
+  "note": "A git repository nested inside a flagged non-git tree is its own root: the outer flag does not cover it.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "notes-a20997b2.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "repo",
+      "git_common_dir": "/work/notes/app/.git",
+      "cwd": "/work/notes/app/src",
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "PROJECT_MISMATCH",
+  "effective": null,
+  "grants": []
+}

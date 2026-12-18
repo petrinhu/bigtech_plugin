@@ -1,0 +1,46 @@
+{
+  "case": "v2-nogit-flag-below-cwd",
+  "note": "Outside git, a flag of a subdirectory does not cover its parent.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "a-a5fca7d6.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "none",
+      "git_common_dir": null,
+      "cwd": "/work/notes",
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "PROJECT_MISMATCH",
+  "effective": null,
+  "grants": []
+}

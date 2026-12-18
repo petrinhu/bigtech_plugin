@@ -1,0 +1,77 @@
+{
+  "case": "v2-gitlater-same",
+  "note": "git init in the flagged folder itself: the main root equals project_root, so the flag applies with its git scopes without a new order.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "notes-a20997b2.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "repo",
+      "git_common_dir": "/work/notes/.git",
+      "cwd": "/work/notes/src",
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": true,
+  "reason": "OK",
+  "effective": {
+    "nivel": "on",
+    "dormindo": false,
+    "escopos": [
+      "push",
+      "merge",
+      "tag",
+      "clean"
+    ],
+    "irreversivel": []
+  },
+  "grants": [
+    {
+      "operation": {
+        "op": "push",
+        "target": "default"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "merge",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "clean"
+      },
+      "allowed": true
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "case": "v2-no-repo-cwd",
-  "note": "Session outside any repository (git failed or timed out): git_common_dir = null.",
+  "note": "Git state unknown (git timed out, or failed while a .git entry exists above the cwd): fail-closed, no root, and no ancestor lookup.",
   "context": {
     "platform": "linux",
     "now": 1797000000,
@@ -21,8 +21,11 @@
       "readable": true
     },
     "session": {
+      "git": "unknown",
+      "git_common_dir": null,
       "cwd": "/work/scratch",
-      "git_common_dir": null
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
     },
     "settings": {
       "enabledPlugins": {

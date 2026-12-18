@@ -21,8 +21,11 @@
       "readable": true
     },
     "session": {
+      "git": "repo",
+      "git_common_dir": "/work/proj/.git/modules/mod",
       "cwd": "/work/proj/ext/mod",
-      "git_common_dir": "/work/proj/.git/modules/mod"
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
     },
     "settings": {
       "enabledPlugins": {
