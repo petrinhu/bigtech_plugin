@@ -139,7 +139,7 @@ for event, groups in (hj.get("hooks") or {}).items():
             args = h.get("args")
             # Asserção estrutural: forma EXEC, nao forma shell.
             # Interpretadores aceitos na forma exec: python3 (hooks do produto) e bash
-            # (hook do shell, skills/eficacia/bin/hook_lider_dormindo.sh). Ambos com args[] literal.
+            # (os tres hooks de shell da eficacia, skills/eficacia/bin/hook_*.sh). Ambos com args[] literal.
             if cmd not in ("python3", "bash"):
                 fail(f"hook em {event}: command esperado 'python3' ou 'bash' (forma exec), "
                      f"obtido {cmd!r}")

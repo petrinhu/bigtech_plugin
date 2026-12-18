@@ -6,7 +6,7 @@
 
 ## English
 
-**Effective date:** 2026-12-03
+**Effective date:** 2026-12-18
 
 This Privacy Policy describes how the **bigtech** plugin for Claude Code handles
 data. The summary in one sentence: **the plugin does not collect personal data,
@@ -39,16 +39,23 @@ records the project size, the Claude Code settings files of your machine, and,
 for the backlog-table reminders, the `git` history of the project, read-only.
 **None of the hooks opens a network connection itself.**
 
-The three hooks of the `eficacia` skill act only while its "leader asleep" flag
-exists. Without the flag, they read the event and exit without writing
-anything. With the flag, the question hook and the permission hook look up the
-session name in the Claude Code session files (`$HOME/.claude/sessions/*.json`)
-and add to a local queue either the text of the blocked question with its
-options, or the tool and a summary of the blocked permission request: the full
-command, the file path, or the first 200 characters of the tool input. A
-command can hold anything that was typed into it, so treat the queue as
-private. The flag belongs to your user, not to one project: while it exists, it
-applies to every Claude Code session of your user on the machine.
+The three hooks of the `eficacia` skill act only while the session's git
+repository sleeps under the autopilot, a state you turn on by typing
+`/autopilot --sleep`. To find out, they ask the plugin's read-only flag reader,
+which reads that repository's autopilot flag, a file in a private folder of
+your user, and asks `git` for the repository root. When the repository does
+not sleep, or the reader fails, they exit without writing anything. While it
+sleeps, the question hook and the permission hook look up the session name in
+the Claude Code session files (`$HOME/.claude/sessions/*.json`) and add to a
+local queue the project root and either the text of the blocked question with
+its options, or the tool and a short summary of the blocked permission
+request: for a command, the names of the program, the subcommand and a wrapper
+such as `sudo`, and how many arguments follow, without their text; for a file
+tool, the path, up to 200 characters; for any other tool, only the names of
+the input fields. A question or a path can hold anything that was in the
+session, so treat the queue as private. The sleep covers one repository, its
+linked worktrees included, and no other session; the queue, though, is one
+file for the whole machine.
 
 The hooks are fail-safe: an internal error is caught and the session continues
 normally. Two features change the flow on purpose. The first is the TDD guard,
@@ -58,10 +65,11 @@ requires it. The TDD feature acts only in projects that include a
 the test command declared by that project. That command can do anything the
 project's test suite does when you run it by hand, network access included.
 This is the same kind of trust as running `make test` or `npm test` in a
-repository. The second is the "leader asleep" flag, described above: while it
-exists, questions and permission requests are denied instead of waiting for
-you, and the first attempt to end a turn is blocked. For the full trust model
-and how to disable both, see [SECURITY.md](./SECURITY.md).
+repository. The second is the sleep of the autopilot, described above: while a
+repository sleeps, the questions and permission requests of its sessions are
+denied instead of waiting for you, and the first attempt to end a turn is
+blocked. For the full trust model and how to disable both, see
+[SECURITY.md](./SECURITY.md).
 
 ### What the `eficacia` watcher reads
 
@@ -78,8 +86,9 @@ offline. It reads only data of your own user:
 - for `vigia.sh status`, the `git` history of each session's working folder,
   read-only, to count the commits of the last 24 hours, and only when the
   `.git` folder belongs to your user;
-- the screen-lock state of your login session (`loginctl`), for the automatic
-  flag;
+- through the same read-only flag reader as the hooks, the autopilot flag of
+  each live session's working folder, and the `git` root of that folder, to
+  decide whether a new deviation goes to the queue instead of your phone;
 - its own settings file, if you created one.
 
 What the watcher reads and writes stays on your machine. The only thing that
@@ -106,9 +115,11 @@ you run:
   notice to a phone already paired with your computer through KDE Connect, if
   there is one; without a paired phone, it shows a desktop notification. The
   notice carries the session name and, when it applies, the process number and
-  how many minutes the session has waited or been stuck. While the "leader
-  asleep" flag exists, the watcher sends nothing and writes the deviation to a
-  local file instead.
+  how many minutes the session has waited or been stuck. While the project of
+  at least one live session sleeps under the autopilot, the watcher sends
+  nothing and adds the new deviations, of any session, to the local queue
+  instead, with no project root. A failure to read the flag counts as awake,
+  and a write the queue refuses also sends the notice to your phone.
 - **`tab_pendencias` skill, `--audit` command.** Up to version 2.3.13, it
   queried the git remote of your project with `git ls-remote` to check claims
   in the table such as "not pushed yet" or "on branch X". Since 2.3.14 it no
@@ -161,22 +172,31 @@ is hard-coded; each is resolved at run time from your environment:
 - `eficacia` skill: its state lives in
   `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`, a folder created
   with mode `0700`. It holds the log of the passes, `log.tsv` (time, session
-  name, and state); the current deviations, `desvios.txt`; the flag
-  `lider_dormindo`; the time the screen was locked, `lock_desde`; the orderly
-  stops, `parada/<name>`; the queue of blocked questions and permission
-  requests, `fila.md`; the C-level decisions recorded with
-  `vigia.sh registrar`, `decisoes_clevel.md`; the deviations noted while the
-  flag was on, `desvios_noite.md`; and `arquivo/<date-time>/`, where each
-  `vigia.sh acordar` moves the queue, the decisions, and those deviations. The
-  skill never prunes `log.tsv` or `arquivo/`; remove them by hand when you no
-  longer want them. When the automatic flag clears, the timer's pass prints
-  the grouped queue, decisions, and deviations, so that text also lands in
-  your user journal (`journalctl --user -u bigtech-eficacia.service`), which
-  keeps it as long as your system's journal settings say. `vigia.sh instalar`
+  name, and state); the current deviations, `desvios.txt`; the orderly stops,
+  `parada/<name>`; the queue, `fila.md`, with the blocked questions and
+  permission requests, each with its project root, and the deviations noted
+  while a project slept; the C-level decisions recorded with
+  `vigia.sh registrar`, `decisoes_clevel.md`; and `arquivo/<date-time>/`,
+  where each `vigia.sh entregar` moves what it delivers. `/autopilot --wake`
+  runs `vigia.sh entregar --projeto <root>`, which delivers only that
+  repository's items; the deviations and the decisions wait for the plain
+  `vigia.sh entregar`. The skill never prunes `log.tsv` or `arquivo/`; remove
+  them by hand when you no longer want them. The timer's pass does not print
+  the queue, the decisions, or the deviations: the watcher leaves only short
+  error messages in your user journal
+  (`journalctl --user -u bigtech-eficacia.service`). `vigia.sh instalar`
   writes the units `bigtech-eficacia.service` and `bigtech-eficacia.timer` in
   `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`, and `vigia.sh remover`
   deletes them. The optional settings file
   `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json` is one you create.
+  The sleep state is not kept in the skill's folder: it is the autopilot flag,
+  a file in a private folder of your user,
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/` (folder mode `0700`, file
+  mode `0600`), which the plugin's prompt hook writes only on an `/autopilot`
+  order you type, and which stays on your machine. The log of the decisions
+  taken while the autopilot is on lives in the project instead
+  (`docs/decisoes_autopilot.md` when the project has no decision log of its
+  own), so it goes wherever the project goes, a push included.
 
 ### Scope and responsibility
 
@@ -206,7 +226,7 @@ Maintainer handle: `petrinhu`.
 
 ## Português
 
-**Data de vigência:** 2026-12-03
+**Data de vigência:** 2026-12-18
 
 Esta Política de Privacidade descreve como o plugin **bigtech** para o Claude
 Code lida com dados. O resumo em uma frase: **o plugin não coleta dados
@@ -240,16 +260,23 @@ do Claude Code da sua máquina e, nos lembretes da tabela de pendências, o
 histórico `git` do projeto, só para leitura. **Nenhum dos hooks abre conexão de
 rede por conta própria.**
 
-Os três hooks da skill `eficacia` só agem enquanto a bandeira "líder dormindo"
-dela existir. Sem a bandeira, eles leem o evento e saem sem gravar nada. Com a
-bandeira, o hook de pergunta e o de permissão procuram o nome da sessão nos
-arquivos de sessão do Claude Code (`$HOME/.claude/sessions/*.json`) e
-acrescentam a uma fila local o texto da pergunta barrada, com as opções, ou a
-ferramenta e um resumo do pedido de permissão barrado: o comando inteiro, o
-caminho do arquivo ou os primeiros 200 caracteres da entrada da ferramenta. Um
-comando pode conter qualquer coisa que se digitou nele; por isso, trate a fila
-como privada. A bandeira é do seu usuário, não de um projeto: enquanto ela
-existir, vale para todas as sessões do Claude Code do seu usuário na máquina.
+Os três hooks da skill `eficacia` só agem enquanto o repositório git da sessão
+dorme pelo autopilot, estado que você liga digitando `/autopilot --sleep`. Para saber,
+eles consultam o leitor da bandeira do plugin, que só lê: ele lê a bandeira do
+autopilot daquele repositório, um arquivo numa pasta privada do seu usuário, e
+pergunta ao `git` a raiz do repositório. Quando o repositório não dorme, ou o
+leitor falha, eles saem sem gravar nada. Enquanto ele dorme, o hook de
+pergunta e o de permissão procuram o nome da sessão nos arquivos de sessão do
+Claude Code (`$HOME/.claude/sessions/*.json`) e acrescentam a uma fila local a
+raiz do projeto e o texto da pergunta barrada, com as opções, ou a ferramenta
+e um resumo curto do pedido de permissão barrado: num comando, os nomes do
+programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos
+seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200
+caracteres; nas demais ferramentas, só os nomes dos campos da entrada. Uma
+pergunta ou um caminho pode conter qualquer coisa que estava na sessão; por
+isso, trate a fila como privada. O sono vale para um repositório, com os
+worktrees ligados a ele, e para nenhuma outra sessão; a fila, porém, é um
+arquivo só para a máquina inteira.
 
 Os hooks são fail-safe: um erro interno é capturado e a sessão segue
 normalmente. Dois recursos mudam o fluxo de propósito. O primeiro é o guard de
@@ -259,11 +286,12 @@ um arquivo `.claude/tdd-guard.json`; com esse arquivo presente, o executor de
 testes roda o comando de teste declarado por aquele projeto. Esse comando pode
 fazer tudo o que a suíte de testes do projeto faz quando você a roda à mão,
 inclusive acessar a rede. Isso tem a mesma natureza de confiança de rodar
-`make test` ou `npm test` em um repositório. O segundo é a bandeira "líder
-dormindo", descrita acima: enquanto ela existir, perguntas e pedidos de
-permissão são negados em vez de esperar por você, e a primeira tentativa de
-encerrar um turno é bloqueada. Para o modelo de confiança completo e como
-desativar os dois, consulte o [SECURITY.md](./SECURITY.md).
+`make test` ou `npm test` em um repositório. O segundo é o sono do autopilot,
+descrito acima: enquanto um repositório dorme, as perguntas e os pedidos de
+permissão das sessões dele são negados em vez de esperar por você, e a
+primeira tentativa de encerrar um turno é bloqueada. Para o modelo de
+confiança completo e como desativar os dois, consulte o
+[SECURITY.md](./SECURITY.md).
 
 ### O que o vigia da `eficacia` lê
 
@@ -280,8 +308,9 @@ lê só dados do seu próprio usuário:
 - no `vigia.sh status`, o histórico `git` da pasta de trabalho de cada
   sessão, só para leitura, para contar os commits das últimas 24 horas, e só
   quando a pasta `.git` é do seu usuário;
-- o estado de bloqueio de tela da sua sessão de login (`loginctl`), para a
-  bandeira automática;
+- pelo mesmo leitor da bandeira que os hooks usam, que só lê, a bandeira do
+  autopilot da pasta de trabalho de cada sessão viva e a raiz `git` dessa
+  pasta, para decidir se um desvio novo vai para a fila em vez do celular;
 - o próprio arquivo de configuração, se você criou um.
 
 O que o vigia lê e grava fica na sua máquina. A única coisa que sai dela é o
@@ -309,8 +338,11 @@ comando que você roda:
   já pareado com o computador pelo KDE Connect, se houver um; sem celular
   pareado, vira uma notificação na área de trabalho. O aviso leva o nome da
   sessão e, quando cabe, o número do processo e há quantos minutos a sessão
-  espera ou está travada. Enquanto a bandeira "líder dormindo" existir, o vigia
-  não manda nada e grava o desvio num arquivo local.
+  espera ou está travada. Enquanto o projeto de pelo menos uma sessão viva
+  dorme pelo autopilot, o vigia não manda nada e acrescenta os desvios novos,
+  de qualquer sessão, à fila local, sem raiz de projeto. Uma falha na leitura
+  da bandeira conta como acordado, e uma gravação recusada pela fila também
+  manda o aviso ao celular.
 - **Skill `tab_pendencias`, comando `--audit`.** Até a versão 2.3.13, ela
   consultava o remoto git do seu projeto com `git ls-remote` para conferir
   afirmações da tabela como "não pushado" ou "na branch X". Desde a 2.3.14,
@@ -364,23 +396,31 @@ do seu ambiente:
 - Skill `eficacia`: o estado fica em
   `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`, pasta criada com
   permissão `0700`. Ali ficam o registro das passadas, `log.tsv` (hora, nome da
-  sessão e estado); os desvios atuais, `desvios.txt`; a bandeira
-  `lider_dormindo`; a hora em que a tela foi bloqueada, `lock_desde`; as paradas
-  ordenadas, `parada/<nome>`; a fila de perguntas e pedidos de permissão
-  barrados, `fila.md`; as decisões de C-level anotadas com
-  `vigia.sh registrar`, `decisoes_clevel.md`; os desvios anotados com a bandeira
-  ligada, `desvios_noite.md`; e `arquivo/<data-hora>/`, para onde cada
-  `vigia.sh acordar` move a fila, as decisões e esses desvios. A skill nunca
-  poda o `log.tsv` nem o `arquivo/`; apague-os à mão quando não os quiser
-  mais. Quando a bandeira automática se apaga, a passada do timer imprime a
-  fila, as decisões e os desvios agrupados, e esse texto vai também para o
-  journal do seu usuário (`journalctl --user -u bigtech-eficacia.service`),
-  que o guarda pelo tempo que a configuração do journal do seu sistema
-  mandar. O `vigia.sh instalar`
-  grava as unidades `bigtech-eficacia.service` e `bigtech-eficacia.timer` em
-  `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`, e o `vigia.sh remover` as
-  apaga. O arquivo opcional de configuração,
+  sessão e estado); os desvios atuais, `desvios.txt`; as paradas ordenadas,
+  `parada/<nome>`; a fila, `fila.md`, com as perguntas e os pedidos de
+  permissão barrados, cada um com a raiz do projeto, e os desvios anotados
+  enquanto um projeto dormia; as decisões de C-level anotadas com
+  `vigia.sh registrar`, `decisoes_clevel.md`; e `arquivo/<data-hora>/`, para
+  onde cada `vigia.sh entregar` move o que entrega. O `/autopilot --wake` roda
+  o `vigia.sh entregar --projeto <raiz>`, que entrega só os itens daquele
+  repositório; os desvios e as decisões esperam o `vigia.sh entregar` sem
+  `--projeto`. A skill nunca poda o `log.tsv` nem o `arquivo/`; apague-os à
+  mão quando não os quiser mais. A passada do timer não imprime a fila, as
+  decisões nem os desvios: o vigia só deixa mensagens curtas de erro no
+  journal do seu usuário (`journalctl --user -u bigtech-eficacia.service`). O
+  `vigia.sh instalar` grava as unidades `bigtech-eficacia.service` e
+  `bigtech-eficacia.timer` em `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`,
+  e o `vigia.sh remover` as apaga. O arquivo opcional de configuração,
   `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json`, é criado por você.
+  O estado do sono não fica na pasta da skill: ele é a bandeira do autopilot,
+  um arquivo numa pasta privada do seu usuário,
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/` (pasta com permissão `0700`,
+  arquivo com `0600`), que o hook de prompt do plugin só grava com uma ordem
+  `/autopilot` digitada por você, e que fica na sua máquina. Já o registro das
+  decisões tomadas com o autopilot ligado fica no projeto
+  (`docs/decisoes_autopilot.md`, quando o projeto não tem registro de
+  decisões próprio) e, por isso, vai para onde o projeto for, num push
+  inclusive.
 
 ### Escopo e responsabilidade
 

@@ -2,8 +2,8 @@
 # Uso:
 #   python3 -I escreve_fila.py <caminho-de-fila.md>             anexa stdin a fila.md sob o lock
 #   python3 -I escreve_fila.py --com-lock <.fila.lock> -- CMD    roda CMD (filho) com o lock tomado
-# Compartilhado pelos hooks de permissao e de pergunta (lider dormindo), por vigia.sh registrar
-# e por vigia.sh acordar. Na ordem:
+# Compartilhado pelos hooks de permissao e de pergunta (lider dormindo), por vigia.sh registrar,
+# por vigia.sh check (desvios na fila) e por vigia.sh entregar. Na ordem:
 #   1. diretorio de estado: abertura por fd com O_DIRECTORY|O_NOFOLLOW, fstat no fd (dono = uid,
 #      modo 700; senao recusa). Dai em diante todas as operacoes usam dir_fd, sem caminho
 #      (sem janela entre checagem e abertura: TOCTOU fechado);

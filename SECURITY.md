@@ -6,8 +6,9 @@ Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
 executam código na sua máquina, um deles pode rodar o comando de teste
 definido pelo projeto que você abrir, três deles negam perguntas e pedidos de
-permissão enquanto a bandeira "líder dormindo" existir, e alguns skills são
-opt-in e sobem processos ou serviços locais.** Abaixo, o detalhe de cada ponto.
+permissão enquanto o repositório da sessão dorme pelo autopilot
+(`/autopilot --sleep`), e alguns skills são opt-in e sobem processos ou
+serviços locais.** Abaixo, o detalhe de cada ponto.
 
 ## Modelo de confiança em uma frase
 
@@ -33,9 +34,9 @@ executados localmente, com o seu usuário.
 | `hooks/bigtech_reinforce.py` | UserPromptSubmit | Reforça o modo de operação e roteia pedidos em linguagem natural. |
 | `hooks/tdd_guard.py` | PreToolUse (`Write\|Edit`) | Gate opt-in de TDD; pode bloquear a escrita de código de produção. |
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
-| `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Com a bandeira "líder dormindo", nega a pergunta, grava o texto dela e as opções na fila local e manda o agente seguir sem você. Sem a bandeira, sai em silêncio. |
-| `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Com a bandeira, nega o pedido de permissão e grava na fila a ferramenta e um resumo: o comando inteiro, o caminho do arquivo ou os primeiros 200 caracteres da entrada. Sem a bandeira, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Com a bandeira, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Sem a bandeira, sai em silêncio. |
+| `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o repositório da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
+| `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o repositório da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o repositório da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. |
 
 Os 12 registros se distribuem assim: quatro em SessionStart, três em
 UserPromptSubmit, dois em PreToolUse, um em PermissionRequest, um em Stop e um
@@ -66,13 +67,17 @@ hooks", mais abaixo.
   no diretório temporário compartilhado (`/tmp`). Recusa symlink no diretório
   e diretório de outro dono: nesse caso nada é gravado e a sessão segue
   (fail-open). Os arquivos são podados por idade.
-- **Hooks da `eficacia`:** só com a bandeira "líder dormindo", os hooks de
-  pergunta e de permissão acrescentam o que barraram a
+- **Hooks da `eficacia`:** só enquanto o repositório da sessão dorme pelo
+  autopilot, os hooks de pergunta e de permissão acrescentam o que barraram a
   `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/fila.md`, com `flock`
   na trava `.fila.lock`, dentro de uma pasta criada com permissão `0700`. A
-  fila guarda o texto da pergunta e das opções e o comando inteiro do pedido de
-  permissão barrado: trate-a como privada. Ela só sai dali quando o
-  `vigia.sh acordar` a move para `arquivo/<data-hora>/`, que não é podado.
+  fila é uma só para a máquina inteira e guarda, em cada item, a raiz do
+  projeto e o texto da pergunta e das opções ou o resumo do pedido de
+  permissão barrado: trate-a como privada. Um item só sai dali quando o
+  `vigia.sh entregar` o move para `arquivo/<data-hora>/`, que não é podado: o
+  `/autopilot --wake` roda o `entregar --projeto <raiz>`, que move só os itens
+  daquele repositório, e o `vigia.sh entregar` sem `--projeto` move tudo o
+  que restar.
 
 ## O `git` dentro do hook de pendências
 
@@ -156,9 +161,11 @@ duas exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TD
 e pode recusar a escrita de código de produção quando não há um teste vermelho
 registrado. Esse gate também é opt-in (só atua com `.claude/tdd-guard.json`) e
 tem válvulas de escape descritas abaixo. A segunda são os três hooks da
-`eficacia`: enquanto a bandeira "líder dormindo" existir, eles negam a
-pergunta e o pedido de permissão e bloqueiam uma vez o fim do turno, em todas
-as sessões do seu usuário. Sem a bandeira, saem em silêncio.
+`eficacia`: enquanto um repositório dorme pelo autopilot
+(`/autopilot --sleep`), eles negam a pergunta e o pedido de permissão e
+bloqueiam uma vez o fim do turno, nas sessões que trabalham nesse
+repositório. Fora disso, ou se a leitura da bandeira falhar, saem em
+silêncio.
 
 Em particular:
 
@@ -184,8 +191,11 @@ depende de um recurso que você liga ou de um comando que você roda:
 - **`eficacia`:** o vigia do timer manda cada desvio novo como aviso curto a
   um celular já pareado pelo KDE Connect, se houver um, ou como notificação
   local (`notify-send`). O aviso leva o nome da sessão e, quando cabe, o número
-  do processo e os minutos de espera. Enquanto a bandeira "líder dormindo"
-  existir, ele não manda nada e grava o desvio num arquivo local.
+  do processo e os minutos de espera. Enquanto o projeto de pelo menos uma
+  sessão viva dorme pelo autopilot, ele não manda nada e grava os desvios
+  novos, de qualquer sessão, na fila local, sem raiz de projeto. Uma falha na
+  leitura da bandeira conta como acordado, e uma gravação recusada pela fila
+  também manda o aviso ao celular.
 - **`tab_pendencias`, comando `--audit`:** até a versão 2.3.13, consultava o
   remoto git do projeto com `git ls-remote` para conferir afirmações como "não
   pushado" ou "na branch X". Desde a 2.3.14, não consulta mais: o endereço do
@@ -220,9 +230,9 @@ As skills não são hooks: gravam só quando rodam.
 
 Estes skills não são hooks e dependem do systemd. O `watchcode` e o
 `manter_ligado` só rodam no Linux com systemd, quando você os invoca, e sobem
-apenas unidades transitórias. A `eficacia` precisa do systemd para o timer e
-para a bandeira automática, e é a exceção: o `vigia.sh instalar`, que a skill
-só roda com o seu sim, instala um timer permanente do `systemd --user`.
+apenas unidades transitórias. A `eficacia` precisa do systemd só para o
+timer, e é a exceção: o `vigia.sh instalar`, que a skill só roda com o seu
+sim, instala um timer permanente do `systemd --user`.
 
 ### `watchcode`
 
@@ -265,30 +275,35 @@ só roda com o seu sim, instala um timer permanente do `systemd --user`.
 - **Sem modelo e sem rede.** O vigia não usa modelo de IA, não abre conexão de
   rede (fora o aviso ao celular, em "Rede fora dos hooks") e não lê o diário
   do sistema nem coredumps. Ele lê os `.json` de `$HOME/.claude/sessions/`, a
-  hora da última mudança dos transcritos e, no `vigia.sh status`, a contagem
-  de tokens dos transcritos das últimas 24 horas.
+  hora da última mudança dos transcritos, a bandeira do autopilot da pasta de
+  cada sessão viva, pelo mesmo leitor dos hooks, e, no `vigia.sh status`, a
+  contagem de tokens dos transcritos das últimas 24 horas.
 - **Estado** em `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`,
-  pasta criada com permissão `0700`: `log.tsv`, `desvios.txt`, a bandeira
-  `lider_dormindo`, `lock_desde`, `parada/<nome>`, `fila.md`,
-  `decisoes_clevel.md`, `desvios_noite.md` e `arquivo/<data-hora>/`. A skill
-  nunca poda o `log.tsv` nem o `arquivo/`: apague-os à mão quando não os
-  quiser mais.
-- **Journal.** Quando a bandeira automática se apaga, a passada do timer
-  imprime a fila, as decisões e os desvios agrupados, e esse texto vai também
-  para o journal do seu usuário (`journalctl --user -u bigtech-eficacia.service`),
-  com a retenção que a configuração do journal do sistema definir.
-- **A bandeira é do usuário, não do projeto.** Enquanto ela existir, os três
-  hooks da `eficacia` agem em todas as sessões do Claude Code do seu usuário.
-  Ela também se liga sozinha com a tela bloqueada há mais de
-  `bandeira_auto_min` minutos (padrão 30, pelo `loginctl`); no desbloqueio, só
-  a bandeira automática se apaga.
+  pasta criada com permissão `0700`: `log.tsv`, `desvios.txt`,
+  `parada/<nome>`, `fila.md`, `decisoes_clevel.md` e `arquivo/<data-hora>/`.
+  A skill nunca poda o `log.tsv` nem o `arquivo/`: apague-os à mão quando não
+  os quiser mais.
+- **Journal.** A passada do timer não imprime a fila, as decisões nem os
+  desvios. No journal do seu usuário
+  (`journalctl --user -u bigtech-eficacia.service`), o vigia só deixa
+  mensagens curtas de erro, como a de falha na leitura da bandeira, com a
+  retenção que a configuração do journal do sistema definir.
+- **O sono é do repositório; a fila é da máquina.** O sono vem da bandeira do
+  autopilot do repositório, um arquivo numa pasta privada do seu usuário
+  (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`, pasta `0700`, arquivo
+  `0600`) que, no plugin, só o hook de prompt grava, quando você digita uma
+  ordem `/autopilot`. O arquivo fica na sua máquina, e o plugin não o envia a
+  lugar nenhum. Os três hooks só o leem, pelo `skills/autopilot/bin/estado.py`,
+  e agem só nas sessões que trabalham naquele repositório ou nos worktrees
+  ligados a ele. A janela de sono dura 10 horas; depois, a bandeira vale como
+  nível on, os hooks voltam ao silêncio e a fila espera o `/autopilot --wake`.
 - **Sanitizador único.** Todo texto que vem de fora (a pergunta, as opções, o
   comando, o nome da sessão, o texto do `vigia.sh registrar`) passa pelo
   `bin/limpa_texto.py` antes de ser gravado ou mostrado. Ele descarta todo
   caractere Unicode de categoria de controle ou de formato (Cc, Cf, Co e Cn),
   menos a tabulação e a quebra de linha. Assim, escape de terminal (ESC, BEL e
   o CSI de 8 bits U+009B) e override bidi (U+202E) não chegam à fila, às
-  decisões, aos desvios nem à tela do `vigia.sh acordar`. O nome e a pasta da
+  decisões, aos desvios nem à saída do `vigia.sh entregar`. O nome e a pasta da
   sessão têm os espaços normalizados, para tabulação e quebra de linha não
   deslocarem colunas nem injetarem linha, e todo campo numérico é validado
   antes da aritmética do bash.
@@ -315,11 +330,12 @@ Esses são plugins de terceiros, com hooks, permissões e políticas próprios.
 Este plugin não os controla nem audita. O `bigtech_session_init.py` apenas
 avisa, no início da sessão, quais dependências recomendadas não estão
 habilitadas. O plugin também chama ferramentas do sistema: `python3` (hooks),
-`git` (pendências e `vigia.sh status`), `systemd` e `journalctl` (`watchcode` e
-`manter_ligado`), `bash` e `flock` (hooks da `eficacia`), `systemctl` e
-`loginctl` (timer e bandeira automática da `eficacia`), `kdeconnect-cli` e
-`notify-send` (avisos do `manter_ligado` e da `eficacia`) e `claude`
-(`manter_ligado` com `MEMO_HEADLESS=1`).
+`git` (pendências, `vigia.sh status` e o leitor da bandeira do autopilot, que
+os hooks e o vigia da `eficacia` consultam e que roda `git rev-parse` na pasta
+da sessão), `systemd` e `journalctl` (`watchcode` e `manter_ligado`), `bash` e
+`flock` (hooks da `eficacia`), `systemctl` (timer da `eficacia`),
+`kdeconnect-cli` e `notify-send` (avisos do `manter_ligado` e da `eficacia`) e
+`claude` (`manter_ligado` com `MEMO_HEADLESS=1`).
 
 ## Como desativar
 
@@ -349,9 +365,10 @@ Você tem três níveis de controle para o TDD, do mais amplo ao mais específic
 
 Para os skills de processo local, use o comando `--off` de cada um. 
 
-Para a `eficacia`: o `vigia.sh acordar` apaga a bandeira, e os três hooks
-voltam ao silêncio; `"bandeira_auto_min": 0` no `eficacia.json` desliga a
-bandeira automática; e o `vigia.sh remover` desliga e apaga o timer.
+Para a `eficacia`: o `/autopilot --wake` ou o `/autopilot --off`, digitados
+por você, tiram o repositório do sono, e os três hooks voltam ao silêncio;
+sem nenhum dos dois, o sono acaba sozinho depois de 10 horas; e o
+`vigia.sh remover` desliga e apaga o timer.
 
 Para desinstalar o plugin por completo, rode antes o `vigia.sh remover`, se
 instalou o timer da `eficacia`, porque a desinstalação não o desliga. Depois,

@@ -1,6 +1,6 @@
 # Session efficacy: reference
 
-> Reference for the skill `/bigtech:eficacia` ([SKILL.md](../SKILL.md)), with the explanation of its origin. Audience: whoever runs several Claude Code sessions on the same machine, as a manager or as a project session. Reviewed on 24/11/2026.
+> Reference for the skill `/bigtech:eficacia` ([SKILL.md](../SKILL.md)), with the explanation of its origin. Audience: whoever runs several Claude Code sessions on the same machine, as a manager or as a project session. Reviewed on 18/12/2026.
 
 ## Origin
 
@@ -66,7 +66,7 @@ Where to measure: `vigia.sh status` gives availability (fraction of the timer's 
 | Running a command (`executando`) | `status` equal to `shell` means a command is running (a foreground Bash tool or the `!` mode); the CLI UI shows it as "working". The transcript stays still while the command runs, so `shell` has its own state with no `TRAVADA` alarm until the transcript has stalled above `limiar_shell_min` (default 60 min, a larger threshold than `limiar_travada_min` so a truly hung command still alerts). Without a transcript, the age comes from `statusUpdatedAt` (or the mtime of the session file); with no date at all the row stays `executando`. The threshold is finite on purpose: if `shell` turns out to mean something else (for example an idle session with a flag), a misread costs at most a late `TRAVADA` alarm, never silence. Confidence: medium (about 70% that it is command execution, about 30% on the exact trigger); the Claude Code documentation does not define the `shell` status, so this is a gap of the CLI, not of the plugin | A |
 | Clock skew (`RELOGIO`) | a timestamp more than 60 s in the future (`statusUpdatedAt`, session file mtime or transcript mtime) is discarded as unknown, the next source is used, and a `RELOGIO` deviation is raised once; a future value never gives a negative age that hides an alarm | V (tests) |
 | `status` values | `busy`, `shell`, `idle` and `waiting` are not documented by Claude Code (the CHANGELOG only names busy, waiting and idle); watch the file during an AskUserQuestion, a permission prompt and a foreground command. The JSON also carries `waitingFor`, which the watchman does not read yet | A |
-| Leader presence | the project's autopilot flag v2, set by `/autopilot --sleep` and read by `skills/autopilot/bin/estado.py` (sleeping = valid flag, level on or yolo, `dormindo` true, 10 h window open); this skill never sets or clears it (AP-4, AP-4b); `IdleHint` and `LockedHint` from logind; never `UserPromptSubmit`, which also fires on cron ticks | V (reader contract), A (live) |
+| Leader presence | the project's autopilot flag v2, set by `/autopilot --sleep` and read by `skills/autopilot/bin/estado.py` (sleeping = valid flag, level on or yolo, `dormindo` true, 10 h window open); this skill never sets or clears it (AP-4, AP-4b); never `UserPromptSubmit`, which also fires on cron ticks | V (reader contract), A (live) |
 
 ## The 3 decision classes
 
@@ -91,7 +91,7 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 
 | Subcommand | What it does |
 |---|---|
-| `check [--dry-run]` | one pass: reads the session JSONs and the transcripts' mtime, applies the detectors, writes the state to `log.tsv` and alerts the phone only of a new deviation (KDE Connect; without it, `notify-send`). With `--dry-run`, it only prints the state and the deviations (`NOVO` or `ja avisado`), without writing or alerting. |
+| `check [--dry-run]` | one pass: reads the session JSONs and the transcripts' mtime, applies the detectors, writes the state to `log.tsv` and acts only on a new deviation: while the project of at least one live session sleeps, it appends the deviation, of any session, to `fila.md` with no `- PROJETO:` line, so only the plain `entregar` delivers it; otherwise it alerts the phone (KDE Connect; without it, `notify-send`). A reader failure counts as awake, and a refused queue write falls back to the phone. With `--dry-run`, it only prints the state and the deviations (`NOVO` or `ja avisado`), without writing, queueing or alerting. |
 | `status` | per session and in total, the availability and the minutes waiting over the last 24 h, read from `log.tsv` |
 | `instalar [--intervalo MIN]` | installs and enables the systemd --user timer `bigtech-eficacia.timer`, with minimum priority (default 5 min); without `systemctl`, it fails with a clear message |
 | `remover` | turns off and deletes the timer and the service |
@@ -109,7 +109,7 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 }
 ```
 
-**State** in `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, `fila.md` (the machine-wide queue, with one `- PROJETO:` line per item), `decisoes_clevel.md` and the stops in `parada/<nome>`. To mark an ordered stop and unmark it on resuming:
+**State** in `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, `fila.md` (the machine-wide queue: each question or permission item has one `- PROJETO:` line, and the deviations queued by `check` have none), `decisoes_clevel.md` and the stops in `parada/<nome>`. To mark an ordered stop and unmark it on resuming:
 
 ```bash
 d="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/parada"
@@ -117,11 +117,11 @@ mkdir -p "$d" && touch "$d/projeto-a"   # pause: the session does not become a d
 rm -f "$d/projeto-a"                    # resume
 ```
 
-**Current limit (A):** the timer alerts the phone, but does not wake the management session. The management acts when it is called and reads the state with `vigia.sh check --dry-run`.
+**Current limit (A):** the timer alerts the phone, or queues the deviation while a live session's project sleeps, but does not wake the management session. The management acts when it is called and reads the state with `vigia.sh check --dry-run`.
 
 ## "Leader asleep" lock: verification status
 
-- **Status: not yet verified live with the v2 flag.** The hooks `bin/hook_lider_dormindo.sh` (PreToolUse, AskUserQuestion), `bin/hook_permissao.sh` (PermissionRequest) and `bin/hook_fim_turno.sh` (Stop) are registered in the plugin's `hooks/hooks.json`, and each one asks `skills/autopilot/bin/estado.py` for the verdict. `tests/test_autopilot_gate.sh` covers the verdicts with a stub of the reader (`tests/stub_leitor.py`), the real reader with no flag, the reader failing, the wrapper printing nothing, and the three hooks. The earlier live proof of 24/11/2026 used the sleep marker that AP-4b removed, so it says nothing about the v2 flag.
+- **Status: not yet verified live with the v2 flag.** The hooks `bin/hook_lider_dormindo.sh` (PreToolUse, AskUserQuestion), `bin/hook_permissao.sh` (PermissionRequest) and `bin/hook_fim_turno.sh` (Stop) are registered in the plugin's `hooks/hooks.json`, and each one asks `skills/autopilot/bin/estado.py` for the verdict. `tests/test_autopilot_gate.sh` covers the verdicts with a stub of the reader (`tests/stub_leitor.py`), the real reader with no flag, the reader failing, the wrapper printing nothing, and the three hooks. The earlier live proof, of 24/11/2026, ran on the mechanism that AP-4b replaced, so it says nothing about the v2 flag.
 - **Queue and decisions:** a question blocked while the project sleeps goes to `<estado>/fila.md` with the project root, time, session and options (written under flock). C-level decision: `vigia.sh registrar "<texto>"` writes to `decisoes_clevel.md`. `vigia.sh entregar --projeto <raiz>` delivers and archives the items of that root only; the plain `vigia.sh entregar` delivers everything.
 - **How to check live:** in a test profile (isolated `CLAUDE_CONFIG_DIR`) with the plugin installed, run `/autopilot --sleep` for a project, provoke a question there and confirm it comes back denied with the reason; then run `vigia.sh entregar --projeto <raiz>` and check that the item was delivered.
 - **If the proof fails,** the gate is fail-open, so the question is not denied and the sleep is not enforced. A reminder in a prompt does not hold (last topic on this page), which is why the enforcement lives in the hooks.
