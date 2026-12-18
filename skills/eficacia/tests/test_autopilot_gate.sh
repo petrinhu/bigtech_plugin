@@ -29,6 +29,7 @@ FILA="$STATE/fila.md"
 PROJ="$SANDBOX/projeto-um"
 mkdir -p "$HOME/.claude/sessions" "$PROJ"
 export AUTOPILOT_READER="$STUB"
+export AUTOPILOT_TEST=1
 unset STUB_LEITOR_RAIZ || true
 
 # Events in the shape of the hooks' stdin.
@@ -65,6 +66,22 @@ assert_has "$out" "ERRO" "leitor com saida que nao e JSON: veredito ERRO"
 out="$(AUTOPILOT_READER=/caminho/que/nao/existe python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"; rc=$?
 assert_eq "$rc" "0" "leitor ausente: rc 0"
 assert_has "$out" "ERRO" "leitor ausente: veredito ERRO (nunca DORMINDO)"
+
+echo "== seam AUTOPILOT_READER so vale com AUTOPILOT_TEST=1 (producao ignora o ambiente)"
+out="$(env -u AUTOPILOT_TEST STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/raiz/alfa AUTOPILOT_READER="$STUB" python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"
+assert_has "$out" "ACORDADO" "sem AUTOPILOT_TEST: o seam e ignorado (leitor real, sem bandeira: ACORDADO)"
+case "$out" in DORMINDO*) fail "sem AUTOPILOT_TEST: o stub foi usado (veredito '$out')" ;; *) pass "sem AUTOPILOT_TEST: stub nao usado" ;; esac
+out="$(env AUTOPILOT_TEST=0 STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/raiz/alfa AUTOPILOT_READER="$STUB" python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"
+case "$out" in DORMINDO*) fail "AUTOPILOT_TEST=0: o stub foi usado" ;; *) pass "AUTOPILOT_TEST=0: stub nao usado" ;; esac
+out="$(STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/raiz/alfa python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"
+assert_eq "$out" "$(printf 'DORMINDO\t/raiz/alfa')" "com AUTOPILOT_TEST=1: o stub e usado"
+
+echo "== estado.py --varios: uma linha por cwd lido do stdin, rc 0"
+out="$(printf '%s\n%s\n' /raiz/a /raiz/b | STUB_LEITOR_MODO=dormindo python3 -I "$ESTADO" --varios 2>/dev/null)"; rc=$?
+assert_eq "$rc" "0" "--varios: rc 0"
+assert_eq "$out" "$(printf 'DORMINDO\t/raiz/a\nDORMINDO\t/raiz/b')" "--varios: um veredito por cwd"
+out="$(printf '/raiz/a\n' | STUB_LEITOR_MODO=erro python3 -I "$ESTADO" --varios 2>/dev/null)"
+assert_has "$out" "ERRO" "--varios: falha do leitor vira ERRO na linha"
 
 echo "== estado.py --evento: cwd vem do JSON do hook"
 out="$(printf '%s' "$EVT_ASK" | STUB_LEITOR_MODO=dormindo python3 -I "$ESTADO" --evento 2>/dev/null)"

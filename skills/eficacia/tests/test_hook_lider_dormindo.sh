@@ -7,6 +7,7 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK="$DIR/bin/hook_lider_dormindo.sh"
 VIGIA="$DIR/bin/vigia.sh"
 export AUTOPILOT_READER="$DIR/tests/stub_leitor.py"
+export AUTOPILOT_TEST=1
 export STUB_LEITOR_MODO=acordado
 FAILS=0
 pass() { printf '  ok  - %s\n' "$1"; }

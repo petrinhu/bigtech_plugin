@@ -23,6 +23,7 @@ STATE="$XDG_STATE_HOME/bigtech-eficacia"
 FILA="$STATE/fila.md"
 mkdir -p "$HOME/.claude/sessions" "$STATE"
 export AUTOPILOT_READER="$DIR/tests/stub_leitor.py" STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/tmp
+export AUTOPILOT_TEST=1
 
 DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
 DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'

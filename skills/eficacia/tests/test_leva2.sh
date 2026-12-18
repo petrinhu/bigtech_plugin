@@ -10,6 +10,7 @@ STOP="$DIR/bin/hook_fim_turno.sh"
 HOOK="$DIR/bin/hook_lider_dormindo.sh"
 # Janela do autopilot por stub (AP-4b): acordado por padrao; cada bloco liga com STUB_LEITOR_MODO.
 export AUTOPILOT_READER="$DIR/tests/stub_leitor.py"
+export AUTOPILOT_TEST=1
 export STUB_LEITOR_MODO=acordado
 export STUB_LEITOR_RAIZ="${TMPDIR:-/tmp}"
 VIGIA="$DIR/bin/vigia.sh"
@@ -67,13 +68,15 @@ assert_has "$out" '"behavior":"deny"' "com bandeira: nega"
 assert_has "$out" "switch work" "com bandeira: manda trocar de trabalho"
 assert_has "$(cat "$ST/fila.md" 2>/dev/null)" "PERMISSAO: Bash: rm (+2 args)" "fila recebe 'permissao: ferramenta resumo'"
 
-echo "== 2. check sem marcador: avisa o celular; nao existe pilha da noite (AP-4b)"
+echo "== 2. check acordado: avisa o celular; nao existe pilha da noite (AP-4b)"
+export STUB_LEITOR_MODO=acordado
 rm -f "$SANDBOX/avisos.txt"
 bash "$VIGIA" check >/dev/null 2>&1
-assert_has "$(cat "$SANDBOX/avisos.txt" 2>/dev/null)" "ESPERANDO" "check avisa o desvio ESPERANDO"
+assert_has "$(cat "$SANDBOX/avisos.txt" 2>/dev/null)" "ESPERANDO" "check acordado avisa o desvio ESPERANDO"
 if [ ! -e "$ST/desvios_noite.md" ]; then pass "check nao grava desvios_noite.md"; else fail "check gravou desvios_noite.md"; fi
 
 echo "== 3. Stop com janela valida: motivo pede o proximo item do TODO.md"
+export STUB_LEITOR_MODO=dormindo
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"/tmp"}' | bash "$STOP")"
 assert_has "$out" "an item with no dependency in TODO.md" "Stop: motivo cita o TODO.md"
 

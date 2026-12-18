@@ -20,6 +20,11 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="bigtech-eficacia"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 LIMPA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limpa_texto.py"
+# Gate and queue helpers. Beside this file in the timer copy (instalar copies them), else in the repo layout.
+HERE_VIGIA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ESTADO_PY="$HERE_VIGIA/estado.py"
+[ -f "$ESTADO_PY" ] || ESTADO_PY="$HERE_VIGIA/../../autopilot/bin/estado.py"
+ESCREVE_PY="$HERE_VIGIA/escreve_fila.py"
 # Pasta fixa do timer: a copia do vigia que o systemd roda. Nao depende da versao do plugin.
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/bigtech-eficacia"
 
@@ -103,7 +108,8 @@ for p in sorted(glob.glob(os.path.join(sess_dir, "*.json"))):
         except OSError:
             tm = 0
     vivo = 1 if os.path.exists("/proc/%d" % pid) else 0
-    print("S\t%d\t%s\t%s\t%d\t%d\t%d\t%d" % (pid, name, status, sua, tm, vivo, smt))
+    cwd_linha = cwd.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+    print("S\t%d\t%s\t%s\t%d\t%d\t%d\t%d\t%s" % (pid, name, status, sua, tm, vivo, smt, cwd_linha))
 '
 
 vigia_read() {
@@ -137,6 +143,41 @@ desde_visto() {
   fi
 }
 
+# vigia_alguem_dorme: status 0 when the gate reports DORMINDO for at least one live session's cwd.
+# One estado.py call for the distinct cwds (no process per session). Any doubt returns 1, which
+# means alert the phone (fail-open): no live cwd, no wrapper, no output, or an ERRO line.
+vigia_alguem_dorme() {
+  local -A vistos=()
+  local c lista="" out=""
+  for ((c = 0; c < ${#S_CWD[@]}; c++)); do
+    [ "${S_VIVO[c]}" = 1 ] && [ -n "${S_CWD[c]}" ] || continue
+    [ -n "${vistos["${S_CWD[c]}"]:-}" ] && continue
+    vistos["${S_CWD[c]}"]=1
+    lista+="${S_CWD[c]}"$'\n'
+  done
+  [ -n "$lista" ] || return 1
+  [ -f "$ESTADO_PY" ] || return 1
+  out="$(printf '%s' "$lista" | timeout 15 python3 -I "$ESTADO_PY" --varios || true)"
+  case $'\n'"$out" in
+    *$'\n'DORMINDO$'\t'*) return 0 ;;
+  esac
+  return 1
+}
+
+# vigia_enfileira_desvios <indices de D_MSG>: appends the new deviations to the machine queue as
+# items with NO "- PROJETO:" line, so only the plain entregar delivers them (AP-4b, leader decision).
+# Status 1 when the write is refused; the caller then alerts the phone.
+vigia_enfileira_desvios() {
+  local j quando
+  quando="$(date '+%Y-%m-%d %H:%M')"
+  ( umask 077; mkdir -p "$STATE_DIR" ) || return 1
+  {
+    for j in "$@"; do
+      printf '## %s - sessao: vigia\n- DESVIO: %s\n\n' "$quando" "${D_MSG[j]}"
+    done
+  } | python3 -I "$ESCREVE_PY" "$STATE_DIR/fila.md"
+}
+
 cmd_check() {
   local dry=0
   while [ $# -gt 0 ]; do
@@ -149,18 +190,18 @@ cmd_check() {
 
   vigia_read
   local now=$EPOCHSECONDS esp=10 trav=15 ocio=10 shel=60 kind a b c d e f g
-  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=()
+  local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=() S_CWD=()
   local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
   declare -A alive=()
 
-  while IFS=$'\t' read -r kind a b c d e f g; do
+  while IFS=$'\t' read -r kind a b c d e f g h; do
     case "$kind" in
       C) esp="$a"; trav="$b"; ocio="$c"; shel="$d"; fixnum esp; fixnum trav; fixnum ocio; fixnum shel ;;
       E) E_NAMES+=("$a") ;;
       S)
         fixnum a; fixnum d; fixnum e; fixnum f; fixnum g
         S_PID+=("$a"); S_NAME+=("$b"); S_STATUS+=("$c")
-        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f"); S_SMT+=("$g")
+        S_SUA+=("$d"); S_TM+=("$e"); S_VIVO+=("$f"); S_SMT+=("$g"); S_CWD+=("$h")
         ;;
     esac
   done <<< "$PYOUT"
@@ -317,11 +358,16 @@ cmd_check() {
     printf '%s\t%s\t%s\n' "$now" "${R_NAME[i]}" "${R_STATE[i]}" >> "$STATE_DIR/log.tsv"
   done
 
-  # The sleep marker is gone (AP-4b). Sleep is per project and read by the hooks, so the
-  # deviations always notify for now. Open question: a per-project night pile.
-  for j in "${NOVOS[@]}"; do
-    vigia_notify "${D_MSG[j]}"
-  done
+  # AP-4b: while a project sleeps, new deviations go to the queue without a project root (plain
+  # entregar only). Otherwise, or if that is not possible (reader error, refused write), alert the phone.
+  if [ "${#NOVOS[@]}" -gt 0 ]; then
+    if vigia_alguem_dorme && vigia_enfileira_desvios "${NOVOS[@]}"; then
+      return 0
+    fi
+    for j in "${NOVOS[@]}"; do
+      vigia_notify "${D_MSG[j]}"
+    done
+  fi
   return 0
 }
 
@@ -469,9 +515,15 @@ cmd_instalar() {
   ( umask 077; mkdir -p "$DATA_DIR" )
   chmod 700 "$DATA_DIR"
   if [ "$src" != "$DATA_DIR" ]; then
-    cp -f "$src/vigia.sh" "$src/limpa_texto.py" "$DATA_DIR/"
+    cp -f "$src/vigia.sh" "$src/limpa_texto.py" "$src/escreve_fila.py" "$DATA_DIR/"
+    # AP-4b: the timer copy checks the leader's sleep through the gate, so it carries the wrapper and
+    # the reader flat, side by side (estado.py looks for autopilot_flag.py beside itself first).
+    if [ -f "$src/../../autopilot/bin/estado.py" ]; then cp -f "$src/../../autopilot/bin/estado.py" "$DATA_DIR/"; fi
+    if [ -f "$src/../../../hooks/autopilot_flag.py" ]; then cp -f "$src/../../../hooks/autopilot_flag.py" "$DATA_DIR/"; fi
   fi
-  chmod 700 "$DATA_DIR/vigia.sh" "$DATA_DIR/limpa_texto.py"
+  for f in vigia.sh limpa_texto.py escreve_fila.py estado.py autopilot_flag.py; do
+    [ -f "$DATA_DIR/$f" ] && chmod 700 "$DATA_DIR/$f"
+  done
   ver="$(vigia_versao_plugin)"
   if [ -n "$ver" ]; then
     printf '%s\n' "$ver" > "$DATA_DIR/VERSAO"

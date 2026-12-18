@@ -49,6 +49,7 @@ nao_tem "registrar: sem ESC" "$dec" "$ESC"
 
 echo "== 2. acordar: nada de controle sai na tela"
 export AUTOPILOT_READER="$DIR/tests/stub_leitor.py" STUB_LEITOR_MODO=dormindo STUB_LEITOR_RAIZ=/tmp
+export AUTOPILOT_TEST=1
 printf '%s' '{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"x","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"a\u009b2J‮b\u001b]0;x\u0007","options":[{"label":"Sim"}]}]}}' | bash "$DIR/bin/hook_lider_dormindo.sh" >/dev/null
 out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 nao_tem "acordar: sem C1 (U+009B)" "$out" "$C1"

@@ -29,6 +29,7 @@ EVT='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/w
 FILA="$ST/fila.md"
 # Janela valida do autopilot: o stub diz que o projeto de teste esta dormindo (AP-4b).
 export AUTOPILOT_READER="$DIR/tests/stub_leitor.py"
+export AUTOPILOT_TEST=1
 export STUB_LEITOR_RAIZ="$SANDBOX"
 
 echo "== hook com janela valida: nega, grava na fila com nome da sessao e a raiz"
