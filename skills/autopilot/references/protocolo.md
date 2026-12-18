@@ -10,7 +10,7 @@ Take the effective level from the hook's note or banner, and confirm it with the
 python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
 ```
 
-`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this repository, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue, shared by every project on the machine (section 7), and `decisoes`, this repository's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
+`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this repository, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue (`bigtech-eficacia/fila.md`), one file shared by every project on the machine (section 7), and `decisoes`, this repository's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
 
 | Level | Lasts | A class Q question goes to |
 |---|---|---|
@@ -18,20 +18,25 @@ python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
 | on, sleeping | 10 h; then it reads as on, and the queue waits for `--wake` | the queue (section 7) |
 | yolo | 8 h; then it reads as on | the leader, for what the eight classes do not cover |
 
-Without an active flag none of this applies, and the session follows the user's normal rules.
+Without an active flag none of this applies, and the session follows the user's normal rules. The autopilot runs on Linux (WSL included) and macOS only: on any other platform no flag is active.
 
 ## 2. What the flag allows
 
-Every level grants the scopes in `efetivo.escopos`, by default all four:
+Every level grants the scopes in `efetivo.escopos`. The hook writes all four when an order creates the flag and at every `--on`; `--sleep`, `--wake` and `--yolo` keep the current ones.
 
-- **push**: publishing commits to any branch, the default branch included, without discarding remote history: no forced push, no ref deletion, no mirror, no prune;
+- **push**: publishing commits to any branch, the default branch included and whatever the source branch, without discarding remote history: no forced push, no ref deletion, no mirror, no prune;
 - **merge**: merging into a branch that is not the default branch;
-- **tag**: creating and publishing a tag or a release, never moving, replacing or deleting one;
-- **clean**: deleting regenerable build or temporary directories, only through the leader's cleanup utility and its allowlist.
+- **tag**: creating and publishing a new tag or a release; with this scope alone, never moving, re-pointing or deleting a published tag;
+- **clean**: removing only a target that the leader's cleanup utility accepts under its own allowlist, run through that utility; without the utility, `clean` grants nothing.
 
-For its 8 hours, **yolo** adds all eight irreversible classes: `force-push`, `history-rewrite`, `data-delete`, `deploy-irreversible`, `legal`, `secret-key`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them. **No level** grants spending money or paid credit, or a dangerous command: whatever the permission system treats as dangerous (the deny rules of the user's settings and, in auto mode, its soft-deny defaults), and anything that endangers the machine, its data or third parties.
+For its 8 hours, **yolo** adds all eight irreversible classes: `force-push`, `history-rewrite` (with the scope `tag`, it also covers moving, re-pointing or deleting a published tag), `data-delete` (`gh repo delete` included), `deploy-irreversible`, `legal`, `secret-key`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them.
 
-The default branch is the one the remote's `HEAD` names. When that is unknown, `main` and `master` count as default, and so does any target you cannot classify.
+**No level** grants spending money or paid credit, or a dangerous command:
+
+- **spending** includes every MCP tool call (a tool named `mcp__...`) outside a closed list of free tools: GitHub's and PubMed's read-only tools, and Firecrawl's Alexandria discovery and government search. While the flag is active the gates deny the others, so use the built-in tools;
+- **dangerous** is whatever the permission system treats as dangerous (the deny rules in force and the auto-mode soft-deny defaults), anything that endangers the machine, its data or third parties, and the leader's list, which the gates deny while the flag is active: a fork bomb; `kill` of process `-1` with any signal, as in `kill -9 -1`; `pkill -f` or `--full`; `shutdown`, `reboot`, `poweroff` and `halt`, also as `systemctl` verbs; any write under `/etc` or `/boot`; `sudo`, `su`, `doas`, `pkexec` and `run0`; `dd` with `of=` under `/dev/`; `mkfs` and every `mkfs.*`; `wipefs`.
+
+The default branches are `main`, `master` and the branch that the remote's `HEAD` (`origin/HEAD`) names. A merge target you cannot resolve to a branch name, such as a commit id or a pull request whose base you cannot read, counts as default.
 
 ## 3. Two decision classes
 
@@ -68,7 +73,7 @@ Write generic queries only: never a project name, a path, a person's name, an in
 
 ## 6. Record every decision live
 
-The decision log is the project's single append-only file, named by the flag's `decisoes`: the project's existing decision log or, when it has none, `docs/decisoes_autopilot.md` at the main root (section 2.4 of [the contract](flag-v2.md) gives the rule). The first entry creates the file. A session in a linked worktree records in the main worktree's log, at that same path.
+The decision log is the project's single append-only file, named by the flag's `decisoes`: the project's existing log, which is the first of `docs/decisoes.md`, `decisoes.md`, `docs/DECISOES.md` and `DECISOES.md` at the main root that exists, or else `docs/decisoes_autopilot.md` at the main root. It does not move while the flag lives; section 2.4 of [the contract](flag-v2.md) gives the full rule. The first entry creates the file. A session in a linked worktree records in the main worktree's log, at that same path.
 
 Append each entry at the end, right after the C-level answers and before acting on it, never at the end of the session, because a decision that is not on disk is lost when the session dies. Append with the shell's `>>`, for example `cat >> "<decisoes>" <<'EOF'`, after checking with `test ! -L "<decisoes>"` that the path is not a symbolic link, and create its folder first when it is missing. Never use a tool that rewrites the whole file, never truncate it, and never write through a symbolic link: when the path is a link, stop and tell the leader. Take the real local date and time from the clock (`date '+%Y-%m-%d %H:%M %z'`), never from memory. Keep the log's own layout when it has one; every entry carries these fields:
 
@@ -91,10 +96,10 @@ Never edit an entry. A correction, a ratification or a revocation is a new entry
 While the flag sleeps, never stop to ask the leader and never wait for an answer.
 
 - Ask as usual, through AskUserQuestion, with the recommended option first and options that carry only `label` and `description`.
-- The eficacia hooks enforce the sleep. They read this flag and, while it sleeps and covers the session's repository, they deny AskUserQuestion and write the question, with its options, to the queue; a blocked permission prompt goes to the queue the same way; the end-of-turn hook blocks the end of a turn once, so use that turn to pick the next item. Take a denial as "queued" and switch work. Until those hooks are rewired to read this flag, they still look for their old sleep marker instead, and they deny only where that marker exists.
+- The eficacia hooks enforce the sleep. They read this flag and, while it sleeps and covers the session's repository, they deny AskUserQuestion and write the question, with its options, to the queue; a blocked permission prompt goes to the queue the same way; the end-of-turn hook blocks the end of a turn once, so use that turn to pick the next item. Take a denial as "queued" and switch work.
 - A class Q question stays queued: the session never decides it.
 - When the next slice needs a missing decision, take the three exits of the eficacia skill, in their order: see "Pre-flight, queue and keep going, summary on waking" in [its reference](../../eficacia/references/eficacia.md). One restriction applies here: the second exit, the recommended option on its own branch, is open only when that option is reversible, performs no class Q action, and the C-level of the topic chose it by the class R rite, recorded in the log as `a ratificar`.
-- After 10 hours the sleep window lapses: the flag reads as awake on, so class Q questions go to the leader again, and the queue stays pending until `--wake`.
+- After 10 hours the sleep window lapses: the flag reads as awake on, so class Q questions go to the leader again, and the queue stays pending until `--wake`, when the skill delivers this repository's items with `vigia.sh entregar --projeto <main root>`.
 
 ## 8. Yolo: record before each irreversible action
 
@@ -121,6 +126,6 @@ Yolo never coexists with sleep. Each irreversible action follows this order:
 - **Valve.** Start each publishing command (push, merge, tag, release) with the literal `CLAUDE_PUBLISH_OK=1`, for example `CLAUDE_PUBLISH_OK=1 git push origin <branch>`. Write it as is, never assembled from variables: the leader's gates require it on top of the flag.
 - **Green gate.** The flag allows a push to the default branch, but it does not lift the green gate. Push a work branch at any time, since that is what runs CI. Push to the default branch, merge or tag only when the gate is green for the wave as a whole: the project's CI, or its selective pre-CI where there is no cloud CI. Red blocks, with no "almost green".
 - **Merge targets.** Merge only into a branch that is not the default branch; merge into the default branch only under yolo, as `merge-main`.
-- **Tags.** Name and publish them as the project's contract says. Never move, replace or delete an existing tag outside yolo: re-pointing a published tag is `history-rewrite`, and deleting one from the remote is `force-push`.
+- **Tags.** Name and publish them as the project's contract says. Move, re-point or delete a published tag only under yolo, where it needs `history-rewrite` besides the scope `tag`.
 
 The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.
