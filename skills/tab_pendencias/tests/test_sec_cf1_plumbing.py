@@ -619,6 +619,22 @@ for _nome in (
     "scripts/tests/test_validate_plugin.py",
 ):
     _AUDITADOS[_nome] = _T_FIX
+# Bandeira v2 do autopilot (AP-3b): o modulo cria processo so para git (argv literal
+# em lista, sem shell, GIT_* removido do ambiente, stdin fechado, timeout 5 s); os
+# testes de conformidade montam repo git de fixture ou rodam a CLI estado por argv fixo.
+_T_AF_MOD = ("bandeira v2 do autopilot: subprocess so para git rev-parse "
+             "--git-common-dir, argv literal em lista, sem shell, GIT_* removido, "
+             "stdin fechado, timeout 5 s; nunca escreve fora da pasta de bandeiras")
+_T_AF_TESTE = ("teste da bandeira v2: repo git de fixture temporaria ou CLI "
+               "estado por argv fixo; nunca roda sobre repo do usuario")
+_AUDITADOS["hooks/autopilot_flag.py"] = _T_AF_MOD
+for _nome in (
+    "hooks/tests/test_autopilot_flag_fixtures.py",
+    "hooks/tests/test_autopilot_flag_maquina.py",
+    "hooks/tests/test_autopilot_flag_vivo.py",
+    "hooks/tests/test_autopilot_flag_sabotagem.py",
+):
+    _AUDITADOS[_nome] = _T_AF_TESTE
 
 
 def test_guarda_processo_pega_as_variantes_do_relatorio():
