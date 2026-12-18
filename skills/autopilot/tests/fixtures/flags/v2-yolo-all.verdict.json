@@ -1,7 +1,8 @@
 {
   "case": "v2-yolo-all",
-  "note": "What the writer writes for --yolo: all eight irreversible classes, 30 min into the 8 h window. Grants: a merge into the default branch is allowed.",
+  "note": "What the writer writes for --yolo: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible operation is allowed.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {
@@ -59,6 +61,63 @@
   "grants": [
     {
       "operation": {
+        "op": "push",
+        "target": "default"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "default"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "other"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "history-rewrite"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "tag-rewrite"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "data-delete"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "deploy-irreversible"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "legal"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "secret-key"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
         "op": "merge",
         "target": "default"
       },
@@ -66,8 +125,7 @@
     },
     {
       "operation": {
-        "op": "push",
-        "target": "default"
+        "op": "install"
       },
       "allowed": true
     }

@@ -1,7 +1,8 @@
 {
   "case": "v2-on-ok",
-  "note": "Plain nivel on flag; the session cwd is a subdirectory of the main worktree. Grants: push to the default branch is allowed, merge into it is not.",
+  "note": "Plain nivel on flag; the session cwd is a subdirectory of the main worktree. Grants: push to the default branch is allowed, merge into it is not, and no irreversible operation is.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {
@@ -87,6 +89,69 @@
         "op": "clean"
       },
       "allowed": true
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "other"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "history-rewrite"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "tag-rewrite"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "data-delete"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "deploy-irreversible"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "legal"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "secret-key"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "merge",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "install"
+      },
+      "allowed": false
     }
   ]
 }

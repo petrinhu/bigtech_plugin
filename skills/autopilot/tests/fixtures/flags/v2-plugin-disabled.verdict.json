@@ -2,6 +2,7 @@
   "case": "v2-plugin-disabled",
   "note": "settings.json has enabledPlugins[\"bigtech@petrinhu\"] = false: the flag is suspended and grants nothing.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

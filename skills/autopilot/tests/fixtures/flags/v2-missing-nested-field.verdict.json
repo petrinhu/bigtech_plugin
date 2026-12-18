@@ -2,6 +2,7 @@
   "case": "v2-missing-nested-field",
   "note": "origem lacks prompt_sha256: nested objects have an exact key set too.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

@@ -1,0 +1,53 @@
+{
+  "case": "v2-slug-accented",
+  "note": "project_root /work/Ação: the slug counts Unicode code points, so its file name is A--o-c552539a.json.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "A--o-c552539a.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/Ação/src",
+      "git_common_dir": "/work/Ação/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": true,
+  "reason": "OK",
+  "effective": {
+    "nivel": "on",
+    "dormindo": false,
+    "escopos": [
+      "push",
+      "merge",
+      "tag",
+      "clean"
+    ],
+    "irreversivel": []
+  },
+  "grants": []
+}

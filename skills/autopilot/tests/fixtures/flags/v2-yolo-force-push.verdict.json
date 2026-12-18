@@ -1,7 +1,8 @@
 {
   "case": "v2-yolo-force-push",
-  "note": "Yolo with the single irreversible class force-push, 30 min into the 8 h window: valid as data, although the writer always records all eight.",
+  "note": "Yolo with the single irreversible class force-push, 30 min into the 8 h window: valid as data, although the writer always records all eight. Grants: only the operations of that class.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {
@@ -52,8 +54,71 @@
   "grants": [
     {
       "operation": {
+        "op": "push",
+        "target": "default"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "default"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "force-push",
+        "target": "other"
+      },
+      "allowed": true
+    },
+    {
+      "operation": {
+        "op": "history-rewrite"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "tag-rewrite"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "data-delete"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "deploy-irreversible"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "legal"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "secret-key"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
         "op": "merge",
         "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "install"
       },
       "allowed": false
     }

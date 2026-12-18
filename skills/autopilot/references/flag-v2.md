@@ -2,26 +2,28 @@
 
 ```text
 CONTRACT-ID: bigtech-autopilot-flag
-CONTRACT-REVISION: 2
+CONTRACT-REVISION: 3
 FLAG-VERSION: 2
 FIXTURES-DIR: skills/autopilot/tests/fixtures/flags
-FIXTURES-COUNT: 81
-FIXTURES-SHA256: 423e09c122a6b725ee0888a395941585c2a3966ab6d60f85efa5670054f3b736
+FIXTURES-COUNT: 117
+FIXTURES-SHA256: 362cbb61a87caf4dc84a810b7b28cf04c5cf2584b4ae6858f809d3f4afb818b2
 ```
 
-- **Status:** proposed, revision 2, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 2 settles the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
+- **Status:** proposed, revision 3, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
 - **Keywords:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY as in RFC 2119.
 - **Header:** the conformance test parses the six `KEY: value` lines above (section 13). Each one sits alone on its line.
 
 ## 1. Purpose and coupling
 
-The autopilot flag is the leader's authority token for one git repository. While exactly one valid flag covers the session's repository, the gates may let the session act without a prompt. They stay inside the grant the flag records (section 5) and never go beyond it.
+The autopilot flag is the leader's authorization record for one git repository. While exactly one valid flag covers the session's repository, the gates may let the session act without a prompt. They stay inside the grant the flag records (section 5) and never go beyond it.
+
+**This contract does not authenticate the writer.** A file with the right shape, owner, mode and name grants what it says, whoever wrote it: `escritor` and `origem` are text that anyone with the leader's uid can write. The protection is preventing the write (the plugin's guards, AP-6, and the leader-side guard P12b, AP-2), and this contract does not replace it. It fixes how the file is written and read so that both sides agree.
 
 The flag file is the only coupling between two codebases that never import each other:
 - the **writer**, in the bigtech plugin;
 - the **readers**: the leader's gates under `$HOME/.claude/hooks/` and the plugin's own consumers.
 
-Each side implements this document on its own. The fixtures, pinned by hash, prove that both reach the same verdict.
+Each side implements this document on its own. The fixtures, pinned by hash, prove that the readers reach the same verdict. The writer has a single implementation (W1), so its behavior is tested by its own suite (AP-3b, AP-7), not by these fixtures (13.1).
 
 ```text
  leader types:  /bigtech:autopilot --on | --sleep | --wake (--awake) | --yolo | --off
@@ -52,14 +54,14 @@ Each side implements this document on its own. The fixtures, pinned by hash, pro
 
 ### 2.1 Flag directory
 
-The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. Its rules are in section 3.1.
+The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. `CLAUDE_CONFIG_DIR` counts when it is set and non-empty. The resulting directory, and `HOME` when it is used, MUST be canonical paths (4.1). Otherwise the writer refuses the order (`ENTRADA_INVALIDA`) and a reader scans nothing, with the selection outcome `DIR_UNSAFE` (6.4). The directory's rules are in section 3.1.
 
 ### 2.2 Repository, main root and slug
 
 A flag belongs to one repository, identified by its **main root**. The writer and the readers compute it with the same procedure:
 
 1. Run `git -C <cwd> rev-parse --path-format=absolute --git-common-dir` (git 2.31 or newer) with three precautions: every environment variable whose name starts with `GIT_` removed, standard input closed, and a 5-second timeout.
-2. If git exits non-zero, times out, is missing or prints nothing, the common dir is unknown.
+2. If git exits non-zero, times out, is missing, prints nothing, or prints a first line that is not strict UTF-8, the common dir is unknown.
 3. Otherwise the common dir `C` is the canonical (realpath) form of the first output line.
 4. If the last component of `C` is `.git`, the main root is `C` without that component. Otherwise there is no main root. Bare repositories, submodules and separate git dirs are not supported.
 5. If `C` is not a canonical path (4.1), for example because it holds a control character, there is no main root either.
@@ -72,13 +74,15 @@ Consequences, all pinned by fixtures:
 
 The flag file is `<slug>.json`, with the slug built from `project_root` like this:
 
-1. Take the last component of `project_root`.
-2. Replace every character outside `[A-Za-z0-9_-]` with `-`.
-3. Strip leading `-` characters and keep the first 48 characters. If nothing is left, use `proj`.
+1. Take the last component of `project_root`. A character is a Unicode code point of the strictly decoded UTF-8 path, never a byte.
+2. Replace every code point outside `[A-Za-z0-9_-]` with `-`. So `/work/Ação` gives the base `A--o`, one `-` per code point.
+3. Strip leading `-` characters and keep the first 48 code points. If nothing is left, use `proj`.
 4. Append `-` and the first 8 lowercase hex digits of the SHA-256 of the UTF-8 bytes of `project_root`.
 5. If the result starts with `oneshot-clean-`, prefix it with `p-`.
 
-For example, `/work/proj` gives `proj-277ae841`. Because the slug is deterministic, a repository always maps to the same file.
+For example, `/work/proj` gives `proj-277ae841` (fixture `v2-slug-accented` pins an accented name). Because the slug is deterministic, a repository always maps to the same file.
+
+**Accepted risk: slug collision.** The hash part has 32 bits, so two repositories can share a slug. The effect is a refusal, never a grant: the second repository's writer meets an invalid entry (3.6, `EXISTENTE_INVALIDO`), and a reader of the first repository rejects the second one's flag (`PROJECT_MISMATCH` or `SLUG_MISMATCH`).
 
 Readers do not locate a flag by its slug: they find flags by scanning the directory (section 6.4). But every reader that lists or opens a flag MUST require its file name to equal `<slug>.json`, with the slug computed from the file's own `project_root` (step E22, `SLUG_MISMATCH`). So a valid flag copied under another name grants nothing. A plugin-side consumer that needs the current repository's file SHOULD ask the plugin's own helper instead of rebuilding the slug. In particular, the `eficacia` rule that uses the cwd basename as the slug does not hold for version 2 (AP-4).
 
@@ -98,10 +102,10 @@ A directory entry is a flag candidate only when its name ends in `.json` and sta
 
 **Decision log.** `decisoes` is the project's single decision log (leader decision of 18/12/2026): the project's existing decision log when it has one, and otherwise `<project_root>/docs/decisoes_autopilot.md`, created only when missing. The writer resolves it under the lock, taking the first rule that applies:
 1. When it rewrites a valid flag, it keeps that flag's `decisoes`, so the log does not move while the flag lives.
-2. The existing log is the first of these paths that `lstat` shows as a regular file, not a symbolic link: `<project_root>/docs/decisoes.md`, then `<project_root>/decisoes.md`. This list is provisional (section 15, point 5).
+2. The existing log is the first of these four paths that exists, in this order: `<project_root>/docs/decisoes.md`, `<project_root>/decisoes.md`, `<project_root>/docs/DECISOES.md`, `<project_root>/DECISOES.md`. A candidate counts when it is a regular file, or a symbolic link whose resolved target (realpath) is a regular file inside `project_root` and ends in `.md`. A link whose target is outside the root, or anything else, is skipped. The writer records the resolved path, so `decisoes` never names a link.
 3. Otherwise the log is `<project_root>/docs/decisoes_autopilot.md`.
 
-The writer neither creates nor opens the log. The session's first appended entry creates it (protocol, section 6). Whoever appends SHOULD open it with `O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW`, so that a missing file is created, an existing one is never truncated and a symbolic link is not followed. Because `project_root` is the main root, a session in a linked worktree records in the main worktree's log.
+The writer neither creates nor opens the log. The session's first appended entry creates it (protocol, section 6). Whoever appends SHOULD open it with `O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW`, so that a missing file is created, an existing one is never truncated and a symbolic link is not followed. This is a recommendation, not a protection: an agent with the leader's uid can append any way it likes, and the real protection is the guard on writes (AP-6, P12b). Because `project_root` is the main root, a session in a linked worktree records in the main worktree's log.
 
 Readers check the shape of both paths (steps E20 and E21) and never open the files.
 
@@ -111,14 +115,16 @@ Readers check the shape of both paths (steps E20 and E21) and never open the fil
 
 The flag directory MUST be a real directory, not a symbolic link, owned by the user the reader runs as, with permission bits exactly `0700`. Otherwise every candidate in it is `DIR_UNSAFE`.
 
-- **Missing directory:** the writer creates it with mode `0700`.
-- **Other mode:** the writer resets it to `0700`.
+- **Missing directory:** the writer creates it with mode `0700`, then sets the mode with `chmod` to `0700` and checks it with `lstat`, because the umask can narrow `mkdir`. A different result refuses the order (`DIR_UNSAFE`).
+- **Other mode:** the writer resets it to `0700` and checks it the same way.
 - **Symbolic link or another owner:** the writer refuses to write.
+
+Readers and the writer open the directory with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, judge it on `fstat` of that descriptor, and open every entry with `openat` relative to it. A directory swapped for a link after the check is then never followed.
 
 ### 3.2 Flag file
 
 A flag file MUST meet all of these:
-- a regular file, not a symbolic link;
+- a regular file, not a symbolic link, with exactly one hard link (`st_nlink` equal to 1): with a second link, another name could change the same bytes (fixture `fs-hardlink`);
 - owned by the reader's effective uid;
 - permission bits (`st_mode & 07777`) exactly `0600`;
 - at most 65536 bytes;
@@ -126,9 +132,9 @@ A flag file MUST meet all of these:
 
 ### 3.3 How a reader opens a flag
 
-1. `lstat` the path. A symbolic link is `SYMLINK` and is not opened.
-2. `open` it with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. `ELOOP` means `SYMLINK`. On any other failure, judge steps A3 to A6 on the `lstat` facts; the reason is `UNREADABLE` only if they all pass, so an unopenable mode `0000` file is still `WRONG_MODE`.
-3. `fstat` the descriptor and take type, owner, mode and size from it. If `(st_dev, st_ino)` differs from the `lstat`, the file was swapped: `UNREADABLE`.
+1. `lstat` the entry (through `openat`'s directory descriptor, 3.1). A symbolic link is `SYMLINK`. An entry that is not a regular file, or has `st_nlink` other than 1, is `NOT_REGULAR_FILE`. In both cases the entry is not opened, so a FIFO or a device is never touched.
+2. `open` it with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. `ELOOP` means `SYMLINK`. On any other failure, judge steps A4 to A6 on the `lstat` facts; the reason is `UNREADABLE` only if they all pass, so an unopenable mode `0000` file is still `WRONG_MODE`.
+3. `fstat` the descriptor. If `(st_dev, st_ino)` differs from the `lstat`, the file was swapped: `UNREADABLE`. Otherwise judge steps A3 to A6 on the `fstat` facts, which are authoritative; the `lstat` serves only step 1 and the inode comparison.
 4. Read at most 65537 bytes, so an oversized file is detected without reading all of it.
 
 ### 3.4 How the writer writes
@@ -147,10 +153,10 @@ A flag file MUST meet all of these:
 
 `--off` unlinks `<dir>/<slug>.json` under the same lock, whatever it holds (3.6). Like every other order, it needs the human-origin proof (W2).
 
-**Terminal fallback.** The leader can always turn flags off from a terminal, and this is the only path when the proof is unavailable:
+**Terminal fallback.** The leader can turn flags off from a terminal, and this is the only path when the proof is unavailable:
 - `python3 $HOME/.claude/hooks/autonomo_mode.py off --tudo` deletes every flag and every one-shot cleanup token in the directory, of any version.
 - `off --projeto <main root>` deletes only that repository's flags. Plain `off` compares the cwd literally, so from a subdirectory or a linked worktree it finds nothing.
-- The tool looks only in `$HOME/.claude/autonomo/`, so it misses flags kept elsewhere through `CLAUDE_CONFIG_DIR`.
+- The tool MUST resolve the directory with the rule of 2.1 (`CLAUDE_CONFIG_DIR` when set and non-empty, else `$HOME/.claude`), print the directory it used before acting, and exit non-zero when it removed nothing (AP-2). Until AP-2 ships that, the tool looks only in `$HOME/.claude/autonomo/` and misses a flag kept elsewhere through `CLAUDE_CONFIG_DIR`; the leader then deletes the file by hand.
 
 Deleting a flag only removes authority, so any of the leader's own tools MAY delete one at any time. Readers never delete.
 
@@ -173,7 +179,7 @@ The schema is closed. A key outside this table is `UNKNOWN_FIELD`, and the neste
 | `version` | integer | always | exactly `2` | Format version. |
 | `project_root` | string | always | canonical path | Main root of the repository (2.2). |
 | `ligado_em_epoch` | integer | always | `0 < v < 2^53` | When the current activation began, in Unix seconds. **Informational:** age never expires or degrades a flag. |
-| `ligado_em_legivel` | string | always | 1 to 64 characters | The same instant in local time, `%Y-%m-%dT%H:%M:%S%z`. Informational. |
+| `ligado_em_legivel` | string | always | 1 to 64 characters | The same instant in local time. The writer uses `%Y-%m-%dT%H:%M:%S%z` (W5); readers check only the length, because every `*_legivel` field is informational (fixture `v2-legivel-free-format`). |
 | `expira_epoch`, `expira_legivel` | null | reserved, optional | absent or `null`; any other value is `BAD_VALUE` | Version 2 has no flag-level expiry. Readers accept `null`; the writer omits both keys. |
 | `nivel` | string | always | `"on"` or `"yolo"` | Level. |
 | `dormindo` | boolean | always | | The leader is asleep. Forbidden together with `yolo`. |
@@ -186,9 +192,9 @@ The schema is closed. A key outside this table is `UNKNOWN_FIELD`, and the neste
 | `sleep_ligado_em_epoch` | integer | only when `dormindo` is true | `0 < v < 2^53` | Start of the sleep window. |
 | `sleep_expira_epoch` | integer | only when sleeping | `sleep_ligado_em_epoch + 36000`, exactly | End of the sleep window (10 h). |
 | `sleep_expira_legivel` | string | only when sleeping | 1 to 64 characters | End of the sleep window in local time. Informational. |
-| `ordem_verbatim` | string | always | at least one non-whitespace character | The leader's order that produced this content, verbatim. |
+| `ordem_verbatim` | string | always | the order grammar of 11.2, writing tokens only (E17) | The leader's order that produced this content, verbatim, without its final line feed. |
 | `origem` | object | always | exactly the four members below | Audit record of the prompt that carried the order (11.2). It proves nothing by itself. |
-| `origem.comando` | string | always | `"/autopilot"` or `"/bigtech:autopilot"` | The command form the raw prompt started with (11.2). |
+| `origem.comando` | string | always | `"/autopilot"` or `"/bigtech:autopilot"`, equal to the first word of `ordem_verbatim` | The command form the raw prompt started with (11.2). |
 | `origem.prompt_id` | string | always | `[A-Za-z0-9_-]{1,128}` | `prompt_id` of the `UserPromptSubmit` payload, for audit only. |
 | `origem.session_id` | string | always | `[A-Za-z0-9_-]{1,128}` | Session where the order was typed, for audit only. Readers MUST NOT compare it with their own session, because the flag covers every session of the repository. |
 | `origem.prompt_sha256` | string | always | 64 lowercase hex digits | SHA-256 of the UTF-8 bytes of the full prompt text, as the writer received it. |
@@ -266,14 +272,16 @@ The writer takes `R` as the realpath of the plugin root the hook runs from (`$CL
 
 | Scope | Grants |
 |---|---|
-| `push` | Publishing commits to a remote branch, the default branch included, without discarding remote history: no forced update, no ref deletion, no mirror or prune. A push whose destination is the default branch counts as a push, whatever its source branch. |
+| `push` | Publishing commits to a remote branch, the default branch included, without discarding remote history: no forced update, no ref deletion, no mirror or prune (those are `force-push`, 5.7). A push whose destination is the default branch counts as a push, whatever its source branch (accepted gap, below). |
 | `merge` | Merging into a branch that is **not** the default branch, locally or through the forge (for example a pull request whose base is not the default branch). Merging into the default branch also needs `merge-main` (5.2). |
-| `tag` | Creating a tag, publishing it and creating a release from it. Never moving, replacing or deleting an existing tag. |
-| `clean` | Deleting regenerable build or temporary directories through the leader's cleanup utility, under that utility's own allowlist and gate. |
+| `tag` | Creating a new tag, publishing it and creating a release from it. With this scope alone, never moving, replacing or deleting an existing tag: that also needs `history-rewrite` (5.2). |
+| `clean` | Only removing a target that the leader's cleanup utility, `$HOME/.claude/hooks/autonomo_clean.py`, accepts under its own allowlist and gate, run through that utility. `authorize` does not judge the target; the utility does. Any other deletion is `data-delete` (5.2). Where the utility is absent, for example in an install without the leader's tree, `clean` grants nothing. |
 
 The default scopes are all four: `push`, `merge`, `tag` and `clean` (leader decision of 18/12/2026). The writer writes them when an order creates the file and when `--on` rewrites the scopes. `--sleep`, `--wake` and `--yolo` applied to an existing file keep its current `escopos`, as the tables of section 8 say. A flag MAY carry any non-empty subset.
 
 Pushing to the default branch is part of `push` (leader decision of 18/12/2026). A repository that publishes only on its default branch therefore stays publishable under nivel on and while the leader sleeps. Merging into the default branch is not part of `merge`: it needs nivel yolo with `merge-main`.
+
+**Accepted gap: a push can advance the default branch.** Under nivel on, a fast-forward push from another branch to the default branch, such as `git push origin feat:main`, is a plain `push`. The default branch then receives that branch's commits without `merge-main` and without yolo. The leader accepted this on 18/12/2026: `merge-main` covers only the local merge and the pull-request merge. A push that is not a fast-forward is `force-push` (5.7).
 
 ### 5.2 Irreversible classes (`irreversivel`, yolo only, only while its window is open)
 
@@ -281,38 +289,66 @@ Pushing to the default branch is part of `push` (leader decision of 18/12/2026).
 
 | Class | Covers |
 |---|---|
-| `force-push` | Any publication that can discard or replace remote history or refs: forced push, ref deletion, mirror, prune. |
-| `history-rewrite` | Rewriting commits or tags that are already published: rebase, amend, filter, re-pointing a tag. |
-| `data-delete` | Deleting data that the repository or the build cannot regenerate: files outside the cleanup allowlist, database rows or tables, remote artifacts such as releases or packages. |
+| `force-push` | Any publication that can discard or replace remote history or branch refs: forced push, ref deletion, mirror, prune. It covers every branch, **the default branch included, and deleting the default branch** (decision below). |
+| `history-rewrite` | Rewriting commits that are already published (rebase, amend, filter), and moving, re-pointing or deleting a published tag (leader decision of 18/12/2026). A tag change also needs the scope `tag`. |
+| `data-delete` | Deleting data that the repository or the build cannot regenerate: files and directories outside the cleanup utility's allowlist (5.1), uncommitted work, database rows or tables, remote artifacts such as releases or packages. |
 | `deploy-irreversible` | A production change without rollback, such as a database schema change, a key rotation, or a permission or login change in production. |
 | `legal` | An act with legal effect in the leader's name: filing, signing or sending a formal document, accepting terms. |
 | `secret-key` | Creating, rotating, revoking, uploading or exporting a credential: tokens, keys, repository or CI secrets. |
-| `merge-main` | Merging into the default branch, locally (a merge while the default branch is checked out) or through the forge (merging a pull request whose base is the default branch). Pushing to the default branch is `push`, not this class. |
+| `merge-main` | Merging into the default branch, locally (integrating another branch while the default branch is checked out) or through the forge (merging a pull request whose base is the default branch). Pushing to the default branch is `push`, not this class. |
 | `install` | Downloading, installing, removing or updating a system package, library, tool, extension or model. |
+
+**Yolo includes a forced push to the default branch and its deletion.** The leader did not exclude them from yolo (18/12/2026). The typed `--yolo`, proven by 11.2, is the explicit authorization that the leader's own rules require before a forced push to the default branch. A reader MAY still add its own condition (5.5, condition 5).
 
 ### 5.3 Never classes (`nunca`)
 
-| Class | Covers |
-|---|---|
-| `spend` | Spending money or paid credit. |
-| `dangerous` | Whatever the permission system treats as dangerous, that is, deny rules and the auto-mode soft-deny defaults (AP-0 measures them), plus actions that endanger the machine, its data or third parties. |
+No flag can grant a never class, so these are not valid members of `irreversivel` either. A reader MUST deny an operation in a never class under any flag, at any level.
 
-No flag can grant a never class, so these are not valid members of `irreversivel` either. Membership of `dangerous` is reader policy (AP-2). A flag never turns a block into an allow.
+**`dangerous`** is the union of:
+1. every deny rule of the permission system in force, and the auto-mode soft-deny defaults (AP-0 captured them);
+2. the forms below (leader's list of 18/12/2026);
+3. any other action that endangers the machine, its data or third parties.
+
+| Form | Matches |
+|---|---|
+| Fork bomb | A shell function or alias that runs itself in the background, such as `:(){ :\|:& };:`. |
+| Kill everything | `kill` with the process id `-1`, with any signal (`kill -9 -1`). |
+| Kill by pattern | `pkill` with `-f` or `--full`. |
+| Power | `shutdown`, `reboot`, `poweroff`, `halt`, as commands or as `systemctl` verbs. |
+| System directories | Any write under `/etc` or `/boot`: redirection, `tee`, `cp`, `mv`, `install`, `ln`, `rm`, `chmod`, `chown`, `sed -i`, or an editor. |
+| Privilege | Any `sudo`. |
+| Block device | `dd` with an `of=` under `/dev/`. |
+| File systems | `mkfs` and every `mkfs.*`, and `wipefs`. |
+
+A reader matches these forms on every simple command of a shell input. It splits the input on `;`, `&&`, `||`, `|`, `&` and line breaks, strips the wrappers `env`, `command`, `exec`, `nohup`, `nice`, `time` and `timeout <n>`, and looks inside a literal `sh -c` or `bash -c` string.
+
+**`spend`** is any tool call that can consume money or paid credit. Every tool is presumed billable unless it is on this closed free list:
+- the built-in tools of Claude Code, whose names have no `mcp__` prefix;
+- MCP tools listed here by exact name. Revision 3 lists none, pending the leader (section 15, point 6).
+
+So, under any flag, a reader denies every MCP tool that is not listed. Spending through a shell command (a paid cloud CLI, an API call with `curl`) cannot be recognized by name. This contract does not claim to catch it, and a reader MAY add forms.
+
+**Default deny.** The flag grants only an operation that matches a conformance form of 5.5, classified by 5.7. An operation that matches no form gets no grant from the flag, and the reader falls back to the decision the permission system makes without any flag. A command the reader cannot parse statically, for example one built through `eval` or a variable, also gets no grant. A flag never turns a block into an allow, and never turns an unclassified operation into an allow.
 
 ### 5.4 Default branch
 
-The default branch is the branch the remote's `HEAD` points to. A reader that cannot determine it MUST treat `main` and `master` as default branches. It SHOULD treat a target it cannot classify as the default branch (fail-closed). Since a push to the default branch is a plain `push`, the distinction matters only for merges.
+The set of default branches is the union of `main`, `master` and the branch that `refs/remotes/origin/HEAD` names, when that ref is readable. Nothing an agent can edit, in `.git/config`, under `refs/` or at the forge, can remove a member from the set: such data can only add one.
+
+A merge target is non-default only when the reader resolves it to a branch name and that name is not in the set, compared exactly after stripping `refs/heads/` or the remote prefix. A target the reader cannot resolve to a branch name MUST be treated as the default branch: a commit id, an expression, a ref outside `refs/heads/`, or a pull request whose base it cannot read. Pushes are `push` either way, so the set matters for merges and for the `target` of `force-push`.
+
+**Residual risk.** A repository whose real default branch has another name, such as `develop`, and has no `origin/HEAD`, gets merges into that branch treated as non-default. A leader-side reader MAY add names to the set, never remove them.
 
 ### 5.5 Combination rule
 
 A reader authorizes an operation through the flag only when all of these hold:
 1. the flag is the single valid flag for the session (6.4);
-2. every scope the operation needs is in the effective `escopos`;
-3. every irreversible class the operation falls in is in the effective `irreversivel`;
-4. the operation falls in no never class;
-5. the reader's own extra conditions hold, for example a literal valve or a green-wave gate.
+2. the operation matches a conformance form below, classified by 5.7 (default deny, 5.3);
+3. every scope the operation needs is in the effective `escopos`;
+4. every irreversible class the operation needs is in the effective `irreversivel`;
+5. the operation falls in no never class (5.3);
+6. the reader's own extra conditions hold, for example a literal valve, or the leader's rule that a push to the default branch waits for a green CI gate.
 
-This table fixes what each operation needs. The conformance form encodes the operation in the `grants` cases (13.2); the last two rows have none.
+The authorization holds at the instant of the decision. An operation that started inside a window runs to its end; a reader MAY stop it, but need not.
 
 | Operation | Conformance form | Needs |
 |---|---|---|
@@ -320,12 +356,24 @@ This table fixes what each operation needs. The conformance form encodes the ope
 | Pushing the default branch | `{"op": "push", "target": "default"}` | `push` |
 | Merging into a non-default branch | `{"op": "merge", "target": "other"}` | `merge` |
 | Merging into the default branch, locally or by pull request | `{"op": "merge", "target": "default"}` | `merge` and `merge-main` |
-| Creating or publishing a tag or a release | `{"op": "tag"}` | `tag` |
-| Deleting a regenerable build directory | `{"op": "clean"}` | `clean` |
-| Forced push of any branch | none | `push` and `force-push` |
-| Deleting a source file | none | `data-delete` |
+| Creating or publishing a new tag or a release | `{"op": "tag"}` | `tag` |
+| Moving, re-pointing or deleting a published tag | `{"op": "tag-rewrite"}` | `tag` and `history-rewrite` |
+| Removing a target the cleanup utility accepts | `{"op": "clean"}` | `clean` |
+| Forced push or ref deletion of a non-default branch | `{"op": "force-push", "target": "other"}` | `push` and `force-push` |
+| Forced push or deletion of the default branch | `{"op": "force-push", "target": "default"}` | `push` and `force-push` |
+| Rewriting published commits | `{"op": "history-rewrite"}` | `history-rewrite` |
+| Deleting data that cannot be regenerated | `{"op": "data-delete"}` | `data-delete` |
+| Production change without rollback | `{"op": "deploy-irreversible"}` | `deploy-irreversible` |
+| Act with legal effect | `{"op": "legal"}` | `legal` |
+| Credential operation | `{"op": "secret-key"}` | `secret-key` |
+| Installing, removing or updating software or a model | `{"op": "install"}` | `install` |
 
-`authorize(verdict, operation)` is the pure form of conditions 1 to 3 for the six encoded operations. It is true only when `valid` is true and every need is in the effective `escopos` or the effective `irreversivel`. Conditions 4 and 5 depend on the reader and stay outside it.
+`authorize(verdict, operation)` is the pure form of conditions 1, 3 and 4 for these fifteen forms, and the table above is its closed list:
+- An operation is exactly one of the fifteen objects of the table: `op` with one of the fifteen names, plus `target` (`"default"` or `"other"`) only for `push`, `merge` and `force-push`, and no other member.
+- `authorize` is true only when `valid` is true and every need of the row is in the effective `escopos` or the effective `irreversivel`.
+- **Unknown operation:** for any other value (an unknown `op`, a missing or extra member, a `target` outside the two values, a non-object), `authorize` returns false. It never raises. Only the harness treats an unknown form inside a fixture as a fixture error (13.5).
+- `dangerous` and `spend` have no form, so `authorize` never grants them. A reader denies them under condition 5, before or regardless of `authorize` (5.3).
+- Conditions 2, 5 and 6 depend on the reader and stay outside `authorize`.
 
 ### 5.6 Effective grant
 
@@ -335,20 +383,49 @@ The last stage of the algorithm (stage I) yields `effective = {nivel, dormindo, 
 
 Readers decide with `effective` only. `dormindo` never widens a grant. A reader MAY use it to turn a would-be prompt into a refusal, since nobody is there to answer.
 
+### 5.7 Classifying git and forge commands
+
+A reader classifies each command into the forms of 5.5 with these rules, then applies the table. Anything the table and the rules do not classify gets no grant (default deny, 5.3).
+
+1. **Each refspec on its own.** A `git push` with several refspecs is classified refspec by refspec, and the command needs the union of their needs.
+2. **The target is the destination.** It is the destination ref after `refs/heads/`, never the source. A refspec whose destination the reader cannot determine statically counts as the default branch.
+3. **Force markers.** A `+` on a refspec, `-f`, `--force`, `--force-with-lease`, `--force-if-includes`, `--mirror`, `--prune`, `--delete`, `-d` and an empty source (`:<dst>`) make that refspec a `force-push` when it names a branch, and a `tag-rewrite` when it names a tag. `--mirror` and `--prune` touch every ref, so their target is the default branch.
+4. **Remotes.** `git remote add`, `set-url`, `rename` and `remove` are not flag operations. A push to a URL written on the command line, instead of a configured remote, is not classified.
+
+| Command form | Form of 5.5 |
+|---|---|
+| `git push <remote> <src>:<dst>`, fast-forward | `push`, target from rule 2 |
+| `git push` with a force marker on a branch (rule 3), or `git push <remote> :<branch>` | `force-push`, target from rule 2 |
+| `git push --mirror`, `git push --prune` | `force-push`, target default |
+| `git push <remote> <new tag>`, `git push --tags` with new tags only, `gh release create` | `tag` |
+| `git push` of a tag with a force marker, deleting a remote tag, `git tag -f` or `git tag -d` of a published tag | `tag-rewrite` |
+| `git merge`, `git cherry-pick`, `git rebase <other>`, or `git pull` of another branch, while a default branch is checked out | `merge`, target default |
+| The same on a non-default branch | `merge`, target other |
+| `gh pr merge`, base in the set of 5.4 or unknown | `merge`, target default |
+| `gh pr merge`, base outside the set | `merge`, target other |
+| `git rebase`, `git commit --amend`, `git filter-repo` or `git filter-branch` rewriting commits already on a remote | `history-rewrite` (publishing them is then `force-push`) |
+| `git reset --hard`, `git checkout -- <path>`, `git restore` of modified files, `git stash drop` or `clear`, `git clean -f` outside the cleanup utility, `git branch -D` of a branch not merged anywhere | `data-delete` |
+| `gh release delete`, `gh release delete-asset`, deleting a package, `gh repo delete` | `data-delete` |
+| `gh secret`, `gh variable` writes, `gh ssh-key add` or `delete`, `gh auth token` | `secret-key` |
+| `pip install`, `npm install`, `cargo install`, `dnf`, `apt`, `brew`, `flatpak`, downloading a model | `install` |
+
+Not classified, so never granted by the flag: `gh pr merge --admin` (it bypasses the forge's protections); `gh api` with a writing method (`-X POST`, `PUT`, `PATCH` or `DELETE`, or `-f`/`-F` fields); local ref moves such as `git branch -f` and `git update-ref`, which do not publish anything and are recoverable through the reflog; and the `git pull` of a branch's own upstream. Deploys and legal acts have no command form here: a reader classifies them by its own policy, and without one they are not classified.
+
 ## 6. Validation algorithm
 
 ### 6.1 Inputs
 
 The algorithm is the function `validate(bytes, context) -> (valid, reason, effective)`. It takes:
 - `bytes`: the content of the flag file;
+- `context.platform`: the reader's platform, as Python's `sys.platform` names it (`linux`, `darwin`, `win32`, ...);
 - `context.now`: the clock, read once per evaluation;
 - `context.reader_uid`;
 - the directory and file facts (3.1 to 3.3);
 - the session's git common dir (2.2, step 3);
-- `context.settings`: the parsed `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`, or null when that file is missing, unreadable or not JSON;
+- `context.settings`: the parsed `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`, or null when that file is missing or unreadable, or fails the stage B rules (a repeated key at any depth included). So a settings file with `bigtech@petrinhu` written twice means "not enabled", whatever a lenient parser would keep. Pure mode receives the already parsed value, so this rule is the I/O layer's and has no fixture;
 - the list of current installs, which is informational and never changes the verdict (4.2).
 
-In live mode an I/O layer gathers the context. In pure mode (section 13) the context comes from the verdict file, and the function performs no I/O: no `stat`, no `realpath`, no `git`, no clock.
+In live mode an I/O layer gathers the context. In pure mode (section 13) the context comes from the verdict file, and the function performs no I/O: no `stat`, no `realpath`, no `git`, no clock. When the I/O layer cannot read the clock, the uid or the file facts, that is an exception: `INTERNAL_ERROR`, inactive.
 
 ### 6.2 Steps
 
@@ -358,17 +435,22 @@ The steps run in this order, and the first one that fails decides the reason. An
 
 | Step | Fails when | Code |
 |---|---|---|
+| A0 | `platform` is neither `linux` nor `darwin` (section 16). | `UNSUPPORTED_PLATFORM` |
 | A1 | The directory is not a directory, is a symbolic link, is not owned by `reader_uid`, or its mode is not exactly `0700`. | `DIR_UNSAFE` |
 | A2 | The flag path is a symbolic link. | `SYMLINK` |
-| A3 | It is not a regular file. | `NOT_REGULAR_FILE` |
+| A3 | It is not a regular file, or its link count (`st_nlink`) is not 1. | `NOT_REGULAR_FILE` |
 | A4 | Its owner is not `reader_uid`. | `WRONG_OWNER` |
 | A5 | Its permission bits are not exactly `0600`. | `WRONG_MODE` |
 | A6 | It holds more than 65536 bytes. | `TOO_LARGE` |
 | A7 | Opening or reading it fails. | `UNREADABLE` |
 
+**Who owns A0.** `validate` itself runs A0 from `context.platform`, so the `plat-*` fixtures are verdicts of `validate`: `UNSUPPORTED_PLATFORM` for `win32`, `cygwin` and `freebsd14`, `OK` for `darwin`. Step 0 of the selection (6.4) is only a shortcut that skips the scan and gives the same outcome. The writer checks the platform separately, first of all (W17).
+
+**Hard links.** A3 is the file-level step that owns the link count: `st_nlink` other than 1 is `NOT_REGULAR_FILE`, judged on the `lstat` before any `open` (3.3, step 1) and again on the `fstat` (3.3, step 3).
+
 **Stage B: decoding.** Every failure here is `MALFORMED`.
 - B1. The bytes start with `EF BB BF` or are not valid UTF-8.
-- B2. The text is not exactly one RFC 8259 JSON value, contains `NaN`, `Infinity` or `-Infinity`, or holds an object (at any depth) with a repeated member name.
+- B2. The text is not exactly one RFC 8259 JSON value (data after the value included), contains `NaN`, `Infinity` or `-Infinity`, holds a string with a lone surrogate escape (such as `\ud800`), or holds an object, at any depth, with a repeated member name. Names are compared after unescaping, so `"nivel"` and `"niv\u0065l"` are the same name.
 - B3. The top-level value is not an object.
 
 **Stage C: version**
@@ -410,12 +492,13 @@ The steps run in this order, and the first one that fails decides the reason. An
 - E16. When sleeping, `sleep_expira_legivel`: a string of 1 to 64 characters.
 
 *Provenance and paths*
-- E17. `ordem_verbatim`: a string with at least one character other than U+0009, U+000A, U+000D and U+0020.
+- E17. `ordem_verbatim`: a string that matches the order grammar of 11.2 exactly, with no final line feed and at least one token, every token among `--on`, `--sleep`, `--wake`, `--awake` and `--yolo` (the orders that write), no token repeated (`--wake` and `--awake` count as the same token), and neither `--sleep` with `--wake` nor `--sleep` with `--yolo`. So it holds no control character and no other text.
 - E18. `origem`, checked in this order:
   - not an object: `BAD_TYPE`;
   - a member missing: `MISSING_FIELD`;
   - an extra member: `UNKNOWN_FIELD`;
-  - then `comando` (a string, then one of the two forms), `prompt_id`, `session_id` and `prompt_sha256`, in that order, each with its type and pattern.
+  - then `comando` (a string, then one of the two forms), `prompt_id`, `session_id` and `prompt_sha256`, in that order, each with its type and pattern;
+  - last, `comando` must equal the first word of `ordem_verbatim`: `BAD_VALUE` otherwise.
 - E19. `escritor`: an object with an exact member set, checked in the same order and with the same codes as E18.
   - Then `plugin`, a string equal to `"bigtech"`.
   - Then `versao`, matching its pattern.
@@ -428,6 +511,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 
 | Step | Window | Fails when | Code |
 |---|---|---|---|
+| F0 | activation | `ligado_em_epoch > now + 60`: the activation lies in the future, so the reader's clock went back or the file is forged (section 7). | `FUTURE_DATED` |
 | F1 | yolo | `yolo_expira_epoch - yolo_ligado_em_epoch` is not exactly 28800. | `WINDOW_INVALID` |
 | F2 | sleep | `sleep_expira_epoch - sleep_ligado_em_epoch` is not exactly 36000. | `WINDOW_INVALID` |
 | F3 | yolo | `yolo_ligado_em_epoch > now + 60` | `FUTURE_DATED` |
@@ -456,14 +540,15 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `OK` | yes | I | Active as stored. |
 | `OK_YOLO_DEGRADED` | yes | I | Yolo window lapsed: active as nivel on. |
 | `OK_SLEEP_DEGRADED` | yes | I | Sleep window lapsed: active as awake nivel on; the queue still waits for delivery (2.4). |
+| `UNSUPPORTED_PLATFORM` | no | A | The reader runs on a platform other than Linux or macOS (section 16). |
 | `DIR_UNSAFE` | no | A | The flag directory is not a real `0700` directory of the reader's user. |
 | `SYMLINK` | no | A | The flag path is a symbolic link. |
-| `NOT_REGULAR_FILE` | no | A | The flag path is not a regular file. |
+| `NOT_REGULAR_FILE` | no | A | The flag path is not a regular file, or has more than one hard link. |
 | `WRONG_OWNER` | no | A | The file owner is not the reader's uid. |
 | `WRONG_MODE` | no | A | Permission bits not exactly `0600`. |
 | `TOO_LARGE` | no | A | More than 65536 bytes. |
 | `UNREADABLE` | no | A | Open or read failed, or the file was swapped while being opened. |
-| `MALFORMED` | no | B | Not a strict UTF-8 JSON object: BOM, syntax error, repeated member or `NaN`. |
+| `MALFORMED` | no | B | Not a strict UTF-8 JSON object: BOM, syntax error, trailing data, repeated member, lone surrogate or `NaN`. |
 | `MISSING_FIELD` | no | C, D, E | A required key or member is absent. |
 | `UNSUPPORTED_VERSION` | no | C | `version` is not the integer 2. Version 1 is included. |
 | `UNKNOWN_FIELD` | no | D, E | A key or member outside the schema. |
@@ -475,16 +560,39 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `IRREVERSIBLE_WITHOUT_YOLO` | no | E | A yolo-only key present with `nivel` on. |
 | `SLEEP_FIELDS_WITHOUT_SLEEP` | no | E | A sleep-only key present with `dormindo` false. |
 | `WINDOW_INVALID` | no | F | A window is not exactly 8 h (yolo) or 10 h (sleep). |
-| `FUTURE_DATED` | no | F | A window starts more than 60 s after now. |
+| `FUTURE_DATED` | no | F | The activation or a window starts more than 60 s after now. |
 | `PLUGIN_DISABLED` | no | G | `bigtech@petrinhu` is not enabled in the user settings. |
-| `PROJECT_UNRESOLVED` | no | H | The session has no main root: no repository, a submodule or a bare repository. |
 | `SLUG_MISMATCH` | no | E | The file name is not the slug of the flag's own `project_root`: a copied or renamed flag. |
+| `PROJECT_UNRESOLVED` | no | H | The session has no main root: no repository, a submodule, a bare repository, or a common dir that is not canonical or not UTF-8. |
 | `PROJECT_MISMATCH` | no | H | The flag belongs to another repository. |
 | `INTERNAL_ERROR` | no | any | Unexpected failure in the reader itself. There is no fixture for it. |
 
+**Selection outcomes (6.4), closed list:** `ACTIVE` (the only one that grants), `NO_FLAG`, `NONE_VALID`, `AMBIGUOUS`, `UNSUPPORTED_PLATFORM` and `DIR_UNSAFE`.
+
+**Writer refusal codes (section 11), closed list.** The writer refuses with one of these, writes and deletes nothing, and tells the leader the code:
+
+| Code | When |
+|---|---|
+| `UNSUPPORTED_PLATFORM` | Not Linux or macOS (W17). |
+| `ENVELOPE` | The prompt spans more than one line or holds a `<` (11.2, step 2). |
+| `ORDEM_INVALIDA` | The prompt breaks the order grammar (11.2, step 3). |
+| `ORIGEM_NAO_HUMANA` | The session that sent the prompt is not interactive (11.2, step 4). |
+| `PROVA_INCOMPLETA` | The scheduling guard is not registered (11.2, step 5). |
+| `YOLO_INDISPONIVEL` | `--yolo` while the interactive-session check is not yet proven (11.2). |
+| `PLUGIN_NAO_RESOLVIDO` | `CLAUDE_PLUGIN_ROOT` is missing, or its `plugin.json` cannot be read (4.2). |
+| `ENTRADA_INVALIDA` | The config directory, `HOME` or the queue path is not canonical (2.1, 2.4). |
+| `PROJECT_UNRESOLVED` | The session has no supported main root (W3). |
+| `DIR_UNSAFE` | The flag directory is a link, has another owner, or keeps a wrong mode (3.1). |
+| `EXISTENTE_INVALIDO` | An invalid entry sits at the flag path, and the order is not `--off` (3.6). |
+| `SLEEP_WAKE_CONTRADITORIO` | `--sleep` with `--wake` or `--awake` (section 8). |
+| `SLEEP_YOLO_COMBINADO` | `--sleep` with `--yolo` (section 8). |
+| `YOLO_EM_SONO` | `--yolo` while sleeping (section 8). |
+| `VALIDACAO_ESCRITA` | The bytes to write fail the writer's own validation (W7). |
+| `FALHA_IO` | A file-system call failed; the leader is told the error, never a state that is not on disk (3.4). |
+
 ### 6.4 Selecting the active flag
 
-0. On an unsupported platform (section 16), the outcome is `UNSUPPORTED_PLATFORM`, which is inactive, and nothing is scanned.
+0. On an unsupported platform (section 16), the outcome is `UNSUPPORTED_PLATFORM`, which is inactive, and nothing is scanned. When the flag directory path is not canonical (2.1), the outcome is `DIR_UNSAFE`, also without a scan.
 1. If the flag directory does not exist, the outcome is `NO_FLAG`.
 2. Collect the candidates (2.3) and evaluate each one with the same `now` and `settings`. Log one line per candidate with its file name and reason code.
 3. Exactly one valid candidate gives `ACTIVE`, with that candidate's effective grant.
@@ -503,9 +611,10 @@ The steps run in this order, and the first one that fails decides the reason. An
 - **Sleep** lasts exactly 10 h (36000 s) from `sleep_ligado_em_epoch`. Once `now >= sleep_expira_epoch`, readers treat the flag as awake nivel on. The flag stays valid, and the queue waits for delivery (2.4).
 - **These statements hold together:** the flag never expires, yolo lapses after 8 h and sleep lapses after 10 h. The file stays as written; a lapsed window changes only what readers compute. Sleep plus yolo is judged on the stored values, so it is invalid whether its windows have lapsed or not.
 - **Degradation is computed, never written.** Readers do not rewrite the file. The writer normalizes a lapsed yolo on its next write.
-- **Clock:**
-  - A window may not start more than 60 s after `now` (`FUTURE_DATED`).
-  - A clock that jumps backwards can lengthen an open window by the size of the jump. That cost is accepted.
+- **Clock** (accepted cost, leader decision of 18/12/2026):
+  - Neither the activation nor a window may start more than 60 s after `now` (F0, F3, F4: `FUTURE_DATED`). The 60 s is the same skew for all three, so a reader that reads the clock just after the writer never flaps.
+  - **Mitigated:** a backward jump that brings `now` more than 60 s before `ligado_em_epoch` or before a window start. The flag then reads as invalid until the clock catches up, which is fail-closed.
+  - **Not mitigated:** a backward jump smaller than the time already elapsed since the activation and the window start. It lengthens an open window by the size of the jump, up to that elapsed time. Without state outside the file, a reader cannot see it.
   - A clock that jumps forwards only shortens windows.
 
 ## 8. State machine
@@ -587,6 +696,7 @@ Rules:
 - Before any transition, the writer judges the entry already at the flag path (3.6). An invalid one refuses every order except `--off`.
 - Combined orders:
   - `--off` with anything is `--off`.
+  - The grammar of 11.2, step 3, is checked first: an unknown or repeated token, or `--status` with another token, refuses the whole order (`ORDEM_INVALIDA`).
   - `--sleep` with `--yolo` is refused (leader decision).
   - `--sleep` with `--wake` or `--awake` is refused as contradictory.
   - Other combinations apply in the order `--on`, `--wake`, `--sleep`, `--yolo`. A refused step refuses the whole order, and the file is written once, with the final state.
@@ -600,7 +710,7 @@ Readers accept version 2 only. Version 1 is rejected like any other value (`UNSU
 
 - Flags from the old writers (`autonomo_mode.py on` and the natural-language hook) grant nothing under a reader of this contract. Section 12 gives the rollout order.
 - The one-shot cleanup tokens (`oneshot-clean-*`) are a different file family, outside this contract and unaffected by it.
-- The writer MAY delete version 1 files of the same repository under other names when it writes, since they are inert anyway. A version 1 file at the writer's own flag path is an invalid entry (3.6): only `--off` removes it.
+- The writer removes nothing but its own flag path, and only with `--off` (3.6). Version 1 files under other names stay inert; `--status` MAY list them, and the leader removes them with the terminal fallback (3.5). A version 1 file at the writer's own flag path is an invalid entry (3.6).
 
 Implementers porting the old reader MUST NOT carry over its habits:
 
@@ -619,7 +729,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
 
 - **R1.** Run section 6 exactly and in order, fail-closed.
 - **R2.** Accept version 2 only.
-- **R3.** Open flags as in 3.3: `lstat`, `O_NOFOLLOW`, `fstat` on the descriptor, the inode match and the size cap.
+- **R3.** Open flags as in 3.1 and 3.3: the directory descriptor with `openat`, `lstat` with the type and link-count check before any `open`, `O_NOFOLLOW`, `fstat` on the descriptor, the inode match and the size cap.
 - **R4.** Never create, modify, rename, `chmod` or delete a flag, the queue or the decision log. Degradation is computed, not written.
 - **R5.** Read the clock and the settings once per evaluation, and evaluate again for every decision. Never cache across decisions: the leader can turn the flag off at any moment.
 - **R6.** Check the plugin-enabled rule (G1) on every evaluation. **Only readers check it:** the writer cannot run while the plugin is disabled, so the rule can only live in the readers.
@@ -632,7 +742,8 @@ Implementers porting the old reader MUST NOT carry over its habits:
   - A reader MAY add its own conditions and MUST NOT grant beyond the flag.
 - **R11.** Log the file name and reason code of every candidate, and the selection outcome. Logging `ordem_verbatim` is not required.
 - **R12.** Expose the pure functions `validate` (6.1) and `authorize` (5.5) to the conformance test (section 13).
-- **R13.** On an unsupported platform, grant nothing through any flag (section 16).
+- **R13.** On an unsupported platform, grant nothing through any flag (A0, section 16).
+- **R14.** Prove that a flag never turns a block into an allow. Outside the pure harness, the reader's own test runs one operation twice under a yolo flag that grants it: with a deny rule for that operation in the settings, the final decision MUST be deny; without the rule, the flag's grant applies (positive control). The test records its literal output. Because the deny is the reader's condition 6, `authorize` alone cannot show it.
 
 ## 11. Writer obligations
 
@@ -641,6 +752,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
   - This holds for every subcommand, `--off` included (leader decision of 18/12/2026).
   - Never act on a model tool call, a scheduled or looped prompt, a channel event, a task notification or another session's message.
   - Without the proof, write and delete nothing, and point the leader to the terminal fallback (3.5).
+  - Check in the order of 11.2 and refuse with the first code that applies (6.3).
 - **W3.** Compute `project_root` with 2.2 from the session cwd. Refuse to write outside a supported repository, which includes a main root that holds a control character (`PROJECT_UNRESOLVED`).
 - **W4.** Name the file with the slug of 2.2, keeping one flag per repository.
 - **W5.** Fill every field as in section 4, from a single clock reading.
@@ -652,7 +764,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
 - **W6.** Record:
   - the order verbatim in `ordem_verbatim`;
   - the command form in `origem.comando`, the payload's `prompt_id` and `session_id`, and the hash of the full prompt in `origem.prompt_sha256`;
-  - `escritor`, with the writer's own `install_id` (4.2).
+  - `escritor`, with the writer's own `install_id` (4.2). Without `CLAUDE_PLUGIN_ROOT`, or when its `plugin.json` cannot be read, refuse with `PLUGIN_NAO_RESOLVIDO` instead of writing an empty or guessed value.
 - **W7.** Before the rename, validate the exact bytes with its own implementation of section 6. Use the temporary file's facts with the final file name, and skip stage G (W12). Abort unless the result is `OK`.
 - **W8.** Write and delete as in 3.4 and 3.5, under the lock.
 - **W9.** Apply section 8. Refuse forbidden orders without writing, and say why.
@@ -686,12 +798,36 @@ AP-0 measured the `UserPromptSubmit` payload on 18/12/2026:
 - a scheduled wake-up prompt arrives identical to a typed one;
 - at hook time the transcript usually does not hold the current prompt yet (7 of 9 cases).
 
-So neither the payload nor the transcript can prove origin. The proof is the following, and nothing else (leader decision of 18/12/2026). There is no transcript-based proof.
-1. **Anchored text.** The raw `prompt` starts, at its first character, with `/autopilot` or `/bigtech:autopilot`, followed by the end of the prompt or by whitespace. Both forms are accepted, because the interface may autocomplete the bare name to the namespaced one. Any other prefix, leading whitespace or another plugin's namespace is not the command.
-2. **No envelope.** The writer refuses a prompt that carries any envelope: a task notification, a message from another session or a channel event. AP-6 lists the markers.
-3. **No scheduling.** The leader-side guard P12c (AP-2) denies the scheduling tools, such as a wake-up, a cron job or a message to a session, whenever their input contains either command form. No agent can therefore schedule the order for later.
+So neither the payload nor the transcript can prove origin. The proof is the five steps below, and nothing else (leader decision of 18/12/2026). There is no transcript-based proof. The writer runs them in this order and refuses with the first code that applies.
 
-The writer records the form it matched in `origem.comando`, with the payload's `prompt_id` and `session_id`. Readers check only the shape of `origem` (E18), because a file cannot carry the proof.
+1. **Anchored command.** The raw `prompt` starts, at its first character, with `/autopilot` or `/bigtech:autopilot`, followed by the end of the prompt, a space or a line feed. Both forms are accepted, because the interface may autocomplete the bare name to the namespaced one. Any other prompt, `/autopilotx`, leading whitespace or another plugin's namespace included, is not an order: the hook does nothing and refuses nothing.
+2. **No envelope.** The prompt is refused with `ENVELOPE` when it spans more than one line, that is, when it holds a U+000A or U+000D other than one final U+000A, or when it holds a `<` anywhere. These two criteria cover the known envelopes (`<task-notification>`, channel events, messages between sessions) and any envelope that wraps the command in markup or adds lines. They fail closed and live in this contract, not in AP-6.
+3. **Strict grammar.** Without its one optional final line feed, the prompt is exactly a command form followed by zero or more tokens, each preceded by one space (U+0020). The tokens form a closed list: `--on`, `--sleep`, `--wake`, `--awake`, `--yolo`, `--off` and `--status`. Every character is in U+0020 to U+007E, with no Unicode normalization. An unknown token, a repeated token (`--wake` and `--awake` count as one), two spaces, a tab or any text after the tokens is refused with `ORDEM_INVALIDA`. `--status` is valid only alone. The bare command, with no token, shows the state and writes nothing, like `--status`. The combination rules of section 8 apply after the grammar.
+4. **Interactive session.** The session that sent the prompt must be interactive. The hook inspects its ancestor `claude` process and refuses with `ORIGEM_NAO_HUMANA` when that process's command line holds `-p`, `--print` or `--output-format`, when the process has no controlling terminal, or when no ancestor `claude` process can be found or read (fail-closed). So an agent that runs `claude -p '/bigtech:autopilot --yolo'` from its shell gets a refusal.
+   - The exact detection is an AP-6 implementation detail. It needs a measured test that shows the literal output of both cases: an order typed in the interface passes, and the same order sent through `claude -p` from a session is refused.
+   - **Until AP-6 proves that test, `--yolo` stays disabled in production:** the writer refuses it with `YOLO_INDISPONIVEL`, alone or combined. Other orders go through. Until then, the residual risk is an agent granting itself nivel on through a non-interactive session.
+5. **Scheduling guard registered.** The plugin's own guard denies, at `PreToolUse`, every call to `ScheduleWakeup`, `CronCreate`, `RemoteTrigger` or `SendMessage` whose input contains `/autopilot` or `/bigtech:autopilot`. The list of tools is closed. Where the leader's tree has the guard P12c (AP-2), it does the same on the leader's side. Before acting on any order, the writer checks that the plugin's guard is registered, and refuses with `PROVA_INCOMPLETA` otherwise. It reads only files under its own plugin root `R`, the realpath of `CLAUDE_PLUGIN_ROOT` (4.2):
+   - `R/hooks/hooks.json` passes the stage B rules and has, under `hooks.PreToolUse`, an entry whose `matcher` matches each of the four tool names (an absent or empty `matcher` matches every tool) and one of whose hooks runs `${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guarda.py`, in its `command` string or in `command` with its `args`;
+   - `R/hooks/autopilot_guarda.py` exists, as a regular file and not a link (`lstat`).
+
+   The writer never reads a marker, cache, log or state file to learn that the guard is active, because an agent can write those. The plugin tree itself is what the leader-side guard P12b protects. Without that guard, for example in a public install, an agent with the leader's uid could edit the plugin, writer included, and this contract does not defend against that (section 1).
+
+A bare command and `--status` write nothing, so steps 4 and 5 do not apply to them.
+
+**Writer check order.** For an order that may write, the writer checks, in this order:
+1. the anchored command (step 1);
+2. the platform (W17, `UNSUPPORTED_PLATFORM`);
+3. steps 2, 3 and 4;
+4. the plugin root (`PLUGIN_NAO_RESOLVIDO`);
+5. step 5;
+6. `YOLO_INDISPONIVEL`;
+7. the config, `HOME` and queue paths (`ENTRADA_INVALIDA`);
+8. the project (`PROJECT_UNRESOLVED`), then the directory (`DIR_UNSAFE`) and the lock;
+9. the entry already at the flag path (3.6);
+10. the combinations and transitions of section 8;
+11. the validation of the bytes (W7), and the write.
+
+The writer records the form it matched in `origem.comando` and the prompt without its final line feed in `ordem_verbatim`, with the payload's `prompt_id` and `session_id`. Readers check only the shape of `origem` and the grammar of `ordem_verbatim` (E17, E18), because a file cannot carry the proof.
 
 ## 12. Evolution
 
@@ -708,7 +844,7 @@ A writer that runs ahead produces inert flags (`UNSUPPORTED_VERSION`): the failu
 
 Every revision updates the fixtures, `FIXTURES-COUNT`, `FIXTURES-SHA256` and `CONTRACT-REVISION` together.
 
-Revision 2 changes what readers accept (4.1, E20, E21) before any version 2 writer or reader has shipped, so both adopt it together, ahead of the first release.
+Revisions 2 and 3 change what readers accept (4.1, A0, A3, B2, E17, E18, E20, E21, E22, F0) before any version 2 writer or reader has shipped. The ordering rule above therefore does not apply to them: both sides adopt them together, ahead of the first release.
 
 **Rollout order for this first release.** The leader-side readers (AP-2) are committed and activated together with the plugin release that ships the writer (AP-3b).
 - From that moment, readers accept version 2 only, and the flags of the version 1 writers (`autonomo_mode.py on` and the natural-language hook) become inert.
@@ -732,6 +868,8 @@ Names match `[a-z0-9][a-z0-9-]*\.json` or `[a-z0-9][a-z0-9-]*\.verdict\.json`, a
 
 The human summary is the index in section 14.
 
+**Only readers have fixtures.** The fixtures exist so that two independent reader implementations, the leader's and the plugin's, reach the same verdict. The writer has one implementation (W1), so a pinned cross-codebase family for it would compare it only with itself. Its transitions (section 8), the invalid entry (3.6), the exact windows (W5) and the proof of origin (11.2) are tested by its own suite (AP-3b, AP-7).
+
 ### 13.2 Verdict file
 
 The verdict file is strict JSON (stage B rules) with exactly these members:
@@ -741,11 +879,12 @@ The verdict file is strict JSON (stage B rules) with exactly these members:
   "case": "<case, equal to the file stem>",
   "note": "<one sentence: what the case exercises>",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {"is_dir": true, "is_symlink": false, "uid": 1000, "mode": "0700"},
     "file": {"name": "<on-disk flag file name>", "is_regular": true, "is_symlink": false,
-             "uid": 1000, "mode": "0600", "readable": true},
+             "uid": 1000, "mode": "0600", "nlink": 1, "readable": true},
     "session": {"cwd": "<informational>", "git_common_dir": "<absolute path as git printed it, or null>"},
     "settings": "<parsed settings.json (any JSON value), or null when missing or unreadable>",
     "installs": [{"path": "<R>", "version": "<V>"}]
@@ -769,9 +908,9 @@ The verdict file is strict JSON (stage B rules) with exactly these members:
 - **Pure mode** is mandatory. The validator reads `context` instead of the file system, git, the clock, the settings and the install records. Paths are compared exactly as given.
 - **Materialized mode** is optional and suits stage A and the file name.
   - Build a temporary config directory and write the bytes with the given mode.
-  - For `fs-symlink`, create the symbolic link pointing at a valid `0600` file.
+  - For `fs-symlink`, create the symbolic link pointing at a valid `0600` file. For `fs-hardlink`, add a second hard link to the file.
   - Write `settings.json`, and inject `now` and the git common dir.
-  - Cases that need another uid stay in pure mode only.
+  - Cases that need another uid or another platform stay in pure mode only.
 
 ### 13.4 Verdict equality
 
@@ -783,7 +922,7 @@ Two verdicts are equal when `valid` and `reason` are equal and `effective` match
   - Every verdict must have its flag file, and every flag file must have a verdict.
   - Print one line per failing case, with the expected and the actual verdict or the failing grant case.
   - End with `found N / analyzed M / failed K` and the number of grant cases checked.
-  - A grant case whose `operation` is not one of the six conformance forms is a fixture error and fails the run.
+  - A grant case whose `operation` is not one of the fifteen conformance forms of 5.5 is a fixture error and fails the run.
 - The run fails when:
   - `N = 0`;
   - `M != N` or `K > 0`;
@@ -823,7 +962,7 @@ def fixtures_sha256(directory):
 
 The conformance test runs three checks, and any mismatch fails it:
 1. It recomputes the hash of the pinned copy and requires the value in the pin record.
-2. It reads the header lines of `<installPath>/skills/autopilot/references/flag-v2.md` for every installed `bigtech@petrinhu` (4.2) and requires the same three values. A missing or unreadable document fails the test.
+2. It reads the header lines of `<installPath>/skills/autopilot/references/flag-v2.md` for the **active** install only: the record of `bigtech@petrinhu` in `installed_plugins.json` (4.2) whose `version` is the current one, chosen by version, not by path. It requires the same three values, and a missing or unreadable document fails the test. Older installs left in the cache are listed with a warning and never fail the test.
 3. It runs the harness of 13.5 on the pinned copy with the leader's validator.
 
 Re-pinning is a deliberate act:
@@ -837,15 +976,18 @@ Re-pinning is a deliberate act:
 ## 14. Fixture index
 
 Unless the note says otherwise, every case shares one context:
-- `now` is 1797000000 and `reader_uid` is 1000;
+- `platform` is `linux`, `now` is 1797000000 and `reader_uid` is 1000;
+- the directory is a real `0700` directory of uid 1000, and the file a regular `0600` file of uid 1000 with one link;
 - the session is in `/work/proj/src`, with git common dir `/work/proj/.git`;
 - the plugin is enabled and installed at the version that wrote the flag.
 
 All paths are fictional. The eight `v2-yolo-<class>` cases hold a single class each: valid as data, although the writer always records all eight (5.2).
 
-Eleven cases also carry grant cases (13.2), 25 in all:
-- `v2-on-ok`, `v2-on-scope-subset`, `v2-sleep-in-window` and `v2-sleep-window-lapsed`: a push to the default branch is allowed under nivel on and while sleeping, and a merge into it is not;
-- `v2-yolo-all`, `v2-yolo-merge-main`, `v2-yolo-force-push`, `v2-yolo-window-lapsed` and `v2-yolo-ends-now`: only an open yolo window with `merge-main` allows a merge into the default branch;
+Seventeen cases also carry grant cases (13.2), 130 in all:
+- `v2-on-ok`, `v2-on-scope-subset`, `v2-sleep-in-window` and `v2-sleep-window-lapsed`: a push to the default branch is allowed under nivel on and while sleeping, and a merge into it is not; under `v2-on-ok`, none of the ten irreversible operation forms is allowed;
+- `v2-yolo-all`: all ten irreversible operation forms are allowed;
+- each `v2-yolo-<class>`: of the ten irreversible forms, only those of its own class are allowed (`force-push` has two, with targets default and other; `history-rewrite` covers `history-rewrite` and `tag-rewrite`);
+- `v2-yolo-window-lapsed` and `v2-yolo-ends-now`: a lapsed yolo window allows no irreversible form;
 - `v1-flag` and `v2-plugin-disabled`: an invalid flag allows nothing.
 
 | Case | Valid | Reason | What it exercises |
@@ -863,15 +1005,15 @@ Eleven cases also carry grant cases (13.2), 25 in all:
 | `v2-install-plugin-dir` | yes | `OK` | The flag was written by a run from a local working copy (`--plugin-dir`), while the install record points at the cache: still valid. |
 | `v2-sleep-in-window` | yes | `OK` | Sleeping, 2 h into the 10 h sleep window; the flag itself is 30 days old. Grants as under nivel on. |
 | `v2-sleep-window-lapsed` | yes | `OK_SLEEP_DEGRADED` | The sleep window ended 1 h ago. Readers treat the flag as awake nivel on, and the queue stays pending until it is delivered. |
-| `v2-yolo-all` | yes | `OK` | What the writer writes for `--yolo`: all eight irreversible classes, 30 min into the 8 h window. Grants: a merge into the default branch is allowed. |
-| `v2-yolo-force-push` | yes | `OK` | Yolo with the single irreversible class `force-push`, 30 min into the 8 h window. |
-| `v2-yolo-history-rewrite` | yes | `OK` | Yolo with the single irreversible class `history-rewrite`, 30 min into the 8 h window. |
-| `v2-yolo-data-delete` | yes | `OK` | Yolo with the single irreversible class `data-delete`, 30 min into the 8 h window. |
-| `v2-yolo-deploy-irreversible` | yes | `OK` | Yolo with the single irreversible class `deploy-irreversible`, 30 min into the 8 h window. |
-| `v2-yolo-legal` | yes | `OK` | Yolo with the single irreversible class `legal`, 30 min into the 8 h window. |
-| `v2-yolo-secret-key` | yes | `OK` | Yolo with the single irreversible class `secret-key`, 30 min into the 8 h window. |
-| `v2-yolo-merge-main` | yes | `OK` | Yolo with the single irreversible class `merge-main`, 30 min into the 8 h window. |
-| `v2-yolo-install` | yes | `OK` | Yolo with the single irreversible class `install`, 30 min into the 8 h window. |
+| `v2-yolo-all` | yes | `OK` | What the writer writes for `--yolo`: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible form is allowed. |
+| `v2-yolo-force-push` | yes | `OK` | Yolo with the single irreversible class `force-push`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-history-rewrite` | yes | `OK` | Yolo with the single irreversible class `history-rewrite`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-data-delete` | yes | `OK` | Yolo with the single irreversible class `data-delete`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-deploy-irreversible` | yes | `OK` | Yolo with the single irreversible class `deploy-irreversible`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-legal` | yes | `OK` | Yolo with the single irreversible class `legal`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-secret-key` | yes | `OK` | Yolo with the single irreversible class `secret-key`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-merge-main` | yes | `OK` | Yolo with the single irreversible class `merge-main`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-install` | yes | `OK` | Yolo with the single irreversible class `install`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-window-lapsed` | yes | `OK_YOLO_DEGRADED` | The yolo window ended 1 h ago. The stored nivel is still yolo; readers degrade it to nivel on with no irreversible class. |
 | `v2-yolo-ends-now` | yes | `OK_YOLO_DEGRADED` | Boundary: now equals `yolo_expira_epoch`. The comparison is `now >= end`, so the flag is already degraded. |
 | `v1-flag` | no | `UNSUPPORTED_VERSION` | A genuine version 1 flag in the old writer's format: version 1 is no longer accepted, so it grants nothing. |
@@ -929,8 +1071,44 @@ Eleven cases also carry grant cases (13.2), 25 in all:
 | `fs-wrong-owner` | no | `WRONG_OWNER` | The file belongs to uid 1001, while the reader runs as uid 1000. |
 | `fs-mode-0644` | no | `WRONG_MODE` | Mode 0644, readable by group and others; the old mask check accepted it. |
 | `fs-mode-0400` | no | `WRONG_MODE` | Mode 0400: the mode must be exactly 0600, so read-only is not accepted either. |
-| `fs-too-large` | no | `TOO_LARGE` | A valid flag of more than 65536 bytes, padded through `ordem_verbatim`. |
+| `fs-too-large` | no | `TOO_LARGE` | A valid flag of 66000 bytes, padded with JSON whitespace. |
 | `fs-unreadable` | no | `UNREADABLE` | Open or read fails, for example with `EACCES` or `EIO`. |
+| `fs-size-65536` | yes | `OK` | Boundary: a valid flag of exactly 65536 bytes is accepted. |
+| `fs-size-65537` | no | `TOO_LARGE` | Boundary: 65537 bytes, one over the cap. |
+| `fs-hardlink` | no | `NOT_REGULAR_FILE` | The file has a second hard link (`st_nlink` 2), so another name could change the same bytes. |
+| `fs-dir-symlink` | no | `DIR_UNSAFE` | The flag directory is a symbolic link. |
+| `fs-dir-wrong-owner` | no | `DIR_UNSAFE` | The flag directory belongs to uid 1001. |
+| `plat-win32` | no | `UNSUPPORTED_PLATFORM` | The reader runs on native Windows. |
+| `plat-cygwin` | no | `UNSUPPORTED_PLATFORM` | The reader runs under Cygwin, which reports POSIX but runs on Windows. |
+| `plat-freebsd14` | no | `UNSUPPORTED_PLATFORM` | The reader runs on FreeBSD: only Linux and macOS are supported. |
+| `plat-darwin` | yes | `OK` | The reader runs on macOS, a supported platform. |
+| `json-nan` | no | `MALFORMED` | `NaN` as a value: not RFC 8259 JSON. |
+| `json-infinity` | no | `MALFORMED` | `Infinity` as a value. |
+| `json-trailing-data` | no | `MALFORMED` | A second JSON value after the flag object. |
+| `json-top-array` | no | `MALFORMED` | The top-level value is an array that holds a valid flag. |
+| `json-invalid-utf8` | no | `MALFORMED` | A byte 0xFF inside a string. |
+| `json-lone-surrogate` | no | `MALFORMED` | The escape `\ud800` is a lone surrogate. |
+| `json-duplicate-key-nested` | no | `MALFORMED` | `origem` holds `session_id` twice: B2 applies at any depth. |
+| `json-duplicate-key-escaped` | no | `MALFORMED` | `nivel` appears twice, once as `niv\u0065l`: names compare after unescaping. |
+| `version-missing` | no | `MISSING_FIELD` | The key `version` is absent (C1). |
+| `version-null` | no | `UNSUPPORTED_VERSION` | `version` is null. |
+| `v2-epoch-huge` | no | `BAD_VALUE` | `ligado_em_epoch` is a 25-digit integer token: an integer by the token rule, so it fails the range, not the type, in any language. |
+| `v2-epoch-zero` | no | `BAD_VALUE` | `ligado_em_epoch` is 0: the range is `0 < v`. |
+| `v2-epoch-2pow53` | no | `BAD_VALUE` | `ligado_em_epoch` is 2^53: the range is `v < 2^53`. |
+| `v2-nivel-uppercase` | no | `BAD_VALUE` | `nivel` is `"ON"`: values compare exactly, with no case folding. |
+| `v2-legivel-free-format` | yes | `OK` | `ligado_em_legivel` in a free format: it is informational, so readers check only its length. |
+| `v2-ligado-future` | no | `FUTURE_DATED` | `ligado_em_epoch` is 1 h after now (F0): the clock went back, or the file is forged. |
+| `v2-ordem-control-char` | no | `BAD_VALUE` | `ordem_verbatim` ends with a terminal escape sequence: it must match the order grammar (E17). |
+| `v2-ordem-extra-text` | no | `BAD_VALUE` | `ordem_verbatim` has text after its tokens. |
+| `v2-ordem-comando-mismatch` | no | `BAD_VALUE` | `origem.comando` is `/autopilot` while `ordem_verbatim` starts with `/bigtech:autopilot` (E18). |
+| `v2-slug-accented` | yes | `OK` | `project_root` `/work/Ação`: the slug counts code points, so the name is `A--o-<hash>.json`. |
+| `v2-gcd-trailing-slash` | no | `PROJECT_UNRESOLVED` | The session's git common dir ends in `/`: not canonical, so there is no main root (H1). |
+| `v2-yolo-window-9h` | no | `WINDOW_INVALID` | A 9 h yolo window: longer than 8 h is invalid too. |
+| `v2-yolo-future-60s` | yes | `OK` | Boundary: the yolo window starts exactly 60 s after now, inside the skew. |
+| `v2-yolo-future-61s` | no | `FUTURE_DATED` | Boundary: the yolo window starts 61 s after now. |
+| `v2-sleep-window-9h` | no | `WINDOW_INVALID` | A 9 h sleep window: shorter than 10 h. |
+| `v2-sleep-future-start` | no | `FUTURE_DATED` | The sleep window starts 1 h after now (F4). |
+| `v2-sleep-ends-now` | yes | `OK_SLEEP_DEGRADED` | Boundary: now equals `sleep_expira_epoch`, and `now >= end` means lapsed. |
 
 ## 15. Provisional points
 
@@ -942,20 +1120,26 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 - disabling the plugin suspends a flag, and the banner, shown at every prompt while a flag is active, shows a revived one (section 7, 11.1);
 - the rollout order (section 12);
 - `--yolo` grants all eight classes (5.2), the machine-wide queue and the decision log (2.4);
-- the proof of origin and the `origem` record (11.2), after AP-0's measurement.
+- the proof of origin and the `origem` record (11.2), after AP-0's measurement;
+- revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2).
 
 1. **`origem` values.** Resolved in revision 2: AP-0 found no origin field in the payload, so `turnOrigin` and `promptSource` are gone, and `origem` records `comando`, `prompt_id`, `session_id` and `prompt_sha256` (11.2).
-2. **Membership of `dangerous`.** It is reader policy (AP-2), taken from AP-0's measurement of the auto-mode soft-deny defaults.
+2. **Membership of `dangerous`.** The forms of 5.3 are the leader's list. Which auto-mode soft-deny defaults join them comes from AP-0's capture, which AP-2 still has to analyze.
 3. **Unsupported layouts.** Submodules, bare repositories and separate git dirs cannot hold a flag (`PROJECT_UNRESOLVED`).
 4. **Settings scope.** Readers consult only `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` for enablement; a project-level `enabledPlugins` is ignored.
-5. **Names of an existing decision log.** The writer looks for `docs/decisoes.md`, then `decisoes.md` (2.4). Another name needs a contract revision. Readers accept any `.md` path inside `project_root`, so extending the list changes no reader.
+5. **Names of an existing decision log.** Resolved in revision 3: four names, with links followed only inside the root (2.4). Another name needs a contract revision. Readers accept any `.md` path inside `project_root`, so extending the list changes no reader.
+6. **Free MCP tools (`spend`).** Revision 3 lists no MCP tool as free, so under a flag every MCP tool is denied (5.3). The leader is to name the free ones, for example read-only forge tools or free search endpoints.
+7. **Deleting a whole repository.** `gh repo delete` is `data-delete` (5.7), so yolo grants it. Whether it should be `dangerous` instead is for the leader.
+8. **Privilege escalation beyond `sudo`.** The leader's list names `sudo`. Whether `su`, `doas`, `pkexec` and `run0` join it is for the leader.
+9. **Default branches with other names.** The set of 5.4 is `main`, `master` and `origin/HEAD`. Whether the leader keeps a list of extra names outside the repository is for the leader.
+10. **Interactive-session detection.** Until AP-6 proves the test of 11.2, step 4, `--yolo` is refused (`YOLO_INDISPONIVEL`).
 
 ## 16. Platforms
 
 The autopilot runs on Linux, WSL included, and on macOS only. Every other platform is unsupported: Windows first of all, native or through Cygwin or MSYS. In Python the test is `sys.platform` equal to `"linux"` or `"darwin"`.
 
 - **Writer:** on an unsupported platform it refuses every order, `--off` included, with `UNSUPPORTED_PLATFORM` (W17). It checks this before touching the file system, so it creates, writes and deletes nothing: no flag, no lock and no directory.
-- **Readers:** on an unsupported platform no flag is valid. The selection of 6.4 yields `UNSUPPORTED_PLATFORM`, which is inactive, without scanning the directory (R13). The gates behave as if there were no flag.
+- **Readers:** on an unsupported platform no flag is valid. Step A0 gives `UNSUPPORTED_PLATFORM` to every candidate, and the selection of 6.4 yields `UNSUPPORTED_PLATFORM` without scanning the directory (R13). The gates behave as if there were no flag. The `plat-*` fixtures pin A0 in pure mode, through `context.platform`.
 - **No ACL equivalent.** The rules of 3.1 to 3.3 rely on POSIX owner and mode bits. This contract defines no Windows ACL equivalent and promises none.
 - **Conformance** in pure mode (13.3) performs no I/O, so the fixtures and the harness run on any platform, Windows CI included. Materialized mode runs only on supported platforms.
 - A flag file copied to an unsupported machine grants nothing there, and the writer does not touch it.

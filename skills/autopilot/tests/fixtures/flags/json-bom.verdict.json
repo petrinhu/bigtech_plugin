@@ -2,6 +2,7 @@
   "case": "json-bom",
   "note": "Valid flag preceded by a UTF-8 byte order mark.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

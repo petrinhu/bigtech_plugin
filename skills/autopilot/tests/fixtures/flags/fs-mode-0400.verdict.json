@@ -2,6 +2,7 @@
   "case": "fs-mode-0400",
   "note": "Mode 0400: the mode must be exactly 0600, read-only is not accepted either.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0400",
+      "nlink": 1,
       "readable": true
     },
     "session": {

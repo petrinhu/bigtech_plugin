@@ -1,8 +1,8 @@
 {
   "version": 2,
   "project_root": "/work/proj",
-  "ligado_em_epoch": 1796996400,
-  "ligado_em_legivel": "2026-12-11T10:40:00-0300",
+  "ligado_em_epoch": 1796956800,
+  "ligado_em_legivel": "2026-12-10T23:40:00-0300",
   "nivel": "on",
   "dormindo": true,
   "escopos": [

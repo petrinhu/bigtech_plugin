@@ -2,6 +2,7 @@
   "case": "fs-mode-0644",
   "note": "Mode 0644: readable by group and others (the old mask check accepted it).",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0644",
+      "nlink": 1,
       "readable": true
     },
     "session": {

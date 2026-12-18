@@ -2,6 +2,7 @@
   "case": "v2-yolo-window-7h",
   "note": "A 7 h yolo window: the window is exactly 8 h, shorter is invalid as well as longer.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

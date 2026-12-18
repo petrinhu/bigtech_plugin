@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "project_root": "/work/proj",
+  "ligado_em_epoch": 1796996400,
+  "ligado_em_legivel": "2026-12-11T10:40:00-0300",
+  "nivel": "yolo",
+  "dormindo": false,
+  "escopos": [
+    "push",
+    "merge",
+    "tag",
+    "clean"
+  ],
+  "nunca": [
+    "spend",
+    "dangerous"
+  ],
+  "irreversivel": [
+    "force-push",
+    "history-rewrite",
+    "data-delete",
+    "deploy-irreversible",
+    "legal",
+    "secret-key",
+    "merge-main",
+    "install"
+  ],
+  "yolo_ligado_em_epoch": 1797000060,
+  "yolo_expira_epoch": 1797028860,
+  "yolo_expira_legivel": "2026-12-11T19:41:00-0300",
+  "ordem_verbatim": "/bigtech:autopilot --yolo",
+  "origem": {
+    "comando": "/bigtech:autopilot",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "prompt_sha256": "17a3a5e30b504ee609be8a1eb0629455d1c6721124b10f59d2ed16da0cc8451d"
+  },
+  "escritor": {
+    "plugin": "bigtech",
+    "versao": "2.4.0",
+    "install_id": "af6fbe29518aa9458e4312f4508f08196d2a432198a0d6b6b357feac235bbc7b"
+  },
+  "fila": "/users/user/.local/state/bigtech-eficacia/fila.md",
+  "decisoes": "/work/proj/docs/decisoes_autopilot.md"
+}

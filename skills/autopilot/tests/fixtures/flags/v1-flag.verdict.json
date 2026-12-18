@@ -2,6 +2,7 @@
   "case": "v1-flag",
   "note": "A genuine version 1 flag (old writer format): version 1 is no longer accepted, so it grants nothing.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

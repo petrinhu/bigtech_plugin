@@ -2,6 +2,7 @@
   "case": "v2-expira-number",
   "note": "expira_epoch carries a number: version 2 has no flag-level expiry, so the reserved key may only be absent or null.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

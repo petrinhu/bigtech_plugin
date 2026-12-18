@@ -1,0 +1,43 @@
+{
+  "case": "fs-hardlink",
+  "note": "The flag file has a second hard link (st_nlink 2): another name can change the same inode, so it is not accepted as a regular flag file.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-277ae841.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 2,
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj/src",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "NOT_REGULAR_FILE",
+  "effective": null,
+  "grants": []
+}

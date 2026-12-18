@@ -1,0 +1,53 @@
+{
+  "case": "fs-size-65536",
+  "note": "Boundary: a valid flag of exactly 65536 bytes (JSON whitespace padding) is accepted.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-277ae841.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "cwd": "/work/proj/src",
+      "git_common_dir": "/work/proj/.git"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": true,
+  "reason": "OK",
+  "effective": {
+    "nivel": "on",
+    "dormindo": false,
+    "escopos": [
+      "push",
+      "merge",
+      "tag",
+      "clean"
+    ],
+    "irreversivel": []
+  },
+  "grants": []
+}

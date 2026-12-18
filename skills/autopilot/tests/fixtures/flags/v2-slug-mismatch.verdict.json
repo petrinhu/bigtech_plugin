@@ -2,6 +2,7 @@
   "case": "v2-slug-mismatch",
   "note": "A valid flag of /work/proj copied under another flag's file name: the name must be the slug of its own project_root, so the copy grants nothing.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

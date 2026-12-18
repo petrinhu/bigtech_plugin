@@ -2,6 +2,7 @@
   "case": "fs-wrong-owner",
   "note": "The file belongs to uid 1001; the reader runs as uid 1000.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1001,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

@@ -2,6 +2,7 @@
   "case": "v2-yolo-window-lapsed",
   "note": "The yolo window ended 1 h ago: the stored nivel is still yolo, readers degrade it to nivel on with no irreversible class.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {
@@ -58,6 +60,13 @@
     {
       "operation": {
         "op": "merge",
+        "target": "default"
+      },
+      "allowed": false
+    },
+    {
+      "operation": {
+        "op": "force-push",
         "target": "default"
       },
       "allowed": false

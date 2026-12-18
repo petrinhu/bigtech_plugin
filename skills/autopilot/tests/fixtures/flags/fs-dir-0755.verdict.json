@@ -2,6 +2,7 @@
   "case": "fs-dir-0755",
   "note": "The flag directory has mode 0755 instead of 0700.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

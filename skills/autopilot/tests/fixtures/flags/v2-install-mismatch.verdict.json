@@ -2,6 +2,7 @@
   "case": "v2-install-mismatch",
   "note": "Flag written by the 2.3.15 install; the plugin is now 2.4.0 at another path: install_id is informational, so a plugin update turns nothing off.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {

@@ -1,7 +1,8 @@
 {
   "case": "fs-too-large",
-  "note": "A valid flag of more than 65536 bytes (padded ordem_verbatim).",
+  "note": "A valid flag of 66000 bytes, padded with JSON whitespace: more than 65536.",
   "context": {
+    "platform": "linux",
     "now": 1797000000,
     "reader_uid": 1000,
     "dir": {
@@ -16,6 +17,7 @@
       "is_symlink": false,
       "uid": 1000,
       "mode": "0600",
+      "nlink": 1,
       "readable": true
     },
     "session": {
