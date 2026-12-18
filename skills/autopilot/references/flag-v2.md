@@ -2,14 +2,14 @@
 
 ```text
 CONTRACT-ID: bigtech-autopilot-flag
-CONTRACT-REVISION: 5
+CONTRACT-REVISION: 6
 FLAG-VERSION: 2
 FIXTURES-DIR: skills/autopilot/tests/fixtures/flags
-FIXTURES-COUNT: 137
-FIXTURES-SHA256: aa9fe11a0279a5c8b058827aac270afc80d8747b4790830726fbd44ee384be8d
+FIXTURES-COUNT: 145
+FIXTURES-SHA256: e945948cc2c1e280e72a1ac7fffcd086fc5663eeb636cdbfc28c1edc960d1d21
 ```
 
-- **Status:** proposed, revision 5, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
+- **Status:** proposed, revision 6, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 6 records the leader's answers to the open points of revision 5: an order outside git reaches the flag that governs the folder (W3), a farther valid flag wins over a nearer invalid one (6.4), a repository rooted at `HOME` or at the config directory keeps its flag, and `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` join the forbidden directories outside git (2.2); it adds 8 fixtures. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
 - **Keywords:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY as in RFC 2119.
 - **Header:** the conformance test parses the six `KEY: value` lines above (section 13). Each one sits alone on its line.
 
@@ -76,7 +76,7 @@ The `.git` check never picks a root. It can only turn `none` into `unknown`, so 
 2. If `C` is not a canonical path (4.1), for example because it holds a control character, there is no main root either.
 
 **Non-git root (state `none`).** Outside git the session's cwd, in canonical (realpath) form, is the starting point; when it is not a canonical path (4.1), there is no root.
-- An **allowed non-git root** is a canonical path `P` that is none of these: `/`; `HOME` or an ancestor of `HOME`; the config directory `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` or a path inside it; a system directory or a path inside it, unless `P` is inside `HOME`. The system directories are `/etc`, `/usr`, `/var`, `/boot`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, `/proc`, `/sys`, `/dev` and `/run`, each in its canonical form, so on macOS `/etc` and `/var` mean `/private/etc` and `/private/var`. `HOME` and the config directory are the canonical paths of 2.1. The `HOME` exception keeps a home under `/var`, as on image-based systems, usable.
+- An **allowed non-git root** is a canonical path `P` that is none of these: `/`; `HOME` or an ancestor of `HOME`; the config directory `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` or a path inside it; a forbidden directory or a path inside it, unless `P` is inside `HOME`. The forbidden directories are the system directories `/etc`, `/usr`, `/var`, `/boot`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, `/proc`, `/sys`, `/dev` and `/run`, and the shared and mount directories `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` (leader decision of 18/12/2026). Each is taken in its canonical form, so on macOS `/etc`, `/var` and `/tmp` mean `/private/etc`, `/private/var` and `/private/tmp`. `HOME` and the config directory are the canonical paths of 2.1. The `HOME` exception keeps usable a home that lives under one of them, such as `/var` on image-based systems or a disk mounted under `/mnt`, `/media` or `/srv`.
 - "Inside" and "ancestor" compare whole components: `/work/notes-evil` is not inside `/work/notes`.
 - The **covering roots** of the cwd are the cwd and each of its ancestors, nearest first, that are allowed non-git roots. Because `HOME`, its ancestors and `/` are never allowed, the lookup stops before `HOME` and before `/`.
 - The writer roots a new flag at the cwd itself (W3). A reader accepts a flag only when its `project_root` is one of the covering roots (H4), and the nearest one wins (6.4). This ancestor lookup exists only outside git.
@@ -570,7 +570,7 @@ The steps run in this order, and the first one that fails decides the reason. An
   - H2. The common dir without its last component is not exactly `project_root`: `PROJECT_MISMATCH`.
 - State `none`:
   - H3. The cwd, `HOME` or the config directory is not a canonical path: `PROJECT_UNRESOLVED`.
-  - H4. `project_root` is not one of the covering roots of the cwd (2.2): `PROJECT_MISMATCH`. This covers a flag of another directory, of a subdirectory or sibling of the cwd, and a flag whose root could never be a non-git root: `HOME` and its ancestors, the config directory, a system directory.
+  - H4. `project_root` is not one of the covering roots of the cwd (2.2): `PROJECT_MISMATCH`. This covers a flag of another directory, of a subdirectory or sibling of the cwd, and a flag whose root could never be a non-git root: `HOME` and its ancestors, the config directory, a forbidden directory such as `/etc` or `/tmp`.
 
 **Stage I: result (the flag is valid)**
 - I1. `nivel` is `"yolo"` and `now >= yolo_expira_epoch`: `OK_YOLO_DEGRADED`. Effective `nivel` is `on` and `irreversivel` is `[]`.
@@ -626,7 +626,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `PLUGIN_NAO_RESOLVIDO` | `CLAUDE_PLUGIN_ROOT` is missing, or its `plugin.json` cannot be read (4.2). |
 | `ENTRADA_INVALIDA` | The config directory, `HOME` or the queue path is not canonical (2.1, 2.4). |
 | `PROJECT_UNRESOLVED` | The session has no supported root: an unknown git state, no supported main root, or a cwd that is not canonical (W3). |
-| `ROOT_NOT_ALLOWED` | Outside git, the cwd is not an allowed non-git root: `/`, `HOME` or one of its ancestors, the config directory or a path inside it, or a system directory or a path inside it (2.2, W3). |
+| `ROOT_NOT_ALLOWED` | Outside git, the cwd is not an allowed non-git root: `/`, `HOME` or one of its ancestors, the config directory or a path inside it, or a forbidden directory of 2.2 (`/etc`, `/tmp`, `/mnt` and the others) or a path inside it, outside `HOME` (2.2, W3). |
 | `DIR_UNSAFE` | The flag directory is a link, has another owner, or keeps a wrong mode (3.1). |
 | `EXISTENTE_INVALIDO` | An invalid entry sits at the flag path, and the order is not `--off` (3.6). |
 | `SLEEP_WAKE_CONTRADITORIO` | `--sleep` with `--wake` or `--awake` (section 8). |
@@ -812,7 +812,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
 - **W3.** Compute the root with 2.2 from the session cwd.
   - State `repo`: the main root, as before revision 5. Refuse a session with no supported main root, which includes a main root that holds a control character (`PROJECT_UNRESOLVED`).
   - State `unknown`: refuse (`PROJECT_UNRESOLVED`).
-  - State `none`: refuse a cwd that is not canonical (`PROJECT_UNRESOLVED`), and a cwd that is not an allowed non-git root (`ROOT_NOT_ALLOWED`). Then, under the lock, run the selection of 6.4 for the cwd. When it gives `ACTIVE` for an ancestor's flag, the order acts on that flag and its root, so that `--off`, `--status` and the other orders reach the flag that really governs the cwd (section 15, point 11). Otherwise the root is the cwd itself.
+  - State `none`: refuse a cwd that is not canonical (`PROJECT_UNRESOLVED`), and a cwd that is not an allowed non-git root (`ROOT_NOT_ALLOWED`). Then, under the lock, run the selection of 6.4 for the cwd. When it gives `ACTIVE` for an ancestor's flag, the order acts on that flag and its root, so that `--off`, `--status` and the other orders reach the flag that really governs the cwd (leader decision of 18/12/2026). Otherwise the root is the cwd itself.
   - The lookup judges each candidate with the stages of 3.6, stage G skipped (W12).
   - The writer's own suite proves the git state of 2.2 with the same three cases as R15.
   - The writer does not record the git state: readers compute it again at every evaluation.
@@ -1188,6 +1188,14 @@ The `v2-nogit-*` and `v2-gitlater-deeper-outside` cases have git state `none`, w
 | `v2-nogit-root-system` | no | `PROJECT_MISMATCH` | A non-git flag under `/etc`, a system directory: never a non-git root. |
 | `v2-nogit-system-in-home` | yes | `OK` | `HOME` is `/var/users/user`: a root inside `HOME` is allowed although `/var` is a system directory. |
 | `v2-nogit-home-prefix` | no | `PROJECT_MISMATCH` | `HOME` is `/var/users/user` and the root `/var/users/user-evil/notes`: a string prefix of `HOME`, not inside it, so the `HOME` exception does not apply and `/var` refuses it. |
+| `v2-nogit-root-tmp` | no | `PROJECT_MISMATCH` | A non-git flag under `/tmp`, outside `HOME`: a forbidden directory, never a non-git root. |
+| `v2-nogit-root-opt` | no | `PROJECT_MISMATCH` | The same under `/opt`. |
+| `v2-nogit-root-srv` | no | `PROJECT_MISMATCH` | The same under `/srv`. |
+| `v2-nogit-root-mnt` | no | `PROJECT_MISMATCH` | The same under `/mnt`. |
+| `v2-nogit-root-media` | no | `PROJECT_MISMATCH` | The same under `/media`. |
+| `v2-nogit-home-under-mnt` | yes | `OK` | `HOME` is `/mnt/data/user`: a root inside `HOME` is allowed although `/mnt` is forbidden. |
+| `v2-nogit-home-under-media` | yes | `OK` | `HOME` is `/media/disk/user`: the `HOME` exception holds under `/media`. |
+| `v2-nogit-home-under-srv` | yes | `OK` | `HOME` is `/srv/users/user`: the `HOME` exception holds under `/srv`. |
 | `v2-nogit-cwd-not-canonical` | no | `PROJECT_UNRESOLVED` | Outside git, the cwd ends in `/`: not canonical, so there is no root (H3). |
 | `v2-nogit-scope-no-clean` | yes | `OK` | Outside git, a flag whose only scope is `push`: valid, with empty effective `escopos`. Grants: nothing. |
 | `v2-nogit-yolo` | yes | `OK` | Outside git, yolo keeps `data-delete`, `deploy-irreversible`, `legal`, `secret-key` and `install`, and drops `force-push`, `history-rewrite` and `merge-main`. Grants: only the forms of the five kept classes. |
@@ -1212,6 +1220,7 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 - revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2);
 - revision 4: the free MCP list of `spend` and the privilege commands `su`, `doas`, `pkexec` and `run0` (5.3); `gh repo delete` stays `data-delete` (5.7); yolo released with the unproven interactive-session check, an accepted residual risk (11.2).
 - revision 5: the autopilot runs outside git, with the cwd as the root and ancestor lookup only outside git (2.2, R8); the three cases of a repository created later (2.2, accepted by the leader); no git grant without a repository (5.6).
+- revision 6: outside git an order reaches the flag that governs the folder (W3); a farther valid flag wins over a nearer invalid one (6.4); a repository rooted at `HOME` or at the config directory may hold a flag, since inside git nothing changed (2.2); the forbidden directories outside git include `/tmp`, `/opt`, `/srv`, `/mnt` and `/media`, with the `HOME` exception (2.2).
 
 1. **`origem` values.** Resolved in revision 2: AP-0 found no origin field in the payload, so `turnOrigin` and `promptSource` are gone, and `origem` records `comando`, `prompt_id`, `session_id` and `prompt_sha256` (11.2).
 2. **Membership of `dangerous`.** The forms of 5.3 are the leader's list. Which auto-mode soft-deny defaults join them comes from AP-0's capture, which AP-2 still has to analyze.
@@ -1223,10 +1232,10 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 8. **Privilege escalation beyond `sudo`.** Resolved in revision 4: `su`, `doas`, `pkexec` and `run0` are `dangerous` (5.3).
 9. **Default branches with other names.** The set of 5.4 is `main`, `master` and `origin/HEAD`. Whether the leader keeps a list of extra names outside the repository is for the leader.
 10. **Interactive-session detection.** Not proven. Yolo is released anyway (leader decision of 18/12/2026): until AP-6's measured test proves step 4 of 11.2, an agent may open `claude -p '/bigtech:autopilot --yolo'` and obtain yolo for the repository. The leader accepts this residual risk (11.2, step 4). The point closes when AP-6 records the measured test.
-11. **Which flag an order reaches outside git.** The leader's design roots a flag at the cwd. Revision 5 adds one rule (W3): when an ancestor's flag already governs the cwd, the order acts on that flag. Without it, `--off` typed in a subfolder would find no file while the outer flag kept governing, and `--on` there would create a second, nested flag. The leader is to confirm the rule or choose the plain cwd.
-12. **An invalid nearer flag.** Following the leader's design, an invalid flag of a nearer root shadows nothing, and a farther valid flag still governs (6.4, step 4). The fail-closed alternative is that any nearer flag file, valid or not, stops the lookup. The choice is the leader's.
-13. **System directories.** Revision 5 refuses `/etc`, `/usr`, `/var`, `/boot`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, `/proc`, `/sys`, `/dev` and `/run` as non-git roots, with an exception inside `HOME`. `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` are allowed. The leader is to confirm the list.
-14. **Repositories at `HOME` or at the config directory.** Inside git nothing changed, so a repository whose main root is `HOME` (dotfiles) or the config directory can still hold a flag; `ROOT_NOT_ALLOWED` applies only outside git. Whether those roots should be refused inside git too is for the leader.
+11. **Which flag an order reaches outside git.** Resolved in revision 6: the flag that governs the folder (W3).
+12. **An invalid nearer flag.** Resolved in revision 6: it shadows nothing, and the farther valid flag wins (6.4, step 4).
+13. **Forbidden directories.** Resolved in revision 6: the list of 2.2, with `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` added and the `HOME` exception kept.
+14. **Repositories at `HOME` or at the config directory.** Resolved in revision 6: kept. Inside git a repository whose main root is `HOME` or the config directory may hold a flag; `ROOT_NOT_ALLOWED` applies only outside git.
 
 ## 16. Platforms
 

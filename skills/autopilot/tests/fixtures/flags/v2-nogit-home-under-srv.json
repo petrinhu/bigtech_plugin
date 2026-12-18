@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "project_root": "/srv/users/user/notes",
+  "ligado_em_epoch": 1796996400,
+  "ligado_em_legivel": "2026-12-11T10:40:00-0300",
+  "nivel": "on",
+  "dormindo": false,
+  "escopos": [
+    "push",
+    "merge",
+    "tag",
+    "clean"
+  ],
+  "nunca": [
+    "spend",
+    "dangerous"
+  ],
+  "ordem_verbatim": "/bigtech:autopilot --on",
+  "origem": {
+    "comando": "/bigtech:autopilot",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "prompt_sha256": "2890ad69e793074441a32467b107acf8afafe7c22090591c91e81c395a9478ec"
+  },
+  "escritor": {
+    "plugin": "bigtech",
+    "versao": "2.4.0",
+    "install_id": "af6fbe29518aa9458e4312f4508f08196d2a432198a0d6b6b357feac235bbc7b"
+  },
+  "fila": "/users/user/.local/state/bigtech-eficacia/fila.md",
+  "decisoes": "/srv/users/user/notes/docs/decisoes_autopilot.md"
+}
