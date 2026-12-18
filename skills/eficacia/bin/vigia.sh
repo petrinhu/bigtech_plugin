@@ -722,11 +722,14 @@ escreve(rest, "".join(resto))
 sys.stdout.write("itens do projeto: %d; mantidos na fila: %d\n" % (len(da_raiz), len(resto)))
 '
 
-# resolve_raiz <caminho>: the main root of the project the path names (AP4B-06). realpath first; inside
-# git, the parent of the common dir when it ends in .git, so a linked worktree, a symlink or a subdirectory
-# all name the main root that the queue stores. Outside git, the realpath. GIT_* variables are removed.
+# resolve_raiz <caminho>: the project root the path names (AP4B-06, AP-4d). realpath first. Inside git, the
+# parent of the common dir when it ends in .git, so a linked worktree, a symlink or a subdirectory all name
+# the main root that the queue stores. Outside git (AP-4d), the root is the one the reader reports for the
+# folder (estado.py --raiz, contract flag-v2 2.2 and 6.4): never guessed here. A reader failure refuses
+# (status 1, nothing moved). A valid "no flag" answer falls back to the realpath, which matches only items
+# stored with that exact folder. GIT_* variables are removed before git runs.
 resolve_raiz() {
-  local r c
+  local r c out
   r="$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1")" || return 1
   c="$(
     while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[^=]*\)=.*/\1/p')
@@ -734,8 +737,17 @@ resolve_raiz() {
   )" || c=""
   c="${c%%$'\n'*}"
   case "$c" in /*) ;; *) c="" ;; esac
-  if [ -n "$c" ] && [ "$(basename "$c")" = ".git" ]; then r="$(dirname "$c")"; fi
-  printf '%s' "$r"
+  if [ -n "$c" ]; then
+    if [ "$(basename "$c")" = ".git" ]; then r="$(dirname "$c")"; fi
+    printf '%s' "$r"
+    return 0
+  fi
+  out="$(python3 -I "$ESTADO_PY" --raiz "$r" 2>/dev/null)" || out=""
+  case "$out" in
+    RAIZ$'\t'*) printf '%s' "${out#RAIZ$'\t'}" ;;
+    SEM_RAIZ$'\t'*) printf '%s' "$r" ;;
+    *) printf 'vigia: leitor de autopilot nao respondeu para %s (%s)\n' "$r" "${out#ERRO$'\t'}" >&2; return 1 ;;
+  esac
 }
 
 # entregar [--projeto <raiz> | --sem-projeto]: delivers and archives the queue (AP-4b, AP-4c).

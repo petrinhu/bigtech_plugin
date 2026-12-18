@@ -19,6 +19,7 @@ and the mutants of AP4B-07:
   eco                 ACTIVE, dormindo, project_root = the cwd argument (tells cwd apart from root)
   seletivo            sleeps only for the cwd listed in STUB_DORME (colon-separated)
   lento               sleeps past the reader timeout, then answers dormindo (must not be waited for)
+  sem_raiz_nula       NO_FLAG with project_root null (outside git, no valid flag over the cwd; AP-4d)
 """
 
 import json
@@ -91,6 +92,10 @@ elif modo == "seletivo":
     dorme = sys.argv[-1] in os.environ.get("STUB_DORME", "").split(":")
     saida = ativo("on", True, sys.argv[-1]) if dorme else {"status": "NO_FLAG", "arquivo": None, "efetivo": None,
                                                        "candidatos": [], "project_root": sys.argv[-1], "slug": "stub"}
+elif modo == "sem_raiz_nula":
+    # Outside git with no valid flag over the cwd: the reader reports no root (AP-4d, --raiz).
+    saida = {"status": "NO_FLAG", "arquivo": None, "efetivo": None, "candidatos": [],
+             "project_root": None, "slug": None}
 elif modo == "lento":
     time.sleep(7)
     saida = ativo("on", True, raiz)

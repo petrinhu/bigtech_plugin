@@ -19,6 +19,8 @@ Usage:
     estado.py <cwd>
     estado.py --evento            hook event JSON on stdin, the "cwd" key is used
     estado.py --varios            batch: one verdict line per cwd read from stdin
+    estado.py --raiz <dir>        AP-4d, awake or asleep: RAIZ<TAB><project_root> when a flag covers dir,
+                                  SEM_RAIZ<TAB><status> when none does, ERRO<TAB><reason> on reader failure
 
 Read-only: this script never writes a file. Test seam: AUTOPILOT_READER replaces the
 reader path, but ONLY when AUTOPILOT_TEST=1 is also set, so an agent's environment cannot
@@ -97,9 +99,8 @@ def classify(saida: dict) -> tuple[str, str]:
     return ("DORMINDO", raiz)
 
 
-def consulta(cwd: str) -> tuple[str, str]:
-    if not os.path.isabs(cwd):
-        return ("ERRO", "CWD_NAO_ABSOLUTO")
+def chama_leitor(cwd: str) -> tuple[str, object]:
+    """Runs the reader CLI for cwd. ("OK", saida) or ("ERRO", motivo). Read-only."""
     try:
         proc = subprocess.run(
             [sys.executable, "-I", reader_path(), "estado", cwd],
@@ -118,7 +119,41 @@ def consulta(cwd: str) -> tuple[str, str]:
         return ("ERRO", "LEITOR_SAIDA_NAO_JSON")
     if not isinstance(saida, dict):
         return ("ERRO", "LEITOR_SAIDA_NAO_OBJETO")
-    return classify(saida)
+    return ("OK", saida)
+
+
+def consulta(cwd: str) -> tuple[str, str]:
+    if not os.path.isabs(cwd):
+        return ("ERRO", "CWD_NAO_ABSOLUTO")
+    estado, dado = chama_leitor(cwd)
+    if estado != "OK":
+        return ("ERRO", str(dado))
+    return classify(dado)
+
+
+def raiz_do_leitor(cwd: str) -> tuple[str, str]:
+    """AP-4d (contract 2.2, 6.4): the project_root the reader reports for cwd, awake or asleep.
+
+    ("RAIZ", raiz)        the canonical root of the flag that covers cwd;
+    ("SEM_RAIZ", status)  the reader answered and no root covers cwd (outside git, no valid flag);
+    ("ERRO", motivo)      reader failure or an answer off the documented schema: the caller refuses.
+    """
+    if not os.path.isabs(cwd):
+        return ("ERRO", "CWD_NAO_ABSOLUTO")
+    estado, saida = chama_leitor(cwd)
+    if estado != "OK":
+        return ("ERRO", str(saida))
+    status = saida.get("status")
+    if status not in STATUS_VALIDOS:
+        return ("ERRO", "SCHEMA_STATUS")
+    if "project_root" not in saida or not (saida["project_root"] is None or isinstance(saida["project_root"], str)):
+        return ("ERRO", "SCHEMA_PROJECT_ROOT")
+    raiz = saida["project_root"]
+    if raiz is None:
+        return ("SEM_RAIZ", status)
+    if not usable_root(raiz):
+        return ("ERRO", "RAIZ_INVALIDA")
+    return ("RAIZ", raiz)
 
 
 def cwd_do_evento(texto: str) -> str | None:
@@ -152,6 +187,15 @@ def decide_varios() -> list[tuple[str, str]]:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == "--raiz":
+        try:
+            tipo, detalhe = raiz_do_leitor(argv[1])
+        except Exception as exc:  # fail open: callers treat ERRO as refusal, never as a crash
+            tipo, detalhe = ("ERRO", f"EXCECAO:{type(exc).__name__}")
+        sys.stdout.write(f"{tipo}\t{detalhe}\n")
+        if tipo == "ERRO":
+            sys.stderr.write(f"{LOG_PREFIX} ({detalhe}); --raiz recusado\n")
+        return 0
     if argv == ["--varios"]:
         try:
             resultados = decide_varios()
