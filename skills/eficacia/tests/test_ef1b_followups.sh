@@ -20,8 +20,8 @@ mkdir -p "$HOME" "$XDG_STATE_HOME"
 mkdir -m 700 "$ST"
 
 echo "== 1. acordar: falha ao criar arquivo/ sai com rc != 0 e nao diz 'movido'"
-printf 'fila teste\n' > "$ST/fila.md"
-: > "$ST/arquivo"   # arquivo regular no lugar da pasta arquivo/
+printf '## 2026-12-18 10:00 - sessao: alfa\n- PROJETO: %s\n- PERGUNTA: fila teste\n\n' "$SANDBOX" > "$ST/fila.md"
+: > "$ST/arquivo"   # arquivo regular no lugar da pasta arquivo/ (so e tocada quando ha item a arquivar)
 out1="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"; rc1=$?
 if [ "$rc1" -ne 0 ]; then pass "acordar com arquivo/ invalido: rc nao zero"; else fail "acordar com arquivo/ invalido: rc 0"; fi
 if printf '%s' "$out1" | grep -q "movido para"; then fail "acordar com arquivo/ invalido: diz 'movido para' falso"; else pass "acordar com arquivo/ invalido: sem 'movido para'"; fi

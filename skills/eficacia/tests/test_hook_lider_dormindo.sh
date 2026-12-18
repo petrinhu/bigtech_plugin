@@ -37,6 +37,9 @@ assert_eq "$rc" "0" "com bandeira: exit 0 (a negacao vai no JSON)"
 assert_has "$out" '"permissionDecision":"deny"' "com bandeira: nega"
 assert_has "$out" '"hookEventName":"PreToolUse"' "com bandeira: evento PreToolUse"
 assert_has "$out" "leader asleep" "com bandeira: motivo presente"
+# AP-4c: a decisao do C-level vai ao log unico do projeto (protocolo, secao 6), nunca a vigia.sh registrar.
+assert_has "$out" "decision log of the project (autopilot protocol, section 6)" "com bandeira: motivo manda a decisao ao log do projeto"
+if printf '%s' "$out" | grep -qF "registrar"; then fail "com bandeira: motivo ainda cita vigia.sh registrar"; else pass "com bandeira: motivo sem vigia.sh registrar"; fi
 if printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
   pass "saida com bandeira e JSON valido"
 else

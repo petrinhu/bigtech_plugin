@@ -11,8 +11,15 @@
 # perguntas e gravado como esta (fora do escopo de OT-B2).
 set -euo pipefail
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
-SESS_DIR="$HOME/.claude/sessions"
+# XDG_STATE_HOME: so caminho absoluto; um relativo cai no padrao com aviso (AP4B-09).
+XSH="${XDG_STATE_HOME:-}"
+case "$XSH" in
+  /*) ;;
+  "") XSH="$HOME/.local/state" ;;
+  *) printf 'eficacia: XDG_STATE_HOME nao e absoluto; uso %s/.local/state\n' "$HOME" >&2; XSH="$HOME/.local/state" ;;
+esac
+STATE_DIR="$XSH/bigtech-eficacia"
+SESS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
 
 # Le o JSON do evento uma vez (stdin).
 IN="$(cat || true)"
@@ -21,7 +28,7 @@ ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado
 
 # Portao (AP-4b): DORMINDO<TAB><raiz> so com a bandeira v2 valida, on ou yolo, dormindo e janela
 # aberta. Qualquer outro veredito, ou falha do leitor, sai calado (fail-open).
-GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+GATE="$(printf '%s' "$IN" | timeout 9 python3 -I "$ESTADO" --evento || true)"
 RAIZ=""
 if [[ "$GATE" == DORMINDO$'\t'* ]]; then RAIZ="${GATE#DORMINDO$'\t'}"; fi
 if [ -z "$RAIZ" ]; then
@@ -60,7 +67,7 @@ def lim(v):
     return " ".join(str(v).split())
 ti = data.get("tool_input") or {}
 perguntas = ti.get("questions") or []
-out = ["## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), lim(nome)), "- PROJETO: " + lim(raiz)]
+out = ["## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), lim(nome)), "- PROJETO: " + raiz]
 for q in perguntas:
     if not isinstance(q, dict):
         continue
@@ -91,5 +98,5 @@ if [ -n "$BLOCO" ]; then
   fi
 fi
 
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision in the decision log of the project (autopilot protocol, section 6); if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
 exit 0

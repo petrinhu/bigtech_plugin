@@ -27,7 +27,7 @@ export STUB_LEITOR_RAIZ="$SANDBOX/work/alfa"
 STATE="$XDG_STATE_HOME/bigtech-eficacia"
 FILA="$STATE/fila.md"
 AVISOS="$SANDBOX/avisos.txt"
-SESS="$HOME/.claude/sessions"
+SESS="$CLAUDE_CONFIG_DIR/sessions"
 mkdir -p "$SESS" "$SANDBOX/work/alfa" "$SANDBOX/cfg"
 
 # Notifier stub: appends each message to avisos.txt instead of calling the phone.

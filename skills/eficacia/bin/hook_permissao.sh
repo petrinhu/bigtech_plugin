@@ -28,15 +28,22 @@
 # curto em stderr (escreve_fila.py). O JSON deny sai igual.
 set -euo pipefail
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
-SESS_DIR="$HOME/.claude/sessions"
+# XDG_STATE_HOME: so caminho absoluto; um relativo cai no padrao com aviso (AP4B-09).
+XSH="${XDG_STATE_HOME:-}"
+case "$XSH" in
+  /*) ;;
+  "") XSH="$HOME/.local/state" ;;
+  *) printf 'eficacia: XDG_STATE_HOME nao e absoluto; uso %s/.local/state\n' "$HOME" >&2; XSH="$HOME/.local/state" ;;
+esac
+STATE_DIR="$XSH/bigtech-eficacia"
+SESS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
 IN="$(cat || true)"
 LIMPA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limpa_texto.py"
 ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado.py"
 
 # Portao (AP-4b): DORMINDO<TAB><raiz> so com a bandeira v2 valida, on ou yolo, dormindo e janela
 # aberta. Qualquer outro veredito, ou falha do leitor, sai calado (fail-open).
-GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+GATE="$(printf '%s' "$IN" | timeout 9 python3 -I "$ESTADO" --evento || true)"
 RAIZ=""
 if [[ "$GATE" == DORMINDO$'\t'* ]]; then RAIZ="${GATE#DORMINDO$'\t'}"; fi
 if [ -z "$RAIZ" ]; then
@@ -148,7 +155,7 @@ else:
     chaves = sorted(k for k in ti if isinstance(k, str) and CHAVE.match(k))
     resumo = ("chaves: " + ", ".join(chaves)) if chaves else "sem chaves"
 print("## %s - sessao: %s" % (time.strftime("%Y-%m-%d %H:%M"), nome))
-print("- PROJETO: " + lim(raiz))
+print("- PROJETO: " + raiz)
 print("- PERMISSAO: %s: %s" % (ferr, resumo))
 '
 

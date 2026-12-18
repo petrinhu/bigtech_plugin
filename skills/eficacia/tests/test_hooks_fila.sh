@@ -26,7 +26,7 @@ export AUTOPILOT_READER="$DIR/tests/stub_leitor.py" STUB_LEITOR_MODO=dormindo ST
 export AUTOPILOT_TEST=1
 
 DENY_PERM='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"leader asleep: the permission request is already in the queue: switch work"}}}'
-DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision with vigia.sh registrar; if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
+DENY_DORM='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"leader asleep: if it is a technical doubt, call the C-level of the domain through the Agent tool and record the decision in the decision log of the project (autopilot protocol, section 6); if it is a decision only the leader makes (blocked commit, permission, law, spending, irreversible, merge, tag, deploy), it is already in the queue: switch work"}}'
 # Entrada fixa do hook de permissao, usada fora de run_evt (que roda em subshell e nao exporta EVT).
 EVT_SEG='{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"/tmp"}'
 

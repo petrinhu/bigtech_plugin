@@ -8,13 +8,23 @@
 #   status                     disponibilidade e tempo em "esperando" (log das ultimas 24 h)
 #   instalar [--intervalo MIN] timer systemd --user bigtech-eficacia.timer (padrao 5 min)
 #   remover                    apaga o timer e o service
-#   entregar [--projeto <raiz>] entrega e arquiva a fila; com --projeto, so os itens daquela raiz
+#   entregar [--projeto <raiz> | --sem-projeto] entrega e arquiva a fila; com --projeto, so os itens
+#                              daquela raiz; com --sem-projeto, so os itens sem raiz (desvios da noite)
 # dormir e acordar foram removidos (AP-4): a ausencia do lider vem do autopilot (skills/autopilot).
 set -euo pipefail
 
-SESS_DIR="$HOME/.claude/sessions"
+# Pasta de configuracao do Claude: a mesma regra do leitor (CLAUDE_CONFIG_DIR, senao ~/.claude).
+CFG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+SESS_DIR="$CFG_DIR/sessions"
 PROJ_DIR="$HOME/.claude/projects"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia"
+# XDG_STATE_HOME: so caminho absoluto; um relativo cai no padrao com aviso (AP4B-09).
+XSH="${XDG_STATE_HOME:-}"
+case "$XSH" in
+  /*) ;;
+  "") XSH="$HOME/.local/state" ;;
+  *) printf 'vigia: XDG_STATE_HOME nao e absoluto; uso %s/.local/state\n' "$HOME" >&2; XSH="$HOME/.local/state" ;;
+esac
+STATE_DIR="$XSH/bigtech-eficacia"
 CONF_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="bigtech-eficacia"
@@ -27,6 +37,8 @@ ESTADO_PY="$HERE_VIGIA/estado.py"
 ESCREVE_PY="$HERE_VIGIA/escreve_fila.py"
 # Pasta fixa do timer: a copia do vigia que o systemd roda. Nao depende da versao do plugin.
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/bigtech-eficacia"
+# Copias que instalar grava na pasta fixa (e VERSAO); remover apaga exatamente estas (AP4C, simetria).
+COPIAS_TIMER=(vigia.sh limpa_texto.py escreve_fila.py estado.py autopilot_flag.py)
 
 die() { printf 'vigia: %s\n' "$1" >&2; exit "${2:-1}"; }
 
@@ -143,29 +155,29 @@ desde_visto() {
   fi
 }
 
-# vigia_alguem_dorme: status 0 when the gate reports DORMINDO for at least one live session's cwd.
-# One estado.py call for the distinct cwds (no process per session). Any doubt returns 1, which
-# means alert the phone (fail-open): no live cwd, no wrapper, no output, or an ERRO line.
-vigia_alguem_dorme() {
-  local -A vistos=()
-  local c lista="" out=""
-  for ((c = 0; c < ${#S_CWD[@]}; c++)); do
-    [ "${S_VIVO[c]}" = 1 ] && [ -n "${S_CWD[c]}" ] || continue
-    [ -n "${vistos["${S_CWD[c]}"]:-}" ] && continue
-    vistos["${S_CWD[c]}"]=1
-    lista+="${S_CWD[c]}"$'\n'
+# vigia_sono_de <cwd>...: one line per cwd, in order: S when the reader says DORMINDO for that cwd's
+# project, A otherwise (awake, reader error or no reader: the caller alerts the phone). One estado.py
+# call for all cwds; its timeout grows with the number of cwds (AP4B-13).
+vigia_sono_de() {
+  local n=$# lista="" out="" c k
+  local -a linhas=()
+  [ "$n" -gt 0 ] || return 0
+  for c in "$@"; do lista+="$c"$'\n'; done
+  if [ -f "$ESTADO_PY" ]; then
+    out="$(printf '%s' "$lista" | timeout $(( 10 + 7 * n )) python3 -I "$ESTADO_PY" --varios 2>/dev/null || true)"
+  fi
+  while IFS= read -r c; do linhas+=("$c"); done <<< "$out"
+  for ((k = 0; k < n; k++)); do
+    case "${linhas[k]:-}" in
+      DORMINDO$'\t'*) printf 'S\n' ;;
+      *) printf 'A\n' ;;
+    esac
   done
-  [ -n "$lista" ] || return 1
-  [ -f "$ESTADO_PY" ] || return 1
-  out="$(printf '%s' "$lista" | timeout 15 python3 -I "$ESTADO_PY" --varios || true)"
-  case $'\n'"$out" in
-    *$'\n'DORMINDO$'\t'*) return 0 ;;
-  esac
-  return 1
 }
 
-# vigia_enfileira_desvios <indices de D_MSG>: appends the new deviations to the machine queue as
-# items with NO "- PROJETO:" line, so only the plain entregar delivers them (AP-4b, leader decision).
+# vigia_enfileira_desvios <indices de D_MSG>: appends the given deviations to the machine queue as
+# items with NO "- PROJETO:" line, so only entregar --sem-projeto or the plain entregar delivers them.
+# Called only for deviations whose own session's project sleeps (AP4B-08).
 # Status 1 when the write is refused; the caller then alerts the phone.
 vigia_enfileira_desvios() {
   local j quando
@@ -191,7 +203,8 @@ cmd_check() {
   vigia_read
   local now=$EPOCHSECONDS esp=10 trav=15 ocio=10 shel=60 kind a b c d e f g
   local -a E_NAMES=() S_PID=() S_NAME=() S_STATUS=() S_SUA=() S_TM=() S_VIVO=() S_SMT=() S_CWD=()
-  local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=()
+  local -a R_NAME=() R_STATE=() R_DET=() D_KEY=() D_MSG=() D_CWD=()
+  local cur_cwd=""
   declare -A alive=()
 
   while IFS=$'\t' read -r kind a b c d e f g h; do
@@ -207,12 +220,12 @@ cmd_check() {
   done <<< "$PYOUT"
 
   add_row() { R_NAME+=("$1"); R_STATE+=("$2"); R_DET+=("$3"); }
-  add_des() { D_KEY+=("$1"); D_MSG+=("$2"); }
+  add_des() { D_KEY+=("$1"); D_MSG+=("$2"); D_CWD+=("$cur_cwd"); }
 
   local i n p st sua tm smt key age base lim skew ref desde
   for ((i = 0; i < ${#S_NAME[@]}; i++)); do
     [ "${S_VIVO[i]}" = 1 ] || continue
-    n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"
+    n="${S_NAME[i]}"; p="${S_PID[i]}"; st="${S_STATUS[i]}"; cur_cwd="${S_CWD[i]}"
     sua="${S_SUA[i]}"; tm="${S_TM[i]}"; smt="${S_SMT[i]}"; key="$n@$p"
     # Relogio: data mais de 60 s no futuro e descartada (vira "desconhecida") e sinalizada como RELOGIO.
     lim=$(( now + 60 )); skew=0
@@ -314,7 +327,8 @@ cmd_check() {
     fi
   done
 
-  # Morta: esperada sem nenhum processo vivo (precedencia: parada > morta).
+  # Morta: esperada sem nenhum processo vivo (precedencia: parada > morta). Sem sessao, sem cwd.
+  cur_cwd=""
   local m
   for m in "${E_NAMES[@]}"; do
     [ -n "${alive[$m]:-}" ] && continue
@@ -358,13 +372,26 @@ cmd_check() {
     printf '%s\t%s\t%s\n' "$now" "${R_NAME[i]}" "${R_STATE[i]}" >> "$STATE_DIR/log.tsv"
   done
 
-  # AP-4b: while a project sleeps, new deviations go to the queue without a project root (plain
-  # entregar only). Otherwise, or if that is not possible (reader error, refused write), alert the phone.
+  # AP4B-08: a new deviation goes to the queue (no root) only when its own session's project sleeps.
+  # Any other deviation (awake project, no session, reader error) alerts the phone, as before.
   if [ "${#NOVOS[@]}" -gt 0 ]; then
-    if vigia_alguem_dorme && vigia_enfileira_desvios "${NOVOS[@]}"; then
-      return 0
+    local -a CWD_NOVOS=() SONO=() FILA_J=() AVISA_J=()
+    local idx_c=0
+    for j in "${NOVOS[@]}"; do
+      if [ -n "${D_CWD[j]}" ]; then CWD_NOVOS+=("${D_CWD[j]}"); fi
+    done
+    if [ "${#CWD_NOVOS[@]}" -gt 0 ]; then
+      mapfile -t SONO < <(vigia_sono_de "${CWD_NOVOS[@]}")
     fi
     for j in "${NOVOS[@]}"; do
+      if [ -z "${D_CWD[j]}" ]; then AVISA_J+=("$j"); continue; fi
+      if [ "${SONO[idx_c]:-A}" = S ]; then FILA_J+=("$j"); else AVISA_J+=("$j"); fi
+      idx_c=$(( idx_c + 1 ))
+    done
+    if [ "${#FILA_J[@]}" -gt 0 ] && ! vigia_enfileira_desvios "${FILA_J[@]}"; then
+      AVISA_J+=("${FILA_J[@]}")
+    fi
+    for j in "${AVISA_J[@]}"; do
       vigia_notify "${D_MSG[j]}"
     done
   fi
@@ -521,7 +548,7 @@ cmd_instalar() {
     if [ -f "$src/../../autopilot/bin/estado.py" ]; then cp -f "$src/../../autopilot/bin/estado.py" "$DATA_DIR/"; fi
     if [ -f "$src/../../../hooks/autopilot_flag.py" ]; then cp -f "$src/../../../hooks/autopilot_flag.py" "$DATA_DIR/"; fi
   fi
-  for f in vigia.sh limpa_texto.py escreve_fila.py estado.py autopilot_flag.py; do
+  for f in "${COPIAS_TIMER[@]}"; do
     [ -f "$DATA_DIR/$f" ] && chmod 700 "$DATA_DIR/$f"
   done
   ver="$(vigia_versao_plugin)"
@@ -557,15 +584,22 @@ EOF
 }
 
 cmd_remover() {
-  local f
-  for f in "$UNIT_DIR/$UNIT.timer" "$UNIT_DIR/$UNIT.service" "$DATA_DIR/vigia.sh" "$DATA_DIR/limpa_texto.py" "$DATA_DIR/VERSAO"; do
-    [ -e "$f" ] && printf 'apagando: %s\n' "$f"
+  # Apaga exatamente as copias que instalar grava (COPIAS_TIMER e VERSAO), uma a uma, nunca por glob.
+  local a
+  local -a apagar=("${COPIAS_TIMER[@]}" VERSAO)
+  for a in "$UNIT_DIR/$UNIT.timer" "$UNIT_DIR/$UNIT.service"; do
+    [ -e "$a" ] && printf 'apagando: %s\n' "$a"
+  done
+  for a in "${apagar[@]}"; do
+    [ -e "$DATA_DIR/$a" ] && printf 'apagando: %s\n' "$DATA_DIR/$a"
   done
   if command -v systemctl >/dev/null 2>&1; then
     systemctl --user disable --now "$UNIT.timer" >/dev/null 2>&1 || true
   fi
   rm -f "$UNIT_DIR/$UNIT.timer" "$UNIT_DIR/$UNIT.service"
-  rm -f "$DATA_DIR/vigia.sh" "$DATA_DIR/limpa_texto.py" "$DATA_DIR/VERSAO"
+  for a in "${apagar[@]}"; do
+    rm -f "$DATA_DIR/$a"
+  done
   rmdir "$DATA_DIR" 2>/dev/null || true
   if command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload >/dev/null 2>&1 || true
@@ -650,7 +684,7 @@ for nome in ordem:
 # Opens with O_NOFOLLOW and O_EXCL; never writes the real fila.md (the caller swaps it in).
 PY_SEPARA='
 import os, sys
-fila, raiz, sel, rest = sys.argv[1:5]
+fila, raiz, sel, rest, modo = sys.argv[1:6]
 alvo = os.path.normpath(os.path.abspath(raiz))
 def le(caminho):
     fd = os.open(caminho, os.O_RDONLY | os.O_NOFOLLOW)
@@ -674,71 +708,126 @@ def divide(texto):
 def projeto(bloco):
     for linha in bloco.split("\n"):
         if linha.startswith("- PROJETO: "):
-            return os.path.normpath(os.path.abspath(linha[len("- PROJETO: "):].strip()))
+            return os.path.normpath(os.path.abspath(linha[len("- PROJETO: "):]))
     return None
 blocos = divide(le(fila))
-da_raiz = [b for b in blocos if projeto(b) == alvo]
-resto = [b for b in blocos if projeto(b) != alvo]
+def selecionado(bloco):
+    if modo == "sem":
+        return projeto(bloco) is None
+    return projeto(bloco) == alvo
+da_raiz = [b for b in blocos if selecionado(b)]
+resto = [b for b in blocos if not selecionado(b)]
 escreve(sel, "".join(da_raiz))
 escreve(rest, "".join(resto))
 sys.stdout.write("itens do projeto: %d; mantidos na fila: %d\n" % (len(da_raiz), len(resto)))
 '
 
-# entregar [--projeto <raiz>]: delivers and archives the queue (AP-4b).
-#   --projeto <raiz>  only the items whose "- PROJETO:" line is that root; the rest of the queue
-#                     stays in place, and items with no root wait for the plain entregar.
-#   no --projeto      delivers everything: fila.md, decisoes_clevel.md and desvios_noite.md.
+# resolve_raiz <caminho>: the main root of the project the path names (AP4B-06). realpath first; inside
+# git, the parent of the common dir when it ends in .git, so a linked worktree, a symlink or a subdirectory
+# all name the main root that the queue stores. Outside git, the realpath. GIT_* variables are removed.
+resolve_raiz() {
+  local r c
+  r="$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1")" || return 1
+  c="$(
+    while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[^=]*\)=.*/\1/p')
+    git -C "$r" rev-parse --path-format=absolute --git-common-dir 2>/dev/null </dev/null
+  )" || c=""
+  c="${c%%$'\n'*}"
+  case "$c" in /*) ;; *) c="" ;; esac
+  if [ -n "$c" ] && [ "$(basename "$c")" = ".git" ]; then r="$(dirname "$c")"; fi
+  printf '%s' "$r"
+}
+
+# entregar [--projeto <raiz> | --sem-projeto]: delivers and archives the queue (AP-4b, AP-4c).
+#   --projeto <raiz>  only the items whose "- PROJETO:" line is that project's main root (the argument
+#                     is resolved by resolve_raiz first). The rest of the queue stays in place.
+#   --sem-projeto     only the items with no "- PROJETO:" line (night deviations, legacy questions), plus
+#                     decisoes_clevel.md and desvios_noite.md, which carry no project root. Items of any
+#                     project stay in fila.md. Refused together with --projeto.
+#   no option         delivers everything: fila.md, decisoes_clevel.md and desvios_noite.md.
 # Reads and moves the queue only. Never creates or removes the autopilot flag.
 cmd_entregar() {
-  local raiz=""
+  local raiz="" sem=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --projeto)
         [ $# -ge 2 ] || die "--projeto exige a raiz do projeto" 2
         raiz="$2"; shift ;;
+      --sem-projeto) sem=1 ;;
       *) die "argumento desconhecido: $1" 2 ;;
     esac
     shift
   done
+  if [ -n "$raiz" ] && [ "$sem" = 1 ]; then
+    die "--projeto e --sem-projeto sao excludentes" 2
+  fi
+  local modo=tudo
   if [ -n "$raiz" ]; then
     [ -d "$raiz" ] || die "raiz do projeto nao e uma pasta: $raiz" 2
+    raiz="$(resolve_raiz "$raiz")" || die "raiz do projeto nao resolvida" 2
+    modo=projeto
+  elif [ "$sem" = 1 ]; then
+    modo=sem
   fi
   [ -d "$STATE_DIR" ] || { printf 'fila vazia\n'; return 0; }
-  # Secao critica (leitura e mv da fila) roda como filho do escreve_fila --com-lock: o lock e
+  # Secao critica (leitura e troca da fila) roda como filho do escreve_fila --com-lock: o lock e
   # tomado pelo helper (sem 9> no shell, que seguia symlink e truncava o alvo).
   python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py" --com-lock "$STATE_DIR/.fila.lock" -- \
     bash -c '
       umask 077
-      STATE_DIR="$1"; LIMPA="$2"; PY_AGRUPA="$3"; PY_SEPARA="$4"; RAIZ="$5"
-      f=""; dest=""; tem=0
-      mkdir -p "$STATE_DIR/arquivo" || exit 1
-      if [ -n "$RAIZ" ]; then
-        if [ ! -e "$STATE_DIR/fila.md" ]; then printf "fila vazia\n"; exit 0; fi
-        dest="$(mktemp -d "$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)-XXXXXX")" || exit 1
-        rm -f "$STATE_DIR/fila.md.tmp" || exit 1
-        python3 -I -c "$PY_SEPARA" "$STATE_DIR/fila.md" "$RAIZ" "$dest/fila.md" "$STATE_DIR/fila.md.tmp" || exit 1
-        if [ ! -s "$dest/fila.md" ]; then
-          rm -f "$STATE_DIR/fila.md.tmp" "$dest/fila.md" || exit 1
-          rmdir "$dest" || exit 1
-          printf "nenhum item deste projeto\n"
+      STATE_DIR="$1"; LIMPA="$2"; PY_AGRUPA="$3"; PY_SEPARA="$4"; RAIZ="$5"; MODO="$6"
+      f=""; dest=""; tem=0; extras=""
+      if [ "$MODO" = projeto ] || [ "$MODO" = sem ]; then
+        if [ "$MODO" = projeto ] && [ ! -e "$STATE_DIR/fila.md" ]; then printf "fila vazia\n"; exit 0; fi
+        sel="$STATE_DIR/fila.sel.tmp"; rest="$STATE_DIR/fila.md.tmp"
+        rm -f "$sel" "$rest" || exit 1
+        if [ -e "$STATE_DIR/fila.md" ]; then
+          python3 -I -c "$PY_SEPARA" "$STATE_DIR/fila.md" "$RAIZ" "$sel" "$rest" "$MODO" || { rm -f "$sel" "$rest"; exit 1; }
+        else
+          : > "$sel"; : > "$rest"
+        fi
+        if [ "$MODO" = sem ]; then extras="decisoes_clevel.md desvios_noite.md"; fi
+        [ -s "$sel" ] && tem=1
+        for f in $extras; do [ -s "$STATE_DIR/$f" ] && tem=1; done
+        if [ "$tem" = 0 ]; then
+          rm -f "$sel" "$rest" || exit 1
+          if [ "$MODO" = projeto ]; then printf "nenhum item deste projeto\n"; else printf "nenhum item sem projeto\n"; fi
           exit 0
         fi
+        # So aqui a pasta arquivo/ nasce: sem item, nada e criado (AP4B-07, mutante 7).
+        mkdir -p "$STATE_DIR/arquivo" || exit 1
+        dest="$(mktemp -d "$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)-XXXXXX")" || exit 1
+        if [ -s "$sel" ]; then mv -f "$sel" "$dest/fila.md" || exit 1; else rm -f "$sel"; fi
+        for f in $extras; do
+          if [ -e "$STATE_DIR/$f" ]; then mv -f "$STATE_DIR/$f" "$dest/$f" || exit 1; fi
+        done
         # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
         python3 -I -c "$PY_AGRUPA" "$dest" | python3 -I "$LIMPA" || true
-        if [ -s "$STATE_DIR/fila.md.tmp" ]; then
-          mv -f "$STATE_DIR/fila.md.tmp" "$STATE_DIR/fila.md" || exit 1
+        # Troca da fila: se falhar, a fila nunca foi trocada, entao volta-se o arquivado e nada se repete.
+        if [ -s "$rest" ]; then
+          if ! mv -f "$rest" "$STATE_DIR/fila.md" 2>/dev/null; then
+            rm -f "$rest" "$dest/fila.md"
+            for f in $extras; do
+              if [ -e "$dest/$f" ]; then mv -f "$dest/$f" "$STATE_DIR/$f" 2>/dev/null || true; fi
+            done
+            rmdir "$dest" 2>/dev/null || true
+            printf "eficacia: entrega recusada, fila.md nao trocada; os itens continuam na fila\n" >&2
+            exit 1
+          fi
         else
-          rm -f "$STATE_DIR/fila.md.tmp" "$STATE_DIR/fila.md" || exit 1
+          rm -f "$rest" "$STATE_DIR/fila.md" || exit 1
         fi
         printf "\nmovido para %s\n" "$dest"
         exit 0
       fi
+      # Sem opcao: entrega tudo, como antes.
       for f in fila.md decisoes_clevel.md desvios_noite.md; do
         [ -s "$STATE_DIR/$f" ] && tem=1
       done
       if [ "$tem" = 0 ]; then
         printf "fila vazia\n"
       else
+        mkdir -p "$STATE_DIR/arquivo" || exit 1
         # Saida filtrada: sem caracteres de controle (escape de terminal), so \t e \n.
         python3 -I -c "$PY_AGRUPA" "$STATE_DIR" | python3 -I "$LIMPA" || true
         dest="$(mktemp -d "$STATE_DIR/arquivo/$(date +%Y%m%d-%H%M%S)-XXXXXX")" || exit 1
@@ -747,12 +836,12 @@ cmd_entregar() {
         done
         printf "\nmovido para %s\n" "$dest"
       fi
-    ' _ "$STATE_DIR" "$LIMPA" "$PY_AGRUPA" "$PY_SEPARA" "$raiz"
+    ' _ "$STATE_DIR" "$LIMPA" "$PY_AGRUPA" "$PY_SEPARA" "$raiz" "$modo"
 }
 
 usage() {
   cat <<'EOF'
-uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | entregar [--projeto <raiz>] | registrar "<texto>"}
+uso: vigia.sh {check [--dry-run] | status | instalar [--intervalo MIN] | remover | entregar [--projeto <raiz> | --sem-projeto] | registrar "<texto>"}
 EOF
 }
 

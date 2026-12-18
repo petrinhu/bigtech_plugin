@@ -61,6 +61,37 @@ if [ ! -e "$DATA/vigia.sh" ]; then pass "remover apaga a copia"; else fail "remo
 if [ ! -e "$UNIT/bigtech-eficacia.service" ]; then pass "remover apaga o service"; else fail "service ficou"; fi
 if [ ! -e "$UNIT/bigtech-eficacia.timer" ]; then pass "remover apaga o timer"; else fail "timer ficou"; fi
 
+echo "== 7. instalar e remover simetricos: as copias que instalar cria, remover apaga (AP-4c)"
+COPIAS="vigia.sh limpa_texto.py escreve_fila.py estado.py autopilot_flag.py VERSAO"
+bash "$VIGIA" instalar --intervalo 5 >/dev/null 2>&1
+criados="$(cd "$DATA" && ls -A | sort | tr '\n' ' ')"
+esperados="$(printf '%s\n' $COPIAS | sort | tr '\n' ' ')"
+assert_eq "$criados" "$esperados" "instalar cria exatamente as copias listadas"
+# Arquivo alheio na pasta: remover apaga so as copias, nunca um glob nem a pasta com conteudo.
+printf 'do usuario\n' > "$DATA/notas-do-usuario.txt"
+out="$(bash "$VIGIA" remover 2>&1)"; rc=$?
+assert_eq "$rc" "0" "remover com arquivo alheio: rc 0"
+for f in $COPIAS; do
+  if [ ! -e "$DATA/$f" ]; then pass "remover apaga a copia $f"; else fail "remover deixou a copia $f"; fi
+done
+if [ -f "$DATA/notas-do-usuario.txt" ]; then pass "remover nao apaga arquivo alheio"; else fail "remover apagou arquivo alheio"; fi
+if [ -d "$DATA" ]; then pass "pasta com arquivo alheio fica"; else fail "pasta removida mesmo com arquivo alheio"; fi
+rm -f "$DATA/notas-do-usuario.txt"
+bash "$VIGIA" instalar --intervalo 5 >/dev/null 2>&1
+bash "$VIGIA" remover >/dev/null 2>&1
+if [ ! -e "$DATA" ]; then pass "instalar e remover sem arquivo alheio: a pasta some"; else fail "a pasta ficou depois do remover"; fi
+out="$(bash "$VIGIA" remover 2>&1)"; rc=$?
+assert_eq "$rc" "0" "remover sem nada instalado: rc 0"
+echo
+
+# Pasta fixa ja vazia: remover mostra que apagaria as copias instaladas (lista completa).
+bash "$VIGIA" instalar --intervalo 5 >/dev/null 2>&1
+out="$(bash "$VIGIA" remover 2>&1)"
+for f in $COPIAS; do
+  assert_has "$out" "$DATA/$f" "remover mostra a copia $f"
+done
+bash "$VIGIA" remover >/dev/null 2>&1
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
 echo "FALHAS: $FAILS"; exit 1

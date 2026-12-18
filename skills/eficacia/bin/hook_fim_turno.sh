@@ -10,7 +10,7 @@ IN="$(cat || true)"
 ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado.py"
 
 # Portao (AP-4b): so DORMINDO<TAB><raiz> bloqueia. Qualquer outro veredito, ou falha, sai calado.
-GATE="$(printf '%s' "$IN" | timeout 5 python3 -I "$ESTADO" --evento || true)"
+GATE="$(printf '%s' "$IN" | timeout 9 python3 -I "$ESTADO" --evento || true)"
 if [[ "$GATE" != DORMINDO$'\t'* ]]; then
   exit 0
 fi
@@ -27,5 +27,5 @@ if [ "$ATIVO" = "1" ]; then
   exit 0
 fi
 
-printf '%s\n' '{"decision":"block","reason":"leader asleep: do not stop waiting for the leader. A technical doubt goes to the C-level through the Agent tool; a decision only the leader makes goes to the queue with vigia.sh registrar or is already there. Switch work: an item with no dependency in TODO.md; if it depends on the answer and is reversible, follow the recommendation on a branch without merge; if nothing is left, you may stop."}'
+printf '%s\n' '{"decision":"block","reason":"leader asleep: do not stop waiting for the leader. A technical doubt goes to the C-level through the Agent tool; a decision only the leader makes goes to the queue or is already there; a C-level decision goes to the decision log of the project (autopilot protocol, section 6). Switch work: an item with no dependency in TODO.md; if it depends on the answer and is reversible, follow the recommendation on a branch without merge; if nothing is left, you may stop."}'
 exit 0

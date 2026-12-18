@@ -52,8 +52,8 @@ assert_has "$out" "ACORDADO" "sem bandeira: ACORDADO"
 out="$(STUB_LEITOR_MODO=ambiguo STUB_LEITOR_RAIZ=/raiz/alfa python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"
 assert_has "$out" "ACORDADO" "bandeira ambigua: ACORDADO"
 out="$(STUB_LEITOR_MODO=sem_raiz python3 -I "$ESTADO" /raiz/alfa 2>/dev/null)"
-assert_has "$out" "ACORDADO" "sem raiz de projeto: ACORDADO"
-assert_not_has "$out" "DORMINDO" "sem raiz de projeto: nunca DORMINDO"
+assert_has "$out" "ERRO" "ACTIVE com raiz nula: ERRO de schema (AP4B-02), fail-open"
+assert_not_has "$out" "DORMINDO" "ACTIVE com raiz nula: nunca DORMINDO"
 
 echo "== estado.py: falha do leitor e fail-open (ERRO, rc 0, uma linha em stderr)"
 out="$(STUB_LEITOR_MODO=erro python3 -I "$ESTADO" /raiz/alfa 2>"$SANDBOX/err_erro")"; rc=$?

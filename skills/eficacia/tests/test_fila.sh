@@ -12,6 +12,7 @@ pass() { printf '  ok  - %s\n' "$1"; }
 fail() { printf '  NOK - %s\n' "$1"; FAILS=$((FAILS+1)); }
 assert_eq() { if [ "$1" = "$2" ]; then pass "$3"; else fail "$3 (esperado='$2' obtido='$1')"; fi; }
 assert_has() { if printf '%s' "$1" | grep -qF -- "$2"; then pass "$3"; else fail "$3 (sem '$2')"; fi; }
+assert_not_has() { if printf '%s' "$1" | grep -qF -- "$2"; then fail "$3 (contem '$2')"; else pass "$3"; fi; }
 
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
@@ -37,7 +38,8 @@ export STUB_LEITOR_MODO=dormindo
 out="$(printf '%s' "$EVT" | bash "$HOOK")"; rc=$?
 assert_eq "$rc" "0" "hook com bandeira: exit 0"
 assert_has "$out" '"permissionDecision":"deny"' "hook com bandeira: nega"
-assert_has "$out" "vigia.sh registrar" "motivo cita registrar"
+assert_has "$out" "decision log of the project (autopilot protocol, section 6)" "motivo manda a decisao ao log do projeto (protocolo, secao 6)"
+assert_not_has "$out" "registrar" "motivo nao cita vigia.sh registrar (conflito com o protocolo, secao 6)"
 assert_has "$out" "already in the queue" "motivo diz que decisao do lider ja esta na fila"
 if [ -f "$FILA" ]; then pass "fila.md criada"; else fail "fila.md nao criada"; fi
 fila="$(cat "$FILA" 2>/dev/null)"
@@ -89,6 +91,8 @@ out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"cwd":"/tmp"}'
 assert_eq "$rc" "0" "Stop com bandeira: exit 0"
 assert_has "$out" '"decision":"block"' "Stop com bandeira e active false: bloqueia"
 assert_has "$out" "do not stop waiting for the leader" "Stop: motivo presente"
+assert_has "$out" "decision log of the project (autopilot protocol, section 6)" "Stop: manda a decisao ao log do projeto (protocolo, secao 6)"
+assert_not_has "$out" "registrar" "Stop: nao cita vigia.sh registrar"
 if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="block" and d["reason"]' 2>/dev/null; then
   pass "Stop: saida e JSON valido com decision e reason"
 else

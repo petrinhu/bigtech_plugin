@@ -96,10 +96,10 @@ Never edit an entry. A correction, a ratification or a revocation is a new entry
 While the flag sleeps, never stop to ask the leader and never wait for an answer.
 
 - Ask as usual, through AskUserQuestion, with the recommended option first and options that carry only `label` and `description`.
-- The eficacia hooks enforce the sleep. They read this flag and, while it sleeps and covers the session's repository, they deny AskUserQuestion and write the question, with its options, to the queue; a blocked permission prompt goes to the queue the same way; the end-of-turn hook blocks the end of a turn once, so use that turn to pick the next item. Take a denial as "queued" and switch work.
+- The eficacia hooks enforce the sleep. They read this flag through the read-only gate `skills/autopilot/bin/estado.py` (the v2 flag only; no marker file is read or written) and, while it sleeps and covers the session's repository, they deny AskUserQuestion and write the question, with its options, to the queue; a blocked permission prompt goes to the queue the same way; the end-of-turn hook blocks the end of a turn once, so use that turn to pick the next item. Take a denial as "queued" and switch work.
 - A class Q question stays queued: the session never decides it.
 - When the next slice needs a missing decision, take the three exits of the eficacia skill, in their order: see "Pre-flight, queue and keep going, summary on waking" in [its reference](../../eficacia/references/eficacia.md). One restriction applies here: the second exit, the recommended option on its own branch, is open only when that option is reversible, performs no class Q action, and the C-level of the topic chose it by the class R rite, recorded in the log as `a ratificar`.
-- After 10 hours the sleep window lapses: the flag reads as awake on, so class Q questions go to the leader again, and the queue stays pending until `--wake`, when the skill delivers this repository's items with `vigia.sh entregar --projeto <main root>`.
+- After 10 hours the sleep window lapses: the flag reads as awake on, so class Q questions go to the leader again, and the queue stays pending until `--wake`, when the skill delivers this repository's items with `vigia.sh entregar --projeto <main root>` and then the items with no repository, the night's deviations and legacy questions, with `vigia.sh entregar --sem-projeto`.
 
 ## 8. Yolo: record before each irreversible action
 
@@ -127,5 +127,22 @@ Yolo never coexists with sleep. Each irreversible action follows this order:
 - **Green gate.** The flag allows a push to the default branch, but it does not lift the green gate. Push a work branch at any time, since that is what runs CI. Push to the default branch, merge or tag only when the gate is green for the wave as a whole: the project's CI, or its selective pre-CI where there is no cloud CI. Red blocks, with no "almost green".
 - **Merge targets.** Merge only into a branch that is not the default branch; merge into the default branch only under yolo, as `merge-main`.
 - **Tags.** Name and publish them as the project's contract says. Move, re-point or delete a published tag only under yolo, where it needs `history-rewrite` besides the scope `tag`.
+
+## 10. What the eficacia gate reads from the reader
+
+The gate (`skills/autopilot/bin/estado.py`, used by the eficacia hooks and by the deviation check) runs the reader as `estado <cwd>` and reads one JSON object from its standard output. The keys and types it relies on are:
+
+| Key | Type | Use of the gate |
+|---|---|---|
+| `status` | string: `ACTIVE`, `NO_FLAG`, `NONE_VALID`, `AMBIGUOUS`, `UNSUPPORTED_PLATFORM` or `DIR_UNSAFE` | only `ACTIVE` can sleep; any other value is a schema error |
+| `arquivo` | string or null | not read by the gate |
+| `efetivo` | object or null; with `ACTIVE`, an object with `nivel` (string: `on`, `yolo` or `off`), `dormindo` (boolean), `escopos` (array) and `irreversivel` (array) | `dormindo` true and `nivel` `on` or `yolo` make the project sleep |
+| `candidatos` | array of objects with `arquivo` and `reason` | not read by the gate |
+| `project_root` | string (a canonical path, flag contract 4.1) or null outside a project | with `ACTIVE` it must be a canonical string; it is the queue's `- PROJETO:` value |
+| `slug` | string or null | not read by the gate |
+
+The gate answers DORMINDO only for `ACTIVE`, `efetivo.dormindo` true, `nivel` `on` or `yolo`, and a canonical `project_root`. Any output outside this schema (a missing or renamed key, a wrong type, a status outside the six values, a root with a control character or a `.` or `..` component) is answered ERRO: one line is logged on stderr and the hooks do nothing new (fail-open). A working directory that is not absolute is also ERRO. The conformance test `skills/eficacia/tests/test_conformidade_leitor.sh` runs the real reader on an `ACTIVE`, sleeping fixture and checks this table.
+
+**Residual risk accepted by the leader (18/12/2026).** The test seam `AUTOPILOT_READER` is honoured only when `AUTOPILOT_TEST=1` is set too, so a normal run ignores it. We did not verify whether the `env` block of a project's `.claude/settings.json` reaches the hook subprocesses; if it does, a repository could in theory point the gate at its own script. The leader chose to keep the seam as it is and to record this risk.
 
 The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.

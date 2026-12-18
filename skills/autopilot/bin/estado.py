@@ -30,13 +30,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
-READER_TIMEOUT_S = 3
+# Contract 2.2 gives git up to 5 s; the reader's own budget must cover that plus the Python start.
+# The hooks' timeout (9 s) covers this gate plus the reader.
+READER_TIMEOUT_S = 6
 READER_ENV = "AUTOPILOT_READER"
 TEST_ENV = "AUTOPILOT_TEST"
 NIVEIS_DORMINDO = ("on", "yolo")
+NIVEIS_VALIDOS = ("on", "yolo", "off")
+STATUS_VALIDOS = ("ACTIVE", "NO_FLAG", "NONE_VALID", "AMBIGUOUS", "UNSUPPORTED_PLATFORM", "DIR_UNSAFE")
+CANONICO = re.compile(r"(/[^/\x00-\x1f\x7f]+)+")
 LOG_PREFIX = "eficacia: leitor de autopilot falhou"
 
 
@@ -54,31 +60,46 @@ def reader_path() -> str:
 
 
 def usable_root(raiz: object) -> bool:
-    if not isinstance(raiz, str) or not raiz:
+    """Contract 4.1: a canonical path, no control character, no "." or ".." component."""
+    if not isinstance(raiz, str) or CANONICO.fullmatch(raiz) is None:
         return False
-    return not any(ch in raiz for ch in ("\t", "\n", "\r"))
+    return not any(parte in (".", "..") for parte in raiz.split("/"))
 
 
 def classify(saida: dict) -> tuple[str, str]:
-    """Maps the reader's documented keys to a verdict (contract section 8, sleeping rule)."""
-    if saida.get("status") != "ACTIVE":
+    """Maps the reader's documented output to a verdict (protocolo.md section 10, sleeping rule).
+
+    Any output off that schema is ERRO: logged, and still fail-open for the hooks (AP4B-02).
+    """
+    status = saida.get("status")
+    if status not in STATUS_VALIDOS:
+        return ("ERRO", "SCHEMA_STATUS")
+    if "project_root" not in saida or not (saida["project_root"] is None or isinstance(saida["project_root"], str)):
+        return ("ERRO", "SCHEMA_PROJECT_ROOT")
+    if status != "ACTIVE":
         return ("ACORDADO", "SEM_BANDEIRA_VALIDA")
     efetivo = saida.get("efetivo")
     if not isinstance(efetivo, dict):
-        return ("ACORDADO", "SEM_EFETIVO")
-    if efetivo.get("dormindo") is not True:
+        return ("ERRO", "SCHEMA_EFETIVO")
+    nivel = efetivo.get("nivel")
+    dormindo = efetivo.get("dormindo")
+    if nivel not in NIVEIS_VALIDOS or not isinstance(dormindo, bool):
+        return ("ERRO", "SCHEMA_EFETIVO")
+    if dormindo is not True:
         return ("ACORDADO", "NAO_DORMINDO_OU_JANELA_VENCIDA")
-    if efetivo.get("nivel") not in NIVEIS_DORMINDO:
+    if nivel not in NIVEIS_DORMINDO:
         return ("ACORDADO", "NIVEL_SEM_DORMIR")
-    raiz = saida.get("project_root")
+    raiz = saida["project_root"]
     if raiz is None:
-        return ("ACORDADO", "SEM_RAIZ_DE_PROJETO")
+        return ("ERRO", "SCHEMA_PROJECT_ROOT")
     if not usable_root(raiz):
         return ("ERRO", "RAIZ_INVALIDA")
     return ("DORMINDO", raiz)
 
 
 def consulta(cwd: str) -> tuple[str, str]:
+    if not os.path.isabs(cwd):
+        return ("ERRO", "CWD_NAO_ABSOLUTO")
     try:
         proc = subprocess.run(
             [sys.executable, "-I", reader_path(), "estado", cwd],
@@ -124,9 +145,9 @@ def decide_varios() -> list[tuple[str, str]]:
     """One verdict per non-empty cwd line on stdin. A failure of one cwd does not hide the others."""
     veredictos = []
     for linha in sys.stdin.read().split("\n"):
-        cwd = linha.strip()
-        if cwd:
-            veredictos.append(consulta(cwd))
+        # Only the line feed separates cwds: a trailing space is part of the path (AP4B-11).
+        if linha:
+            veredictos.append(consulta(linha))
     return veredictos
 
 
