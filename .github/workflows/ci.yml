@@ -198,6 +198,22 @@ jobs:
         if: runner.os == 'Linux'
         run: bash skills/watchcode/tests/test_watchcode.sh
 
+      # Suites shell da skill eficacia (fila, vigia, hooks, autopilot gate). Linux only:
+      # dependem de bash/flock/jq do host POSIX; o job Windows nao roda estes arquivos.
+      # Os testes Python do autopilot (hooks/tests/test_autopilot_*) ja rodam no
+      # passo pytest do Windows e no preci.sh do Linux, sem duplicar aqui.
+      - name: suites shell eficacia (Linux only)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -u
+          falhou=0
+          for suite in skills/eficacia/tests/test_*.sh; do
+            echo "== $suite"
+            bash "$suite" || { echo "FALHOU: $suite" >&2; falhou=1; }
+          done
+          exit "$falhou"
+
   # ---------------------------------------------------------------------
   # Containers: Debian 12, Fedora 41, Arch (sobre ubuntu-latest), so na tag.
   # Digests e padrao install reutilizados do tab_pendencias CI-2.

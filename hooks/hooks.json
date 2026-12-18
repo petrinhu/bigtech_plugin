@@ -51,6 +51,12 @@
             "command": "python3",
             "args": ["${CLAUDE_PLUGIN_ROOT}/skills/tab_pendencias/tools/hooks/tab_pendencias_reminder.py"],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_cmd.py"],
+            "timeout": 10
           }
         ]
       }
@@ -101,6 +107,16 @@
           }
         ],
         "matcher": "AskUserQuestion"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guarda.py"],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

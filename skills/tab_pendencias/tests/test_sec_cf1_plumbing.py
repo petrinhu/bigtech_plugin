@@ -628,6 +628,21 @@ _T_AF_MOD = ("bandeira v2 do autopilot: subprocess so para git rev-parse "
 _T_AF_TESTE = ("teste da bandeira v2: repo git de fixture temporaria ou CLI "
                "estado por argv fixo; nunca roda sobre repo do usuario")
 _AUDITADOS["hooks/autopilot_flag.py"] = _T_AF_MOD
+# Leitor de estado do autopilot (AP-3b/AP-6): sobe o proprio leitor com sys.executable,
+# argv literal em lista (`-I`, caminho do leitor, verbo fixo e o cwd), sem shell, com
+# timeout. stdin NAO e fechado: herda o do host, e o leitor nao le stdin. O cwd vem do
+# host, nunca de texto do modelo sem validacao no proprio leitor.
+_AUDITADOS["skills/autopilot/bin/estado.py"] = (
+    "leitor de estado do autopilot: argv literal em lista (sys.executable -I leitor "
+    "verbo cwd), sem shell, timeout; stdin herdado (nao fechado) e nao lido pelo leitor")
+# Helper de teste do hook do autopilot: argv literal, sem shell, timeout 60 s, stdin
+# recebe so o payload fixo do teste (nao e dado externo); o pty existe para dar um
+# terminal de controle ao processo do hook (ORIGEM_NAO_HUMANA, sessao interativa) e e
+# fechado no finally. Nao roda sobre o repo do usuario: so fixture temporaria.
+_AUDITADOS["hooks/tests/autopilot_cmd_helpers.py"] = (
+    "helper de teste: argv literal em lista (sys.executable -I hook), sem shell, timeout 60 s, "
+    "stdin so com payload fixo do teste; pty so para dar terminal de controle ao hook, "
+    "fechado no finally; roda so em fixture temporaria")
 for _nome in (
     "hooks/tests/test_autopilot_flag_fixtures.py",
     "hooks/tests/test_autopilot_flag_maquina.py",

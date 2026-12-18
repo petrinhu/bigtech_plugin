@@ -21,8 +21,8 @@ antes de rodar a suíte de testes deles.
 
 ## Superfície do plugin
 
-O arquivo `hooks/hooks.json` registra **12 entradas** de hook, que usam **10
-scripts** distintos: 7 em Python e 3 em bash, da skill `eficacia`. Os hooks são
+O arquivo `hooks/hooks.json` registra **14 entradas** de hook, que usam **12
+scripts** distintos: 9 em Python e 3 em bash, da skill `eficacia`. Os hooks são
 executados localmente, com o seu usuário.
 
 | Script | Evento | O que faz |
@@ -44,7 +44,7 @@ em PostToolUse.
 
 ### Os hooks não usam a rede
 
-Nenhum dos 10 scripts abre conexão de rede, faz telemetria ou envia dados para
+Nenhum dos 12 scripts abre conexão de rede, faz telemetria ou envia dados para
 fora da máquina. A única exceção é o próprio comando de teste do projeto,
 executado pelo `tdd_runner`, que pode fazer o que o projeto já faz quando você
 roda a suíte à mão. Os caminhos de rede das skills estão em "Rede fora dos

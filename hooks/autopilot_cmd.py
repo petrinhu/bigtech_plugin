@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Hook UserPromptSubmit do autopilot (flag-v2 11.1 e 11.2).
+
+Faz duas coisas a cada prompt:
+1. Se o prompt bruto e um comando /autopilot valido (autopilot_origem), chama o
+   unico escritor (autopilot_flag.aplicar_ordem) com o registro de origem do
+   contrato e nota o desfecho: aplicada, sem mudanca, recusada ou falhou.
+2. Com uma bandeira valida ativa, mostra o banner em TODO prompt.
+
+Sem bandeira, plugin desabilitado, configuracao ilegivel ou plataforma sem
+suporte: silencio e saida 0. Nunca bloqueia um prompt comum e nunca imprime
+traceback no contexto. Saida: JSON com hookSpecificOutput.additionalContext.
+
+Executado com `python3 -I`: o -I tira o diretorio do script do sys.path, entao
+o hook o insere explicitamente, e nunca importa modulo do cwd.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import sys
+from typing import Any
+
+HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
+if HOOKS_DIR not in sys.path:
+    sys.path.insert(0, HOOKS_DIR)
+
+import autopilot_origem as origem
+
+try:
+    import autopilot_flag as flag
+    _FLAG_OK = True
+except Exception:  # modulo ausente ou quebrado: o hook fica silencioso
+    flag = None  # type: ignore[assignment]
+    _FLAG_OK = False
+
+PLUGIN_ID = "bigtech@petrinhu"
+PLATAFORMAS_SUPORTADAS = ("linux", "darwin")
+LIMITE_ENTRADA = 1 << 20
+PROTOCOLO_REL = os.path.join("skills", "autopilot", "references", "protocolo.md")
+
+
+def plataforma_suportada(plataforma: str | None = None) -> bool:
+    return (plataforma or sys.platform) in PLATAFORMAS_SUPORTADAS
+
+
+def plugin_ligado(config_dir: str) -> bool:
+    """Settings do usuario com o plugin habilitado? Ausente ou ilegivel: nao."""
+    try:
+        with open(os.path.join(config_dir, "settings.json"), encoding="utf-8") as fh:
+            dados: Any = json.load(fh)
+        habilitados = dados.get("enabledPlugins") if isinstance(dados, dict) else None
+        return isinstance(habilitados, dict) and habilitados.get(PLUGIN_ID) is True
+    except (OSError, ValueError):
+        return False
+
+
+def _terminal_disponivel() -> bool:
+    """Ha terminal de controle para este processo? Sem ele, a sessao nao e um humano na tela."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDONLY | getattr(os, "O_NOCTTY", 0))
+    except OSError:
+        return False
+    os.close(fd)
+    return True
+
+
+def claude_nao_interativo(pid: int, proc_root: str = "/proc", limite: int = 32) -> bool:
+    """Algum ancestral e `claude` com -p, --print ou --output-format? (so Linux; sem /proc: nao)."""
+    atual = pid
+    visitados: set[int] = set()
+    for _ in range(limite):
+        if atual <= 1 or atual in visitados:
+            return False
+        visitados.add(atual)
+        try:
+            with open(os.path.join(proc_root, str(atual), "status"), encoding="utf-8") as fh:
+                ppid = next(int(linha.split()[1]) for linha in fh if linha.startswith("PPid:"))
+            with open(os.path.join(proc_root, str(atual), "cmdline"), "rb") as fh:
+                argv = [a.decode("utf-8", "replace") for a in fh.read(65536).split(b"\0") if a]
+        except (OSError, StopIteration, ValueError, IndexError):
+            return False
+        if argv and os.path.basename(argv[0]) in ("claude", "claude-code") and any(
+                a in ("-p", "--print") or a.startswith("--output-format") for a in argv[1:]):
+            return True
+        atual = ppid
+    return False
+
+
+def sessao_nao_humana() -> bool:
+    """DEFESA EM PROFUNDIDADE, NAO PROVA: sem terminal ou com claude -p no ancestral."""
+    return (not _terminal_disponivel()) or claude_nao_interativo(os.getppid())
+
+
+def _config_dir(config_dir: str | None) -> str:
+    return config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
+        os.path.expanduser("~"), ".claude")
+
+
+def _plugin_root(plugin_root: str | None) -> str:
+    return plugin_root or os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(HOOKS_DIR)
+
+
+def _hora(epoch: int) -> str:
+    return datetime.datetime.fromtimestamp(epoch).strftime("%H:%M")
+
+
+def _le_registro_ativo(config_dir: str, nome: str) -> dict[str, Any] | None:
+    """Le a bandeira que o leitor ja validou. So para mostrar tempos no banner."""
+    caminho = os.path.join(flag.diretorio_bandeiras(config_dir), nome)
+    try:
+        fd = os.open(caminho, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as fh:
+            dados = json.loads(fh.read(flag.LIMITE_BYTES + 1).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+def _banner(selecao, config_dir: str, agora: int) -> str:
+    registro = _le_registro_ativo(config_dir, selecao.nome_ativo or "") or {}
+    ligado = registro.get("ligado_em_epoch")
+    if isinstance(ligado, int) and ligado > 0:
+        horas = max(0, agora - ligado) // 3600
+        idade = f"há {horas}h" if horas >= 1 else "há menos de 1h"
+    else:
+        idade = "há tempo desconhecido"
+    partes = [f"Autopilot ligado {idade}", f"nível {selecao.efetivo.nivel}"]
+    if selecao.efetivo.dormindo:
+        fim = registro.get("sleep_expira_epoch")
+        partes.append("dormindo" + (f" até {_hora(fim)}" if isinstance(fim, int) else ""))
+    if selecao.efetivo.nivel == "yolo":
+        fim = registro.get("yolo_expira_epoch")
+        partes.append("yolo" + (f" até {_hora(fim)}" if isinstance(fim, int) else ""))
+    caminho = os.path.join(os.path.dirname(HOOKS_DIR), PROTOCOLO_REL)
+    return ". ".join(partes) + f". Regras: {caminho}"
+
+
+def _estado(cwd: str, config_dir: str, agora: int) -> tuple[str | None, bool]:
+    """(banner ou None, ativa?). Nunca levanta excecao para o chamador."""
+    selecao = flag.avaliar_projeto(cwd, config_dir=config_dir, agora=agora)
+    if selecao.status != "ACTIVE" or selecao.efetivo is None:
+        return None, False
+    return _banner(selecao, config_dir, agora), True
+
+
+def _junta(linhas: list[str], banner: str | None) -> str:
+    texto = "\n".join(linha for linha in linhas if linha)
+    return f"{texto}\n{banner}" if banner else texto
+
+
+def _rotulo_status(banner: str | None) -> str:
+    return banner if banner else "Autopilot desligado neste repositório."
+
+
+def _nota_desfecho(acao: str, motivo: str) -> str:
+    if acao == "GRAVADO":
+        return "Resultado: aplicada."
+    if acao == "SEM_ESCRITA":
+        return "Resultado: sem mudança."
+    if acao == "RECUSADO":
+        return f"Resultado: recusada ({motivo}). Nada foi gravado."
+    return f"Resultado: falhou ({motivo}). Nada foi confirmado no disco."
+
+
+def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None,
+             plugin_root: str | None = None, plataforma: str | None = None,
+             config_dir: str | None = None, state_home: str | None = None) -> str | None:
+    """Texto do contexto para este prompt, ou None (silencio)."""
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return None
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        cwd = os.getcwd()
+    cfg = _config_dir(config_dir)
+    if not _FLAG_OK or not plugin_ligado(cfg):
+        return None
+    relogio = int(datetime.datetime.now().timestamp()) if agora is None else agora
+    res = origem.interpreta(prompt)
+    if res is None:
+        if not plataforma_suportada(plataforma):
+            return None
+        banner, _ativa = _estado(cwd, cfg, relogio)
+        return banner
+    ordem_texto = origem.sem_envelope(prompt)
+    if not plataforma_suportada(plataforma):
+        aviso = f"Ordem: {ordem_texto}. Autopilot não suportado nesta plataforma; nada foi gravado."
+        return _junta([aviso], None)
+    if isinstance(res, origem.Recusa):
+        banner, _ativa = _estado(cwd, cfg, relogio)
+        linha = (f"Ordem: {ordem_texto}. Recusada ({res.codigo}): {res.motivo}. "
+                 "Nada foi gravado.")
+        return _junta([linha], banner)
+    if res.sem_argumento or res.acoes == frozenset({"status"}):
+        banner, _ativa = _estado(cwd, cfg, relogio)
+        return _junta([f"Ordem: {res.ordem_verbatim}. Somente leitura."], _rotulo_status(banner))
+    escrever = escritor if escritor is not None else flag.aplicar_ordem
+    try:
+        resultado = escrever(cwd, prompt, prompt_id=str(payload.get("prompt_id") or ""),
+                             session_id=str(payload.get("session_id") or ""),
+                             plugin_root=_plugin_root(plugin_root),
+                             sessao_interativa=not sessao_nao_humana(), config_dir=cfg,
+                             state_home=state_home, agora=relogio)
+        acao = str(resultado.acao)
+        motivo = str(resultado.motivo or "")
+    except Exception as erro:  # o hook nunca quebra; o tipo do erro basta para o diagnostico
+        acao, motivo = "FALHOU", f"erro interno {type(erro).__name__}"
+    banner, _ativa = _estado(cwd, cfg, relogio)
+    return _junta([f"Ordem: {res.ordem_verbatim}. {_nota_desfecho(acao, motivo)}"], banner)
+
+
+def _le_entrada() -> str:
+    return sys.stdin.read(LIMITE_ENTRADA + 1)
+
+
+def main() -> int:
+    try:
+        bruto = _le_entrada()
+        if len(bruto) > LIMITE_ENTRADA:
+            return 0
+        payload = json.loads(bruto)
+        if not isinstance(payload, dict):
+            return 0
+        nota = processa(payload)
+    except Exception as erro:  # saida 0 sempre; nada de traceback no contexto
+        sys.stderr.write(f"autopilot_cmd: erro interno {type(erro).__name__}\n")
+        return 0
+    if nota:
+        saida = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                        "additionalContext": nota}}
+        sys.stdout.write(json.dumps(saida, ensure_ascii=True) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

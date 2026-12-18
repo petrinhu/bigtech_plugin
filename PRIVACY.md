@@ -16,8 +16,8 @@ run locally and open no network connection themselves.**
 ### What the plugin is
 
 `bigtech` is a local plugin for Claude Code, made up of Markdown files (agents,
-skills, and documentation), ten hook scripts (seven in Python and three in bash
-from the `eficacia` skill, registered twelve times in `hooks/hooks.json`), and
+skills, and documentation), twelve hook scripts (nine in Python and three in bash
+from the `eficacia` skill, registered fourteen times in `hooks/hooks.json`), and
 the scripts of a few skills. Skill scripts run when you invoke the skill, with
 one exception: once you install it, the timer of the `eficacia` skill runs its
 watcher on its own every few minutes. It has no server and no backend operated
@@ -236,8 +236,8 @@ hooks rodam localmente e não abrem conexão de rede por conta própria.**
 ### O que é o plugin
 
 O `bigtech` é um plugin local do Claude Code, composto por arquivos Markdown
-(agents, skills e documentação), dez scripts de hook (sete em Python e três em
-bash da skill `eficacia`, registrados doze vezes em `hooks/hooks.json`) e os
+(agents, skills e documentação), doze scripts de hook (nove em Python e três em
+bash da skill `eficacia`, registrados quatorze vezes em `hooks/hooks.json`) e os
 scripts de algumas skills. Os scripts de skill rodam quando você invoca a
 skill, com uma exceção: depois que você o instala, o timer da skill `eficacia`
 roda o vigia dela sozinho, a cada poucos minutos. Ele não tem servidor nem
