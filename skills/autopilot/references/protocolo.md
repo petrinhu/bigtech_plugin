@@ -1,0 +1,126 @@
+# Autopilot protocol
+
+> Reference of `/bigtech:autopilot` ([SKILL.md](../SKILL.md)). Audience: the main thread and the agents of a session in a repository covered by the autopilot flag. It stands alone: the banner that the plugin's prompt hook adds to the context at every prompt of the leader names this file, so a session applies it without loading the skill. Reviewed on 18/12/2026.
+
+## 1. Read the level first
+
+Take the effective level from the hook's note or banner, and confirm it with the plugin's status reader, the only flag command an agent may run, exactly as written, with no prefix, no extra argument and nothing chained to it:
+
+```bash
+python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
+```
+
+`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this repository, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue, shared by every project on the machine (section 7), and `decisoes`, this repository's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
+
+| Level | Lasts | A class Q question goes to |
+|---|---|---|
+| on | until `--off` | the leader, through AskUserQuestion |
+| on, sleeping | 10 h; then it reads as on, and the queue waits for `--wake` | the queue (section 7) |
+| yolo | 8 h; then it reads as on | the leader, for what the eight classes do not cover |
+
+Without an active flag none of this applies, and the session follows the user's normal rules.
+
+## 2. What the flag allows
+
+Every level grants the scopes in `efetivo.escopos`, by default all four:
+
+- **push**: publishing commits to any branch, the default branch included, without discarding remote history: no forced push, no ref deletion, no mirror, no prune;
+- **merge**: merging into a branch that is not the default branch;
+- **tag**: creating and publishing a tag or a release, never moving, replacing or deleting one;
+- **clean**: deleting regenerable build or temporary directories, only through the leader's cleanup utility and its allowlist.
+
+For its 8 hours, **yolo** adds all eight irreversible classes: `force-push`, `history-rewrite`, `data-delete`, `deploy-irreversible`, `legal`, `secret-key`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them. **No level** grants spending money or paid credit, or a dangerous command: whatever the permission system treats as dangerous (the deny rules of the user's settings and, in auto mode, its soft-deny defaults), and anything that endangers the machine, its data or third parties.
+
+The default branch is the one the remote's `HEAD` names. When that is unknown, `main` and `master` count as default, and so does any target you cannot classify.
+
+## 3. Two decision classes
+
+| Class | Covers | Who decides |
+|---|---|---|
+| **R** | a reversible choice inside the requested scope | the C-level of the topic (section 4), after research (section 5), recorded live (section 6), with no question to the leader |
+| **Q** | everything else, in particular: an irreversible action, spending, a legal act, a change to the user's rules or laws, use of a dedicated GPU the user reserves, an install, a merge into the default branch outside yolo | the leader: through AskUserQuestion when present, through the queue when asleep |
+
+**Under yolo**, an action in one of the eight irreversible classes leaves Q. The C-level of the topic decides and executes it, with no question to the leader, by the same rite as class R: research (section 5), the most complete option within the requested scope, and the decision recorded with its sources and its rollback plan before acting (section 8). A change to the user's rules or laws and the dedicated GPU stay with the leader at every level, and spending never happens. When the class is in doubt, it is Q.
+
+## 4. Route by topic
+
+Cósimo (`bigtech:cosimo-chief-of-staff`) routes, with this map:
+
+| Topic | C-level |
+|---|---|
+| technical | Caetano, CTO (`bigtech:caetano-cto`) |
+| product | Capitolino, CPO (`bigtech:capitolino-cpo`) |
+| security | Narciso, CISO (`bigtech:narciso-ciso`) |
+| legal | Cláudio, CLO (`bigtech:claudio-clo`) |
+| cost | Confúcio, CFO (`bigtech:confucio-cfo`) |
+
+When the topic fits one row, dispatch that C-level; when it fits none or several, dispatch Cósimo to route it. Give each C-level the model and effort the user has set for C-levels in this session, if any; otherwise the agent's default. For class R, the C-level decides and writes the work order without editing any file, and the main thread records the decision and hands the work to a specialist agent. Under yolo, for the eight classes, the C-level also executes, in the order of section 8.
+
+## 5. Research before deciding
+
+Before each class R decision, and under yolo before each irreversible one, the C-level researches on the web and cites what it read:
+
+1. how two or three mature frameworks or projects solve the same problem;
+2. what the community asks for, in issues, discussions and forums;
+3. the official documentation of each tool involved.
+
+Write generic queries only: never a project name, a path, a person's name, an internal ID or private data. Conclude for the **most complete option within the requested scope**, not the easiest one. Never widen the scope to reach a better option: what lies outside the order is class Q.
+
+## 6. Record every decision live
+
+The decision log is the project's single append-only file, named by the flag's `decisoes`: the project's existing decision log or, when it has none, `docs/decisoes_autopilot.md` at the main root (section 2.4 of [the contract](flag-v2.md) gives the rule). The first entry creates the file. A session in a linked worktree records in the main worktree's log, at that same path.
+
+Append each entry at the end, right after the C-level answers and before acting on it, never at the end of the session, because a decision that is not on disk is lost when the session dies. Append with the shell's `>>`, for example `cat >> "<decisoes>" <<'EOF'`, after checking with `test ! -L "<decisoes>"` that the path is not a symbolic link, and create its folder first when it is missing. Never use a tool that rewrites the whole file, never truncate it, and never write through a symbolic link: when the path is a link, stop and tell the leader. Take the real local date and time from the clock (`date '+%Y-%m-%d %H:%M %z'`), never from memory. Keep the log's own layout when it has one; every entry carries these fields:
+
+```markdown
+### 2026-12-18 14:32 -0300 | <short title> | a ratificar
+- Pergunta: <the question that would have gone to the leader>
+- Opções: (1) <...> (2) <...> (3) <...>
+- Escolha: <the chosen option>
+- Por quê: <one or two sentences>
+- Porta: mão única | mão dupla
+- Custo de reverter: <what undoing it takes>
+- Decidiu: <C-level agent>
+- Fontes: <URL>, <URL>
+```
+
+Never edit an entry. A correction, a ratification or a revocation is a new entry that names the heading of the original. At `--wake`, the leader sees the entries still marked `a ratificar`. Record every decision only in the log named by `decisoes`: when a hook or another skill names a different file for C-level decisions, do not write there, and tell the leader about the conflict once.
+
+## 7. Leader asleep: queue and keep going
+
+While the flag sleeps, never stop to ask the leader and never wait for an answer.
+
+- Ask as usual, through AskUserQuestion, with the recommended option first and options that carry only `label` and `description`.
+- The eficacia hooks enforce the sleep. They read this flag and, while it sleeps and covers the session's repository, they deny AskUserQuestion and write the question, with its options, to the queue; a blocked permission prompt goes to the queue the same way; the end-of-turn hook blocks the end of a turn once, so use that turn to pick the next item. Take a denial as "queued" and switch work. Until those hooks are rewired to read this flag, they still look for their old sleep marker instead, and they deny only where that marker exists.
+- A class Q question stays queued: the session never decides it.
+- When the next slice needs a missing decision, take the three exits of the eficacia skill, in their order: see "Pre-flight, queue and keep going, summary on waking" in [its reference](../../eficacia/references/eficacia.md). One restriction applies here: the second exit, the recommended option on its own branch, is open only when that option is reversible, performs no class Q action, and the C-level of the topic chose it by the class R rite, recorded in the log as `a ratificar`.
+- After 10 hours the sleep window lapses: the flag reads as awake on, so class Q questions go to the leader again, and the queue stays pending until `--wake`.
+
+## 8. Yolo: record before each irreversible action
+
+Yolo never coexists with sleep. Each irreversible action follows this order:
+
+1. The C-level returns its decision with the three extra fields below.
+2. The main thread appends the entry to the log (section 6).
+3. The main thread dispatches the C-level to execute the action.
+4. Before acting, the executor confirms that the entry is in the file.
+5. After the action, the outcome is appended as a new entry that names the decision.
+
+```markdown
+- Classe: <one of the eight>
+- Ação exata: <command or step>
+- Plano de reversão: <how to undo it; if it cannot be undone, what is lost and which backup exists>
+```
+
+- An irreversible deploy (login, permission, token, secret, data deletion, database schema, key rotation) still goes through all seven phases of the [deploy checklist](../../../docs/house/DEPLOY_CHECKLIST.md). Any `[FALHOU]` or `[BLOQUEADO]` aborts it.
+- A deny rule is final at every level: report the denial and drop that action. Never reach it another way, with another tool, a script, a wrapper or a subagent.
+- Spending and dangerous commands stay forbidden. When the 8 hours end, irreversible actions return to class Q.
+
+## 9. Publishing
+
+- **Valve.** Start each publishing command (push, merge, tag, release) with the literal `CLAUDE_PUBLISH_OK=1`, for example `CLAUDE_PUBLISH_OK=1 git push origin <branch>`. Write it as is, never assembled from variables: the leader's gates require it on top of the flag.
+- **Green gate.** The flag allows a push to the default branch, but it does not lift the green gate. Push a work branch at any time, since that is what runs CI. Push to the default branch, merge or tag only when the gate is green for the wave as a whole: the project's CI, or its selective pre-CI where there is no cloud CI. Red blocks, with no "almost green".
+- **Merge targets.** Merge only into a branch that is not the default branch; merge into the default branch only under yolo, as `merge-main`.
+- **Tags.** Name and publish them as the project's contract says. Never move, replace or delete an existing tag outside yolo: re-pointing a published tag is `history-rewrite`, and deleting one from the remote is `force-push`.
+
+The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's.

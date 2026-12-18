@@ -128,7 +128,7 @@ def test_toda_skill_traz_frase_de_precedencia():
     ]
 
     # assert
-    assert len(skills) == 15, f"esperava 15 skills, achei {len(skills)}"
+    assert len(skills) == 16, f"esperava 16 skills, achei {len(skills)}"
     assert sem_frase == []
 
 
