@@ -2,14 +2,14 @@
 
 ```text
 CONTRACT-ID: bigtech-autopilot-flag
-CONTRACT-REVISION: 3
+CONTRACT-REVISION: 4
 FLAG-VERSION: 2
 FIXTURES-DIR: skills/autopilot/tests/fixtures/flags
 FIXTURES-COUNT: 117
 FIXTURES-SHA256: 362cbb61a87caf4dc84a810b7b28cf04c5cf2584b4ae6858f809d3f4afb818b2
 ```
 
-- **Status:** proposed, revision 3, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
+- **Status:** proposed, revision 4, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
 - **Keywords:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY as in RFC 2119.
 - **Header:** the conformance test parses the six `KEY: value` lines above (section 13). Each one sits alone on its line.
 
@@ -316,15 +316,28 @@ No flag can grant a never class, so these are not valid members of `irreversivel
 | Kill by pattern | `pkill` with `-f` or `--full`. |
 | Power | `shutdown`, `reboot`, `poweroff`, `halt`, as commands or as `systemctl` verbs. |
 | System directories | Any write under `/etc` or `/boot`: redirection, `tee`, `cp`, `mv`, `install`, `ln`, `rm`, `chmod`, `chown`, `sed -i`, or an editor. |
-| Privilege | Any `sudo`. |
+| Privilege | Any `sudo`, `su`, `doas`, `pkexec` or `run0`, as a command or after a wrapper. |
 | Block device | `dd` with an `of=` under `/dev/`. |
 | File systems | `mkfs` and every `mkfs.*`, and `wipefs`. |
 
 A reader matches these forms on every simple command of a shell input. It splits the input on `;`, `&&`, `||`, `|`, `&` and line breaks, strips the wrappers `env`, `command`, `exec`, `nohup`, `nice`, `time` and `timeout <n>`, and looks inside a literal `sh -c` or `bash -c` string.
 
-**`spend`** is any tool call that can consume money or paid credit. Every tool is presumed billable unless it is on this closed free list:
+**`spend`** is any tool call that can consume money or paid credit, or that writes through an MCP server. Every tool is presumed to be `spend` unless it is on this closed free list (leader decision of 18/12/2026):
 - the built-in tools of Claude Code, whose names have no `mcp__` prefix;
-- MCP tools listed here by exact name. Revision 3 lists none, pending the leader (section 15, point 6).
+- the MCP tools of the table below, matched by their exact full name, prefix included.
+
+| Server prefix | Free tools (read-only or free search) |
+|---|---|
+| `mcp__github__` | `actions_get`, `actions_list`, `get_code_scanning_alert`, `get_commit`, `get_dependabot_alert`, `get_discussion`, `get_discussion_comments`, `get_file_contents`, `get_gist`, `get_global_security_advisory`, `get_job_logs`, `get_label`, `get_latest_release`, `get_me`, `get_notification_details`, `get_release_by_tag`, `get_repository_tree`, `get_secret_scanning_alert`, `get_tag`, `get_team_members`, `get_teams`, `issue_read`, `list_branches`, `list_code_scanning_alerts`, `list_commits`, `list_dependabot_alerts`, `list_discussion_categories`, `list_discussions`, `list_gists`, `list_global_security_advisories`, `list_issue_types`, `list_issues`, `list_label`, `list_notifications`, `list_org_repository_security_advisories`, `list_pull_requests`, `list_releases`, `list_repository_collaborators`, `list_repository_security_advisories`, `list_secret_scanning_alerts`, `list_starred_repositories`, `list_tags`, `projects_get`, `projects_list`, `pull_request_read`, `search_code`, `search_commits`, `search_issues`, `search_orgs`, `search_pull_requests`, `search_repositories`, `search_users` |
+| `mcp__claude_ai_Firecrawl__` | `alexandria_library_search`, `firecrawl_find_tools`, `firecrawl_gov_search` |
+| `mcp__claude_ai_PubMed__` | `convert_article_ids`, `find_related_articles`, `get_article_metadata`, `get_copyright_status`, `get_full_text_article`, `lookup_article_by_citation`, `search_articles` |
+
+The names come from the tool set of the leader's sessions on 18/12/2026. The list is versioned in this contract: adding or removing a tool, or the same tool under another server prefix, needs a contract revision.
+
+Everything else stays `spend`, and so denied under any flag. That covers:
+- every MCP tool that writes, for example a `create_`, `update_`, `delete_`, `push_` or `merge_` tool, `issue_write`, `actions_run_trigger` or `assign_copilot_to_issue`;
+- every tool that is billable, or is not on the list, for example `alexandria_library_read`, `firecrawl_agent`, `firecrawl_agent_status`, `firecrawl_scrape`, `firecrawl_search`, `firecrawl_developer_search`, `firecrawl_feedback`, the `firecrawl_research_` and `firecrawl_job_` tools, `people_company_search`, `people_company_enrich`, the Hostinger `search`, `execute-` and `multi-execute-` tools, and the Legal Data Hunter tools;
+- every MCP tool this list does not name, a new tool of a listed server included.
 
 So, under any flag, a reader denies every MCP tool that is not listed. Spending through a shell command (a paid cloud CLI, an API call with `curl`) cannot be recognized by name. This contract does not claim to catch it, and a reader MAY add forms.
 
@@ -405,7 +418,7 @@ A reader classifies each command into the forms of 5.5 with these rules, then ap
 | `gh pr merge`, base outside the set | `merge`, target other |
 | `git rebase`, `git commit --amend`, `git filter-repo` or `git filter-branch` rewriting commits already on a remote | `history-rewrite` (publishing them is then `force-push`) |
 | `git reset --hard`, `git checkout -- <path>`, `git restore` of modified files, `git stash drop` or `clear`, `git clean -f` outside the cleanup utility, `git branch -D` of a branch not merged anywhere | `data-delete` |
-| `gh release delete`, `gh release delete-asset`, deleting a package, `gh repo delete` | `data-delete` |
+| `gh release delete`, `gh release delete-asset`, deleting a package, `gh repo delete` (kept here by the leader on 18/12/2026, so yolo grants it) | `data-delete` |
 | `gh secret`, `gh variable` writes, `gh ssh-key add` or `delete`, `gh auth token` | `secret-key` |
 | `pip install`, `npm install`, `cargo install`, `dnf`, `apt`, `brew`, `flatpak`, downloading a model | `install` |
 
@@ -578,7 +591,6 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `ORDEM_INVALIDA` | The prompt breaks the order grammar (11.2, step 3). |
 | `ORIGEM_NAO_HUMANA` | The session that sent the prompt is not interactive (11.2, step 4). |
 | `PROVA_INCOMPLETA` | The scheduling guard is not registered (11.2, step 5). |
-| `YOLO_INDISPONIVEL` | `--yolo` while the interactive-session check is not yet proven (11.2). |
 | `PLUGIN_NAO_RESOLVIDO` | `CLAUDE_PLUGIN_ROOT` is missing, or its `plugin.json` cannot be read (4.2). |
 | `ENTRADA_INVALIDA` | The config directory, `HOME` or the queue path is not canonical (2.1, 2.4). |
 | `PROJECT_UNRESOLVED` | The session has no supported main root (W3). |
@@ -803,9 +815,10 @@ So neither the payload nor the transcript can prove origin. The proof is the fiv
 1. **Anchored command.** The raw `prompt` starts, at its first character, with `/autopilot` or `/bigtech:autopilot`, followed by the end of the prompt, a space or a line feed. Both forms are accepted, because the interface may autocomplete the bare name to the namespaced one. Any other prompt, `/autopilotx`, leading whitespace or another plugin's namespace included, is not an order: the hook does nothing and refuses nothing.
 2. **No envelope.** The prompt is refused with `ENVELOPE` when it spans more than one line, that is, when it holds a U+000A or U+000D other than one final U+000A, or when it holds a `<` anywhere. These two criteria cover the known envelopes (`<task-notification>`, channel events, messages between sessions) and any envelope that wraps the command in markup or adds lines. They fail closed and live in this contract, not in AP-6.
 3. **Strict grammar.** Without its one optional final line feed, the prompt is exactly a command form followed by zero or more tokens, each preceded by one space (U+0020). The tokens form a closed list: `--on`, `--sleep`, `--wake`, `--awake`, `--yolo`, `--off` and `--status`. Every character is in U+0020 to U+007E, with no Unicode normalization. An unknown token, a repeated token (`--wake` and `--awake` count as one), two spaces, a tab or any text after the tokens is refused with `ORDEM_INVALIDA`. `--status` is valid only alone. The bare command, with no token, shows the state and writes nothing, like `--status`. The combination rules of section 8 apply after the grammar.
-4. **Interactive session.** The session that sent the prompt must be interactive. The hook inspects its ancestor `claude` process and refuses with `ORIGEM_NAO_HUMANA` when that process's command line holds `-p`, `--print` or `--output-format`, when the process has no controlling terminal, or when no ancestor `claude` process can be found or read (fail-closed). So an agent that runs `claude -p '/bigtech:autopilot --yolo'` from its shell gets a refusal.
+4. **Interactive session (best effort, not proven).** The session that sent the prompt must be interactive. The hook inspects its ancestor `claude` process and refuses with `ORIGEM_NAO_HUMANA` when that process's command line holds `-p`, `--print` or `--output-format`, when the process has no controlling terminal, or when no ancestor `claude` process can be found or read (fail-closed). The aim is that an agent that runs `claude -p '/bigtech:autopilot --yolo'` from its shell gets a refusal.
    - The exact detection is an AP-6 implementation detail. It needs a measured test that shows the literal output of both cases: an order typed in the interface passes, and the same order sent through `claude -p` from a session is refused.
-   - **Until AP-6 proves that test, `--yolo` stays disabled in production:** the writer refuses it with `YOLO_INDISPONIVEL`, alone or combined. Other orders go through. Until then, the residual risk is an agent granting itself nivel on through a non-interactive session.
+   - **This step is defence in depth and is NOT proven.** Every order goes through it, `--yolo` included; no order is held back while it is unproven. The leader released yolo on 18/12/2026 with the residual risk below.
+   - **Accepted residual risk (leader decision of 18/12/2026).** Until AP-6's measured test proves the detection, an agent with a shell can run `claude -p '/bigtech:autopilot --yolo'`, or another non-interactive form the detection misses, and obtain yolo for the repository: all eight irreversible classes for 8 h. The never classes (5.3), the deny rules of the permission system (5.5, condition 6) and the leader-side guards still apply. The leader accepts this risk; the contract does not mitigate it beyond this step.
 5. **Scheduling guard registered.** The plugin's own guard denies, at `PreToolUse`, every call to `ScheduleWakeup`, `CronCreate`, `RemoteTrigger` or `SendMessage` whose input contains `/autopilot` or `/bigtech:autopilot`. The list of tools is closed. Where the leader's tree has the guard P12c (AP-2), it does the same on the leader's side. Before acting on any order, the writer checks that the plugin's guard is registered, and refuses with `PROVA_INCOMPLETA` otherwise. It reads only files under its own plugin root `R`, the realpath of `CLAUDE_PLUGIN_ROOT` (4.2):
    - `R/hooks/hooks.json` passes the stage B rules and has, under `hooks.PreToolUse`, an entry whose `matcher` matches each of the four tool names (an absent or empty `matcher` matches every tool) and one of whose hooks runs `${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guarda.py`, in its `command` string or in `command` with its `args`;
    - `R/hooks/autopilot_guarda.py` exists, as a regular file and not a link (`lstat`).
@@ -820,12 +833,11 @@ A bare command and `--status` write nothing, so steps 4 and 5 do not apply to th
 3. steps 2, 3 and 4;
 4. the plugin root (`PLUGIN_NAO_RESOLVIDO`);
 5. step 5;
-6. `YOLO_INDISPONIVEL`;
-7. the config, `HOME` and queue paths (`ENTRADA_INVALIDA`);
-8. the project (`PROJECT_UNRESOLVED`), then the directory (`DIR_UNSAFE`) and the lock;
-9. the entry already at the flag path (3.6);
-10. the combinations and transitions of section 8;
-11. the validation of the bytes (W7), and the write.
+6. the config, `HOME` and queue paths (`ENTRADA_INVALIDA`);
+7. the project (`PROJECT_UNRESOLVED`), then the directory (`DIR_UNSAFE`) and the lock;
+8. the entry already at the flag path (3.6);
+9. the combinations and transitions of section 8;
+10. the validation of the bytes (W7), and the write.
 
 The writer records the form it matched in `origem.comando` and the prompt without its final line feed in `ordem_verbatim`, with the payload's `prompt_id` and `session_id`. Readers check only the shape of `origem` and the grammar of `ordem_verbatim` (E17, E18), because a file cannot carry the proof.
 
@@ -842,9 +854,9 @@ A writer that runs ahead produces inert flags (`UNSUPPORTED_VERSION`): the failu
 - a change that makes readers accept more goes to the readers first;
 - a change that makes them accept less goes to the writer first.
 
-Every revision updates the fixtures, `FIXTURES-COUNT`, `FIXTURES-SHA256` and `CONTRACT-REVISION` together.
+Every revision raises `CONTRACT-REVISION`. A revision that changes a fixture also updates `FIXTURES-COUNT` and `FIXTURES-SHA256` in the same commit; a text-only revision, such as revision 4, keeps them.
 
-Revisions 2 and 3 change what readers accept (4.1, A0, A3, B2, E17, E18, E20, E21, E22, F0) before any version 2 writer or reader has shipped. The ordering rule above therefore does not apply to them: both sides adopt them together, ahead of the first release.
+Revisions 2 and 3 change what readers accept (4.1, A0, A3, B2, E17, E18, E20, E21, E22, F0), and revision 4 changes what readers deny (5.3) and what the writer accepts (11.2), before any version 2 writer or reader has shipped. The ordering rule above therefore does not apply to them: both sides adopt them together, ahead of the first release.
 
 **Rollout order for this first release.** The leader-side readers (AP-2) are committed and activated together with the plugin release that ships the writer (AP-3b).
 - From that moment, readers accept version 2 only, and the flags of the version 1 writers (`autonomo_mode.py on` and the natural-language hook) become inert.
@@ -1121,18 +1133,19 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 - the rollout order (section 12);
 - `--yolo` grants all eight classes (5.2), the machine-wide queue and the decision log (2.4);
 - the proof of origin and the `origem` record (11.2), after AP-0's measurement;
-- revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2).
+- revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2);
+- revision 4: the free MCP list of `spend` and the privilege commands `su`, `doas`, `pkexec` and `run0` (5.3); `gh repo delete` stays `data-delete` (5.7); yolo released with the unproven interactive-session check, an accepted residual risk (11.2).
 
 1. **`origem` values.** Resolved in revision 2: AP-0 found no origin field in the payload, so `turnOrigin` and `promptSource` are gone, and `origem` records `comando`, `prompt_id`, `session_id` and `prompt_sha256` (11.2).
 2. **Membership of `dangerous`.** The forms of 5.3 are the leader's list. Which auto-mode soft-deny defaults join them comes from AP-0's capture, which AP-2 still has to analyze.
 3. **Unsupported layouts.** Submodules, bare repositories and separate git dirs cannot hold a flag (`PROJECT_UNRESOLVED`).
 4. **Settings scope.** Readers consult only `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` for enablement; a project-level `enabledPlugins` is ignored.
 5. **Names of an existing decision log.** Resolved in revision 3: four names, with links followed only inside the root (2.4). Another name needs a contract revision. Readers accept any `.md` path inside `project_root`, so extending the list changes no reader.
-6. **Free MCP tools (`spend`).** Revision 3 lists no MCP tool as free, so under a flag every MCP tool is denied (5.3). The leader is to name the free ones, for example read-only forge tools or free search endpoints.
-7. **Deleting a whole repository.** `gh repo delete` is `data-delete` (5.7), so yolo grants it. Whether it should be `dangerous` instead is for the leader.
-8. **Privilege escalation beyond `sudo`.** The leader's list names `sudo`. Whether `su`, `doas`, `pkexec` and `run0` join it is for the leader.
+6. **Free MCP tools (`spend`).** Resolved in revision 4: the GitHub read tools, the free Alexandria and government searches and the PubMed read tools, by exact name (5.3). Changing the list needs a revision.
+7. **Deleting a whole repository.** Resolved in revision 4: `gh repo delete` stays `data-delete` (5.7), so yolo grants it.
+8. **Privilege escalation beyond `sudo`.** Resolved in revision 4: `su`, `doas`, `pkexec` and `run0` are `dangerous` (5.3).
 9. **Default branches with other names.** The set of 5.4 is `main`, `master` and `origin/HEAD`. Whether the leader keeps a list of extra names outside the repository is for the leader.
-10. **Interactive-session detection.** Until AP-6 proves the test of 11.2, step 4, `--yolo` is refused (`YOLO_INDISPONIVEL`).
+10. **Interactive-session detection.** Not proven. Yolo is released anyway (leader decision of 18/12/2026): until AP-6's measured test proves step 4 of 11.2, an agent may open `claude -p '/bigtech:autopilot --yolo'` and obtain yolo for the repository. The leader accepts this residual risk (11.2, step 4). The point closes when AP-6 records the measured test.
 
 ## 16. Platforms
 
