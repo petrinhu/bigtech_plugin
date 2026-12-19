@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import autopilot_cmd as cmd
 import autopilot_guarda as guarda
@@ -109,6 +110,8 @@ def test_r3_13_sem_tool_name_sem_forma_nao_decide(estado):
 
 
 # R3-15
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "bandeira ativa exige plataforma suportada (secao 16): so POSIX"))
 def test_r3_15_bandeira_le_com_a_configuracao_do_guarda(monkeypatch, tmp_path):
     import autopilot_flag as flag
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))

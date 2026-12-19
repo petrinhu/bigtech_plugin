@@ -119,6 +119,26 @@ def test_heredoc_citado_para_programa_que_executa_segue_analisado(comando, bande
     assert _negou(_bash(comando)), comando
 
 
+@pytest.mark.parametrize("comando", [
+    "bash <<'EOF'\necho hola\nEOF",
+    "sh <<'EOF'\necho hola\nEOF",
+    "zsh <<'EOF'\necho hola\nEOF",
+    "python3 - <<'EOF'\nprint('oi')\nEOF",
+    "cat x | bash <<'EOF'\nls\nEOF",
+])
+def test_heredoc_citado_para_shell_ou_interpretador_com_corpo_benigno_e_livre(comando, bandeira_ligada):
+    """Gemeo benigno: o mesmo formato com corpo inofensivo nao nega."""
+    assert _bash(comando) is None, comando
+
+
+@pytest.mark.parametrize("comando", [
+    "ssh host <<'EOF'\nls\nEOF",
+    "xargs sh <<'EOF'\necho hola\nEOF",
+])
+def test_heredoc_citado_para_programa_que_executa_com_corpo_benigno_e_livre(comando, bandeira_ligada):
+    assert _bash(comando) is None, comando
+
+
 def test_heredoc_sem_aspas_com_apostrofo_segue_negado_como_antes(bandeira_ligada):
     """Controle: heredoc sem aspas expande o corpo; o apostrofo solto continua fazendo o comando nao fechar."""
     assert _negou(_bash("cat > n.md <<EOF\nIt's\nEOF"))

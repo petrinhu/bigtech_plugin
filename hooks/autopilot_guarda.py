@@ -100,6 +100,14 @@ SINAIS_ENTRADA_GRANDE = ("autonom", "autopilot", ".claude", "plugins", "cache", 
                          "claude -", "claude\"", "'claude'", "claude'", "\"claude")
 PLATAFORMAS_SUPORTADAS = ("linux", "darwin")
 FERRAMENTAS_AGENDA = frozenset({"ScheduleWakeup", "CronCreate", "SendMessage", "RemoteTrigger"})
+# R6 (pior caso): teto barato antes da analise por folha, para agenda e mensageria. Acima do cap, ou com
+# mais nos que o limite, a entrada nega sem ser analisada; 1 MiB de texto e no maximo ~10 ms de varredura.
+CAP_AGENDA_CARACTERES = 1 << 20
+LIMITE_NOS_AGENDA = 4096
+RE_COMANDO_AGENDA_R6 = re.compile(r"^[ \t]*/?(?:bigtech:)?autopilot(?![a-z0-9_-])",
+                                  re.IGNORECASE | re.MULTILINE)
+_MOTIVO_AGENDA_R6 = ("ferramenta de agenda ou mensageria com entrada grande, fragmentada ou com comando "
+                     "de autopilot; nada foi agendado nem enviado")
 FERRAMENTAS_LEITURA = frozenset({"Read", "Glob", "Grep"})
 FERRAMENTAS_DOCUMENTO = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 FERRAMENTAS_ARQUIVO = FERRAMENTAS_LEITURA | FERRAMENTAS_DOCUMENTO
@@ -171,7 +179,7 @@ SEPARADORES = re.compile(r"\|\||&&|;|\||&|\n|\(|\)|`|\$\(")
 SEPARADOR_TOKEN = re.compile(r"[\s;&|<>`=]+")
 RE_FORMA = re.compile(r"/\s*(?:bigtech\s*:\s*)?autopilot(?=\s+-)")
 RE_FORK_BOMB = re.compile(r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}")
-RE_ATRIBUICAO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+RE_ATRIBUICAO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")  # R14b: NOME+=valor tambem e atribuicao
 RE_NUMERO = re.compile(r"^\d+[smhd]?$")
 RE_INTERPRETE_CODIGO = re.compile(
     r"(?:^|[\s;&|(`/])(python[0-9.]*|perl|ruby|node|php[0-9]*)\s+(-[A-Za-z]+)(?=\s)")
@@ -932,20 +940,38 @@ MOTIVO_FIND_DESTRUTIVO = ("find com -delete ou exec de rm sobre raiz, HOME, ance
 FIND_EXEC = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
 FIND_OPCOES_GLOBAIS = frozenset({"-h", "-l", "-p"})  # casefold: as variantes do analisador vem em minusculas
 RE_HOME_VAR = re.compile(r"\$(?:\{HOME\}|HOME(?![A-Za-z0-9_]))", re.IGNORECASE)
-# R12 (C-1): quem o find executa dentro de -exec/-execdir/-ok pode apagar; shell e wrapper contam.
-FIND_EXEC_DESTRUTIVO = frozenset({
-    "rm", "unlink", "shred", "sh", "bash", "zsh", "dash", "ksh", "env", "command", "xargs", "eval",
-    "sudo", "su", "doas", "nice", "timeout", "nohup", "exec", "find", "busybox", "python", "python3",
-    "perl"})
+# R13 (addendum): inversao. Com inicio protegido, qualquer acao de escrita/execucao do find nega, salvo
+# programa de leitura desta lista (base name, sem barra de escape).
+FIND_LEITURA_EXEC = frozenset({
+    "stat", "ls", "file", "wc", "grep", "egrep", "fgrep", "cat", "head", "tail", "md5sum", "sha1sum",
+    "sha256sum", "sha512sum", "du", "readlink", "realpath", "basename", "dirname", "echo", "printf",
+    "test", "true"})
 
 
 def _find_destrutivo(args: list[str]) -> bool:
-    """R12 (C-1): -delete, ou exec/execdir/ok de programa que apaga (rm e wrappers/shells)."""
-    if "-delete" in args:
+    """R13 (addendum): acao que escreve ou executa programa fora da lista de leitura. -delete, -fprint*, -fls
+    sempre contam; -exec/-execdir/-ok/-okdir contam salvo programa de FIND_LEITURA_EXEC. Sem programa: conta."""
+    for i, a in enumerate(args):
+        f = a.casefold()
+        if f == "-delete" or f == "-fls" or f.startswith("-fprint"):
+            return True
+        if f in FIND_EXEC and (i + 1 >= len(args) or not _programa_de_leitura_confiavel(args[i + 1].lstrip("\\"))):
+            return True
+    return False
+
+
+DIRETORIOS_DE_PROGRAMA = frozenset({"/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"})
+
+
+def _programa_de_leitura_confiavel(programa: str) -> bool:
+    """R14 (3): nome nu (resolvido pelo PATH) ou caminho cujo diretorio normalizado e de programa do sistema.
+    Qualquer outro diretorio, ou caminho relativo com barra, nega."""
+    nome = programa.rsplit("/", 1)[-1].casefold()
+    if nome not in FIND_LEITURA_EXEC:
+        return False
+    if "/" not in programa:
         return True
-    return any(args[i] in FIND_EXEC and i + 1 < len(args)
-               and args[i + 1].rsplit("/", 1)[-1].lstrip("\\") in FIND_EXEC_DESTRUTIVO
-               for i in range(len(args)))
+    return os.path.normpath(os.path.dirname(programa)) in DIRETORIOS_DE_PROGRAMA
 
 
 def _find_inicios(args: list[str]) -> list[str]:
@@ -1041,27 +1067,186 @@ def _motivo_perigoso(variantes: list[str], cfg: str, cwd: str) -> str | None:
 RE_HEREDOC_CITADO = re.compile(r"(?<!<)<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2")
 RE_OPERADOR_HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 RE_SEPARADOR_DE_LINHA = re.compile(r"\|\||&&|[|&;()`]")
-RE_ALVO_SAIDA = re.compile(r">>?\s*([^\s;&|<>()`]+)")
 # R12 (B-1): so consumidores de texto puro tem o corpo citado tirado da analise. Qualquer outro comando
 # na mesma linha (shell, interprete, eval, source, ., xargs, ssh, sudo, echo...) mantem o corpo analisado.
 CONSUMIDORES_DE_TEXTO = frozenset({"cat", "tee", "git", "mail", "gh", "grep", "wc", "sort", "head", "tail"})
+
+
+GIT_SUBCOMANDOS_DE_MENSAGEM = frozenset({"commit", "tag", "notes", "merge", "stash", "revert"})
+
+
+def _consumidor_de_texto(verbo: str, args: list[str]) -> bool:
+    """R14 (addendum 1): git so e consumidor quando o primeiro argumento e subcomando de mensagem e a mensagem
+    vem por -m ou por -F - (stdin). Demais subcomandos (apply, am, hash-object, update-ref, config --file -,
+    cat-file, fast-import) leem o corpo: ficam analisados. Opcao antes do subcomando (git -C x) tambem."""
+    if verbo == "git":
+        if not args or args[0] not in GIT_SUBCOMANDOS_DE_MENSAGEM:
+            return False
+        via_m = any(a in ("-m", "--message") or a.startswith("--message=") for a in args)
+        via_stdin = any(args[i] == "-F" and i + 1 < len(args) and args[i + 1] == "-" for i in range(len(args)))
+        return via_m or via_stdin or "--file=-" in args
+    return verbo in CONSUMIDORES_DE_TEXTO
+
+
+MOTIVO_PATH_NOME_FIND = ("find com -exec de inicio protegido nao e permitido quando o comando altera PATH "
+                         "ou redefine nome (alias, hash, funcao, env, command -p)")
+RE_ALTERA_PATH_OU_NOME = re.compile(
+    r"(?<![A-Za-z0-9_])PATH\+?=|\benv\b|\bcommand\s+-p\b|\bhash\b|\balias\b|\bfunction\b")
+RE_PALAVRA_DE_DECLARACAO = re.compile(r"\b(?:export|declare|typeset|local|readonly|unset)\b")
+RE_PALAVRA_PATH = re.compile(r"\bPATH\b")
+RE_SEPARADOR_DE_DECLARACAO = re.compile(r"[;&|\n]")
+RE_PARENTESES_VAZIOS_E_CORPO = re.compile(r"\(\)\s*[{(]")  # {...} ou subshell (...) como corpo
+LETRAS_DE_IDENTIFICADOR = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+CARACTERES_DE_IDENTIFICADOR = LETRAS_DE_IDENTIFICADOR | frozenset("0123456789")
+
+
+def _declara_path(comando: str) -> bool:
+    """Palavra de declaracao (export, declare, typeset, local, readonly, unset) seguida de PATH no
+    mesmo comando simples. Linear: separa por ;&|\\n e procura a primeira declaracao de cada trecho;
+    um PATH depois do fim dessa primeira declaracao e o mesmo que um PATH depois de qualquer uma."""
+    for trecho in RE_SEPARADOR_DE_DECLARACAO.split(comando):
+        decl = RE_PALAVRA_DE_DECLARACAO.search(trecho)
+        if decl is not None and RE_PALAVRA_PATH.search(trecho, decl.end()) is not None:
+            return True
+    return False
+
+
+def _define_funcao(comando: str) -> bool:
+    """Definicao no formato nome() { ... } ou nome() ( ... ) (subshell, G01). Linear: cada "()" seguido de
+    { ou ( e olhado uma vez; anda para tras pelos espacos e pela palavra de identificadores, que tem de
+    conter uma letra ou _ (o mesmo criterio de [A-Za-z_][A-Za-z0-9_]* sem varrer a palavra a partir de
+    cada posicao)."""
+    for m in RE_PARENTESES_VAZIOS_E_CORPO.finditer(comando):
+        fim = m.start()
+        while fim > 0 and comando[fim - 1].isspace():
+            fim -= 1
+        ini = fim
+        while ini > 0 and comando[ini - 1] in CARACTERES_DE_IDENTIFICADOR:
+            ini -= 1
+        if fim > ini and any(c in LETRAS_DE_IDENTIFICADOR for c in comando[ini:fim]):
+            return True
+    return False
+
+
+def _altera_path_ou_nome(comando: str) -> bool:
+    """R14 (addendum 2): textual e fechado: PATH atribuido ou exportado, env, command -p, hash, alias,
+    function, ou definicao de funcao em qualquer lugar do comando. Tudo em tempo linear no tamanho do
+    comando (sem regex com varredura a partir de cada posicao de palavra longa)."""
+    return (RE_ALTERA_PATH_OU_NOME.search(comando) is not None
+            or _declara_path(comando)
+            or _define_funcao(comando))
+
+
+def _find_exec_protegido(comando: str, cfg: str, cwd: str) -> bool:
+    """find com acao -exec/-execdir/-ok/-okdir cujo inicio e protegido (raiz, HOME, ancestral, configuracao)."""
+    for cmd, args, _segmento in _comandos(comando):
+        if cmd.lstrip("\\") == "find" and any(a in FIND_EXEC for a in args) \
+                and _find_alcanca_protegido(args, cfg, cwd):
+            return True
+    return False
 
 
 def _linha_so_consumidores(linha: str) -> bool:
     """Todo comando da linha (separado por | & ; ( ) ` e && ||) e consumidor de texto."""
     for segmento in RE_SEPARADOR_DE_LINHA.split(linha):
         efetivo = _comando_efetivo(segmento.split())
-        if efetivo is not None and efetivo[0].lstrip("\\") not in CONSUMIDORES_DE_TEXTO:
+        if efetivo is not None and not _consumidor_de_texto(efetivo[0].lstrip("\\"), efetivo[1]):
             return False
     return True
 
 
-def _sem_corpo_citado(comando: str) -> str:
-    """R12 (B-1): corpo de heredoc citado (<<'EOF', <<"EOF", <<-'EOF') sai da analise como texto, so quando:
-    o comando tem UM unico operador << (com ou sem aspas: um so; here-string <<< nao conta); a linha
-    desse operador e so de consumidores de texto; o delimitador fecha; e o alvo de saida (> arquivo) nao
-    reaparece no resto do comando. Nos demais casos o comando inteiro segue analisado (falha fechada).
-    Heredoc sem aspas expande o corpo: nunca sai."""
+EXTENSOES_DE_DADO = frozenset({"md", "txt", "json", "yml", "yaml", "toml", "csv", "tsv", "log", "html", "htm",
+                               "css", "rst", "ini", "cfg", "xml", "svg", "tex", "adoc"})
+RE_REDIRECAO_ESCRITA = re.compile(r"(?<![<>])(?:&|\d)?(?:<>|>{1,2})\|?[ \t]*([^\s;&|<>()`]+)")  # R14: <> tambem
+
+
+def _prefixo_seguro(prefixo: str) -> bool:
+    """R13 (addendum 2): o operador de heredoc, na linha, nao pode estar dentro de aspas nem de comentario.
+    Unica aspa aberta aceita: a `"` imediatamente seguida de `$(` (forma `"$(cat <<'EOF'`)."""
+    aberta: tuple[str, int] | None = None
+    escapado = False
+    for i, c in enumerate(prefixo):
+        if escapado:
+            escapado = False
+            continue
+        if aberta is None:
+            if c == "\\":
+                escapado = True
+            elif c == "#" and (i == 0 or prefixo[i - 1] in " \t;&|()"):
+                return False
+            elif c in "'\"":
+                aberta = (c, i)
+        else:
+            q = aberta[0]
+            if c == "\\" and q == '"':
+                escapado = True
+            elif c == q:
+                aberta = None
+    if aberta is None:
+        return True
+    q, pos = aberta
+    return q == '"' and prefixo[pos + 1:pos + 3] == "$("
+
+
+def _alvos_de_sort(args: list[str]) -> list[str]:
+    """Alvos de escrita do sort: -o X, -oX, -ro X (o agrupado), --output X, --output=X."""
+    saida: list[str] = []
+    for i, a in enumerate(args):
+        if a == "--output" and i + 1 < len(args):
+            saida.append(args[i + 1])
+        elif a.startswith("--output="):
+            saida.append(a.split("=", 1)[1])
+        elif a.startswith("-") and not a.startswith("--") and "o" in a[1:]:
+            j = a.index("o", 1)
+            if j == len(a) - 1:
+                if i + 1 < len(args):
+                    saida.append(args[i + 1])
+            else:
+                saida.append(a[j + 1:])
+    return saida
+
+
+def _alvos_de_escrita(linha: str) -> list[str]:
+    """Alvos de escrita da linha: redirecionamento > ou >>, argumentos de tee, e -o/--output do sort."""
+    alvos = [m.group(1) for m in RE_REDIRECAO_ESCRITA.finditer(linha)]
+    for segmento in RE_SEPARADOR_DE_LINHA.split(linha):
+        efetivo = _comando_efetivo(segmento.split())
+        if efetivo is None:
+            continue
+        verbo, args = efetivo[0].lstrip("\\"), efetivo[1]
+        if verbo == "tee":
+            alvos += [a for a in args if not a.startswith("-")]
+        elif verbo == "sort":
+            alvos += _alvos_de_sort(args)
+    return alvos
+
+
+def _nome_do_alvo(alvo: str) -> str:
+    return alvo.replace('"', "").replace("'", "").rsplit("/", 1)[-1]
+
+
+def _extensao_de_dado(nome: str) -> bool:
+    return "." in nome and nome.rsplit(".", 1)[-1].casefold() in EXTENSOES_DE_DADO
+
+
+def _alvo_protegido_de_escrita(alvo: str, cfg: str | None, cwd: str | None) -> bool:
+    """Alvo que toca a configuracao, a pasta da bandeira, settings*.json ou o cache do plugin: nunca sai da analise."""
+    limpo = alvo.replace('"', "").replace("'", "")
+    if _sinal_protegido(limpo) or _nome_do_alvo(alvo).casefold().startswith("settings"):
+        return True
+    if cfg is None:
+        return False
+    real = _forma_canonica(_resolve(limpo, cwd or os.sep))
+    cfg_norm = _forma_canonica(cfg)
+    return real == cfg_norm or real.startswith(cfg_norm + "/")
+
+
+def _sem_corpo_citado(comando: str, cfg: str | None = None, cwd: str | None = None) -> str:
+    """R13 (B-1, corrigido): corpo de heredoc citado (<<'EOF', <<"EOF", <<-'EOF') sai da analise SO quando:
+    o operador esta fora de aspas e de comentario (_prefixo_seguro); a linha e so de consumidores de texto;
+    o comando tem UM operador <<; o delimitador fecha; e a linha (a) nao tem alvo de escrita, ou (b) tem um
+    unico alvo, sem protecao, com extensao de dado, cujo nome nao reaparece no resto do comando.
+    Qualquer outro caso mantem o comando inteiro analisado (falha fechada)."""
     if len(RE_OPERADOR_HEREDOC.findall(comando)) != 1:
         return comando
     linhas = comando.split("\n")
@@ -1070,7 +1255,7 @@ def _sem_corpo_citado(comando: str) -> str:
         return comando
     linha = linhas[i]
     m = RE_HEREDOC_CITADO.search(linha)
-    if m is None or not _linha_so_consumidores(linha):
+    if m is None or not _prefixo_seguro(linha[:m.start()]) or not _linha_so_consumidores(linha):
         return comando
     delimitador = m.group(3)
     tira_tab = m.group(1) == "-"
@@ -1078,9 +1263,14 @@ def _sem_corpo_citado(comando: str) -> str:
                 if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == delimitador), None)
     if fim is None:
         return comando
-    resto = "\n".join(linhas[:i] + linhas[fim + 1:])
-    if any(alvo in resto for alvo in RE_ALVO_SAIDA.findall(linha)):
-        return comando
+    alvos = _alvos_de_escrita(linha)
+    if alvos:
+        if len(alvos) != 1 or _alvo_protegido_de_escrita(alvos[0], cfg, cwd):
+            return comando
+        nome = _nome_do_alvo(alvos[0])
+        resto = "\n".join(linhas[:i] + linhas[fim + 1:])
+        if not _extensao_de_dado(nome) or nome in resto or linha.count(nome) != 1:
+            return comando
     return "\n".join(linhas[:i + 1] + linhas[fim + 1:])
 
 
@@ -1969,23 +2159,36 @@ def _e_executor_de_texto(verbo: str) -> bool:
     return nome in EXECUTORES_DE_TEXTO_LONGO or RE_EXECUTOR_VERSIONADO.match(nome) is not None
 
 
+RE_SEPARADOR_LONGO = re.compile(r"[;&|\n()`{}!]")  # R13: { } e ! tambem separam (then, { bash; }, !)
+
+
+def _normaliza_longo(texto: str) -> str:
+    """R13 (addendum 2, item 3): tira aspas, barras de escape e $' antes da varredura: a"uto"nomo, \\autonomo."""
+    return texto.replace("$'", "").replace('$"', "").replace('"', "").replace("'", "").replace("\\", "")
+
+
 def _sinal_ou_executor(texto: str) -> bool:
-    """R12 (limite, camada 2): sinal protegido, ou comando que executa o texto (linear: separa e le palavras)."""
+    """R12 (limite, camada 2) com normalizacao R13: sinal protegido, ou comando que executa o texto.
+    Linear: uma passada de normalizacao, depois separa e le palavras."""
     if _sinal_protegido(texto):
         return True
-    for pedaco in RE_SEPARADOR_DE_COMANDO.split(texto):
+    normalizado = _normaliza_longo(texto)
+    if _sinal_protegido(normalizado):
+        return True
+    for pedaco in RE_SEPARADOR_LONGO.split(normalizado):
         efetivo = _comando_efetivo(pedaco.split())
         if efetivo is not None and _e_executor_de_texto(efetivo[0]):
             return True
     return False
 
 
-def _entrada_sem_corpo_citado(ferramenta: str, entrada: dict[str, Any]) -> dict[str, Any]:
+def _entrada_sem_corpo_citado(ferramenta: str, entrada: dict[str, Any], cfg: str | None = None,
+                              cwd: str | None = None) -> dict[str, Any]:
     """Copia da entrada com o corpo citado de consumidor de texto retirado (B-1). Demais ferramentas: a mesma."""
     comando = entrada.get("command")
     if ferramenta != "Bash" or not isinstance(comando, str) or "<<" not in comando:
         return entrada
-    return {**entrada, "command": _sem_corpo_citado(comando)}
+    return {**entrada, "command": _sem_corpo_citado(comando, cfg, cwd)}
 
 
 def _comando_longo(ferramenta: str, entrada: dict[str, Any]) -> str | None:
@@ -2141,6 +2344,8 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             return MOTIVO_NAO_FECHA
         if _find_com_substituicao(comando):  # R12 (C-1): find destrutivo com substituicao no inicio
             return MOTIVO_FIND_DESTRUTIVO
+        if _altera_path_ou_nome(comando) and _find_exec_protegido(comando, cfg, cwd):
+            return MOTIVO_PATH_NOME_FIND  # R14 (addendum 2)
         variantes = _formas_do_texto(comando)
         motivo = _motivo_perigoso(variantes, cfg, cwd)
         if motivo:
@@ -2264,17 +2469,24 @@ def _decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | 
     try:
         _checa_orcamento()
         # R12 (B-1, camada 1): corpo de heredoc citado de consumidor de texto sai ANTES do teto e da analise
-        entrada = _entrada_sem_corpo_citado(ferramenta, entrada)
+        original = entrada
+        entrada = _entrada_sem_corpo_citado(ferramenta, entrada, cfg, cwd)  # so para analise e teto
         longo = _comando_longo(ferramenta, entrada)
         if longo is not None:
             # R12 (limite, camada 2): so o que sobrou acima do teto. Com bandeira ativa (ou sonda indecisa)
             # nega; com a bandeira desligada so nega com sinal protegido ou executor de corpo (shell,
             # interprete, eval, source, xargs...); senao e texto livre.
-            if not (_bandeira_ativa(cwd) or _sinal_ou_executor(longo)):
+            # varredura sem bandeira sobre o texto ORIGINAL (corpo citado incluido)
+            if not (_bandeira_ativa(cwd) or _sinal_ou_executor(str(original.get("command", "")))):
                 return None
             motivo = MOTIVO_COMANDO_LONGO
         else:
-            motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
+            # R13: regra de desligar o plugin (U-07) vale sobre o texto ORIGINAL, corpo citado incluido
+            # R14b: U-07 sobre a entrada (corpo de dado ja retirado). Alvo settings nunca sai da analise
+            # (protegido), entao o texto original so traria o corpo citado de arquivo de dado: falso positivo.
+            motivo = _motivo_desliga_plugin_config(ferramenta, entrada, cfg, cwd)
+            if motivo is None:
+                motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
             if motivo is None:
                 motivo = _motivo_dinamico(ferramenta, entrada, cwd, cfg)
     except OrcamentoEstourado:  # rev. 7: estouro do orcamento nega com o motivo proprio
@@ -2342,13 +2554,48 @@ def _reduz_folhas(obj: Any) -> Any:
     return obj
 
 
+def _negacao_agenda_barata(obj: Any, tamanho: int) -> dict[str, Any] | None:
+    """R6 (pior caso medido): ferramenta de agenda ou mensageria nega ANTES da analise por folha quando
+    a entrada passa de CAP_AGENDA_CARACTERES, tem mais de LIMITE_NOS_AGENDA nos JSON, ou traz comando
+    tipado de autopilot (`/autopilot` ou `autopilot` no inicio de linha, qualquer linha, sem distinguir
+    caixa). Custo linear e pequeno. A analise por folha custa ~20 us por no: 1 milhao de itens em
+    ScheduleWakeup levava 14,7 s, acima do teto de 10 s do hook, e o harness deixaria passar (fail-open).
+    Nunca concede: sem negacao, a analise normal segue."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("tool_name"), str):
+        return None
+    if not _ferramenta_de_agenda_ou_mensagem(obj["tool_name"]):
+        return None
+    if tamanho > CAP_AGENDA_CARACTERES:
+        return _nega_motivo(_MOTIVO_AGENDA_R6)
+    valores: list[str] = []
+    pilha: list[Any] = [obj.get("tool_input")]
+    nos = 0
+    while pilha:
+        item = pilha.pop()
+        nos += 1
+        if nos > LIMITE_NOS_AGENDA:
+            return _nega_motivo(_MOTIVO_AGENDA_R6)
+        if isinstance(item, str):
+            valores.append(item)
+        elif isinstance(item, dict):
+            pilha.extend(item.values())
+        elif isinstance(item, list):
+            pilha.extend(item)
+    if RE_COMANDO_AGENDA_R6.search("\n".join(valores)):
+        return _nega_motivo(_MOTIVO_AGENDA_R6)
+    return None
+
+
 def _decide_entrada_grande(texto: str) -> dict[str, Any] | None:
     """Entrada acima de LIMITE_ENTRADA: varre tudo por nome sensivel; analisa so as janelas."""
     try:
         obj = json.loads(texto)
     except Exception:
         return _negacao_de_seguranca(texto) or _nega_motivo(_MOTIVO_NAO_ANALISADA)
-    todo = "\n".join(_folhas_para_sinal(obj)).lower()
+    barata = _negacao_agenda_barata(obj, len(texto))
+    if barata is not None:
+        return barata
+    todo ="\n".join(_folhas_para_sinal(obj)).lower()
     if any(sinal in todo for sinal in SINAIS_ENTRADA_GRANDE) or RE_SINAL_PALAVRA.search(todo):
         return _nega_motivo(_MOTIVO_NAO_ANALISADA)
     return decide(_reduz_folhas(obj))
@@ -2413,7 +2660,8 @@ def _executa() -> int:
         elif len(texto) > LIMITE_ENTRADA:
             saida = _decide_entrada_grande(texto)
         else:
-            saida = decide(json.loads(texto))
+            obj = json.loads(texto)
+            saida = _negacao_agenda_barata(obj, len(texto)) or decide(obj)
     except Exception as erro:
         sys.stderr.write(f"autopilot_guarda: erro interno {type(erro).__name__}\n")
         try:

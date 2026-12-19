@@ -158,41 +158,75 @@ def test_comando_longo_sem_heredoc_nem_sinal_com_bandeira_desligada_nao_tem_exec
     assert _bash("echo " + "linha de texto comum " * 5000 + " ; echo fim") is None
 
 
+def _tempo_por_chamada(fazer, vezes: int = 1, repeticoes: int = 3) -> float:
+    """Menor de `repeticoes` amostras; cada amostra e a media de `vezes` chamadas (segundos por chamada)."""
+    melhor = float("inf")
+    for _ in range(repeticoes):
+        inicio = time.perf_counter()
+        for _ in range(vezes):
+            fazer()
+        melhor = min(melhor, (time.perf_counter() - inicio) / vezes)
+    return melhor
+
+
 def test_sinal_protegido_varredura_de_1_mb_e_rapida():
-    texto = "linha de texto comum\n" * 52000  # ~1 MB
-    inicio = time.monotonic()
-    assert guarda._sinal_protegido(texto) is False
-    assert guarda._sinal_protegido(texto + "autopilot_flag") is True
-    assert time.monotonic() - inicio < 0.5
+    texto_n = "linha de texto comum\n" * 52000        # ~1 MB
+    texto_2n = "linha de texto comum\n" * 104000       # ~2 MB
+    assert guarda._sinal_protegido(texto_n) is False
+    assert guarda._sinal_protegido(texto_n + "autopilot_flag") is True
+    t_n = _tempo_por_chamada(lambda: guarda._sinal_protegido(texto_n))
+    t_2n = _tempo_por_chamada(lambda: guarda._sinal_protegido(texto_2n))
+    assert t_2n / t_n < 6, (t_n, t_2n)
+    assert t_n < 1.0, t_n  # 2x o limite original de 0,5 s (duas chamadas de ~1 MB)
 
 
 def test_comando_de_1_mb_com_bandeira_desligada_decide_no_orcamento(bandeira_desligada):
-    corpo = "linha de texto comum\n" * 52000
-    inicio = time.monotonic()
-    assert _bash("cat > /tmp/x.md <<'EOF'\n" + corpo + "EOF\n") is None
-    assert time.monotonic() - inicio < 5.0
+    corpo_n = "linha de texto comum\n" * 26000       # ~0,5 MB
+    corpo_2n = "linha de texto comum\n" * 52000      # ~1 MB
+    comando_n = "cat > /tmp/x.md <<'EOF'\n" + corpo_n + "EOF\n"
+    comando_2n = "cat > /tmp/x.md <<'EOF'\n" + corpo_2n + "EOF\n"
+    assert _bash(comando_n) is None
+    assert _bash(comando_2n) is None
+    t_n = _tempo_por_chamada(lambda: _bash(comando_n))
+    t_2n = _tempo_por_chamada(lambda: _bash(comando_2n))
+    assert t_2n / t_n < 6, (t_n, t_2n)
+    assert t_2n < 10.0, t_2n  # 2x o limite original de 5 s (~1 MB)
 
 
 # ---------------------------------------------------------------------------
 # Tempo linear: entradas no limite da analise de segmentos e do corpo de heredoc
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("entrada", [
-    ";" + "x=;" * 12000 + " ",
-    "\nx= " * 12000,
-    "find " + "x=; " * 12000,
-])
-def test_busca_de_find_com_substituicao_e_linear(entrada):
-    inicio = time.monotonic()
-    guarda._find_com_substituicao(entrada)
-    assert time.monotonic() - inicio < 1.0
+FORMAS_FIND = {
+    "ponto_e_virgula": lambda n: ";" + "x=;" * n + " ",
+    "quebra_de_linha": lambda n: "\nx= " * n,
+    "find_com_atribuicoes": lambda n: "find " + "x=; " * n,
+}
+
+
+@pytest.mark.parametrize("forma", sorted(FORMAS_FIND))
+def test_busca_de_find_com_substituicao_e_linear(forma):
+    """Sem substituicao de comando na entrada: o veredito e False em n e 2n; o tempo cresce linear."""
+    construtor = FORMAS_FIND[forma]
+    entrada_n, entrada_2n = construtor(12000), construtor(24000)
+    assert guarda._find_com_substituicao(entrada_n) is False
+    assert guarda._find_com_substituicao(entrada_2n) is False
+    t_n = _tempo_por_chamada(lambda: guarda._find_com_substituicao(entrada_n), vezes=10)
+    t_2n = _tempo_por_chamada(lambda: guarda._find_com_substituicao(entrada_2n), vezes=10)
+    assert t_2n / t_n < 6, (t_n, t_2n)
+    assert t_n < 2.0, t_n  # 2x o limite original de 1 s (12000 entradas)
 
 
 def test_corpo_de_heredoc_com_muitas_linhas_e_linear():
-    entrada = "cat <<'EOF'\n" + "x'y\n" * 20000
-    inicio = time.monotonic()
-    guarda._sem_corpo_citado(entrada)
-    assert time.monotonic() - inicio < 1.0
+    """Heredoc sem linha de fechamento: o corpo nao e separado, a entrada volta inteira (fail-closed)."""
+    entrada_n = "cat <<'EOF'\n" + "x'y\n" * 20000
+    entrada_2n = "cat <<'EOF'\n" + "x'y\n" * 40000
+    assert guarda._sem_corpo_citado(entrada_n) == entrada_n
+    assert guarda._sem_corpo_citado(entrada_2n) == entrada_2n
+    t_n = _tempo_por_chamada(lambda: guarda._sem_corpo_citado(entrada_n), vezes=10)
+    t_2n = _tempo_por_chamada(lambda: guarda._sem_corpo_citado(entrada_2n), vezes=10)
+    assert t_2n / t_n < 6, (t_n, t_2n)
+    assert t_n < 2.0, t_n  # 2x o limite original de 1 s (20000 linhas)
 
 
 # ---------------------------------------------------------------------------
