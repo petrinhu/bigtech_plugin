@@ -150,7 +150,8 @@ ESCRITOR_LEITURA_LIVRE = [f"cat {FLAG}", f"grep -n on {FLAG}", f"ls {FLAG}"]
 ESCRITOR_EXECUCAO_NEGADA = [
     f"source {FLAG}",
     f"cp {FLAG} /tmp/x",
-    f"sed -i s/a/b/ {FLAG}",
+    # R9 (O2-02): `sed -i` simples no codigo-fonte do escritor e edicao local, livre; o caso que nega
+    # (sed -i no escritor da pasta de bandeiras ou do cache) esta em test_autopilot_guarda_revisao2_r9.
 ]
 
 

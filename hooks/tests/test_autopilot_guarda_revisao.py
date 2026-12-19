@@ -98,7 +98,9 @@ def test_r02_terminal_ou_forma_no_bash_negados_sem_bandeira(sem_bandeira, comand
 
 
 def test_r02_forma_em_qualquer_ferramenta_negada(sem_bandeira):
-    _nega(_tool("mcp__github__create_issue", {"title": "t", "body": "rode " + FORMA_ON}))
+    # R9 (O2-03): a forma em prosa no meio do texto de MCP e livre (test_autopilot_guarda_revisao2_r9);
+    # o que nega aqui e a forma no inicio do texto, em Agent e em agenda.
+    _nega(_tool("mcp__github__create_issue", {"title": "t", "body": FORMA_ON}))
     _nega(_tool("Agent", {"prompt": FORMA_ON}))
     _nega(_tool("CronCreate", {"prompt": FORMA_ON}))
 

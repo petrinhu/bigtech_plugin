@@ -92,8 +92,9 @@ def test_o03_glob_com_padrao_comum_livre_com_bandeira(bandeira_on, padrao):
     assert not _nega("Glob", {"pattern": padrao, "path": "/home/user/proj"})
 
 
-def test_o03_glob_com_componente_autonomo_negado(bandeira_on):
-    assert _nega("Glob", {"pattern": "**/autonomo/**", "path": "/home/user/proj"})
+def test_o03_glob_com_componente_autonomo_livre_com_bandeira(bandeira_on):
+    """R9 (O2-07): so `path` conta em Glob. Pattern com componente autonomo e leitura livre."""
+    assert not _nega("Glob", {"pattern": "**/autonomo/**", "path": "/home/user/proj"})
 
 
 # ---------------------------------------------------------------- O-04: escrita so pelo texto cru
