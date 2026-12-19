@@ -26,6 +26,7 @@ import dataclasses
 import errno
 import hashlib
 import json
+import math
 import os
 import posixpath
 import re
@@ -588,12 +589,38 @@ def _existe_entrada_git(cwd: str) -> bool:
         atual = pai
 
 
-def sonda_git(cwd: str) -> tuple[str, str | None]:
+TIMEOUT_GIT_PADRAO = 5.0  # 2.2, passo 1: teto da sonda git
+TIMEOUT_GIT_PISO = 0.5  # o orcamento do chamador nao desce abaixo disto quando a sonda roda
+
+
+def _prazo_git(timeout_git: Any) -> float | None:
+    """Prazo da sonda: min(5, pedido), com piso de 0,5 s. None = nao sondar (mesmo veredito de um
+    git que estourou o prazo, `unknown`). Sem argumento, o prazo e 5 s. Bool, texto, NaN e valor
+    <= 0 nao sao prazo."""
+    if timeout_git is None:
+        return TIMEOUT_GIT_PADRAO
+    if isinstance(timeout_git, bool) or not isinstance(timeout_git, (int, float)):
+        return None
+    if isinstance(timeout_git, float) and math.isnan(timeout_git):
+        return None
+    if timeout_git <= 0:
+        return None
+    if timeout_git >= TIMEOUT_GIT_PADRAO:
+        return TIMEOUT_GIT_PADRAO
+    return max(TIMEOUT_GIT_PISO, float(timeout_git))
+
+
+def sonda_git(cwd: str, timeout_git: float | None = None) -> tuple[str, str | None]:
     """Estado git da sessao (2.2): ("repo", C), ("none", None) ou ("unknown", None).
 
     A saida e lida como bytes: so a primeira quebra de linha separa o caminho (um nome de
     pasta com LF nao pode forjar outra raiz), e ele tem de ser UTF-8 estrito.
+    `timeout_git` (opcional) limita o prazo: min(5, pedido), piso de 0,5 s; valor sem prazo valido
+    nao roda a sonda e devolve `unknown`, o mesmo veredito do estouro de prazo.
     """
+    prazo = _prazo_git(timeout_git)
+    if prazo is None:
+        return ("unknown", None)
     ambiente = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
         proc = subprocess.run(
@@ -602,7 +629,7 @@ def sonda_git(cwd: str) -> tuple[str, str | None]:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             env=ambiente,
-            timeout=5,
+            timeout=prazo,
             check=False,
         )
     except FileNotFoundError:
@@ -652,9 +679,13 @@ def _canonico(valor: str | None) -> str | None:
     return None if not valor else os.path.realpath(valor)
 
 
-def _sessao(cwd: str, *, config_dir: str, home: str | None) -> Sessao:
+def _sessao(cwd: str, *, config_dir: str, home: str | None,
+            timeout_git: float | None = None) -> Sessao:
     cwd_real = _canonico(cwd)
-    estado, comum = sonda_git(cwd_real or cwd)
+    if timeout_git is None:  # chamada identica a de antes sem o argumento
+        estado, comum = sonda_git(cwd_real or cwd)
+    else:
+        estado, comum = sonda_git(cwd_real or cwd, timeout_git)
     return Sessao(estado, comum, cwd_real, _canonico(home), _canonico(config_dir))
 
 
@@ -812,15 +843,16 @@ def _uid_leitor() -> int | None:
 
 
 def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | None = None,
-                    home: str | None = None, verificar_plugin: bool = True) -> Selecao:
+                    home: str | None = None, verificar_plugin: bool = True,
+                    timeout_git: float | None = None) -> Selecao:
     """Secao 6.4 com E/S: le e valida cada candidato da pasta. Nunca escreve."""
     if not PLATAFORMA_SUPORTADA:
         return Selecao("UNSUPPORTED_PLATFORM", (), None, None, None)
     cfg = config_resolvida(config_dir)
     if cfg is None:  # 6.4 passo 0 (rev 8): diretorio de config nao canonico, sem varredura
         return Selecao("DIR_UNSAFE", (), None, None, None)
-    return _selecionar(_sessao(cwd, config_dir=cfg, home=_home(home)), cfg, agora,
-                       verificar_plugin)
+    return _selecionar(_sessao(cwd, config_dir=cfg, home=_home(home), timeout_git=timeout_git),
+                       cfg, agora, verificar_plugin)
 
 
 def _selecionar(sessao: Sessao, cfg: str, agora: int | None, verificar_plugin: bool) -> Selecao:
