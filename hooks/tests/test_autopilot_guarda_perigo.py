@@ -118,7 +118,7 @@ def test_falha_no_estado_nao_vira_concessao_nem_derruba_o_hook(monkeypatch):
     # Sem estado, a lista perigosa nao decide: a guarda sai de cena sem negar nem permitir.
     assert guarda.decide(_bash("sudo ls"), config_dir="/cfg") is None
     # Alvo protegido continua negado mesmo sem estado.
-    assert _negou(guarda.decide(_bash("cat /cfg/autonomo/p.json"), config_dir="/cfg"))
+    assert _negou(guarda.decide(_bash("cp x /cfg/autonomo/p.json"), config_dir="/cfg"))
 
 
 @pytest.mark.parametrize("comando", ["kill -9 1234", "pkill node"])

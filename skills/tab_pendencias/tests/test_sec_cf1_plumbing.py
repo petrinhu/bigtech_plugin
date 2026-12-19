@@ -632,6 +632,12 @@ _AUDITADOS["hooks/autopilot_flag.py"] = _T_AF_MOD
 # argv literal em lista (`-I`, caminho do leitor, verbo fixo e o cwd), sem shell, com
 # timeout. stdin NAO e fechado: herda o do host, e o leitor nao le stdin. O cwd vem do
 # host, nunca de texto do modelo sem validacao no proprio leitor.
+# Hook de prompt do autopilot (AP-6): o unico processo e o `ps` do darwin, sem /proc
+# (argv literal em lista, sem shell, timeout 2 s, stdin fechado); o Linux le /proc. A
+# identidade do claude vem do executavel (exe), nunca de argv forjavel.
+_AUDITADOS["hooks/autopilot_cmd.py"] = (
+    "hook de prompt do autopilot: ps do darwin com argv literal em lista, sem shell, "
+    "timeout 2 s, stdin fechado; no Linux le /proc; identidade pelo executavel real")
 _AUDITADOS["skills/autopilot/bin/estado.py"] = (
     "leitor de estado do autopilot: argv literal em lista (sys.executable -I leitor "
     "verbo cwd), sem shell, timeout; stdin herdado (nao fechado) e nao lido pelo leitor")

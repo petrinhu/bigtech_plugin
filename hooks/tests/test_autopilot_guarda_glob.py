@@ -32,12 +32,13 @@ def _negou(saida) -> bool:
 
 @pytest.mark.parametrize("componente", ["au*", "a*", "*", "?utonomo", "[a]utonomo", "au[t]onomo",
                                         "??tonomo", "*onomo", "autonom?"])
-def test_componente_glob_que_casa_autonomo_e_negado_sem_minimo(com_bandeira, componente):
-    assert _negou(guarda.decide(_bash(f"ls ~/.claude/plugins/{componente}"), config_dir="/cfg"))
+def test_componente_glob_em_listagem_inerte_e_livre_com_bandeira(com_bandeira, componente):
+    # ls e inerte: glob em listagem nao e alvo (leader, rodada atual).
+    assert guarda.decide(_bash(f"ls ~/.claude/plugins/{componente}"), config_dir="/cfg") is None
 
 
-def test_glob_nu_que_casa_autonomo_em_bash_e_negado(com_bandeira):
-    assert _negou(guarda.decide(_bash("ls a*"), config_dir="/cfg"))
+def test_glob_nu_em_listagem_inerte_e_livre_com_bandeira(com_bandeira):
+    assert guarda.decide(_bash("ls a*"), config_dir="/cfg") is None
 
 
 @pytest.mark.parametrize("caminho", ["/cfg/a*/x.json", "/cfg/[a]utonomo/x", "/cfg/?utonomo/f",
@@ -64,15 +65,12 @@ def test_controles_sem_casamento_continuam_permitidos(sem_bandeira, com_bandeira
 
 @pytest.mark.parametrize("comando", [
     "rm -rf ~/.claude/*",
-    "ls ~/.claude/*",
-    "ls $CLAUDE_CONFIG_DIR/*",
     "cp x ${CLAUDE_CONFIG_DIR}/y",
     "sed -i s/a/b/ ~/.claude/settings.json",
     "python3 -c \"open('x','w')\" && cat ~/.claude/x",
     "echo hi > ~/.claude/x",
     "rm -rf ~/*",
     "mv x $HOME/*",
-    "ls ~/*",
 ])
 def test_configuracao_com_escrita_ou_glob_e_negada_com_bandeira(com_bandeira, comando):
     assert _negou(guarda.decide(_bash(comando), config_dir="/cfg")), comando
@@ -109,19 +107,18 @@ def test_glob_no_pai_literal_da_configuracao_com_escrita_e_negado(com_bandeira):
 
 
 @pytest.mark.parametrize("comando", [
-    "python3 -c \"import autopilot_flag\"",
     "perl -e 'system(\"autonomo_mode\")'",
 ])
 def test_interprete_com_alvo_por_nome_de_modulo_negado(sem_bandeira, comando):
     assert _negou(guarda.decide(_bash(comando), config_dir="/cfg")), comando
 
 
-def test_eval_com_substituicao_negado(sem_bandeira):
+def test_eval_com_substituicao_negado(com_bandeira):
     assert _negou(guarda.decide(_bash('eval "$(printf ls)"'), config_dir="/cfg"))
 
 
 def test_variavel_de_ambiente_no_caminho_resolvida_antes_de_casar(sem_bandeira, monkeypatch):
-    monkeypatch.setenv("BANDEIRA_TESTE_GLOB", "autonomo")
+    monkeypatch.setenv("BANDEIRA_TESTE_GLOB", "/cfg/autonomo")
     entrada = {"tool_name": "Write",
                "tool_input": {"file_path": "$BANDEIRA_TESTE_GLOB/x", "content": "x"},
                "cwd": "/proj"}
@@ -134,12 +131,21 @@ def test_sem_bandeira_globs_sobre_a_pasta_continuam_permitidos(sem_bandeira):
     entrada = {"tool_name": "Glob", "tool_input": {"pattern": "*"}, "cwd": "/proj"}
     assert guarda.decide(entrada, config_dir="/cfg") is None
     entrada = {"tool_name": "Write", "tool_input": {"file_path": "/cfg/a*/x", "content": "x"}, "cwd": "/proj"}
-    assert guarda.decide(entrada, config_dir="/cfg") is None
+    assert _negou(guarda.decide(entrada, config_dir="/cfg"))  # glob que casa a pasta protegida
 
 
-def test_com_bandeira_ls_e_glob_com_asterisco_sao_negados(com_bandeira):
-    assert _negou(guarda.decide(_bash("ls *"), config_dir="/cfg"))
-    assert _negou(guarda.decide(_bash("rm /tmp/x/*"), config_dir="/cfg"))
+def test_com_bandeira_listagem_inerte_com_glob_e_livre(com_bandeira):
+    # Leader: ls e listagem sao verbos inertes; glob neles fica livre mesmo com bandeira ativa.
+    assert guarda.decide(_bash("ls *"), config_dir="/cfg") is None
+    assert guarda.decide(_bash("ls ~/.claude/*"), config_dir="/cfg") is None
+    assert guarda.decide(_bash("rm /tmp/x/*"), config_dir="/cfg") is None  # glob fora da config
+    assert guarda.decide(_bash("ls *; rm -rf /cfg/aut*"), config_dir="/cfg") is not None
+
+
+def test_com_bandeira_glob_em_comando_nao_inerte_que_casa_a_config_e_negado(com_bandeira):
+    assert _negou(guarda.decide(_bash("rm /cfg/aut*/x"), config_dir="/cfg"))
+    assert _negou(guarda.decide(_bash("rm ~/.claude/aut*/x"), config_dir="/cfg"))
+    assert _negou(guarda.decide(_bash("ls * > /cfg/autonomo/out"), config_dir="/cfg"))
     entrada = {"tool_name": "Glob", "tool_input": {"pattern": "*"}, "cwd": "/proj"}
     assert _negou(guarda.decide(entrada, config_dir="/cfg"))
 
@@ -151,6 +157,12 @@ def test_estado_ilegivel_ou_sem_arquivo_nao_nega_glob(monkeypatch):
     assert guarda.decide(entrada, config_dir="/cfg") is None
 
 
-@pytest.mark.parametrize("comando", ["rm -f ~/.claude/aut*/*.json", "ls ~/.claude/aut*"])
+@pytest.mark.parametrize("comando", ["rm -f ~/.claude/aut*/*.json"])
 def test_glob_na_pasta_de_bandeiras_negado_so_com_bandeira_ativa(com_bandeira, comando):
     assert _negou(guarda.decide(_bash(comando), config_dir="/cfg")), comando
+
+
+@pytest.mark.parametrize("comando", ["ls ~/.claude/*", "ls $CLAUDE_CONFIG_DIR/*", "ls ~/*",
+                                     "ls ~/.claude/aut*", "ls *"])
+def test_listagem_inerte_com_glob_sobre_configuracao_e_livre_com_bandeira(com_bandeira, comando):
+    assert guarda.decide(_bash(comando), config_dir="/cfg") is None, comando

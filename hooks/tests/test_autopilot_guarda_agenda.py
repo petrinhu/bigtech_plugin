@@ -46,10 +46,10 @@ def test_agendar_texto_sem_o_comando_passa(entrada):
 
 
 def test_comando_em_bash_nao_e_agendamento(sem_bandeira):
-    # A regra de agendamento so cobre as quatro ferramentas; o Bash passa por outras checagens.
+    # Leader: a forma do comando e negada em todo Bash, inclusive em echo (canal de digitacao).
     saida = guarda.decide({"tool_name": "Bash", "tool_input": {"command": "echo /autopilot --on"},
                            "cwd": "/p"}, config_dir="/cfg")
-    assert saida is None
+    assert saida is not None and saida["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_nunca_emite_allow_em_nenhum_caso():

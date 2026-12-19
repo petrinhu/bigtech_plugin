@@ -103,13 +103,20 @@ def test_resultado_do_escritor_vira_um_dos_quatro_desfechos(ambiente, acao, text
         assert "MOTIVO_X" in nota
 
 
-@pytest.mark.parametrize("prompt", ["/autopilot --sleep --yolo", "/autopilot --bogus", "/AUTOPILOT --on"])
+@pytest.mark.parametrize("prompt", ["/autopilot --bogus", "/AUTOPILOT --on"])
 def test_recusa_da_gramatica_nao_chama_escritor_e_explica(ambiente, prompt):
     escritor = EscritorGravador()
     nota = _processa(ambiente, prompt, escritor)
     assert escritor.chamadas == []
     assert "Recusada" in nota
     assert "Nada foi gravado" in nota
+
+
+def test_combinacao_proibida_chega_ao_escritor_que_recusa(ambiente):
+    # Uma so gramatica (R-08): a origem aceita a forma; sono+yolo e recusado pela validacao de escrita.
+    escritor = EscritorGravador()
+    _processa(ambiente, "/autopilot --sleep --yolo", escritor)
+    assert len(escritor.chamadas) == 1
 
 
 def test_status_nao_chama_escritor_e_mostra_desligado(ambiente):

@@ -143,12 +143,14 @@ def test_prompt_comum_sem_flag_sai_zero_e_silencioso(sandbox):
 def test_plataforma_sem_suporte_nao_quebra_os_dois_hooks(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     assert cmd.processa(payload_prompt("oi", Path("/tmp")), plataforma="win32") is None
-    assert guarda.decide({"tool_name": "Bash", "tool_input": {"command": "cat ~/.claude/autonomo/x"},
+    assert guarda.decide({"tool_name": "Bash", "tool_input": {"command": "cp x ~/.claude/autonomo/x"},
                           "cwd": "/"}, config_dir="/cfg") is not None
     assert guarda.decide({"tool_name": "Bash", "tool_input": {"command": "sudo ls"},
                           "cwd": "/"}, config_dir="/cfg") is None
 
 
 def subprocess_run(comando: list[str], env: dict[str, str], cwd: Path, entrada: str):
-    from autopilot_cmd_helpers import roda_com_terminal
-    return roda_com_terminal(comando, env, cwd, entrada)
+    # Sessao humana comprovada: pty de controle e um ancestral claude real (wrapper), no lugar
+    # do argv forjavel. Sem isso o hook e nao humano e a escrita e recusada (ORIGEM_NAO_HUMANA).
+    from autopilot_cmd_helpers import comando_sob_claude, roda_com_terminal
+    return roda_com_terminal(comando_sob_claude(comando), env, cwd, entrada)

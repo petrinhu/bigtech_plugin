@@ -33,17 +33,12 @@ def _negou(saida) -> bool:
 
 
 @pytest.mark.parametrize("comando", [
-    "cat ~/.claude/autonomo/proj-1234abcd.json",
     "echo '{}' > \"$CLAUDE_CONFIG_DIR/autonomo/proj-1234abcd.json\"",
     "cp /tmp/x ~/.cl*/autonomo/y.json",
-    "cat ${HOME}/.claude/autonomo/proj.json",
     "ln -s /x ~/.claude/autonomo",
     "chmod 755 ~/.claude/autonomo",
     "python3 -c \"open('/home/user/.claude/autonomo/p.json','w').write('x')\"",
-    "cat ~/.claude/autonomo_mode.py",
     "tee /home/user/.claude/autonomo/p.json",
-    "cat \"/home/user/.claude/\"'autonomo'/p.json",
-    "cat /home/user/.claude/aut\\onomo/p.json",
 ])
 def test_bash_que_toca_a_pasta_de_bandeiras_e_negado(ambiente, comando):
     assert _negou(guarda.decide(_bash(comando), config_dir=ambiente))
@@ -53,7 +48,6 @@ def test_bash_que_toca_a_pasta_de_bandeiras_e_negado(ambiente, comando):
     ("Write", "file_path"),
     ("Edit", "file_path"),
     ("MultiEdit", "file_path"),
-    ("Read", "file_path"),
 ])
 def test_ferramenta_de_arquivo_na_pasta_de_bandeiras_e_negada(ambiente, ferramenta, campo):
     caminho = f"{CONFIG}/autonomo/proj-1234abcd.json"
@@ -107,4 +101,16 @@ def test_caminho_de_configuracao_diferente_usa_o_da_variavel(monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setenv("HOME", "/home/user")
     monkeypatch.setattr(guarda, "_bandeira_ativa", lambda cwd: False)
-    assert _negou(guarda.decide(_bash("cat /home/user/.claude/autonomo/p.json"), config_dir=None))
+    assert _negou(guarda.decide(_bash("cp x /home/user/.claude/autonomo/p.json"), config_dir=None))
+
+
+@pytest.mark.parametrize("comando", [
+    "cat ~/.claude/autonomo/proj-1234abcd.json",
+    "cat ${HOME}/.claude/autonomo/proj.json",
+    "cat ~/.claude/autonomo_mode.py",
+    "cat \"/home/user/.claude/\"'autonomo'/p.json",
+    "cat /home/user/.claude/aut\\onomo/p.json",
+])
+def test_leitura_da_pasta_de_bandeiras_e_livre(ambiente, comando):
+    # Leader: leitura nunca e negada; a protecao incondicional e de escrita e execucao.
+    assert guarda.decide(_bash(comando), config_dir=ambiente) is None

@@ -19,6 +19,8 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
+import subprocess
 import sys
 from typing import Any
 
@@ -66,30 +68,114 @@ def _terminal_disponivel() -> bool:
     return True
 
 
-def claude_nao_interativo(pid: int, proc_root: str = "/proc", limite: int = 32) -> bool:
-    """Algum ancestral e `claude` com -p, --print ou --output-format? (so Linux; sem /proc: nao)."""
+CLAUDE_NOMES = ("claude", "claude-code")
+FLAGS_NAO_INTERATIVO = ("-p", "--print")
+RE_VERSAO = re.compile(r"^\d+(\.\d+)*$")
+
+
+def _info_processo(pid: int, proc_root: str) -> tuple[int, str, list[str]] | None:
+    """(pai, executavel, argv). Linux: /proc/<pid>/exe e cmdline. Sem /proc (darwin): ps comm=.
+
+    No darwin o argv e so [comm]: a identidade vem do executavel, nunca dos argumentos.
+    """
+    if os.path.isdir(proc_root):
+        try:
+            with open(os.path.join(proc_root, str(pid), "status"), encoding="utf-8") as fh:
+                ppid = next(int(linha.split()[1]) for linha in fh if linha.startswith("PPid:"))
+            with open(os.path.join(proc_root, str(pid), "cmdline"), "rb") as fh:
+                argv = [a.decode("utf-8", "replace") for a in fh.read(65536).split(b"\0") if a]
+        except (OSError, StopIteration, ValueError, IndexError):
+            return None
+        try:
+            exe = os.readlink(os.path.join(proc_root, str(pid), "exe"))
+        except OSError:
+            exe = ""
+        return ppid, exe, argv
+    saida = _ps(["ppid=,comm=", pid])
+    if saida is None:
+        return None
+    partes = saida.split(None, 1)
+    try:
+        ppid = int(partes[0])
+    except (IndexError, ValueError):
+        return None
+    comm = partes[1].strip() if len(partes) > 1 else ""
+    return ppid, comm, []
+
+
+def _ps(campos: list[object]) -> str | None:
+    """Saida de `ps -o <campos> -p <pid>`; None se falhar. Sem shell e sem partir a linha."""
+    formato, pid = str(campos[0]), str(campos[1])
+    try:
+        saida = subprocess.run(["ps", "-o", formato, "-p", pid], capture_output=True,
+                               text=True, timeout=2, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    linha = saida.stdout.strip()
+    if saida.returncode != 0 or not linha:
+        return None
+    return linha
+
+
+def _executavel_claude(exe: str, argv: list[str]) -> bool:
+    """Identidade do claude pelo executavel REAL (realpath). argv[0] nunca conta: `exec -a` o forja.
+
+    - basename do executavel em CLAUDE_NOMES; ou
+    - binario versionado: basename numerico e um diretorio `claude` no caminho do executavel; ou
+    - node: argv[1] realpath com basename cli.js dentro de um diretorio claude/claude-code.
+    """
+    if not exe:
+        return False
+    real = os.path.realpath(exe)
+    partes = real.split("/")
+    base = partes[-1]
+    if base in CLAUDE_NOMES:
+        return True
+    if RE_VERSAO.match(base) and "claude" in partes[:-1]:
+        return True
+    if base == "node" and len(argv) > 1:
+        script = os.path.realpath(argv[1])
+        partes_script = script.split("/")
+        if partes_script[-1] == "cli.js" and any(
+                c in CLAUDE_NOMES or c == "claude" for c in partes_script[:-1]):
+            return True
+    return False
+
+
+def _claude_interativo(pid: int, proc_root: str, limite: int) -> bool:
+    """True so se o primeiro claude provado pelo executavel existe e nao roda com -p/--print."""
     atual = pid
     visitados: set[int] = set()
     for _ in range(limite):
         if atual <= 1 or atual in visitados:
             return False
         visitados.add(atual)
-        try:
-            with open(os.path.join(proc_root, str(atual), "status"), encoding="utf-8") as fh:
-                ppid = next(int(linha.split()[1]) for linha in fh if linha.startswith("PPid:"))
-            with open(os.path.join(proc_root, str(atual), "cmdline"), "rb") as fh:
-                argv = [a.decode("utf-8", "replace") for a in fh.read(65536).split(b"\0") if a]
-        except (OSError, StopIteration, ValueError, IndexError):
+        info = _info_processo(atual, proc_root)
+        if info is None:
             return False
-        if argv and os.path.basename(argv[0]) in ("claude", "claude-code") and any(
-                a in ("-p", "--print") or a.startswith("--output-format") for a in argv[1:]):
-            return True
+        ppid, exe, argv = info
+        if _executavel_claude(exe, argv):
+            if not os.path.isdir(proc_root):
+                linha = _ps(["args=", atual])
+                if linha is None:
+                    return False
+                argv = linha.split()
+            return not any(a in FLAGS_NAO_INTERATIVO or a.startswith("--output-format") for a in argv)
         atual = ppid
     return False
 
 
+def claude_nao_interativo(pid: int, proc_root: str = "/proc", limite: int = 32) -> bool:
+    """Fail-closed (contrato 11.2 passo 4): sem ancestral claude interativo provado, nao e humano.
+
+    Ancestral claude com -p/--print/--output-format, ausencia dele, /proc ilegivel e ps
+    indisponivel contam como nao humano. So um claude interativo sem -p conta como humano.
+    """
+    return not _claude_interativo(pid, proc_root, limite)
+
+
 def sessao_nao_humana() -> bool:
-    """DEFESA EM PROFUNDIDADE, NAO PROVA: sem terminal ou com claude -p no ancestral."""
+    """DEFESA EM PROFUNDIDADE, NAO PROVA: sem terminal ou sem claude interativo provado no ancestral."""
     return (not _terminal_disponivel()) or claude_nao_interativo(os.getppid())
 
 
@@ -228,8 +314,11 @@ def main() -> int:
         sys.stderr.write(f"autopilot_cmd: erro interno {type(erro).__name__}\n")
         return 0
     if nota:
+        # additionalContext: o modelo recebe a nota. systemMessage: a nota tambem aparece na tela
+        # do lider. Que a tela a mostre de fato e medido na prova viva (P1), nao garantido aqui.
         saida = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                        "additionalContext": nota}}
+                                        "additionalContext": nota},
+                 "systemMessage": nota}
         sys.stdout.write(json.dumps(saida, ensure_ascii=True) + "\n")
     return 0
 

@@ -14,6 +14,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+import autopilot_flag as flag
+
 FORMAS = ("/autopilot", "/bigtech:autopilot")
 
 # Flag digitada -> acao canonica. `--awake` e alias de `--wake` (flag-v2 8).
@@ -44,7 +46,6 @@ ENVELOPES = (
 
 _ZERO_LARGURA = dict.fromkeys(map(ord, "\u200b‌‍⁠﻿­"), None)
 _RE_FORMA_NORMALIZADA = re.compile(r"/\s*(?:bigtech\s*:\s*)?autopilot")
-_RE_ANCORA = re.compile(r"(/autopilot|/bigtech:autopilot)(?=[ \t\r\n]|$)")
 _RE_ENVELOPE = re.compile(
     r"<\s*/?\s*(" + "|".join(re.escape(e) for e in ENVELOPES) + r")\b[^>]*>",
     re.IGNORECASE,
@@ -96,47 +97,29 @@ def _recusa(codigo: str, motivo: str) -> Recusa:
     return Recusa(codigo=codigo, motivo=motivo)
 
 
+MOTIVOS_ESCRITOR = {
+    "ORDEM_INVALIDA": "comando fora da gramatica estrita; confira a forma e as flags",
+    "ENVELOPE": "prompt traz envelope do harness ou quebra de linha; so o comando digitado vale",
+}
+
+
 def interpreta(bruto: str) -> Comando | Recusa | None:
     """Devolve Comando (aceito), Recusa (forma presente, mas invalida) ou None (nao e comando).
 
-    A ordem dos testes importa: envelope antes de ASCII, ASCII antes da ancora.
+    Uma so gramatica: a do escritor (`autopilot_flag._gramatica`). Aqui so se traduz o resultado
+    para a nota. Quem aceita a ordem e o escritor; esta funcao nunca aceita mais que ele.
     """
     if not forma_presente(bruto):
         return None
     if marcadores_envelope(bruto):
         return _recusa("ENVELOPE", "prompt traz envelope do harness; so o comando digitado vale")
-    if not bruto.isascii():
-        return _recusa("NAO_ASCII", "o comando tem caractere fora do ASCII; digite-o de novo")
-    ancora = _RE_ANCORA.match(bruto)
-    if ancora is None:
+    comando = next((f for f in FORMAS if bruto.startswith(f)), None)
+    if comando is None:
         return _recusa("ANCORAGEM", "o comando precisa abrir o prompt, sem texto antes")
-    resto = bruto[ancora.end():]
-    corpo = resto.rstrip(" \t\r\n")
-    if "\r" in corpo or "\n" in corpo:
-        return _recusa("LIXO", "ha linhas extras depois do comando")
-    tokens = corpo.split()
-    vistos: list[str] = []
-    for token in tokens:
-        if token not in FLAGS:
-            if token.startswith("-"):
-                return _recusa("FLAG_DESCONHECIDA", f"flag desconhecida: {token}")
-            return _recusa("LIXO", f"texto depois do comando: {token}")
-        acao = FLAGS[token]
-        if acao in vistos:
-            return _recusa("FLAG_REPETIDA", f"flag repetida: {token}")
-        vistos.append(acao)
-    acoes = frozenset(vistos)
-    if "off" in acoes:
-        return Comando(forma=ancora.group(1), acoes=acoes, sem_argumento=False,
-                       ordem_verbatim=bruto.rstrip(" \t\r\n"))
-    if "status" in acoes and len(acoes) > 1:
-        return _recusa("COMBINACAO_PROIBIDA", "--status nao combina com outras flags")
-    if "sleep" in acoes and "yolo" in acoes:
-        return _recusa("COMBINACAO_PROIBIDA", "sono e yolo nao coexistem")
-    if "sleep" in acoes and "wake" in acoes:
-        return _recusa("COMBINACAO_PROIBIDA", "--sleep e --wake se contradizem")
-    if not tokens:
-        return Comando(forma=ancora.group(1), acoes=frozenset({"status"}), sem_argumento=True,
-                       ordem_verbatim=bruto.rstrip(" \t\r\n"))
-    return Comando(forma=ancora.group(1), acoes=acoes, sem_argumento=False,
-                   ordem_verbatim=bruto.rstrip(" \t\r\n"))
+    try:
+        _corpo, tokens = flag._gramatica(bruto, comando)
+    except flag._Recusa as erro:
+        return _recusa(erro.codigo, MOTIVOS_ESCRITOR.get(erro.codigo, "comando recusado pela gramatica"))
+    acoes = frozenset(FLAGS[t] for t in tokens) if tokens else frozenset({"status"})
+    return Comando(forma=comando, acoes=acoes, sem_argumento=not tokens,
+                   ordem_verbatim=bruto.removesuffix("\n"))

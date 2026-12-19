@@ -16,11 +16,20 @@ import pytest
 from autopilot_cmd_helpers import payload_prompt
 
 
+def _exe_de(argv: list[str]) -> str:
+    """Executavel REAL escolhido pelo teste (caminho fictizio: realpath nao pode seguir um link do host)."""
+    nome = argv[0].rsplit("/", 1)[-1] if argv else ""
+    if nome in ("claude", "claude-code", "node", "bash", "x"):
+        return "/nao-existe/bin/" + nome
+    return "/nao-existe/bin/python3"
+
+
 def _proc(raiz: Path, pid: int, ppid: int, argv: list[str]) -> None:
     pasta = raiz / str(pid)
     pasta.mkdir(parents=True)
     (pasta / "status").write_text(f"Name:\tx\nPPid:\t{ppid}\n", encoding="utf-8")
     (pasta / "cmdline").write_bytes("\0".join(argv).encode("utf-8") + b"\0")
+    (pasta / "exe").symlink_to(_exe_de(argv))
 
 
 @pytest.fixture
@@ -35,12 +44,88 @@ def test_ancestral_claude_com_print_e_nao_humano(proc):
     assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is True
 
 
-@pytest.mark.parametrize("argv", [["claude"], ["claude", "--resume"], ["bash", "-p"]])
-def test_ancestral_claude_interativo_ou_outro_programa_nao_bloqueia(proc, argv):
+@pytest.mark.parametrize("argv", [["claude"], ["claude", "--resume"]])
+def test_ancestral_claude_interativo_nao_bloqueia(proc, argv):
     proc.mkdir()
     _proc(proc, 100, 1, argv)
     _proc(proc, 200, 100, ["hook"])
     assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is False
+
+
+def test_sem_claude_no_ancestral_e_fechado(proc):
+    # R-03 (contrato 11.2 passo 4): sem ancestral claude provado, a sessao nao e humana.
+    proc.mkdir()
+    _proc(proc, 100, 1, ["bash", "-p"])
+    _proc(proc, 200, 100, ["hook"])
+    assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is True
+
+
+@pytest.mark.parametrize("argv", [
+    ["node", "/x/claude/versions/2.1.0/cli.js", "-p", "x"],
+    ["/usr/local/bin/claude-code", "--print", "x"],
+])
+def test_claude_versionado_ou_via_node_com_print_e_nao_humano(proc, argv):
+    # R-03: `node .../cli.js -p` e binario versionado sob claude tambem contam.
+    proc.mkdir()
+    _proc(proc, 100, 1, argv)
+    _proc(proc, 200, 100, ["hook"])
+    assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is True
+
+
+def test_node_cli_js_interativo_nao_bloqueia(proc):
+    proc.mkdir()
+    _proc(proc, 100, 1, ["node", "/x/claude/versions/2.1.0/cli.js"])
+    _proc(proc, 200, 100, ["hook"])
+    assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is False
+
+
+def test_darwin_sem_proc_consulta_ps(monkeypatch, tmp_path):
+    # R-03: sem /proc (darwin), o ps informa pai e executavel (comm=), e os argumentos (args=)
+    # so do processo ja identificado. O argv nao identifica o processo.
+    comm = {"200": "100 hook", "100": "1 /usr/local/bin/claude"}
+    args = {"100": "/usr/local/bin/claude -p x"}
+
+    def ps_falso(argv, **kwargs):
+        pid = argv[argv.index("-p") + 1]
+        mapa = comm if argv[2] == "ppid=,comm=" else args
+        return SimpleNamespace(returncode=0, stdout=f"{mapa[pid]}\n")
+
+    monkeypatch.setattr(cmd.subprocess, "run", ps_falso)
+    assert cmd.claude_nao_interativo(200, proc_root=str(tmp_path / "sem-proc")) is True
+
+
+def test_darwin_claude_interativo_nao_bloqueia(monkeypatch, tmp_path):
+    comm = {"200": "100 hook", "100": "1 /usr/local/bin/claude"}
+    args = {"100": "/usr/local/bin/claude"}
+
+    def ps_falso(argv, **kwargs):
+        pid = argv[argv.index("-p") + 1]
+        mapa = comm if argv[2] == "ppid=,comm=" else args
+        return SimpleNamespace(returncode=0, stdout=f"{mapa[pid]}\n")
+
+    monkeypatch.setattr(cmd.subprocess, "run", ps_falso)
+    assert cmd.claude_nao_interativo(200, proc_root=str(tmp_path / "sem-proc")) is False
+
+
+def test_darwin_args_indisponivel_e_fechado(monkeypatch, tmp_path):
+    comm = {"200": "100 hook", "100": "1 /usr/local/bin/claude"}
+
+    def ps_falso(argv, **kwargs):
+        if argv[2] == "args=":
+            raise OSError("ps args indisponivel")
+        pid = argv[argv.index("-p") + 1]
+        return SimpleNamespace(returncode=0, stdout=f"{comm[pid]}\n")
+
+    monkeypatch.setattr(cmd.subprocess, "run", ps_falso)
+    assert cmd.claude_nao_interativo(200, proc_root=str(tmp_path / "sem-proc")) is True
+
+
+def test_darwin_ps_indisponivel_e_fechado(monkeypatch, tmp_path):
+    def sem_ps(args, **kwargs):
+        raise OSError("ps ausente")
+
+    monkeypatch.setattr(cmd.subprocess, "run", sem_ps)
+    assert cmd.claude_nao_interativo(200, proc_root=str(tmp_path / "sem-proc")) is True
 
 
 def test_output_format_conta_como_nao_humano(proc):
@@ -50,14 +135,16 @@ def test_output_format_conta_como_nao_humano(proc):
     assert cmd.claude_nao_interativo(200, proc_root=str(proc)) is True
 
 
-def test_sem_proc_disponivel_nao_bloqueia_pela_arvore(tmp_path):
-    assert cmd.claude_nao_interativo(1, proc_root=str(tmp_path / "nao-existe")) is False
+def test_sem_proc_disponivel_e_fechado(tmp_path):
+    # R-03: /proc ilegivel nao prova sessao humana; fica nao humana (fail-closed).
+    assert cmd.claude_nao_interativo(1, proc_root=str(tmp_path / "nao-existe")) is True
 
 
 def test_ciclo_na_arvore_de_processos_termina(proc):
     proc.mkdir()
     _proc(proc, 300, 300, ["x"])
-    assert cmd.claude_nao_interativo(300, proc_root=str(proc)) is False
+    # Sem claude provado no ancestral: fail-closed (R-03), e o ciclo termina sem travar.
+    assert cmd.claude_nao_interativo(300, proc_root=str(proc)) is True
 
 
 def test_sessao_sem_terminal_e_nao_humana(monkeypatch):
@@ -113,8 +200,14 @@ def test_com_terminal_de_controle_a_escrita_real_nao_e_recusada_pela_origem(tmp_
     repo = cria_repositorio(tmp_path)
     config_dir, home, state_home = cria_configuracao(tmp_path)
     env = ambiente_limpo(config_dir, home, state_home)
-    proc = roda_com_terminal([sys.executable, "-I", str(CMD_HOOK)], env, repo,
-                             json.dumps(payload_prompt("/autopilot --on", repo)))
+    # R-03: sessao humana exige um ancestral claude interativo. Um wrapper chamado `claude`
+    # (shell que roda o hook e espera) faz esse papel; sem ele a sessao e nao humana.
+    wrapper = tmp_path / "bin" / "claude"
+    wrapper.parent.mkdir()
+    wrapper.write_text('#!/bin/sh\n"$@"\nexit $?\n', encoding="utf-8")
+    wrapper.chmod(0o755)
+    proc = roda_com_terminal(["/bin/sh", str(wrapper), sys.executable, "-I", str(CMD_HOOK)], env,
+                             repo, json.dumps(payload_prompt("/autopilot --on", repo)))
     assert proc.returncode == 0
     assert b"Traceback" not in proc.stderr
     contexto = json.loads(proc.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]

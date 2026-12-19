@@ -146,6 +146,25 @@ def roda_com_terminal(comando: list[str], env: dict[str, str], cwd: Path, entrad
         os.close(mestre)
 
 
+_WRAPPER_CLAUDE: Path | None = None
+
+
+def comando_sob_claude(comando: list[str]) -> list[str]:
+    """Envolve o comando num shell chamado `claude` (ancestral comprovado pelo executavel).
+
+    O shell espera o filho, entao ele fica como pai do hook; o executavel real e /bin/sh, e a
+    identidade nao vem do argv: por isso o wrapper precisa ser um executavel chamado claude.
+    """
+    global _WRAPPER_CLAUDE
+    if _WRAPPER_CLAUDE is None or not _WRAPPER_CLAUDE.exists():
+        import tempfile
+        pasta = Path(tempfile.mkdtemp(prefix="ap6-claude-"))
+        _WRAPPER_CLAUDE = pasta / "claude"
+        _WRAPPER_CLAUDE.write_text('#!/bin/sh\n"$@"\nexit $?\n', encoding="utf-8")
+        _WRAPPER_CLAUDE.chmod(0o755)
+    return ["/bin/sh", str(_WRAPPER_CLAUDE), *comando]
+
+
 def roda_hook(script: Path, payload: object, env: dict[str, str], cwd: Path,
               *, bruto: str | None = None) -> subprocess.CompletedProcess:
     """Roda o hook como o host: `python3 -I <script>`, JSON no stdin, cwd dado."""

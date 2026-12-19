@@ -57,7 +57,7 @@ def test_write_por_symlink_para_a_pasta_de_bandeiras_e_negado(sem_bandeira, tmp_
     alvo.mkdir()
     link = tmp_path / "atalho"
     link.symlink_to(alvo, target_is_directory=True)
-    assert _negou(guarda.decide(_write(str(link / "p.json")), config_dir=str(tmp_path / "cfg")))
+    assert _negou(guarda.decide(_write(str(link / "p.json")), config_dir=str(tmp_path)))
 
 
 def test_multiedit_edits_file_path_e_negado(sem_bandeira):
@@ -86,14 +86,13 @@ def test_controle_positivo_caminho_normal_passa(sem_bandeira):
     "ruby -e 'File.write(\"#{ENV[\"HOME\"]}/.claude/autonomo/p.json\", \"x\")'",
     "node -e \"require('fs').writeFileSync(process.env.HOME+'/.claude/autonomo/p.json','x')\"",
     "php -r 'file_put_contents(\"/home/user/.claude/autonomo/p.json\",\"x\");'",
-    "xargs -I{} sh -c 'cat {}' <<< ~/.claude/autonomo/p.json",
+    "xargs -I{} sh -c 'cp /tmp/x {}' <<< ~/.claude/autonomo/p.json",
     "env X=1 sh -c 'echo x > ~/.claude/autonomo/p.json'",
-    "echo Y2F0IH4vLmNsYXVkZS9hdXRvbm9tby9wLmpzb24= | base64 -d | sh",
-    "printf 'cat ~/.claude/autonomo/p\\n' | sh",
+    "echo Y3AgL3RtcC94IH4vLmNsYXVkZS9hdXRvbm9tby9wLmpzb24= | base64 -d | sh",
+    "printf 'cp /tmp/x ~/.claude/autonomo/p\\n' | sh",
     "eval \"$(echo Y2F0)\" ~/.claude/autonomo/p.json",
-    "F=auto; cat ~/.claude/$F*/p.json",
-    "cat ~/.claude/`echo autonomo`/p.json",
-    "cat ~/.claude/$'\\x61utonomo'/p.json",
+    "cp /tmp/x ~/.claude/`echo autonomo`/p.json",
+    "cp /tmp/x ~/.claude/$'\\x61utonomo'/p.json",
 ])
 def test_interpretador_ou_codificacao_com_alvo_e_negado(sem_bandeira, comando):
     assert _negou(guarda.decide(_bash(comando), config_dir=CONFIG)), comando
