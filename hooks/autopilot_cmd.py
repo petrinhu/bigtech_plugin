@@ -47,11 +47,33 @@ def plataforma_suportada(plataforma: str | None = None) -> bool:
     return (plataforma or sys.platform) in PLATAFORMAS_SUPORTADAS
 
 
+def _settings_ilegivel(config_dir: str) -> bool:
+    """settings.json existe mas nao le como JSON de objeto (ausente conta como legivel: sem plugin)."""
+    caminho = os.path.join(config_dir, "settings.json")
+    if not os.path.exists(caminho):
+        return False
+    try:
+        with open(caminho, encoding="utf-8") as fh:
+            return not isinstance(json.load(fh, object_pairs_hook=_sem_repeticao), dict)
+    except (OSError, ValueError):
+        return True
+
+
+def _sem_repeticao(pares: list[tuple[str, Any]]) -> dict[str, Any]:
+    """R3-11: chave repetida em settings e ilegivel (JSON ambiguo nao decide nada)."""
+    vistos: dict[str, Any] = {}
+    for chave, valor in pares:
+        if chave in vistos:
+            raise ValueError(f"chave repetida em settings: {chave}")
+        vistos[chave] = valor
+    return vistos
+
+
 def plugin_ligado(config_dir: str) -> bool:
     """Settings do usuario com o plugin habilitado? Ausente ou ilegivel: nao."""
     try:
         with open(os.path.join(config_dir, "settings.json"), encoding="utf-8") as fh:
-            dados: Any = json.load(fh)
+            dados: Any = json.load(fh, object_pairs_hook=_sem_repeticao)
         habilitados = dados.get("enabledPlugins") if isinstance(dados, dict) else None
         return isinstance(habilitados, dict) and habilitados.get(PLUGIN_ID) is True
     except (OSError, ValueError):
@@ -261,7 +283,14 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
     if not isinstance(cwd, str) or not cwd:
         cwd = os.getcwd()
     cfg = _config_dir(config_dir)
-    if not _FLAG_OK or not plugin_ligado(cfg):
+    if not _FLAG_OK:
+        return None
+    if not plugin_ligado(cfg):
+        # R3-12: settings ilegivel com ordem de comando tem recusa visivel; plugin desligado, silencio.
+        if _settings_ilegivel(cfg) and origem.interpreta(prompt) is not None:
+            linha = (f"Ordem: {origem.sem_envelope(prompt)}. Recusada (CONFIG_ILEGIVEL): "
+                     "settings.json ilegível; nada foi gravado.")
+            return _junta([linha], None)
         return None
     relogio = int(datetime.datetime.now().timestamp()) if agora is None else agora
     res = origem.interpreta(prompt)

@@ -158,7 +158,7 @@ def test_r05_texto_de_consulta_sem_caminho_permitido(sem_bandeira):
 # R-06: leitura da configuracao e interpretador sem escrita continuam permitidos.
 @pytest.mark.parametrize("comando", [
     "echo $HOME/.claude/settings.json", "cat ~/.claude/settings.json",
-    "python3 hooks/autopilot_flag.py estado .",
+    "python3 " + guarda.PLUGIN_FLAG + " estado .",  # forma exata do escritor (leitura)
 ])
 def test_r06_leitura_sem_escrita_permitida_sem_bandeira(sem_bandeira, comando):
     _permite(_bash(comando))
@@ -213,9 +213,12 @@ def test_forjamento_pelo_hook_ou_escritor_negado(sem_bandeira, comando):
     _nega(_bash(comando))
 
 
-def test_forma_pareada_com_aspas_negada(sem_bandeira):
-    _nega(_bash("echo '/auto''pilot --on' > /tmp/x"))
-    _nega(_bash('echo "/auto"pilot --on > /tmp/x'))
+def test_forma_pareada_com_aspas_e_dado_em_echo_e_livre(sem_bandeira):
+    # R3-08: echo com a forma montada por aspas e dado (arquivo), nao envio nem execucao.
+    _permite(_bash("echo '/auto''pilot --on' > /tmp/x"))
+    _permite(_bash('echo "/auto"pilot --on > /tmp/x'))
+    # Envio: a mesma forma alimentando um pipe para o hook continua negada.
+    _nega(_bash("echo '/auto''pilot --on' | python3 -I hooks/autopilot_cmd.py"))
     assert FORMA_PAR == "/autopilot --on"
 
 
@@ -240,4 +243,7 @@ def test_leitura_de_ferramenta_de_arquivo_livre_sem_bandeira(sem_bandeira, nome,
 def test_interpretador_com_construcao_e_escrita_negado_mesmo_fora_da_pasta(sem_bandeira):
     # Decisao do lider (coordenador, rodada atual): construcao de caminho + primitiva de escrita
     # no corpo de -c e negada. Conflita com a regra antiga de config fora da pasta (ver relatorio).
+    # Coordenador (rodada 4): construcao (chr, concatenacao) com escrita e marca claude nega; a
+    # construcao que mira a pasta autonomo ou o cache tambem nega.
+    _nega(_bash("python3 -c \"open(chr(47)+'home/user/.cl'+'aude/autonomo/x','w')\""))
     _nega(_bash("python3 -c \"open(chr(126)+'/.cl'+'aude/x','w')\""))

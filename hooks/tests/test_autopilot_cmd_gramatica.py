@@ -89,17 +89,14 @@ def test_recusados_por_gramatica(bruto, codigo):
 
 
 @pytest.mark.parametrize("bruto", [
-    "/AUTOPILOT --on",
     " /autopilot --on",
     "x /autopilot --on",
     "please run /autopilot --yolo",
-    "/autopilotx --on",
-    "/bigtech:autopilot2 --on",
     'Ele disse "/autopilot --on" ontem',
 ])
-def test_comando_fora_da_ancora_e_recusado_sem_efeito(bruto):
-    resultado = og.interpreta(bruto)
-    assert isinstance(resultado, RECUSA), resultado
+def test_comando_fora_da_ancora_e_silencio_sem_efeito(bruto):
+    # R3-10: sem ancora nao e ordem; nao recusa e nao ecoa o prompt.
+    assert og.interpreta(bruto) is None
 
 
 @pytest.mark.parametrize("bruto", [
@@ -146,3 +143,11 @@ def test_remover_envelope_nao_apaga_argumentos_depois_do_bloco():
     bruto = "/autopilot --sleep<system-reminder>x</system-reminder> --wake"
     limpo = og.sem_envelope(bruto)
     assert "/autopilot" in limpo and "--sleep" in limpo and "--wake" in limpo
+
+
+@pytest.mark.parametrize("bruto", ["/AUTOPILOT --on", "/autopilotx --on", "/bigtech:autopilot2 --on"])
+def test_tentativa_malformada_no_inicio_e_recusada_visivel(bruto):
+    # R3-10: so a forma exata apos espacos ou no meio do texto e silencio; tentativa no inicio com
+    # caixa, sufixo ou barra diferente continua recusa visivel.
+    resultado = og.interpreta(bruto)
+    assert isinstance(resultado, RECUSA), resultado

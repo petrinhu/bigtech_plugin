@@ -79,6 +79,9 @@ def _normaliza(texto: str) -> str:
     return unicodedata.normalize("NFKC", texto).translate(_ZERO_LARGURA).casefold()
 
 
+RE_TENTATIVA_NO_INICIO = re.compile(r"\s*[/\uff0f]\s*(?:bigtech\s*:\s*)?autopilot", re.IGNORECASE)
+
+
 def forma_presente(bruto: str) -> bool:
     """Ha alguma forma do comando no texto, mesmo fora da ancora ou disfarçada?"""
     return _RE_FORMA_NORMALIZADA.search(_normaliza(bruto)) is not None
@@ -115,6 +118,10 @@ def interpreta(bruto: str) -> Comando | Recusa | None:
         return _recusa("ENVELOPE", "prompt traz envelope do harness; so o comando digitado vale")
     comando = next((f for f in FORMAS if bruto.startswith(f)), None)
     if comando is None:
+        # R3-10: forma exata apos espacos, ou forma no meio do texto, e silencio (sem nota, sem eco).
+        # Tentativa malformada no inicio (caixa, sufixo, barra larga) e recusa visivel.
+        if bruto.lstrip().startswith(FORMAS) or not RE_TENTATIVA_NO_INICIO.match(bruto):
+            return None
         return _recusa("ANCORAGEM", "o comando precisa abrir o prompt, sem texto antes")
     try:
         _corpo, tokens = flag._gramatica(bruto, comando)

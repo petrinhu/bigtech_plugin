@@ -105,7 +105,11 @@ def test_entrada_lixo_nunca_gera_traceback_e_sai_zero(sandbox, entrada):
         proc = subprocess_run(comando, sandbox["env"], sandbox["cwd"], entrada)
         assert proc.returncode == 0, (script, proc.stderr)
         assert b"Traceback" not in proc.stdout + proc.stderr
-        assert proc.stdout == b"", (script, proc.stdout)
+        if script == "autopilot_guarda.py" and len(entrada) > 1 << 20:
+            # R3-01: entrada grande ilegivel nao sai em silencio no guarda: falha fechada (deny).
+            assert b'"permissionDecision": "deny"' in proc.stdout, proc.stdout[:200]
+        else:
+            assert proc.stdout == b"", (script, proc.stdout)
 
 
 def test_comando_typed_grava_so_na_configuracao_isolada(sandbox):

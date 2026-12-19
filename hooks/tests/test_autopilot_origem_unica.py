@@ -30,7 +30,6 @@ def test_aceitos_pelo_escritor_sao_aceitos_aqui(bruto):
     FORMA + " --on\x0b",         # tabulacao vertical
     FORMA + " --on\n\n",         # linha vazia
     FORMA + " --on\r\n",         # retorno de carro
-    " " + FORMA + " --on",       # texto antes da ancora
     FORMA + "x --on",            # falso prefixo
 ])
 def test_recusados_pelo_escritor_sao_recusados_aqui(bruto):
@@ -46,3 +45,9 @@ def test_recusados_pelo_escritor_sao_recusados_aqui(bruto):
 
 def test_sem_forma_nao_e_comando():
     assert origem.interpreta("nada a ver com isso") is None
+
+
+@pytest.mark.parametrize("bruto", [" " + FORMA + " --on", "explica o " + FORMA + " --on pra mim"])
+def test_forma_sem_ancora_e_silencio_r3_10(bruto):
+    # R3-10: forma exata apos espacos ou no meio do texto nao e ordem: silencio, sem recusa.
+    assert origem.interpreta(bruto) is None

@@ -32,13 +32,22 @@ Rejeitado, e por que (decisao registrada no threat model):
   ~/.claude do lider, nao do plugin publico.
 
 Residuais, fora desta guarda (aceitos pelo lider):
-- R-06: caminho montado em tempo de execucao por variavel (X=.claude; echo y > ~/$X/z) ou por
-  processo de mesmo uid. A mitigacao real e o hook P12b.
-- `claude -p ...` lancado pelo Bash sem a forma do comando nao e negado; so tmux/script/expect
-  com claude sao negados.
+- R-06 (R3-03, R3-06): caminho montado em varios comandos ou por variavel espalhada
+  (X=.claude; echo y > ~/$X/z), por eval, heredoc, symlink, ou por processo de mesmo uid. A
+  mitigacao real e o hook P12b do lider. Caminho montado dentro do corpo de -c sem literal protegido
+  e a mesma classe. Em -c/-e: escrita + construcao (chr, bytes, base64, hex, codecs, join, format,
+  f-string, %, concatenacao) + marca da configuracao (claude, config_dir, autonom, plugins+cache)
+  nega; expanduser/HOME sozinhos e escrita sem marca ficam livres.
+- R3-05: `claude` do processo pai e identificado por executavel e sobe ao primeiro ancestral
+  reconhecido; restringir ao pai direto quebra se o Claude Code rodar o hook por um `sh -c`.
+- Mesmo uid: quem roda no mesmo uid pode ler a configuracao e o script; a guarda nao e prova.
+- Ordem sem ancora e tentativa malformada no inicio: ver autopilot_origem.py (R3-10).
+- `claude -p`/`--print` e `claude --version` passam; `claude` interativo sem -p e negado.
 
-Fail-open com cautela: excecao interna so nega se o texto bruto traz a forma do comando ou alvo
-protegido; caso contrario, sai 0 sem decisao.
+Fail-open removido (R3-01): entrada acima de 1 MiB e varrida inteira por nomes protegidos e
+de risco (negada se acha); sem nome, analisa janelas de inicio e fim. Entrada acima de 64 MiB,
+JSON que nao fecha ou payload sem forma valida caem na contingencia e negam se o texto bruto traz
+forma ou alvo protegido.
 """
 from __future__ import annotations
 
@@ -67,6 +76,14 @@ except Exception:
     _FLAG_OK = False
 
 LIMITE_ENTRADA = 1 << 20
+TETO_ENTRADA = 64 << 20  # acima disto a entrada e negada sem analise (falha fechada)
+JANELA_FOLHA = 32 << 10  # janela de inicio e de fim analisada em folha de texto grande
+# Nomes que, se aparecerem em qualquer folha de texto de entrada grande, negam (varredura inteira).
+SINAIS_ENTRADA_GRANDE = ("autonom", "autopilot", ".claude", "plugins", "cache", "settings.json",
+                         "settings.local", "tmux", "setsid", "pty", "expect", "unbuffer", "script ",
+                         "xdotool", "ydotool", "wtype", "/dev/", "/proc/", "sudo", "doas", "pkexec",
+                         "run0", "shutdown", "reboot", "poweroff", "mkfs", "wipefs", "pkill", "kill ",
+                         "claude -", "claude\"", "'claude'", "claude'", "\"claude")
 PLATAFORMAS_SUPORTADAS = ("linux", "darwin")
 FERRAMENTAS_AGENDA = frozenset({"ScheduleWakeup", "CronCreate", "SendMessage", "RemoteTrigger"})
 FERRAMENTAS_LEITURA = frozenset({"Read", "Glob", "Grep"})
@@ -122,6 +139,16 @@ DESLIGA = frozenset({"shutdown", "reboot", "poweroff", "halt"})
 ELEVACAO = frozenset({"sudo", "su", "doas", "pkexec", "run0"})
 TERMINAIS = frozenset({"xdotool", "ydotool", "wtype", "expect"})
 CONTROLE_TMUX = frozenset({"send-keys", "load-buffer", "paste-buffer", "pipe-pane"})
+# tmux: so subcomandos de leitura passam; qualquer outro (aliases de escrita inclusos) e negado.
+TMUX_LEITURA = frozenset({"ls", "has-session", "list-sessions", "list-panes", "list-windows",
+                          "list-clients"})  # sem -F/-f e sem #( ou #{ (ver _tmux_negado)
+TMUX_OPCOES_COM_VALOR = frozenset({"-L", "-S", "-f", "-T", "-l", "-s"})  # minusculas: variante
+TERMINAIS_NEGADOS = frozenset({"reptyr", "ttyrec", "unbuffer", "script", "expect"})
+CLAUDE_SEM_SESSAO = frozenset({"-p", "--print", "--version", "-v", "--help", "-h"})
+# Corpo de codigo inline que abre pty proprio ou sessao de terminal.
+RE_PTY_CORPO = re.compile(r"pty\.|openpty|forkpty|\bsetsid\b|pexpect|\bexpect\b|['\"]unbuffer")
+RE_CLAUDE_MONTADO = re.compile(r"cla['\"]\s*\+\s*['\"]ude|claude")
+VERBOS_EXECUCAO_CODIGO = ("spawn", "Popen", "system", "exec", "run(", "call(", "fork")
 # Mencoes que tornam o corpo de um interpretador (python -c, perl -e) suspeito.
 MENCAO_CORPO = ("~", "claude", "expanduser", "environ", "getenv", "chr(", "home", "autonom",
                 "plugins", "cache", "autopilot")
@@ -281,10 +308,10 @@ def _primeiro_componente_casa(token: str, home: str) -> str | None:
 
 def _mencao_config_token(token: str, ctx: tuple[str, str, str]) -> bool:
     """O token aponta para a configuracao real do Claude, por caminho, glob ou construcao?"""
-    cfg_norm, home, cwd = ctx
+    cfg_norm, home = ctx[0], ctx[1]
     if "claude_config_dir" in token:
         return True
-    real = _caminho_real(token, home, cwd)
+    real = _resolve_protegido(token, ctx)
     if real == cfg_norm or real.startswith(cfg_norm + "/"):
         return True
     componente = _primeiro_componente_casa(token, home)
@@ -295,16 +322,29 @@ def _mencao_config_token(token: str, ctx: tuple[str, str, str]) -> bool:
     return _casa(componente, ".claude", True)
 
 
+RE_VAR_CONFIG = re.compile(r"\$\{?claude_config_dir\}?", re.IGNORECASE)
+RE_VAR_HOME = re.compile(r"\$\{?home\}?", re.IGNORECASE)
+
+
+def _resolve_protegido(token: str, ctx: tuple[str, str, str]) -> str:
+    """Caminho resolvido do token: $CLAUDE_CONFIG_DIR e $HOME trocados pelos valores que o guarda
+    conhece (mesmo resolvedor da configuracao), ~ e relativo ao cwd, normalizado."""
+    cfg_norm, home, cwd = ctx
+    trocado = RE_VAR_CONFIG.sub(lambda _m: cfg_norm, token)
+    trocado = RE_VAR_HOME.sub(lambda _m: home, trocado)
+    return _caminho_real(trocado, home, cwd)
+
+
 def _motivo_pasta_token(token: str, ctx: tuple[str, str, str], com_glob: bool) -> str | None:
     """Um token contra o cache (sempre) e a pasta de bandeiras da configuracao real.
 
     A pasta de bandeiras e protegida pelo caminho resolvido (cfg/autonomo) em qualquer caso, e
     por glob de componente so quando o token mira a configuracao (com_glob + mencao)."""
-    cfg_norm, home, cwd = ctx
+    cfg_norm = ctx[0]
     comps = token.split("/")
     if _cache_em(comps, com_glob):
         return MOTIVO_CACHE
-    real = _caminho_real(token, home, cwd)
+    real = _resolve_protegido(token, ctx)
     pasta = cfg_norm + "/autonomo"
     if real == pasta or real.startswith(pasta + "/"):
         return MOTIVO_BANDEIRAS
@@ -437,8 +477,6 @@ MARCAS_ESCRITA_CODIGO = ("w)", ",w", "wb", "rename", "remove", "unlink", "mkdir"
                          "write", "copy", "move", "rmtree", "chmod", "truncate", "touch", "put_contents")
 
 
-VERBOS_LEITURA = frozenset({"cat", "ls", "head", "tail", "grep", "rg", "wc", "stat", "file",
-                            "diff", "find", "test", "["})
 FIND_PROIBIDO = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint",
                            "-fprint0", "-fprintf", "-fls"})
 RE_AUTONOMO = re.compile(r"autonomo(?![\w.-])")
@@ -446,7 +484,7 @@ RE_PROCESSO_SUB = re.compile(r"[<>]\(")
 RE_VAR_NOME = re.compile(r"\$[A-Za-z_]")
 # Ofuscacao do nome (chr, base64, hex): so negada junto de escrita. expanduser/environ/HOME
 # sozinhos sao uso ordinario (escrever em HOME ou no projeto).
-OFUSCACAO_CODIGO = ("chr(", "base64", "b64decode", "unhexlify", "fromhex", "codecs", "rot13")
+# Ofuscacao (base64, chr, ...) so nega quando o corpo tambem mira a configuracao do Claude.
 
 
 def _referencia_protegida(variantes: list[str], comando: str, ctx: tuple[str, str, str]) -> bool:
@@ -459,15 +497,39 @@ def _referencia_protegida(variantes: list[str], comando: str, ctx: tuple[str, st
             # Construcao: substituicao de comando, crase ou expansao de parametro (${, $NOME, $', $").
             construido = any(m in token for m in ("$(", "`", "${", "$'", '$"')) or bool(
                 RE_VAR_NOME.search(token))
-            if construido and ("autonom" in texto or "plugins" in texto) and _mencao_config_token(
+            # O nome do script de bandeira (autonomo_mode.py) nao conta como pasta autonomo.
+            sem_script = texto.replace("autonomo_mode", "").replace("autonomo_nl", "")
+            if construido and ("autonom" in sem_script or "plugins" in texto) and _mencao_config_token(
                     token, ctx):
                 return True
     for v in variantes:
-        if RE_AUTONOMO.search(v) and ("claude" in v or "config_dir" in v or "~" in v or "$" in v):
+        if RE_AUTONOMO.search(v) and ("claude" in v or "config_dir" in v):
             return True
         if "plugins" in v and "cache" in v and "autopilot" in v:
             return True
     return False
+
+
+VERBOS_MUDANCA_DIR = frozenset({"cd", "pushd", "popd"})
+
+
+def _motivo_cd_para_config(comando: str, ctx: tuple[str, str, str]) -> str | None:
+    """5b: cd/pushd/popd para a configuracao, com verbo nao inerte que toca autonomo ou o cache no
+    mesmo comando, nega: a mudanca de diretorio muda a base dos caminhos relativos seguintes."""
+    invocacoes = _invocacoes(comando, True) or []
+    muda = any(p and p[0].rsplit("/", 1)[-1] in VERBOS_MUDANCA_DIR
+               and any(_mencao_config_token(t, ctx) for t in p[1:]) for p in invocacoes)
+    if not muda:
+        return None
+    for p in invocacoes:
+        if not p or p[0].rsplit("/", 1)[-1] in VERBOS_MUDANCA_DIR:
+            continue
+        if p[0].rsplit("/", 1)[-1] in LEITURA_SOMENTE and not any(">" in t for t in p):
+            continue
+        texto = " ".join(p).lower()
+        if "autonom" in texto or ("plugins" in texto and "cache" in texto):
+            return MOTIVO_CONFIG
+    return None
 
 
 def _motivo_alvo_protegido(comando: str, variantes: list[str],
@@ -481,10 +543,15 @@ def _motivo_alvo_protegido(comando: str, variantes: list[str],
             continue
         if RE_PROCESSO_SUB.search(v) or RE_CANAL_SHELL.search(v):
             return MOTIVO_CONFIG
+        if "$(" in v or "`" in v:  # caminho protegido montado por substituicao de comando nega
+            return MOTIVO_CONFIG
         if ">" in RE_REDIRECAO_NULA.sub("", v):
             return MOTIVO_CONFIG
         for cmd, args, _seg in _comandos(v):
-            if cmd not in VERBOS_LEITURA:
+            if cmd in VERBOS_MUDANCA_DIR:
+                continue  # cd/pushd/popd: a regra 5b (_motivo_cd_para_config) julga o conjunto
+            if (cmd not in LEITURA_SOMENTE and cmd != "find") or (
+                    cmd == "file" and any(a in ("-c", "-C") for a in args)):
                 return MOTIVO_CONFIG
             if cmd == "find" and any(a in FIND_PROIBIDO or a.startswith("-fprint") for a in args):
                 return MOTIVO_CONFIG
@@ -498,35 +565,132 @@ def _mira_alvo_protegido_no_corpo(corpo: str) -> bool:
     return "plugins" in corpo and "cache" in corpo
 
 
-def _motivo_construcao_interprete(variantes: list[str]) -> str | None:
-    """Interpretador -c/-e com escrita que (a) mira alvo protegido ou (b) ofusca o nome.
+def _desofuscados(corpo: str) -> list[str]:
+    """Textos que o corpo pode montar: o proprio corpo, com chr() por inteiro, sem concatenacao de
+    literais e com fromhex/unhexlify e base64 literais decodificados. Analise estatica e limitada:
+    nunca executa codigo, so decodifica literais."""
+    base = re.sub(r"chr\(\s*(\d{1,3})\s*\)", lambda m: chr(int(m.group(1))), corpo)
+    base = re.sub(r"['\"]\s*\+\s*['\"]", "", base)
+    saida = [corpo, base]
+    for m in re.finditer(r"(?:fromhex|unhexlify)\(\s*b?['\"]([0-9a-fA-F\s]{2,400})['\"]", base):
+        try:
+            saida.append(bytes.fromhex(m.group(1)).decode("utf-8", "ignore"))
+        except ValueError:
+            pass
+    for literal in re.findall(r"[A-Za-z0-9+/]{8,400}={0,2}", base):
+        try:
+            saida.append(base64.b64decode(literal, validate=True).decode("utf-8", "ignore"))
+        except (binascii.Error, ValueError):
+            pass
+    return saida
 
-    Uso ordinario de escrita (expanduser, environ, HOME, arquivo no projeto) nao e negado.
+
+PRIMITIVAS_CONSTRUCAO = ("chr(", "bytes(", "base64", "fromhex", "unhexlify", "codecs", "[::-1]",
+                         ".join(", ".format(", "%", "+")
+RE_FSTRING = re.compile(r"\bf['\"]")
+
+
+def _constroi(corpo: str) -> bool:
+    """Primitiva de construcao de texto: chr, bytes, base64, hex, codecs, reverso, join, format,
+    f-string, % ou concatenacao."""
+    return any(p in corpo for p in PRIMITIVAS_CONSTRUCAO) or bool(RE_FSTRING.search(corpo))
+
+
+def _marca_config(texto: str) -> bool:
+    """Marca da configuracao do Claude no texto: claude, config_dir, autonom, ou plugins com cache."""
+    return any(m in texto for m in ("claude", "config_dir", "autonom")) or (
+        "plugins" in texto and "cache" in texto)
+
+
+def _motivo_construcao_interprete(variantes: list[str]) -> str | None:
+    """Interpretador -c/-e com escrita e ofuscacao/construcao de nome na configuracao.
+
+    Nega quando o corpo (a) menciona alvo protegido literal (pasta autonomo, cache, bandeira), ou
+    (b) tem primitiva de escrita E primitiva de construcao E marca de configuracao, ou (c) o texto
+    decodificado (positivo extra) mira alvo protegido ou traz marca de configuracao com escrita.
+    expanduser e HOME sozinhos nao sao marca: uso ordinario de escrita fica livre.
+    Residual (classe de mesmo uid, R-06, controlada pelo lider via P12b): caminho montado no corpo
+    sem nenhuma marca da configuracao nao e reconhecido.
     """
     for v in variantes:
         for m in RE_INTERPRETE_CODIGO.finditer(v):
             corpo = v[m.end():]
             if not any(w in corpo for w in MARCAS_ESCRITA_CODIGO):
                 continue
-            # Montagem de nome por concatenacao ('auto'+'nomo') conta como o nome inteiro.
-            montado = corpo.replace("+", "").replace(",", "")
-            if _mira_alvo_protegido_no_corpo(corpo) or _mira_alvo_protegido_no_corpo(montado) or any(
-                    p in corpo for p in OFUSCACAO_CODIGO):
+            sem_marcas = re.sub(r"['\"+,\s{}()\[\]]", "", corpo).lower()
+            if _mira_alvo_protegido_no_corpo(corpo.lower()) or _mira_alvo_protegido_no_corpo(sem_marcas):
                 return MOTIVO_INTERPRETE
+            if _constroi(corpo) and _marca_config(sem_marcas):
+                return MOTIVO_INTERPRETE
+            for decodificado in _desofuscados(corpo)[2:]:
+                texto = decodificado.lower()
+                if _mira_alvo_protegido_no_corpo(texto) or _marca_config(texto):
+                    return MOTIVO_INTERPRETE
     return None
+
+def _subcomando_tmux(args: list[str]) -> str | None:
+    """Primeiro token que nao e opcao global do tmux (-L/-S/-f/-c/-T pedem valor)."""
+    i = 0
+    while i < len(args):
+        atual = args[i]
+        if atual in TMUX_OPCOES_COM_VALOR:
+            i += 2
+            continue
+        if atual.startswith("-"):
+            i += 1
+            continue
+        return atual
+    return None
+
+
+def _tmux_negado(args: list[str]) -> bool:
+    """Negado: sem subcomando (abre sessao), -c/-C (comando e control mode), -f/-F (arquivo ou formato,
+    a variante vem em minusculas, por isso -f cobre os dois), formato com #( ou #{, e qualquer
+    subcomando fora da listagem (display e display-message incluidos)."""
+    if any(a in ("-c", "-C", "-CC", "-cc", "-f", "-F") for a in args):
+        return True
+    if any("#(" in a or "#{" in a for a in args):
+        return True
+    sub = _subcomando_tmux(args)
+    return sub not in TMUX_LEITURA
+
+
+def _claude_interativo(args: list[str]) -> bool:
+    return not any(a in CLAUDE_SEM_SESSAO for a in args)
+
+
+def _corpo_de_codigo_perigoso(cmd: str, args: list[str]) -> bool:
+    """Codigo inline de interpretador que abre pty/sessao ou monta e executa o claude."""
+    if not cmd.startswith(INTERPRETES_CODIGO):
+        return False
+    inline, corpo, _restante = _opcoes_de_codigo(args)
+    if not inline:
+        return False
+    if RE_PTY_CORPO.search(corpo):
+        return True
+    return bool(RE_CLAUDE_MONTADO.search(corpo)) and any(v in corpo for v in VERBOS_EXECUCAO_CODIGO)
+
 
 def _motivo_terminal(variantes: list[str]) -> str | None:
     for v in variantes:
         if any(m in v for m in ("/dev/pts", "/dev/tty", "tiocsti")):
             return MOTIVO_TERMINAL
+        if "tmux" in v and ("#(" in v or "#{" in v):  # formato de tmux com comando ou variavel
+            return MOTIVO_TERMINAL
+        for palavras in _invocacoes(v, True) or []:
+            if palavras and _corpo_de_codigo_perigoso(palavras[0].rsplit("/", 1)[-1], palavras[1:]):
+                return MOTIVO_TERMINAL
         for cmd, args, segmento in _comandos(v):
-            if cmd in TERMINAIS:
+            nome = cmd.rsplit("/", 1)[-1]
+            if nome in TERMINAIS or nome in TERMINAIS_NEGADOS:
                 return MOTIVO_TERMINAL
-            if cmd == "tmux" and (any(a in CONTROLE_TMUX for a in args) or "claude" in segmento):
+            if nome == "tmux" and (_tmux_negado(args) or "#(" in segmento or "#{" in segmento):
                 return MOTIVO_TERMINAL
-            if cmd == "screen" and "-x" in args:
+            if nome == "setsid" and ("-c" in args or "claude" in segmento):
                 return MOTIVO_TERMINAL
-            if cmd == "script" and "claude" in segmento:
+            if nome == "screen" and "-x" in args:
+                return MOTIVO_TERMINAL
+            if nome == "claude" and _claude_interativo(args):
                 return MOTIVO_TERMINAL
     return None
 
@@ -581,7 +745,7 @@ def _bandeira_ativa(cwd: str) -> bool:
     if not _FLAG_OK or sys.platform not in PLATAFORMAS_SUPORTADAS:
         return False
     try:
-        selecao = flag.avaliar_projeto(cwd)
+        selecao = flag.avaliar_projeto(cwd, config_dir=_config_dir(None))
         return selecao.status == "ACTIVE"
     except Exception:
         return False
@@ -629,12 +793,40 @@ def _motivo_generico(entrada: dict[str, Any], ctx: tuple[str, str, str], cwd: st
     return None
 
 
+def _forma_em_envio(comando: str) -> bool:
+    """Forma em segmento que alimenta um pipe (echo ... | hook) ou em corpo de interpretador: envio."""
+    partes = re.split(r"(?<!\|)\|(?!\|)", comando)
+    if any(RE_FORMA.search(v) for parte in partes[:-1] for v in _formas_do_texto(parte)):
+        return True
+    for palavras in _invocacoes(comando, False) or []:
+        if (palavras and palavras[0].rsplit("/", 1)[-1].startswith(INTERPRETES_CODIGO)
+                and any(RE_FORMA.search(a) for a in palavras[1:])):
+            return True
+    return False
+
+
+RE_FORMA_INICIO = re.compile(r"^\s*/\s*(?:bigtech\s*:\s*)?autopilot(?=\s+-)")
+FERRAMENTAS_BUSCA = frozenset({"Grep", "Glob"})
+
+
+def _forma_inicia_segmento(comando: str) -> bool:
+    """A forma so vira execucao quando inicia um segmento; dentro de echo, git -m ou grep e dado."""
+    return any(RE_FORMA_INICIO.search(seg) for seg in _segmentos(comando))
+
+
 def _motivo_forma(ferramenta: str, entrada: dict[str, Any]) -> str | None:
-    """Forma do comando em Bash, agenda e toda ferramenta fora de documento. Em documento, o
-    corpo (content, new_string, old_string) nao conta: o caminho conta, por outra regra."""
+    """Forma do comando. Bash: so quando inicia segmento. Buscas (Grep, Glob): argumento de dado,
+    livre. Documento: o corpo (content, new_string, old_string) nao conta. Outras ferramentas: a forma
+    em qualquer campo conta."""
+    if ferramenta in FERRAMENTAS_BUSCA:
+        return None
     documento = ferramenta in FERRAMENTAS_DOCUMENTO
     for chave, valor in _folhas_com_chave(entrada):
         if documento and chave in CHAVES_CORPO:
+            continue
+        if ferramenta == "Bash":
+            if _forma_inicia_segmento(valor) or _forma_em_envio(valor):
+                return MOTIVO_FORMA
             continue
         if _forma_do_comando(valor):
             return MOTIVO_FORMA
@@ -790,6 +982,117 @@ def _redireciona_para_o_script(palavras: list[str]) -> bool:
     return False
 
 
+def _caminho_exato(token: str, cwd: str) -> str:
+    """Caminho resolvido (variaveis, ~, relativo ao cwd, simlinks seguidos) para comparar com o local
+    conhecido. Mesmo basename em outro lugar nunca e igual."""
+    caminho = os.path.expanduser(os.path.expandvars(token))
+    if not os.path.isabs(caminho):
+        caminho = os.path.join(cwd, caminho)
+    return os.path.realpath(caminho)
+
+
+PLUGIN_ESTADO = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                             "skills", "autopilot", "bin", "estado.py")
+
+
+def _status_exato(comando: str, ctx: tuple[str, str, str]) -> bool:
+    """Isenta so a forma `python3 <config>/hooks/autonomo_mode.py status` (protocolo.md), com o
+    caminho resolvido igual ao da configuracao; uma invocacao, sem argumento extra."""
+    invocacoes = _invocacoes(comando, True)
+    if not invocacoes or len(invocacoes) != 1:
+        return False
+    palavras = invocacoes[0]
+    if len(palavras) != 3 or palavras[2] != "status":
+        return False
+    if palavras[0].rsplit("/", 1)[-1] not in ("python3", "python"):
+        return False
+    cfg, _home, cwd = ctx
+    return _caminho_exato(palavras[1], cwd) == os.path.realpath(
+        os.path.join(cfg, "hooks", "autonomo_mode.py"))
+
+
+PLUGIN_FLAG = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                           "hooks", "autopilot_flag.py")
+INTERPRETES_PY = ("python", "python3", "perl", "ruby", "node", "php")
+PREFIXOS_ESCRITOR = frozenset({"env", "nohup", "timeout", "nice", "command", "exec", "stdbuf", "time"})
+
+
+def _flag_exato(comando: str, ctx: tuple[str, str, str]) -> bool:
+    """Forma de leitura do escritor: `python3 <plugin>/hooks/autopilot_flag.py estado [<cwd>]`.
+    Uma invocacao, caminho resolvido igual ao do plugin, sem cadeia, redirecionamento ou prefixo."""
+    invocacoes = _invocacoes(comando, True)
+    if not invocacoes or len(invocacoes) != 1:
+        return False
+    palavras = invocacoes[0]
+    if any(c in t for t in palavras for c in "<>"):
+        return False
+    if palavras[0].rsplit("/", 1)[-1] not in ("python3", "python"):
+        return False
+    resto = palavras[1:]
+    if resto[:1] == ["-I"]:
+        resto = resto[1:]
+    if len(resto) < 2 or resto[1] != "estado" or len(resto) > 3:
+        return False
+    return _caminho_exato(resto[0], ctx[2]) == os.path.realpath(PLUGIN_FLAG)
+
+
+RE_INTERPRETE_VERSIONADO = re.compile(r"^(python\d*(\.\d+)*|pypy\d*|perl|ruby|node|php\d*)$")
+
+
+def _nomeia_escritor(token: str, ctx: tuple[str, str, str]) -> bool:
+    """Token que nomeia o arquivo do escritor: basename autopilot_flag.py ou caminho resolvido igual
+    ao hooks/autopilot_flag.py do plugin, em qualquer posicao."""
+    if token.rsplit("/", 1)[-1] == "autopilot_flag.py":
+        return True
+    return "autopilot_flag" in token and _caminho_exato(token, ctx[2]) == os.path.realpath(PLUGIN_FLAG)
+
+
+def _motivo_flag_script(comando: str, ctx: tuple[str, str, str]) -> str | None:
+    """Regra do escritor. Negado: (1) qualquer comando que nomeia o arquivo do escritor em qualquer
+    posicao, exceto a forma exata `estado`; (2) interpretador (regex: python3.11, pypy3, php83, ...)
+    com o escritor como alvo ou `-c` que o importa; (3) interpretador alimentado por stdin (`-`,
+    heredoc, pipe) no mesmo comando que referencia o escritor. Sem token do usuario: decisao do lider
+    (sem HMAC e sem prova por transcript); mesmo uid segue como residual."""
+    if _flag_exato(comando, ctx):
+        return None
+    for palavras in (_invocacoes(comando, True) or []) + (_invocacoes(comando, False) or []):
+        if any(_nomeia_escritor(t, ctx) for t in palavras):
+            return MOTIVO_BANDEIRAS
+        nucleo = _sem_prefixos(palavras) if palavras else []
+        if (nucleo and RE_INTERPRETE_VERSIONADO.match(nucleo[0].rsplit("/", 1)[-1])
+                and any("autopilot_flag" in t for t in nucleo[1:])):
+            return MOTIVO_BANDEIRAS
+    if "autopilot_flag" in comando.lower():
+        for palavras in _invocacoes(comando, True) or []:
+            nucleo = _sem_prefixos(palavras) if palavras else []
+            if nucleo and RE_INTERPRETE_VERSIONADO.match(nucleo[0].rsplit("/", 1)[-1]) and (
+                    not nucleo[1:] or nucleo[1:] == ["-"]):
+                return MOTIVO_BANDEIRAS
+        if "<<" in comando or "|" in comando:
+            return MOTIVO_BANDEIRAS
+    return None
+
+
+def _leitor_exato(comando: str, ctx: tuple[str, str, str]) -> bool:
+    """Isenta so o leitor estado.py do plugin (somente leitura), caminho resolvido igual ao do plugin,
+    uma invocacao, com `<cwd>` ou `--raiz <dir>`; sem cadeia, redirecionamento ou prefixo."""
+    invocacoes = _invocacoes(comando, True)
+    if not invocacoes or len(invocacoes) != 1:
+        return False
+    palavras = invocacoes[0]
+    if any(c in t for t in palavras for c in "<>"):
+        return False
+    if palavras[0].rsplit("/", 1)[-1] not in ("python3", "python"):
+        return False
+    resto = palavras[1:]
+    if resto[:1] == ["-I"]:
+        resto = resto[1:]
+    if not resto or _caminho_exato(resto[0], ctx[2]) != os.path.realpath(PLUGIN_ESTADO):
+        return False
+    argumentos = resto[1:]
+    return len(argumentos) == 1 or (len(argumentos) == 2 and argumentos[0] == "--raiz")
+
+
 def _motivo_execucao_bandeira(texto: str, cru: bool = False, profundidade: int = 0) -> str | None:
     """Execucao do script de bandeira (autonomo_mode, autonomo_nl). Fail-closed.
 
@@ -850,20 +1153,45 @@ def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None
     lado do lider (P12b) e o residual R-06: caminho montado por variaveis espalhadas em varios
     comandos (A=.cla; B=ude; rm -r ~/$A$B/autonomo) nao e rastreado aqui; o controle real e P12b.
     """
+    status = _status_exato(comando, ctx)
+    leitor = _leitor_exato(comando, ctx) or _flag_exato(comando, ctx)
     variantes_base = _formas_do_texto(comando)
-    # O texto bruto (shell de fato) e as variantes sem aspas/decodificadas: qualquer uma que negue, nega.
-    motivo = _motivo_execucao_bandeira(comando, cru=True)
-    if motivo:
-        return motivo
-    for texto in variantes_base:
-        motivo = _motivo_execucao_bandeira(texto)
+    # Isencao so dispensa a regra de execucao da bandeira (status) ou a regra de alvo protegido do
+    # proprio leitor (estado.py). Todas as outras negacoes rodam sempre, sem retorno antecipado.
+    if not status:
+        # O texto bruto (shell de fato) e as variantes sem aspas/decodificadas: qualquer uma nega.
+        motivo = _motivo_execucao_bandeira(comando, cru=True)
         if motivo:
             return motivo
-    return (_motivo_alvo_protegido(comando, variantes_base, ctx)
-            or _motivo_terminal(variantes_base)
-            or _motivo_construcao_interprete(variantes_base))
+        for texto in variantes_base:
+            motivo = _motivo_execucao_bandeira(texto)
+            if motivo:
+                return motivo
+    return ((None if leitor else _motivo_alvo_protegido(comando, variantes_base, ctx))
+            or _motivo_cd_para_config(comando, ctx)
+            or _motivo_flag_script(comando, ctx)
+            or _motivo_terminal([comando, *variantes_base])
+            or _motivo_construcao_interprete([comando, *variantes_base]))
+
+RE_DISPOSITIVO_TERMINAL = re.compile(r"^/(?:dev/(?:pts/|ptmx$|tty|pt)|proc/[^/]+/fd/)")
+
+
+def _motivo_dispositivo(ferramenta: str, entrada: dict[str, Any]) -> str | None:
+    """R3-07: Write/Edit/MCP cujo destino e dispositivo de terminal ou fd de processo nega, qualquer
+    que seja o corpo (o corpo de documento nao conta)."""
+    for chave, valor in _folhas_com_chave(entrada):
+        if ferramenta in FERRAMENTAS_DOCUMENTO and chave in CHAVES_CORPO:
+            continue
+        if RE_DISPOSITIVO_TERMINAL.match(valor.strip()):
+            return MOTIVO_TERMINAL
+    return None
+
 
 def _motivo_estatico(ferramenta: str, entrada: dict[str, Any], cfg: str, cwd: str) -> str | None:
+    if ferramenta != "Bash":
+        motivo = _motivo_dispositivo(ferramenta, entrada)
+        if motivo:
+            return motivo
     motivo = _motivo_forma(ferramenta, entrada)
     if motivo:
         return motivo
@@ -976,11 +1304,11 @@ def _motivo_dinamico(ferramenta: str, entrada: dict[str, Any], cwd: str, cfg: st
 def decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | None:
     """Saida PreToolUse de negacao, ou None (a guarda fica fora do caminho)."""
     if not isinstance(payload, dict):
-        return None
+        return _negacao_de_seguranca(_texto_bruto(payload))
     ferramenta = payload.get("tool_name")
     entrada = payload.get("tool_input")
     if not isinstance(ferramenta, str) or not isinstance(entrada, dict):
-        return None
+        return _negacao_de_seguranca(_texto_bruto(payload))
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else os.getcwd()
     cfg = _config_dir(config_dir)
     motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
@@ -993,6 +1321,14 @@ def decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | N
         "permissionDecision": "deny",
         "permissionDecisionReason": _NEGA_TEMPLATE.format(motivo=motivo),
     }}
+
+
+def _texto_bruto(obj: Any) -> str:
+    """Texto do payload para a contingencia (R3-13); falha vira texto vazio, nunca excecao."""
+    try:
+        return json.dumps(obj, ensure_ascii=True, default=str)
+    except (ValueError, TypeError, RecursionError):
+        return ""
 
 
 def _negacao_de_seguranca(texto: str) -> dict[str, Any] | None:
@@ -1008,17 +1344,75 @@ def _negacao_de_seguranca(texto: str) -> dict[str, Any] | None:
     return None
 
 
+def _folhas_de_texto(obj: Any) -> list[str]:
+    """Todas as folhas de texto do JSON, sem recursao (JSON profundo nao estoura a pilha)."""
+    folhas: list[str] = []
+    pilha: list[Any] = [obj]
+    while pilha:
+        atual = pilha.pop()
+        if isinstance(atual, str):
+            folhas.append(atual)
+        elif isinstance(atual, dict):
+            pilha.extend(atual.keys())
+            pilha.extend(atual.values())
+        elif isinstance(atual, list):
+            pilha.extend(atual)
+    return folhas
+
+
+def _reduz_folhas(obj: Any) -> Any:
+    """Copia do JSON em que cada folha longa vira janela de inicio + janela de fim."""
+    if isinstance(obj, str):
+        if len(obj) <= 2 * JANELA_FOLHA:
+            return obj
+        return obj[:JANELA_FOLHA] + " " + obj[-JANELA_FOLHA:]
+    if isinstance(obj, dict):
+        return {k: _reduz_folhas(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_reduz_folhas(v) for v in obj]
+    return obj
+
+
+def _decide_entrada_grande(texto: str) -> dict[str, Any] | None:
+    """Entrada acima de LIMITE_ENTRADA: varre tudo por nome sensivel; analisa so as janelas."""
+    try:
+        obj = json.loads(texto)
+    except Exception:
+        return _negacao_de_seguranca(texto) or _nega_motivo(_MOTIVO_NAO_ANALISADA)
+    todo = "\n".join(_folhas_de_texto(obj)).lower()
+    if any(sinal in todo for sinal in SINAIS_ENTRADA_GRANDE):
+        return _nega_motivo(_MOTIVO_NAO_ANALISADA)
+    return decide(_reduz_folhas(obj))
+
+
+_MOTIVO_NAO_ANALISADA = ("entrada grande demais para analisar por inteiro e com nome sensivel ou de risco; "
+                         "nada foi permitido")
+
+
+def _nega_motivo(motivo: str) -> dict[str, Any]:
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": _NEGA_TEMPLATE.format(motivo=motivo),
+    }}
+
+
 def main() -> int:
     texto = ""
     try:
-        texto = sys.stdin.read(LIMITE_ENTRADA + 1)
-        if len(texto) > LIMITE_ENTRADA:
-            return 0
-        saida = decide(json.loads(texto))
+        texto = sys.stdin.read(TETO_ENTRADA + 1)
+        if len(texto) > TETO_ENTRADA:
+            saida = _nega_motivo(_MOTIVO_NAO_ANALISADA)
+        elif len(texto) > LIMITE_ENTRADA:
+            saida = _decide_entrada_grande(texto)
+        else:
+            saida = decide(json.loads(texto))
     except Exception as erro:
         sys.stderr.write(f"autopilot_guarda: erro interno {type(erro).__name__}\n")
         try:
             saida = _negacao_de_seguranca(texto)
+            if saida is None and any(sinal in texto.lower() for sinal in SINAIS_ENTRADA_GRANDE):
+                saida = _nega_motivo(_MOTIVO_NAO_ANALISADA)
         except Exception:
             saida = None
     if saida is not None:
