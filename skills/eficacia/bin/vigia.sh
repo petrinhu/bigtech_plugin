@@ -628,6 +628,89 @@ else:
 # decisoes_do_projeto), sem criar nada. Usa a copia fixa do timer quando existe; senao o leitor do plugin.
 PY_DECISOES='import sys; sys.path.insert(0, sys.argv[1]); import autopilot_flag; print(autopilot_flag.decisoes_do_projeto(sys.argv[2]))'
 
+# Anexo do log de decisoes (AP-4f): python3 -I, argv = raiz e log, a linha pela entrada padrao (sem limite
+# de tamanho de argumento). Anda a partir de um fd da raiz,
+# um componente por vez, com O_NOFOLLOW: nenhum link entre a raiz e o log e seguido, e a pasta criada e
+# so a que falta (0755). Recusa (saida 1, mensagem em stderr) link em qualquer componente, pasta fora da
+# raiz, pasta ou log de outro dono e arquivo que nao e regular (FIFO nao trava: O_NONBLOCK).
+PY_ANEXA='
+import errno, os, stat, sys
+
+def recusa(msg):
+    sys.stderr.write("vigia: registrar: %s\n" % msg)
+    sys.exit(1)
+
+def pasta_segura(pai, nome):
+    try:
+        os.mkdir(nome, 0o755, dir_fd=pai)
+    except FileExistsError:
+        pass
+    try:
+        st = os.stat(nome, dir_fd=pai, follow_symlinks=False)
+    except OSError as e:
+        recusa("pasta do log de decisoes nao verificada (%s)" % e.strerror)
+    if stat.S_ISLNK(st.st_mode):
+        recusa("a pasta do log de decisoes e um symlink, recusada")
+    if not stat.S_ISDIR(st.st_mode):
+        recusa("a pasta do log de decisoes nao e pasta, recusada")
+    try:
+        fd = os.open(nome, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pai)
+    except OSError as e:
+        recusa("a pasta do log de decisoes mudou durante a gravacao (%s), recusada" % e.strerror)
+    if os.fstat(fd).st_uid != os.geteuid():
+        os.close(fd)
+        recusa("a pasta do log de decisoes e de outro dono, recusada")
+    return fd
+
+def main():
+    raiz, alvo = sys.argv[1], sys.argv[2]
+    dados = sys.stdin.buffer.read()
+    real = os.path.realpath(raiz)
+    rel = os.path.relpath(alvo, real)
+    partes = rel.split(os.sep)
+    if os.path.isabs(rel) or any(p in ("", ".", "..") for p in partes):
+        recusa("log de decisoes fora da raiz do projeto, recusado")
+    *pastas, nome = partes
+    dfd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    fa = None
+    try:
+        for p in pastas:
+            prox = pasta_segura(dfd, p)
+            os.close(dfd)
+            dfd = prox
+        if os.fstat(dfd).st_uid != os.geteuid():
+            recusa("a pasta do log de decisoes e de outro dono, recusada")
+        # Sem /proc (macOS, contrato 16): o caminho literal, ja sem link em nenhum componente, e o que vale.
+        pasta_real = os.path.realpath(os.path.join(real, *pastas))
+        if os.path.commonpath([real, pasta_real]) != real:
+            recusa("a pasta do log de decisoes sai da raiz do projeto, recusada")
+        try:
+            fa = os.open(nome, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         0o600, dir_fd=dfd)
+        except OSError as e:
+            if e.errno == errno.ELOOP:
+                recusa("o log de decisoes e um symlink, recusado")
+            if e.errno in (errno.ENXIO, errno.EISDIR):
+                recusa("o log de decisoes nao e um arquivo regular, recusado")
+            recusa("log de decisoes nao aberto (%s)" % e.strerror)
+        st = os.fstat(fa)
+        if not stat.S_ISREG(st.st_mode):
+            recusa("o log de decisoes nao e um arquivo regular, recusado")
+        if st.st_uid != os.geteuid():
+            recusa("o log de decisoes e de outro dono, recusado")
+        feito = 0
+        while feito < len(dados):
+            feito += os.write(fa, dados[feito:])
+    except OSError as e:
+        recusa("decisao nao gravada (%s)" % e.strerror)
+    finally:
+        if fa is not None:
+            os.close(fa)
+        os.close(dfd)
+
+main()
+'
+
 cmd_registrar() {
   [ $# -ge 1 ] && [ -n "$1" ] || die "uso: vigia.sh registrar \"<texto da decisao>\"" 2
   local texto="$1" nome hora raiz decisoes leitor_dir
@@ -638,11 +721,9 @@ cmd_registrar() {
   leitor_dir="$(dirname "$SELF")/../../../hooks"
   [ -f "$DATA_DIR/autopilot_flag.py" ] && leitor_dir="$DATA_DIR"
   decisoes="$(python3 -I -c "$PY_DECISOES" "$leitor_dir" "$raiz")" || die "registrar: log de decisoes nao resolvido" 1
-  # Anexa com o shell (protocolo.md, secao 6): recusa link simbolico; cria a pasta so quando falta.
-  if [ -L "$decisoes" ]; then die "registrar: o log de decisoes e um symlink, recusado" 1; fi
-  mkdir -p "$(dirname "$decisoes")" || die "registrar: pasta do log nao criada" 1
-  printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" >> "$decisoes" \
-    || die "decisao nao gravada (escrita no log recusada)" 1
+  # Anexo pelo python (protocolo.md, secao 6; AP-4f): sem seguir link em nenhum componente entre a raiz e o log.
+  # A recusa sai com mensagem em stderr do proprio python; o formato da linha segue o de sempre.
+  printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" | python3 -I -c "$PY_ANEXA" "$raiz" "$decisoes" || exit 1
   printf 'decisao registrada (%s) em %s\n' "$nome" "$decisoes"
 }
 
