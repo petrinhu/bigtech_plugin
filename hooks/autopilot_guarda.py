@@ -224,6 +224,15 @@ class OrcamentoEstourado(BaseException):
     o transforma em liberacao; so `decide` o captura e nega."""
 
 
+class ExpansaoExcedida(BaseException):
+    """Rev. 8: expansao de chaves passou do limite de analise com opcoes faltando. BaseException: nenhum
+    `except Exception` interno a transforma em liberacao; `_decide` captura e nega."""
+
+
+MOTIVO_EXPANSAO = ("brace expansion exceeds the analysis limit (expansao de chaves excede o limite de "
+                   "analise); nada foi permitido")
+
+
 def _checa_orcamento(reserva: float = 0.0) -> None:
     """Levanta OrcamentoEstourado se o prazo da analise passou ou se restam menos de `reserva` s."""
     prazo = _PRAZO.get()
@@ -314,20 +323,23 @@ def _formas_do_texto(texto: str) -> list[str]:
 
 def _expande_chaves(texto: str, limite: int = 64) -> list[str]:
     """Expansao de chaves {a,b} (sem $ antes): variantes de um texto, sem tocar em ${VAR}.
-    Rev. 7: o limite corta antes de alocar as copias (antes, 32 mil opcoes alocavam GiB)."""
+    Rev. 8: total de variantes (saida + pendentes) nunca passa de `limite`; ao passar, levanta
+    ExpansaoExcedida antes de criar a opcao. Nunca devolve lista parcial como completa: opcao
+    descartada seria alvo protegido sem analise (fail-open)."""
     pendentes = [texto]
     saida: list[str] = []
     while pendentes:
         _checa_orcamento()
         atual = pendentes.pop()
         par = _primeiro_par_chaves(atual)
-        if par is None or len(saida) + len(pendentes) >= limite:
+        if par is None:
             saida.append(atual)
             continue
         inicio, fim, corpo = par
-        for opcao in corpo.split(","):
-            if len(saida) + len(pendentes) >= limite:
-                break
+        opcoes = corpo.split(",")
+        if len(saida) + len(pendentes) + len(opcoes) - 1 > limite:
+            raise ExpansaoExcedida()
+        for opcao in opcoes:
             pendentes.append(atual[:inicio] + opcao + atual[fim:])
     return saida
 
@@ -1825,6 +1837,8 @@ def _decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | 
             motivo = _motivo_dinamico(ferramenta, entrada, cwd, cfg)
     except OrcamentoEstourado:  # rev. 7: estouro do orcamento nega com o motivo proprio
         return _nega_motivo(MOTIVO_ORCAMENTO)
+    except ExpansaoExcedida:  # rev. 8: expansao sem analise completa nega com motivo proprio
+        return _nega_motivo(MOTIVO_EXPANSAO)
     except Exception:  # rev. 6 (U-03): excecao numa regra nunca libera; vira negacao generica
         return _nega_motivo(MOTIVO_ERRO_INTERNO)
     if motivo is None:

@@ -111,12 +111,13 @@ def test_varredor_chaves_igual_ao_regex_em_aleatorios():
 
 
 def test_expande_chaves_nao_aloca_copias_alem_do_limite():
-    """'{' + 'a,' * 32000 + '}' tem 32000 opcoes: a expansao para no limite, sem 32000 copias."""
+    """'{' + 'a,' * 32000 + '}' tem 32000 opcoes: estoura o limite antes de criar copias. Rev. 8: a
+    expansao levanta ExpansaoExcedida (nunca devolve lista parcial)."""
     texto = "{" + "a," * 32000 + "}"
     t0 = time.perf_counter()
-    variantes = guarda._expande_chaves(texto)
+    with pytest.raises(guarda.ExpansaoExcedida):
+        guarda._expande_chaves(texto)
     assert time.perf_counter() - t0 < 1.0
-    assert len(variantes) <= 64
 
 
 # ---------------------------------------------------------------- orcamento de tempo
