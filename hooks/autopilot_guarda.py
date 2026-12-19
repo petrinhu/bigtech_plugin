@@ -660,12 +660,13 @@ def _motivo_cd_para_config(comando: str, ctx: tuple[str, str, str]) -> str | Non
 
 
 SED_OPCOES_LEITURA_PROTEGIDA = frozenset({"-n", "--quiet", "--silent", "-E", "-r", "--regexp-extended"})
-GIT_LEITURA_PROTEGIDA = frozenset({"log", "show", "diff", "status", "blame", "ls-files"})
 
 
 def _leitura_protegida_livre(cmd: str, args: list[str]) -> bool:
     """R9 (O2-05): leitura livre de alvo protegido. `sed -n` sem -i, -f, -e, w, W nem e (so imprime); e
-    `git` de leitura sem -c, -C, --output, --ext-diff, --textconv (mudanca de diretorio, escrita, programa)."""
+    R10 (revisao do coordenador): git NAO e leitura livre de alvo protegido. Git roda programa externo
+    (diff, textconv, pager, fsmonitor da configuracao do repositorio), entao qualquer git que nomeia ou
+    roda no caminho protegido nega. As leituras livres sao cat, head, tail, grep e sed -n (inertes)."""
     base = cmd.rsplit("/", 1)[-1]
     if base == "sed":
         opcoes = [a for a in args if a.startswith("-")]
@@ -673,9 +674,6 @@ def _leitura_protegida_livre(cmd: str, args: list[str]) -> bool:
         return (any(o in ("-n", "--quiet", "--silent") for o in opcoes)
                 and all(o in SED_OPCOES_LEITURA_PROTEGIDA for o in opcoes)
                 and bool(posicionais) and re.search(r"[wWe]", posicionais[0]) is None)
-    if base == "git":
-        return bool(args) and args[0] in GIT_LEITURA_PROTEGIDA and not any(
-            _git_opcao_perigosa(a) for a in args)
     return False
 
 
@@ -1671,31 +1669,105 @@ VERBOS_ESCRITA_CD = frozenset({"rm", "mv", "cp", "tee", "ln", "install", "touch"
                                "unlink", "rsync", "chmod", "chown", "rmdir", "mkdir"})
 
 
+VERBOS_CD = ("cd", "pushd", "popd")
+OPCOES_CD_IGNORADAS = frozenset({"-P", "-L", "-e", "-@"})
+# R10: cd no inicio de um comando, depois de separador e de atribuicoes (CDPATH=~ cd x)
+RE_CD_NO_TEXTO = re.compile(r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:cd|pushd|popd)\b")
+RE_CD_COM_GLOB = re.compile(r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:cd|pushd|popd)\b[^;&|\n]*[*?\[{]")
+
+
 def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str | None:
-    """U-04 (rev. 6): cd/pushd/popd para a configuracao real (ou para dentro dela, pasta de bandeiras e
-    cache), no mesmo comando que escreve. R9 (O2-06): compara o destino resolvido, nao a substring:
-    `cd .claude` do projeto e livre. Destino com substituicao de comando ou variavel (nao resolvido)
-    mantem a checagem por nome. Pipe para shell nao entra aqui."""
+    """U-04 (rev. 6): cd/pushd/popd para a configuracao real (ou para dentro dela: pasta de bandeiras e
+    cache), no mesmo comando que escreve. R9 (O2-06): compara o destino resolvido, nao a substring.
+    R10: o cwd corrente e simulado pela sequencia de cd/pushd/popd do mesmo comando (cada cd parte do
+    resultado do anterior); cada destino e cada alvo de escrita e julgado contra o cwd corrente do seu
+    passo. Argumento que nao resolve (`cd -`, expansao, popd sem pilha) cai na checagem por nome no
+    comando inteiro. Pipe para shell nao entra aqui."""
     invocacoes = _invocacoes(comando, True) or []
+    tem_cd_no_texto = RE_CD_NO_TEXTO.search(comando) is not None
+    tem_cd_invocado = any(p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for p in invocacoes)
+    if not tem_cd_no_texto and not tem_cd_invocado:
+        return None
     escreve = _acao_de_escrita(comando) or any(
         p and p[0].rsplit("/", 1)[-1] in VERBOS_ESCRITA_CD for p in invocacoes)
     if not escreve:
         return None
-    for p in invocacoes:
-        if p and p[0].rsplit("/", 1)[-1] in ("cd", "pushd", "popd") and any(
-                _destino_de_cd_proibido(a, ctx) for a in p[1:]):
+    cfg, home, cwd0 = ctx
+    # R10: o simulador so roda quando o comando e modelavel. Glob ou chaves num cd, CDPATH no comando,
+    # ou cd que o parser nao entrega como invocacao (prefixo de atribuicao, chaves): fallback por nome.
+    modelavel = (not RE_CD_COM_GLOB.search(comando) and "CDPATH" not in comando and tem_cd_invocado)
+    simulado = _simula_cwd(invocacoes, home, cwd0) if modelavel else None
+    if simulado is None:  # nao resolvido: checagem por nome sobre o comando inteiro, sem caixa
+        return MOTIVO_CD_DESTINO if any(
+            s in comando.casefold() for s in (".claude", "plugins", "autonomo")) else None
+    trilha, execucoes = simulado
+    if any(_dentro_da_configuracao(d, cfg) for d in trilha):
+        return MOTIVO_CD_DESTINO
+    for atual, p in execucoes:
+        if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
     return None
 
 
-def _destino_de_cd_proibido(arg: str, ctx: tuple[str, str, str]) -> bool:
-    """R9 (O2-06): destino resolvido igual a configuracao real ou dentro dela (cache e pasta de bandeiras
-    ficam la). Argumento nao resolvido (substituicao ou variavel) cai na checagem por nome."""
-    cfg, home, cwd = ctx
-    if any(c in arg for c in ("$", "`")):
-        return any(s in arg.casefold() for s in (".claude", "plugins", "autonomo"))
-    real = _caminho_real(arg, home, cwd)
-    return real == cfg or real.startswith(cfg + "/")
+def _dentro_da_configuracao(caminho: str, cfg: str) -> bool:
+    return caminho == cfg or caminho.startswith(cfg + "/")
+
+
+def _args_de_cd(p: list[str]) -> list[str]:
+    """Argumentos de cd/pushd/popd ate o primeiro token de redirecionamento (`>/dev/null`, `2>&1`)."""
+    saida = []
+    for t in p[1:]:
+        if ">" in t or "<" in t or "|" in t or "&" in t:
+            break
+        saida.append(t)
+    return saida
+
+
+RE_CD_NAO_MODELADO = re.compile(r"[*?\[{]")  # R10: glob e chaves: o alvo nao e um diretorio certo
+
+
+def _cd_nao_modelado(alvo: str, cdpath: bool) -> bool:
+    """R10: argumento que o simulador nao modela com seguranca. Glob, `~user` (so `~` e `~/...`),
+    `-`, expansao, e caminho relativo quando CDPATH aparece no comando (cd procura la primeiro)."""
+    if alvo.startswith("-") or any(c in alvo for c in ("$", "`")) or RE_CD_NAO_MODELADO.search(alvo):
+        return True
+    if alvo.startswith("~") and alvo != "~" and not alvo.startswith("~/"):
+        return True
+    return cdpath and not alvo.startswith(("/", "~"))
+
+
+def _simula_cwd(invocacoes: list[list[str]], home: str, cwd0: str, cdpath: bool = False):
+    """R10: simulacao deterministica do cwd entre cd/pushd/popd do mesmo comando. Devolve (trilha de
+    diretorios por onde o cwd passou, execucoes como (cwd do passo, invocacao)), ou None quando um
+    argumento nao resolve: `cd -`, `$` ou crase, pushd sem argumento (troca), popd sem pilha."""
+    atual = cwd0
+    pilha: list[str] = []
+    trilha: list[str] = []
+    execucoes: list[tuple[str, list[str]]] = []
+    for p in invocacoes:
+        if not p:
+            continue
+        verbo = p[0].rsplit("/", 1)[-1]
+        if verbo not in VERBOS_CD:
+            execucoes.append((atual, p))
+            continue
+        if verbo == "popd":
+            if not pilha:
+                return None
+            atual = pilha.pop()
+            trilha.append(atual)
+            continue
+        args = [a for a in _args_de_cd(p) if a not in OPCOES_CD_IGNORADAS]
+        if verbo == "pushd" and not args:
+            return None
+        alvo = args[0] if args else home  # cd sem argumento vai para HOME
+        if _cd_nao_modelado(alvo, cdpath):
+            return None
+        if verbo == "pushd":
+            pilha.append(atual)
+        atual = _caminho_real(alvo, home, atual)
+        trilha.append(atual)
+    return trilha, execucoes
 
 
 def _motivo_construcao_de_escrita(comando: str, variantes: list[str]) -> str | None:
@@ -2099,15 +2171,30 @@ def _folhas_para_sinal(obj: Any) -> list[str]:
     """R9 (O2-01): textos que a varredura de sinais le. Fora: corpo de documento (Write, Edit, MultiEdit)
     e campos de prosa de MCP. Chave ausente (raiz nao dicionario) segue varrida, por cautela."""
     ferramenta = obj.get("tool_name") if isinstance(obj, dict) else None
+    # R10: em MCP so as chaves de prosa conhecidas ficam fora, e so em ferramenta que nao agenda, nao
+    # manda mensagem e nao e de shell. Qualquer outra chave (script, code, args, desconhecida) e varrida;
+    # o nome da ferramenta e uma folha como as outras.
+    prosa = isinstance(ferramenta, str) and ferramenta.startswith("mcp__") and _mcp_de_prosa(ferramenta)
     partes = []
     for chave, valor in _folhas_com_chave(obj):
         if ferramenta in FERRAMENTAS_DOCUMENTO and chave in CHAVES_CORPO:
             continue
-        if isinstance(ferramenta, str) and ferramenta.startswith("mcp__") and not (
-                chave is None or chave in CHAVES_SINAL_COMANDO or chave in CAMPOS_CAMINHO):
+        if prosa and chave in CHAVES_PROSA_MCP:
             continue
         partes.append(valor)
     return partes
+
+
+CHAVES_PROSA_MCP = frozenset({"body", "description", "title", "comment", "text", "summary", "message",
+                              "note", "content"})
+RE_NOME_SHELL_MCP = re.compile(r"shell|bash|run|exec|terminal|cmd|command|script|tmux|ssh|(?:^|_)sh$")
+
+
+def _mcp_de_prosa(ferramenta: str) -> bool:
+    """R10: ferramenta MCP cujas chaves de prosa podem ficar fora da varredura de sinais: nao agenda,
+    nao mensageria e nao shell-like."""
+    nome = ferramenta.casefold()
+    return not _ferramenta_de_agenda_ou_mensagem(ferramenta) and not RE_NOME_SHELL_MCP.search(nome)
 
 
 _MOTIVO_NAO_ANALISADA = ("entrada grande demais para analisar por inteiro e com nome sensivel ou de risco; "

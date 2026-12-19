@@ -253,8 +253,10 @@ def test_sed_que_escreve_sobre_a_pasta_de_bandeiras_nega(comando, flag_off, ambi
     assert _negou(_bash(comando)), comando
 
 
-def test_git_de_leitura_sobre_a_pasta_de_bandeiras_e_livre(flag_off, ambiente):
-    assert _bash("git diff --no-index /var/tmp/a ~/.claude/autonomo/x.json") is None
+def test_git_de_leitura_sobre_a_pasta_de_bandeiras_nega(flag_off, ambiente):
+    """R10 (revisao do coordenador): git sobre alvo protegido volta a negar (roda programa externo via
+    configuracao do repositorio). O teste de R9 que previa livre ficou sem efeito; ver test_..._r10."""
+    assert _bash("git diff --no-index /var/tmp/a ~/.claude/autonomo/x.json") is not None
 
 
 def test_git_com_c_sobre_o_cache_nega(flag_off, ambiente):
