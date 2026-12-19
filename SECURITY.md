@@ -1,6 +1,6 @@
 # Segurança
 
-Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.3.15).
+Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.4.0).
 
 Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
@@ -32,15 +32,25 @@ executados localmente, com o seu usuário.
 | `hooks/tab_pendencias_reminder.py` | SessionStart, UserPromptSubmit | Carimba o início da sessão e lembra de revisar o `TODO.md` quando a sessão passa do tempo configurado. Ver "Estado gravado pelos hooks". |
 | `skills/tab_pendencias/tools/hooks/tab_pendencias_reminder.py` | SessionStart, UserPromptSubmit | Adaptador do motor de sinais de frescor da tabela de pendências: avisa quando o `TODO.md` falta ou está defasado. Lê o histórico do `git` em modo somente-leitura. |
 | `hooks/bigtech_reinforce.py` | UserPromptSubmit | Reforça o modo de operação e roteia pedidos em linguagem natural. |
+| `hooks/autopilot_cmd.py` | UserPromptSubmit | Lê o comando `/autopilot` digitado pelo líder, confere a prova de origem e grava a bandeira do autopilot só pelo escritor único (`hooks/autopilot_flag.py`). |
 | `hooks/tdd_guard.py` | PreToolUse (`Write\|Edit`) | Gate opt-in de TDD; pode bloquear a escrita de código de produção. |
+| `hooks/autopilot_guarda.py` | PreToolUse (todas as ferramentas) | Só nega, nunca concede. Com a bandeira do autopilot ativa, nega quando não consegue analisar a entrada (fail-closed). |
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o repositório da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o repositório da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
 | `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o repositório da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. |
 
-Os 12 registros se distribuem assim: quatro em SessionStart, três em
-UserPromptSubmit, dois em PreToolUse, um em PermissionRequest, um em Stop e um
+Os 14 registros se distribuem assim: quatro em SessionStart, quatro em
+UserPromptSubmit, três em PreToolUse, um em PermissionRequest, um em Stop e um
 em PostToolUse.
+
+### Fail-open do guarda do autopilot
+
+O `hooks/autopilot_guarda.py` fica aberto (fail-open) quando estoura o tempo
+limite ou não consegue iniciar, como os hooks `PreToolUse` do Claude Code fazem
+por padrão. O plugin não declara `onFailure: block`, a menos que a medição do
+pior caso de tempo estoure o timeout. Segundo o contrato da bandeira (revisão 8,
+seção 1), essa medição ainda está pendente.
 
 ### Os hooks não usam a rede
 
@@ -280,7 +290,7 @@ sim, instala um timer permanente do `systemd --user`.
   contagem de tokens dos transcritos das últimas 24 horas.
 - **Estado** em `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`,
   pasta criada com permissão `0700`: `log.tsv`, `desvios.txt`,
-  `parada/<nome>`, `fila.md`, `decisoes_clevel.md` e `arquivo/<data-hora>/`.
+  `parada/<nome>`, `fila.md` e `arquivo/<data-hora>/`. As decisões de `vigia.sh registrar` não ficam aqui: vão para o log de decisões do próprio projeto (o arquivo de decisões que já existir em `docs/` ou na raiz; sem ele, `docs/decisoes_autopilot.md`; dois candidatos são recusados). O `decisoes_clevel.md` antigo não é mais gravado por nenhum código do plugin; o `vigia.sh` só o lê se ele existir.
   A skill nunca poda o `log.tsv` nem o `arquivo/`: apague-os à mão quando não
   os quiser mais.
 - **Journal.** A passada do timer não imprime a fila, as decisões nem os

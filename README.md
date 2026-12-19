@@ -5,7 +5,7 @@
 ![Status](https://img.shields.io/badge/status-stable-brightgreen)
 ![Language](https://img.shields.io/badge/lang-pt--br%20%2F%20en-lightgrey)
 ![Agents](https://img.shields.io/badge/agents-71-yellow)
-![Skills](https://img.shields.io/badge/skills-15-yellow)
+![Skills](https://img.shields.io/badge/skills-16-yellow)
 ![CI](https://img.shields.io/github/actions/workflow/status/petrinhu/bigtech_plugin/ci.yml?label=CI)
 ![Release](https://img.shields.io/github/v/release/petrinhu/bigtech_plugin?label=release)
 
@@ -15,7 +15,7 @@
 
 ## English
 
-> Structure any project like a digital-product company: a constellation of 71 agents (12 C-level + 59 operational), 15 skills, and governance and TDD hooks. Scales from **early** through **scale** to **bigtech** (deprecated alias: `solo` → `early`).
+> Structure any project like a digital-product company: a constellation of 71 agents (12 C-level + 59 operational), 16 skills, and governance and TDD hooks. Scales from **early** through **scale** to **bigtech** (deprecated alias: `solo` → `early`).
 
 ### Welcome, supreme leader
 
@@ -28,7 +28,7 @@ High-stakes decisions (macro architecture, scope, stack, go/no-go, irreversible 
 `bigtech` packages a complete product-and-engineering organization as a plugin for Claude Code:
 
 - **71 agents.** 12 C-level (strategy, product, engineering, marketing, operations, security, data, AI, finance, revenue, legal, chief of staff) and 59 operational agents that do the work, including the game-development squad and the medical-expert agents.
-- **15 skills.** Orchestration skills (`/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo`, `/bigtech:tab_pendencias`), agent shortcuts (`/bigtech:dr-advogado`, `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-psiquiatra`, `/bigtech:dr-medico-trabalho`, `/bigtech:learning-designer`, `/bigtech:suporte-linux`, `/bigtech:visual-design-director`), the case orchestrator `/bigtech:pericia-medica`, and three operational skills: `/bigtech:watchcode`, `/bigtech:manter_ligado` and `/bigtech:eficacia`. `github-gossips` left the plugin and stays available outside it.
+- **16 skills.** Orchestration skills (`/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo`, `/bigtech:tab_pendencias`), agent shortcuts (`/bigtech:dr-advogado`, `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-psiquiatra`, `/bigtech:dr-medico-trabalho`, `/bigtech:learning-designer`, `/bigtech:suporte-linux`, `/bigtech:visual-design-director`), the case orchestrator `/bigtech:pericia-medica`, and four operational skills: `/bigtech:watchcode`, `/bigtech:manter_ligado`, `/bigtech:eficacia` and `/bigtech:autopilot`. `github-gossips` left the plugin and stays available outside it.
 - **Governance and TDD hooks.** Test guard-rail (red, green, refactor), a reminder to classify the project size, operating-mode reinforcement, bootstrap of the manuals into the session, and the `eficacia` skill's "leader asleep" lock, which queues questions and permission requests instead of leaving a session waiting for you.
 
 The core principle: **the process adapts to the size of the project, never the other way around.** A 200-line CLI does not summon the whole team. The Chief of Staff classifies the size and turns on only what is needed, preventing over-engineering.
@@ -285,6 +285,7 @@ Each skill is invoked with the plugin prefix, as `/bigtech:<skill>`.
 | `learning-designer` | agent shortcut | Instructional design: lessons, activities, quizzes, and course outlines. |
 | `suporte-linux` | agent shortcut | Interactive Linux support: detects the distro first and asks before each command. |
 | `watchcode` | operational | Watches the journal and coredumps during agent work and captures real crashes. |
+| `autopilot` | operational | Leader-only switch for autonomous work in the current project (`--on`, `--sleep`, `--wake`, `--yolo`, `--off`, `--status`); runs only when the leader types the command. |
 | `manter_ligado` | operational | Keeps the connection alive with the lid closed and saves sessions at 5% battery (Linux with systemd only). |
 | `eficacia` | operational | More useful work for less spend: a model-free system timer watches the sessions, and a manager or project session queues questions for the leader instead of blocking, and an in-session agent monitor (`--sessao`) (the timer needs systemd --user). |
 
@@ -343,6 +344,8 @@ When invoked, 63 of the 71 agents run a pre-flight check on the backlog table (`
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (AskUserQuestion) | From the `eficacia` skill. While the session's repository sleeps under the autopilot (`/autopilot --sleep`), it denies the question, writes it with its options and the project root to a local queue, and tells the agent to take a technical doubt to the C-level of the domain or to switch to other work. Otherwise, or if reading the autopilot flag fails, it exits silently. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | From the `eficacia` skill. While the session's repository sleeps, it denies the permission request, writes the tool and a short summary (the program and subcommand of a command, or the path of a file) to the same queue, and tells the agent to switch to other work. Otherwise, or if reading the autopilot flag fails, it exits silently and the request reaches you as usual. |
 | `skills/eficacia/bin/hook_fim_turno.sh` | Stop | From the `eficacia` skill. While the session's repository sleeps, it blocks the end of the turn once and points the agent to an item in `TODO.md` that does not depend on the pending answer or, when the choice is reversible, to the recommended option on a branch of its own, with no merge; if nothing is left, the agent may stop. The next attempt to stop goes through (`stop_hook_active`), so there is no loop. Otherwise, or if reading the autopilot flag fails, it exits silently. |
+| `hooks/autopilot_cmd.py` | UserPromptSubmit | Autopilot prompt hook and the only writer of the autopilot flag. It applies a `/autopilot` order typed by the leader (`--on`, `--sleep`, `--wake`, `--yolo`, `--off`, `--status`) and notes the outcome in the context. While a flag covers the repository, it adds the autopilot banner to every prompt. Without a flag and without an order, it stays silent. |
+| `hooks/autopilot_guarda.py` | PreToolUse (all tools) | Autopilot guard. It only denies, never allows: it blocks order-shaped text in tool input, writes to the real user configuration or to the flag folder, and terminal injection, which always apply. While a flag is active, it also blocks dangerous commands and MCP tools outside the free list. |
 
 The plugin declares 14 hook entries across 6 events (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Stop, and PostToolUse), served by 12 scripts (9 in Python and 3 in bash); the smoke test checks each one. The sleep belongs to one git repository, not to your user: the three `eficacia` hooks act only in the sessions working in that repository or in its linked worktrees, and the queue they write is one file for the whole machine, with the project root on each question and permission request.
 
@@ -389,7 +392,7 @@ Distributed under the [Apache-2.0](./LICENSE) license.
 
 ## Português
 
-> Estruture qualquer projeto como uma empresa de produto digital: uma constelação de 71 agents (12 C-level + 59 operacionais), 15 skills e hooks de governança e TDD. Dimensionável de **early** passando por **scale** até **bigtech** (alias depreciado: `solo` → `early`).
+> Estruture qualquer projeto como uma empresa de produto digital: uma constelação de 71 agents (12 C-level + 59 operacionais), 16 skills e hooks de governança e TDD. Dimensionável de **early** passando por **scale** até **bigtech** (alias depreciado: `solo` → `early`).
 
 ### Bem-vindo, líder supremo
 
@@ -402,7 +405,7 @@ Decisões de altíssimo valor (arquitetura macro, escopo, stack, go/no-go, deplo
 `bigtech` empacota uma organização completa de produto e engenharia em forma de plugin para o Claude Code:
 
 - **71 agents.** 12 C-level (estratégia, produto, engenharia, marketing, operações, segurança, dados, IA, finanças, receita, jurídico, chief of staff) e 59 operacionais que executam o trabalho, incluindo o time de desenvolvimento de jogos e os agents médico-periciais.
-- **15 skills.** Skills de orquestração (`/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo`, `/bigtech:tab_pendencias`), atalhos de agent (`/bigtech:dr-advogado`, `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-psiquiatra`, `/bigtech:dr-medico-trabalho`, `/bigtech:learning-designer`, `/bigtech:suporte-linux`, `/bigtech:visual-design-director`), o orquestrador de caso `/bigtech:pericia-medica` e três skills operacionais: `/bigtech:watchcode`, `/bigtech:manter_ligado` e `/bigtech:eficacia`. `github-gossips` saiu do plugin e continua disponível fora dele.
+- **16 skills.** Skills de orquestração (`/bigtech:bigtech`, `/bigtech:proj_software`, `/bigtech:proj_jogo`, `/bigtech:tab_pendencias`), atalhos de agent (`/bigtech:dr-advogado`, `/bigtech:dr-medico-perito`, `/bigtech:dr-medico-psiquiatra`, `/bigtech:dr-medico-trabalho`, `/bigtech:learning-designer`, `/bigtech:suporte-linux`, `/bigtech:visual-design-director`), o orquestrador de caso `/bigtech:pericia-medica` e quatro skills operacionais: `/bigtech:watchcode`, `/bigtech:manter_ligado`, `/bigtech:eficacia` e `/bigtech:autopilot`. `github-gossips` saiu do plugin e continua disponível fora dele.
 - **Hooks de governança e TDD.** Guard-rail de testes (red, green, refactor), lembrete de classificar o porte do projeto, reforço do modo de operação, bootstrap dos manuais na sessão e a trava "líder dormindo" da skill `eficacia`, que põe perguntas e pedidos de permissão numa fila em vez de deixar a sessão parada à sua espera.
 
 O princípio central: **o processo se adapta ao porte do projeto, nunca o contrário.** Um CLI de 200 linhas não chama o time inteiro. O Chief of Staff classifica o porte e liga só o necessário, prevenindo over-engineering.
@@ -659,6 +662,7 @@ Cada skill é invocada com o prefixo do plugin, como `/bigtech:<skill>`.
 | `learning-designer` | atalho de agent | Design instrucional: aulas, atividades, quizzes e planos de curso. |
 | `suporte-linux` | atalho de agent | Suporte Linux interativo: detecta a distro primeiro e pergunta antes de cada comando. |
 | `watchcode` | operacional | Vigia o journal e os coredumps durante o trabalho dos agents e captura crashes reais. |
+| `autopilot` | operacional | Chave exclusiva do líder para o trabalho autônomo no projeto atual (`--on`, `--sleep`, `--wake`, `--yolo`, `--off`, `--status`); roda só quando o líder digita o comando. |
 | `manter_ligado` | operacional | Mantém a conexão com a tampa fechada e salva as sessões com 5% de bateria (só Linux com systemd). |
 | `eficacia` | operacional | Mais trabalho útil pelo menor gasto: um timer do sistema, sem modelo, vigia as sessões, e a sessão de gerência ou de projeto enfileira a pergunta ao líder em vez de bloquear, e um monitor de agents dentro da sessão (`--sessao`) (o timer exige systemd --user). |
 
@@ -717,6 +721,8 @@ Ao serem acionados, 63 dos 71 agents fazem um pre-flight da tabela de pendência
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (AskUserQuestion) | Da skill `eficacia`. Enquanto o repositório da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava-a com as opções e a raiz do projeto numa fila local e manda o agente levar a dúvida técnica ao C-level do domínio ou trocar de trabalho. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Da skill `eficacia`. Enquanto o repositório da sessão dorme, nega o pedido de permissão, grava na mesma fila a ferramenta e um resumo curto (o programa e o subcomando de um comando, ou o caminho de um arquivo) e manda o agente trocar de trabalho. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio e o pedido chega a você como sempre. |
 | `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Da skill `eficacia`. Enquanto o repositório da sessão dorme, bloqueia uma vez o fim do turno e aponta um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, a opção recomendada num ramo próprio, sem merge; se nada sobrar, o agente pode parar. A tentativa seguinte de parar passa (`stop_hook_active`), sem laço. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
+| `hooks/autopilot_cmd.py` | UserPromptSubmit | Hook de prompt do autopilot e único escritor da bandeira do autopilot. Aplica a ordem `/autopilot` digitada pelo líder (`--on`, `--sleep`, `--wake`, `--yolo`, `--off`, `--status`) e anota o desfecho no contexto. Com bandeira cobrindo o repositório, põe o banner do autopilot em todo prompt. Sem bandeira e sem ordem, fica em silêncio. |
+| `hooks/autopilot_guarda.py` | PreToolUse (todas as ferramentas) | Guarda do autopilot. Só nega, nunca concede: bloqueia texto com forma de ordem `/autopilot` em entrada de ferramenta, escrita na configuração real do usuário ou na pasta de bandeiras, e injeção em terminal; essas regras valem sempre. Com bandeira ativa, bloqueia também comandos perigosos e ferramentas MCP fora da lista gratuita. |
 
 O plugin declara 14 entradas de hook em 6 eventos (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Stop e PostToolUse), servidas por 12 scripts (9 em Python e 3 em bash); o smoke test confere cada uma. O sono é de um repositório git, não do seu usuário: os três hooks da `eficacia` só agem nas sessões que trabalham nesse repositório ou nos worktrees ligados a ele, e a fila que eles gravam é um arquivo só para a máquina inteira, com a raiz do projeto em cada pergunta e pedido de permissão.
 

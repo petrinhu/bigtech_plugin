@@ -10,7 +10,7 @@ Take the effective level from the hook's note or banner, and confirm it with the
 python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
 ```
 
-`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`; SKILL.md gives the command with the path filled in. `status` `ACTIVE` means exactly one valid flag covers this project, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue (`bigtech-eficacia/fila.md`), one file shared by every project on the machine (section 7), and `decisoes`, this project's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
+`<plugin root>` is the path of this file, as the banner gives it, without `/skills/autopilot/references/protocolo.md`. SKILL.md writes the same command with `${CLAUDE_PLUGIN_ROOT}` in place of `<plugin root>`, the variable that names that root, so both forms point at the same file. `status` `ACTIVE` means exactly one valid flag covers this project, and `efetivo` gives its effective level, with lapsed windows already applied. The flag file the reader names (`arquivo`, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`) holds two paths: `fila`, the eficacia queue (`bigtech-eficacia/fila.md`), one file shared by every project on the machine (section 7), and `decisoes`, this project's decision log (section 6). Read it, read only. Never write, edit or delete the flag: only the leader changes it, with a typed `/autopilot` order or from a terminal.
 
 | Level | Lasts | A class Q question goes to |
 |---|---|---|
@@ -29,7 +29,7 @@ Every level grants the scopes in `efetivo.escopos`. The hook writes all four whe
 - **tag**: creating and publishing a new tag or a release; with this scope alone, never moving, re-pointing or deleting a published tag;
 - **clean**: removing only a target that the leader's cleanup utility accepts under its own allowlist, run through that utility; without the utility, `clean` grants nothing.
 
-For its 8 hours, **yolo** adds the irreversible classes `force-push`, `history-rewrite` (with the scope `tag`, it also covers moving, re-pointing or deleting a published tag), `data-delete` (`gh repo delete` included), `deploy-irreversible`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them. The flag never grants `legal` and `secret-key`, which stay Q at every level (section 3).
+For its 8 hours, **yolo** adds the irreversible classes `force-push`, `history-rewrite` (with the scope `tag`, it also covers moving, re-pointing or deleting a published tag), `data-delete` (`gh repo delete` included), `deploy-irreversible`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them. The flag never grants `legal` and `secret-key`, which stay Q at every level (section 3). While yolo is open, the reader's `efetivo.irreversivel` lists all eight classes, those two included: they are recorded, not granted, so a gate must not read them as a grant.
 
 **No level** grants spending money or paid credit, or a dangerous command:
 

@@ -175,8 +175,9 @@ is hard-coded; each is resolved at run time from your environment:
   name, and state); the current deviations, `desvios.txt`; the orderly stops,
   `parada/<name>`; the queue, `fila.md`, with the blocked questions and
   permission requests, each with its project root, and the deviations noted
-  while a project slept; the C-level decisions recorded with
-  `vigia.sh registrar`, `decisoes_clevel.md`; and `arquivo/<date-time>/`,
+  while a project slept; the decisions recorded with
+  `vigia.sh registrar` go to the project's own decision log, not to this folder
+  (`decisoes_clevel.md` is a legacy file, delivered only if it exists); and `arquivo/<date-time>/`,
   where each `vigia.sh entregar` moves what it delivers. `/autopilot --wake`
   runs `vigia.sh entregar --projeto <root>`, which delivers only that
   repository's items; the deviations and the decisions wait for the plain
@@ -399,8 +400,9 @@ do seu ambiente:
   sessão e estado); os desvios atuais, `desvios.txt`; as paradas ordenadas,
   `parada/<nome>`; a fila, `fila.md`, com as perguntas e os pedidos de
   permissão barrados, cada um com a raiz do projeto, e os desvios anotados
-  enquanto um projeto dormia; as decisões de C-level anotadas com
-  `vigia.sh registrar`, `decisoes_clevel.md`; e `arquivo/<data-hora>/`, para
+  enquanto um projeto dormia; as decisões anotadas com
+  `vigia.sh registrar` vão para o log de decisões do próprio projeto, não para
+  esta pasta (`decisoes_clevel.md` é um arquivo legado, entregue só se existir); e `arquivo/<data-hora>/`, para
   onde cada `vigia.sh entregar` move o que entrega. O `/autopilot --wake` roda
   o `vigia.sh entregar --projeto <raiz>`, que entrega só os itens daquele
   repositório; os desvios e as decisões esperam o `vigia.sh entregar` sem

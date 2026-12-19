@@ -109,7 +109,7 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 }
 ```
 
-**State** in `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, `fila.md` (the machine-wide queue: each question or permission item has one `- PROJETO:` line, and the deviations queued by `check` have none), `decisoes_clevel.md` and the stops in `parada/<nome>`. To mark an ordered stop and unmark it on resuming:
+**State** in `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`: `log.tsv`, `desvios.txt`, `fila.md` (the machine-wide queue: each question or permission item has one `- PROJETO:` line, and the deviations queued by `check` have none) and the stops in `parada/<nome>`. Autopilot decisions are not stored here: `vigia.sh registrar` appends them to the project's own decision log (see *Queue and decisions* below). The legacy `decisoes_clevel.md` is no longer written by any plugin code; `vigia.sh` still reads it if it exists. To mark an ordered stop and unmark it on resuming:
 
 ```bash
 d="${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/parada"
@@ -122,7 +122,7 @@ rm -f "$d/projeto-a"                    # resume
 ## "Leader asleep" lock: verification status
 
 - **Status: not yet verified live with the v2 flag.** The hooks `bin/hook_lider_dormindo.sh` (PreToolUse, AskUserQuestion), `bin/hook_permissao.sh` (PermissionRequest) and `bin/hook_fim_turno.sh` (Stop) are registered in the plugin's `hooks/hooks.json`, and each one asks `skills/autopilot/bin/estado.py` for the verdict. `tests/test_autopilot_gate.sh` covers the verdicts with a stub of the reader (`tests/stub_leitor.py`), the real reader with no flag, the reader failing, the wrapper printing nothing, and the three hooks. The earlier live proof, of 24/11/2026, ran on the mechanism that AP-4b replaced, so it says nothing about the v2 flag.
-- **Queue and decisions:** a question blocked while the project sleeps goes to `<estado>/fila.md` with the project root, time, session and options (written under flock). C-level decision: `vigia.sh registrar "<texto>"` writes to `decisoes_clevel.md`. `vigia.sh entregar --projeto <raiz>` delivers and archives the items of that root only; `vigia.sh entregar --sem-projeto` delivers the items with no root; the plain `vigia.sh entregar` delivers everything.
+- **Queue and decisions:** a question blocked while the project sleeps goes to `<estado>/fila.md` with the project root, time, session and options (written under flock). Decision: `vigia.sh registrar "<texto>"` appends a dated line with the session name to the project's own decision log (a `decisoes*.md` file in the project's `docs/` folder or, failing that, in its root; `docs/decisoes_autopilot.md` when there is none; two candidates are refused), not to the state folder. `vigia.sh entregar --projeto <raiz>` delivers and archives the items of that root only; `vigia.sh entregar --sem-projeto` delivers the items with no root; the plain `vigia.sh entregar` delivers everything.
 - **How to check live:** in a test profile (isolated `CLAUDE_CONFIG_DIR`) with the plugin installed, run `/autopilot --sleep` for a project, provoke a question there and confirm it comes back denied with the reason; then run `vigia.sh entregar --projeto <raiz>` and check that the item was delivered.
 - **If the proof fails,** the gate is fail-open, so the question is not denied and the sleep is not enforced. A reminder in a prompt does not hold (last topic on this page), which is why the enforcement lives in the hooks.
 
