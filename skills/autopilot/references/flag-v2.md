@@ -2,14 +2,14 @@
 
 ```text
 CONTRACT-ID: bigtech-autopilot-flag
-CONTRACT-REVISION: 6
+CONTRACT-REVISION: 7
 FLAG-VERSION: 2
 FIXTURES-DIR: skills/autopilot/tests/fixtures/flags
 FIXTURES-COUNT: 145
 FIXTURES-SHA256: e945948cc2c1e280e72a1ac7fffcd086fc5663eeb636cdbfc28c1edc960d1d21
 ```
 
-- **Status:** proposed, revision 6, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 6 records the leader's answers to the open points of revision 5: an order outside git reaches the flag that governs the folder (W3), a farther valid flag wins over a nearer invalid one (6.4), a repository rooted at `HOME` or at the config directory keeps its flag, and `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` join the forbidden directories outside git (2.2); it adds 8 fixtures. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
+- **Status:** proposed, revision 7, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 7 is text only, with the same fixtures: the decision-log search rule and its ambiguity refusal (2.4), `HOME` canonical for the writer before W3 (2.1), more sources for the default branch (5.4), ordinary listings untouched by a flag (5.3), and the banner's visibility marked unproven (11.1); the changelog is in section 15. Revision 6 records the leader's answers to the open points of revision 5: an order outside git reaches the flag that governs the folder (W3), a farther valid flag wins over a nearer invalid one (6.4), a repository rooted at `HOME` or at the config directory keeps its flag, and `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` join the forbidden directories outside git (2.2); it adds 8 fixtures. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
 - **Keywords:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY as in RFC 2119.
 - **Header:** the conformance test parses the six `KEY: value` lines above (section 13). Each one sits alone on its line.
 
@@ -54,7 +54,7 @@ Each side implements this document on its own. The fixtures, pinned by hash, pro
 
 ### 2.1 Flag directory
 
-The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. `CLAUDE_CONFIG_DIR` counts when it is set and non-empty. The resulting directory, and `HOME` when it is used, MUST be canonical paths (4.1). Otherwise the writer refuses the order (`ENTRADA_INVALIDA`) and a reader scans nothing, with the selection outcome `DIR_UNSAFE` (6.4). The directory's rules are in section 3.1.
+The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. `CLAUDE_CONFIG_DIR` counts when it is set and non-empty. The resulting directory MUST be a canonical path (4.1), and so MUST `HOME`, which the writer always uses (2.2, 2.4), even when `CLAUDE_CONFIG_DIR` is set. Otherwise the writer refuses the order with `ENTRADA_INVALIDA` at step 6 of its check order (11.2), before the root rules of W3 run, and a reader whose directory path is not canonical scans nothing, with the selection outcome `DIR_UNSAFE` (6.4). A reader whose directory is canonical but whose `HOME` is not finds no root outside git (H3, `PROJECT_UNRESOLVED`); inside git `HOME` plays no part in its verdict. The directory's rules are in section 3.1.
 
 ### 2.2 Project root, git state and slug
 
@@ -123,10 +123,17 @@ A directory entry is a flag candidate only when its name ends in `.json` and sta
 - At `--wake`, and at `--on` from `SLEEP`, the writer only reports that the queue is due for delivery. The autopilot skill then runs `entregar` (AP-5).
 - A lapsed sleep window leaves the queue untouched.
 
-**Decision log.** `decisoes` is the project's single decision log (leader decision of 18/12/2026): the project's existing decision log when it has one, and otherwise `<project_root>/docs/decisoes_autopilot.md`, created only when missing. The writer resolves it under the lock, taking the first rule that applies:
+**Decision log.** `decisoes` is the project's single decision log (leader decision of 18/12/2026): the project's own decision log when it has one, whatever its exact name, and otherwise `<project_root>/docs/decisoes_autopilot.md`, created only when missing. The writer resolves it under the lock, taking the first rule that applies:
 1. When it rewrites a valid flag, it keeps that flag's `decisoes`, so the log does not move while the flag lives.
-2. The existing log is the first of these four paths that exists, in this order: `<project_root>/docs/decisoes.md`, `<project_root>/decisoes.md`, `<project_root>/docs/DECISOES.md`, `<project_root>/DECISOES.md`. A candidate counts when it is a regular file, or a symbolic link whose resolved target (realpath) is a regular file inside `project_root` and ends in `.md`. A link whose target is outside the root, or anything else, is skipped. The writer records the resolved path, so `decisoes` never names a link.
-3. Otherwise the log is `<project_root>/docs/decisoes_autopilot.md`.
+2. Otherwise it collects the **candidates**: the entries of the two folders `<project_root>` and `<project_root>/docs`, never deeper, whose name is a decision log. A name is a decision log when its lower-case form (Unicode lower case, no normalization) matches `decis(oes|ões|ions?)([_-][a-z0-9_-]*)?\.md` as a whole. So `decisoes.md`, `DECISOES.md`, `DECISOES_AUTONOMAS.md`, `docs/decisoes_autopilot.md` and `decisions.md` are candidates; `registro_decisoes.md`, `adr/0001.md` and `decisoes.txt` are not.
+3. **What counts as its own log.** A candidate counts only when its realpath is a regular file inside `project_root` (component-wise, 2.2) and ends in `.md`. An internal symbolic link counts: a link, or a `docs` folder that is a link, whose realpath is a regular `.md` file inside the root is the project's own log. For example, `docs/decisoes.md` linked to `../real/log.md` gives the log `<project_root>/real/log.md`; the name rule applies to the entry in the two folders, not to the target. Anything that resolves outside the root, a directory, a FIFO or a dangling link is skipped. Candidates are counted by realpath, so a link and its own target are one candidate, not two. The writer records the realpath, so `decisoes` never names a link.
+4. Exactly one candidate counts: it is the log.
+5. None counts: the log is `<project_root>/docs/decisoes_autopilot.md`.
+6. **Two or more count:** the writer refuses the order with `DECISOES_AMBIGUO`, writes nothing and lists the paths. The leader keeps one, by merging or renaming the others, and types the order again. The autopilot's own fallback, once created, is a candidate like any other, so a project that later adds its own log meets this refusal at the next activation, never while a flag lives (rule 1).
+
+Another name needs a rename or a contract revision. Rule 6 is fail-closed on purpose: choosing between two logs by a precedence the leader did not set could write the autopilot's decisions into the wrong file.
+
+**Implementer note (DEC-02).** `decisoes_do_projeto` in `hooks/autopilot_flag.py` (revision 6 code) looks only at `docs/decisoes.md` and `decisoes.md`, rejects every link, and uses `lstat` on the full path, which follows a `docs` folder that is a link to outside the root. The contract is right, and the code MUST change to rules 2 to 6: scan the two folders with the name pattern, check the realpath inside the root, return the realpath, and raise the refusal `DECISOES_AMBIGUO` for two or more candidates. Readers do not change: E21 checks the shape only.
 
 The writer neither creates nor opens the log. The session's first appended entry creates it (protocol, section 6). Whoever appends SHOULD open it with `O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW`, so that a missing file is created, an existing one is never truncated and a symbolic link is not followed. This is a recommendation, not a protection: an agent with the leader's uid can append any way it likes, and the real protection is the guard on writes (AP-6, P12b). Because `project_root` is the main root, a session in a linked worktree records in the main worktree's log.
 
@@ -366,13 +373,20 @@ So, under any flag, a reader denies every MCP tool that is not listed. Spending 
 
 **Default deny.** The flag grants only an operation that matches a conformance form of 5.5, classified by 5.7. An operation that matches no form gets no grant from the flag, and the reader falls back to the decision the permission system makes without any flag. A command the reader cannot parse statically, for example one built through `eval` or a variable, also gets no grant. A flag never turns a block into an allow, and never turns an unclassified operation into an allow.
 
+**Ordinary listings and reads stay allowed** (leader decision of 18/12/2026). Commands that only read or list, such as `ls *`, `ls -la`, `find . -name x`, `cat`, `grep` or `git status`, are not flag operations. A flag neither grants nor denies them: they get exactly the decision the permission system gives without a flag. A shell glob such as `*` is not a command "built through `eval` or a variable", and "no grant" never means "deny". The only denies a flag adds are the never classes (5.3) and the plugin's own guards (11.2, step 5), and neither covers a listing.
+
 ### 5.4 Default branch
 
-The set of default branches is the union of `main`, `master` and the branch that `refs/remotes/origin/HEAD` names, when that ref is readable. Nothing an agent can edit, in `.git/config`, under `refs/` or at the forge, can remove a member from the set: such data can only add one.
+The set of default branches is the union of:
+- `main` and `master`, always (the safe fallback);
+- the branch that each readable `refs/remotes/<remote>/HEAD` names, for every remote, not only `origin`;
+- the value of `init.defaultBranch`, as `git config --get init.defaultBranch` prints it from the session cwd, with the precautions of 2.2 (no `GIT_` variables, standard input closed, 5-second timeout), when it is a valid branch name.
+
+Nothing an agent can edit, in `.git/config`, under `refs/` or at the forge, can remove a member from the set: such data can only add one. Each source only adds names, so it can only turn a `merge` into a `merge-main`, never the reverse: these sources never widen `merge`.
 
 A merge target is non-default only when the reader resolves it to a branch name and that name is not in the set, compared exactly after stripping `refs/heads/` or the remote prefix. A target the reader cannot resolve to a branch name MUST be treated as the default branch: a commit id, an expression, a ref outside `refs/heads/`, or a pull request whose base it cannot read. Pushes are `push` either way, so the set matters for merges and for the `target` of `force-push`.
 
-**Residual risk.** A repository whose real default branch has another name, such as `develop`, and has no `origin/HEAD`, gets merges into that branch treated as non-default. A leader-side reader MAY add names to the set, never remove them.
+**Residual risk.** A repository whose real default branch has another name, such as `develop` or `trunk`, and that name appears in no remote `HEAD` and not in `init.defaultBranch`, gets merges into that branch treated as non-default. A leader-side reader MAY add names to the set, never remove them. Fixed extra names are for the leader (section 15, point 9).
 
 ### 5.5 Combination rule
 
@@ -612,7 +626,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `PROJECT_MISMATCH` | no | H | The flag belongs to another root: inside git, not the main root; outside git, not a covering root of the cwd. |
 | `INTERNAL_ERROR` | no | any | Unexpected failure in the reader itself. There is no fixture for it. |
 
-**Selection outcomes (6.4), closed list:** `ACTIVE` (the only one that grants), `NO_FLAG`, `NONE_VALID`, `AMBIGUOUS`, `UNSUPPORTED_PLATFORM` and `DIR_UNSAFE`.
+**Selection outcomes (6.4), closed list:** `ACTIVE` (the only one that grants), `NO_FLAG`, `NONE_VALID`, `AMBIGUOUS`, `UNSUPPORTED_PLATFORM` and `DIR_UNSAFE`. The outcome `DIR_UNSAFE` comes only from step 0 of 6.4, a directory path that is not canonical. The writer refusal `DIR_UNSAFE` in the table below is a different list.
 
 **Writer refusal codes (section 11), closed list.** The writer refuses with one of these, writes and deletes nothing, and tells the leader the code:
 
@@ -632,6 +646,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `SLEEP_WAKE_CONTRADITORIO` | `--sleep` with `--wake` or `--awake` (section 8). |
 | `SLEEP_YOLO_COMBINADO` | `--sleep` with `--yolo` (section 8). |
 | `YOLO_EM_SONO` | `--yolo` while sleeping (section 8). |
+| `DECISOES_AMBIGUO` | Two or more of the project's own decision logs count (2.4, rule 6). |
 | `VALIDACAO_ESCRITA` | The bytes to write fail the writer's own validation (W7). |
 | `FALHA_IO` | A file-system call failed; the leader is told the error, never a state that is not on disk (3.4). |
 
@@ -643,6 +658,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 3. Inside git (state `repo`), exactly one valid candidate gives `ACTIVE`, with that candidate's effective grant.
 4. Outside git (state `none`), the valid candidate whose `project_root` is the nearest covering root of the cwd, that is, the deepest one, gives `ACTIVE`. The valid flags of farther roots are shadowed: logged, and not used. Only valid flags count: an invalid flag of a nearer root shadows nothing, and the nearest valid one still wins. Two valid flags of different roots are therefore never ambiguous.
 5. No valid candidate gives `NONE_VALID`, or `NO_FLAG` when there was no candidate at all.
+   - **A directory that fails A1** (a link, another owner, a mode other than `0700`) is not a step 0 case: each candidate in it gets the reason `DIR_UNSAFE` (3.1, A1, fixtures `fs-dir-0755`, `fs-dir-symlink` and `fs-dir-wrong-owner`), and the outcome is `NONE_VALID`, or `NO_FLAG` when the directory holds no candidate. Either way the flag is inactive.
 6. Two or more valid candidates with the same `project_root`, which inside git means any two valid candidates, give `AMBIGUOUS`, which is **inactive**. Step E22 rules this out within one directory, since one `project_root` has one name; the outcome stays defined as a fail-closed safety net.
 
 The per-case fixtures pin the verdict of each flag, including both flags of two ancestors (`v2-nogit-two-flags-inner`, `v2-nogit-two-flags-outer`). The choice among valid candidates in steps 3 to 6 has no fixture: each reader's own suite tests it (R9).
@@ -812,6 +828,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
 - **W3.** Compute the root with 2.2 from the session cwd.
   - State `repo`: the main root, as before revision 5. Refuse a session with no supported main root, which includes a main root that holds a control character (`PROJECT_UNRESOLVED`).
   - State `unknown`: refuse (`PROJECT_UNRESOLVED`).
+  - `HOME` and the config directory are already canonical when W3 runs, because step 6 of the check order refused them otherwise (`ENTRADA_INVALIDA`, 2.1). W3 therefore checks only the cwd.
   - State `none`: refuse a cwd that is not canonical (`PROJECT_UNRESOLVED`), and a cwd that is not an allowed non-git root (`ROOT_NOT_ALLOWED`). Then, under the lock, run the selection of 6.4 for the cwd. When it gives `ACTIVE` for an ancestor's flag, the order acts on that flag and its root, so that `--off`, `--status` and the other orders reach the flag that really governs the cwd (leader decision of 18/12/2026). Otherwise the root is the cwd itself.
   - The lookup judges each candidate with the stages of 3.6, stage G skipped (W12).
   - The writer's own suite proves the git state of 2.2 with the same three cases as R15.
@@ -851,6 +868,8 @@ The banner is an obligation of the plugin's `UserPromptSubmit` hook and of the a
 - the effective state: nivel, `dormindo`, and the end of each open window;
 - the flag's age, computed from `ligado_em_epoch`.
 
+**Visibility not proven.** That the hook's banner text actually reaches the leader's screen at every prompt is not proven until AP-10's live proof records it. Until then the banner is an obligation of the hook, not a guarantee to the leader: `--status` is the authoritative way to see the state.
+
 **Revived flag.** Because the banner appears at every prompt, a flag revived by re-enabling the plugin (section 7) shows up at the next prompt anyway. The hook MAY also detect the re-enable and say in the banner that the flag was revived; how it detects it is AP-6's choice. That detection only adds wording and never decides whether the banner is shown.
 
 ### 11.2 Proof of origin
@@ -887,7 +906,8 @@ A bare command and `--status` write nothing, so steps 4 and 5 do not apply to th
 7. the git state and the root (W3: `PROJECT_UNRESOLVED`, `ROOT_NOT_ALLOWED`), then the directory (`DIR_UNSAFE`), the lock and, outside git, the governing flag (W3);
 8. the entry already at the flag path (3.6);
 9. the combinations and transitions of section 8;
-10. the validation of the bytes (W7), and the write.
+10. the decision log (2.4, `DECISOES_AMBIGUO`), for an order that writes a flag;
+11. the validation of the bytes (W7), and the write.
 
 The writer records the form it matched in `origem.comando` and the prompt without its final line feed in `ordem_verbatim`, with the payload's `prompt_id` and `session_id`. Readers check only the shape of `origem` and the grammar of `ordem_verbatim` (E17, E18), because a file cannot carry the proof.
 
@@ -1220,22 +1240,36 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 - revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2);
 - revision 4: the free MCP list of `spend` and the privilege commands `su`, `doas`, `pkexec` and `run0` (5.3); `gh repo delete` stays `data-delete` (5.7); yolo released with the unproven interactive-session check, an accepted residual risk (11.2).
 - revision 5: the autopilot runs outside git, with the cwd as the root and ancestor lookup only outside git (2.2, R8); the three cases of a repository created later (2.2, accepted by the leader); no git grant without a repository (5.6).
+- revision 7 (text only, fixtures unchanged):
+  - decision log (AP-13 P3): a name pattern over `<project_root>` and `docs/`, realpath inside the root, refusal `DECISOES_AMBIGUO` for two candidates (2.4), because the project's own log may have any name and guessing between two is unsafe;
+  - DEC-02: the contract is right and the writer's `decisoes_do_projeto` must change (2.4, implementer note), because the code drops two names and follows a `docs` link out of the root;
+  - M30: `HOME` must always be canonical for the writer, checked at step 6 before W3 (2.1, W3), because the non-git rules always use it;
+  - default branch: every remote `HEAD` and `init.defaultBranch` join the set (5.4), because they only add names and so never widen `merge`;
+  - listings: `ls *` and other reads are not flag operations and a flag never denies them (5.3), as the leader decided;
+  - banner: still at every prompt, with its visibility unproven until AP-10 (11.1), because no live proof exists yet;
+  - AA27: a directory that fails A1 gives `NONE_VALID` with each candidate `DIR_UNSAFE`, and the selection outcome `DIR_UNSAFE` is only step 0 (6.3, 6.4), because 3.1, A1 and the `fs-dir-*` fixtures already say so and the `DIR_UNSAFE` row that AP-7 read as a selection outcome belongs to the writer's refusal table;
+  - DEC-02 repro: an internal link to a `.md` inside the root is the project's own log, counted once by realpath (2.4), because the log must stay single.
 - revision 6: outside git an order reaches the flag that governs the folder (W3); a farther valid flag wins over a nearer invalid one (6.4); a repository rooted at `HOME` or at the config directory may hold a flag, since inside git nothing changed (2.2); the forbidden directories outside git include `/tmp`, `/opt`, `/srv`, `/mnt` and `/media`, with the `HOME` exception (2.2).
 
 1. **`origem` values.** Resolved in revision 2: AP-0 found no origin field in the payload, so `turnOrigin` and `promptSource` are gone, and `origem` records `comando`, `prompt_id`, `session_id` and `prompt_sha256` (11.2).
 2. **Membership of `dangerous`.** The forms of 5.3 are the leader's list. Which auto-mode soft-deny defaults join them comes from AP-0's capture, which AP-2 still has to analyze.
 3. **Unsupported layouts.** Submodules, bare repositories and separate git dirs cannot hold a flag (`PROJECT_UNRESOLVED`).
 4. **Settings scope.** Readers consult only `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` for enablement; a project-level `enabledPlugins` is ignored.
-5. **Names of an existing decision log.** Resolved in revision 3: four names, with links followed only inside the root (2.4). Another name needs a contract revision. Readers accept any `.md` path inside `project_root`, so extending the list changes no reader.
+5. **Names of an existing decision log.** Resolved in revision 7: a name pattern over two folders, with a refusal when two candidates count (2.4). Readers accept any `.md` path inside `project_root`, so the rule changes no reader.
 6. **Free MCP tools (`spend`).** Resolved in revision 4: the GitHub read tools, the free Alexandria and government searches and the PubMed read tools, by exact name (5.3). Changing the list needs a revision.
 7. **Deleting a whole repository.** Resolved in revision 4: `gh repo delete` stays `data-delete` (5.7), so yolo grants it.
 8. **Privilege escalation beyond `sudo`.** Resolved in revision 4: `su`, `doas`, `pkexec` and `run0` are `dangerous` (5.3).
-9. **Default branches with other names.** The set of 5.4 is `main`, `master` and `origin/HEAD`. Whether the leader keeps a list of extra names outside the repository is for the leader.
+9. **Default branches with other names.** Revision 7 adds every remote `HEAD` and `init.defaultBranch` to the set of 5.4; they only add names, so they never widen `merge`. Still for the leader: whether fixed names such as `develop` and `trunk` join `main` and `master`. That would also only narrow `merge`, but in a git-flow repository every routine merge into `develop` would then need yolo (`merge-main`).
 10. **Interactive-session detection.** Not proven. Yolo is released anyway (leader decision of 18/12/2026): until AP-6's measured test proves step 4 of 11.2, an agent may open `claude -p '/bigtech:autopilot --yolo'` and obtain yolo for the repository. The leader accepts this residual risk (11.2, step 4). The point closes when AP-6 records the measured test.
 11. **Which flag an order reaches outside git.** Resolved in revision 6: the flag that governs the folder (W3).
 12. **An invalid nearer flag.** Resolved in revision 6: it shadows nothing, and the farther valid flag wins (6.4, step 4).
 13. **Forbidden directories.** Resolved in revision 6: the list of 2.2, with `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` added and the `HOME` exception kept.
 14. **Repositories at `HOME` or at the config directory.** Resolved in revision 6: kept. Inside git a repository whose main root is `HOME` or the config directory may hold a flag; `ROOT_NOT_ALLOWED` applies only outside git.
+15. **Recursive deletes of `/` and pipe-to-shell under yolo (AA19).** The leader's never list (5.3) names neither `rm -rf /` nor `curl ... | sh`. Today, under an open yolo window, a recursive delete of `/`, of `HOME` or of the config directory is `data-delete`, so the flag grants it unless a deny rule of the permission system or of the auto mode blocks it (5.3, item 1; 5.5, condition 6). A pipe-to-shell such as `curl ... | sh` matches no form, so the flag grants nothing and the permission system alone decides; the leader's settings deny some forms, such as `python3 <(curl ...)`, but not all. The options are:
+    - **Keep the list.** Nothing changes, and these two families depend on the permission system's rules, which an allow rule can open.
+    - **Add a recursive delete of `/`, `HOME`, an ancestor of `HOME` or the config directory** (`rm -r`, `rm -rf`, `find -delete` on those paths, `/*` included) to `dangerous`. No flag could then grant them, and the guard denies them even when a permission rule allows. A path given through a variable or `~` that the reader cannot expand would count as that path, so some legitimate commands written that way would be refused too. Deleting subfolders is unaffected.
+    - **Add pipe-to-shell** (`curl` or `wget` piped into `sh`, `bash`, `python` and the like, and `bash <(curl ...)`) to `dangerous`. The guard then denies it under any flag, even when a permission rule allows, so a session under autopilot can no longer run a remote installer; the leader runs those by hand.
+    - The two additions are independent; they can be adopted together or separately. The choice is the leader's.
 
 ## 16. Platforms
 
