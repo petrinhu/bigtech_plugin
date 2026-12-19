@@ -72,7 +72,6 @@ def test_bash_sobre_o_cache_do_plugin_com_autopilot_e_negado(ambiente):
     _bash("grep -rn autopilot hooks/"),
     _tool("Write", file_path="/home/user/Projects/plugin_bigtech/hooks/autopilot_cmd.py"),
     _tool("Edit", file_path="/home/user/Projects/plugin_bigtech/hooks/autopilot_guarda.py"),
-    _tool("Write", file_path=f"{CONFIG}/plugins/cache/petrinhu/bigtech/2.4.0/hooks/tab_pendencias_reminder.py"),
     _tool("Agent", prompt="Relate o caminho ~/.claude/autonomo/ sem editar nada."),
 ])
 def test_controle_positivo_nao_bloqueia_o_que_nao_e_alvo(ambiente, saida_esperada_none):
@@ -114,3 +113,9 @@ def test_caminho_de_configuracao_diferente_usa_o_da_variavel(monkeypatch):
 def test_leitura_da_pasta_de_bandeiras_e_livre(ambiente, comando):
     # Leader: leitura nunca e negada; a protecao incondicional e de escrita e execucao.
     assert guarda.decide(_bash(comando), config_dir=ambiente) is None
+
+
+def test_f01_arquivo_qualquer_do_cache_do_bigtech_e_negado_mesmo_sem_autopilot(ambiente):
+    # AP-8 F-01 (decisao 5 do lider): escrita em qualquer arquivo sob plugins/cache/<mkt>/bigtech/.
+    caminho = f"{CONFIG}/plugins/cache/petrinhu/bigtech/2.4.0/hooks/tab_pendencias_reminder.py"
+    assert _negou(guarda.decide(_tool("Write", file_path=caminho), config_dir=ambiente))

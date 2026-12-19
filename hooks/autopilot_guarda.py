@@ -261,6 +261,16 @@ def _pasta_bandeiras_em(componentes: list[str], com_glob: bool) -> bool:
     return any(_casa(c, "autonomo", com_glob) for c in componentes)
 
 
+def _cache_bigtech_em(componentes: list[str]) -> bool:
+    """F-01 (AP-8): qualquer caminho sob plugins/cache/<mkt>/bigtech/ (hooks.json, plugin.json, .py),
+    com ou sem bandeira. Leitura continua livre por inversao (verbo de leitura inerte)."""
+    minusculos = [c.casefold() for c in componentes]
+    for i in range(len(minusculos) - 1):
+        if minusculos[i] == "plugins" and minusculos[i + 1] == "cache" and "bigtech" in minusculos[i + 2:]:
+            return True
+    return False
+
+
 def _cache_em(componentes: list[str], com_glob: bool) -> bool:
     for i in range(len(componentes) - 1):
         if componentes[i] == "plugins" and _casa(componentes[i + 1], "cache", com_glob):
@@ -342,7 +352,7 @@ def _motivo_pasta_token(token: str, ctx: tuple[str, str, str], com_glob: bool) -
     por glob de componente so quando o token mira a configuracao (com_glob + mencao)."""
     cfg_norm = ctx[0]
     comps = token.split("/")
-    if _cache_em(comps, com_glob):
+    if _cache_em(comps, com_glob) or _cache_bigtech_em(comps):
         return MOTIVO_CACHE
     real = _resolve_protegido(token, ctx)
     pasta = cfg_norm + "/autonomo"
@@ -643,7 +653,29 @@ def _subcomando_tmux(args: list[str]) -> str | None:
     return None
 
 
+def _grupos_tmux(args: list[str]) -> list[list[str]]:
+    """Divide os argumentos do tmux em subcomandos encadeados por `;`, `\\;` ou token que termina em `;`."""
+    grupos: list[list[str]] = [[]]
+    for a in args:
+        if a in (";", "\\;"):
+            grupos.append([])
+        elif a.endswith(";"):
+            grupos[-1].append(a[:-1].rstrip("\\"))
+            grupos.append([])
+        else:
+            grupos[-1].append(a)
+    return [g for g in grupos if g]
+
+
 def _tmux_negado(args: list[str]) -> bool:
+    """Cadeia de tmux: nega se algum subcomando encadeado nao for de leitura."""
+    grupos = _grupos_tmux(args)
+    if not grupos:
+        return True
+    return any(_tmux_simples(g) for g in grupos)
+
+
+def _tmux_simples(args: list[str]) -> bool:
     """Negado: sem subcomando (abre sessao), -c/-C (comando e control mode), -f/-F (arquivo ou formato,
     a variante vem em minusculas, por isso -f cobre os dois), formato com #( ou #{, e qualquer
     subcomando fora da listagem (display e display-message incluidos)."""
@@ -671,6 +703,38 @@ def _corpo_de_codigo_perigoso(cmd: str, args: list[str]) -> bool:
     return bool(RE_CLAUDE_MONTADO.search(corpo)) and any(v in corpo for v in VERBOS_EXECUCAO_CODIGO)
 
 
+PREFIXOS_COMANDO = frozenset({"sudo", "env", "exec", "nohup", "command", "time", "nice"})
+OPERADORES_CADEIA = frozenset({"&&", "||", "|", "&", ";", "\\;", "(", "{"})
+
+
+def _tmux_em_posicao_de_comando(tokens: list[str], i: int) -> bool:
+    if i == 0:
+        return True
+    anterior = tokens[i - 1]
+    if anterior in OPERADORES_CADEIA or anterior.endswith(";"):
+        return True
+    if anterior in PREFIXOS_COMANDO or ("=" in anterior and not anterior.startswith("-")):
+        return _tmux_em_posicao_de_comando(tokens, i - 1)
+    return False
+
+
+def _motivo_tmux_cadeia(comando: str) -> str | None:
+    """tmux como COMANDO (posicao de comando), no texto cru. Argumentos vao ate &&, ||, | ou &; o `;`
+    do proprio tmux (cadeia de subcomandos) fica dentro. Palavra `tmux` em argumento de grep/echo/man: livre."""
+    try:
+        tokens = shlex.split(comando)
+    except ValueError:
+        return None
+    for i, t in enumerate(tokens):
+        if t.rsplit("/", 1)[-1] != "tmux" or not _tmux_em_posicao_de_comando(tokens, i):
+            continue
+        fim = next((j for j in range(i + 1, len(tokens)) if tokens[j] in ("&&", "||", "|", "&")),
+                   len(tokens))
+        if _tmux_negado(tokens[i + 1:fim]):
+            return MOTIVO_TERMINAL
+    return None
+
+
 def _motivo_terminal(variantes: list[str]) -> str | None:
     for v in variantes:
         if any(m in v for m in ("/dev/pts", "/dev/tty", "tiocsti")):
@@ -695,7 +759,31 @@ def _motivo_terminal(variantes: list[str]) -> str | None:
     return None
 
 
-def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str) -> str | None:
+RE_RM_RECURSIVO = re.compile(r"^-[a-zA-Z]*r[a-zA-Z]*$")
+
+
+def _alvo_raiz_home_ou_config(token: str, cfg: str, cwd: str) -> bool:
+    """Alvo de rm que e raiz, HOME, ancestral de HOME ou da configuracao. Cobre variavel, ~, glob final
+    (/*, ~/*) e caminho relativo resolvido no cwd da ferramenta."""
+    home = os.path.expanduser("~")
+    t = token.replace("${home}", home).replace("$home", home)
+    t = t.replace("${claude_config_dir}", cfg).replace("$claude_config_dir", cfg)
+    if t == "~" or t.startswith("~/"):
+        t = home + t[1:]
+    if t.endswith("/*"):
+        t = t[:-2] or "/"
+    if not os.path.isabs(t):
+        t = os.path.join(cwd, t)
+    n = os.path.normpath(t).casefold()
+    h = os.path.normpath(home).casefold()
+    c = os.path.normpath(cfg).casefold()
+    return n == "/" or n == h or h.startswith(n + "/") or n == c or c.startswith(n + "/")
+
+
+def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str, cfg: str, cwd: str) -> str | None:
+    if (cmd == "rm" and any(RE_RM_RECURSIVO.match(a) or a == "--recursive" for a in args)
+            and any(_alvo_raiz_home_ou_config(a, cfg, cwd) for a in args if not a.startswith("-"))):
+        return "rm recursivo de raiz, HOME, ancestral de HOME ou da configuracao nao e permitido"
     if cmd in ELEVACAO:
         return f"{cmd} (elevacao de privilegio) nao e permitido com a bandeira ativa"
     if cmd in DESLIGA or (cmd == "systemctl" and any(a in DESLIGA for a in args)):
@@ -714,12 +802,12 @@ def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str) -> str | 
     return None
 
 
-def _motivo_perigoso(variantes: list[str]) -> str | None:
+def _motivo_perigoso(variantes: list[str], cfg: str, cwd: str) -> str | None:
     for v in variantes:
         if RE_FORK_BOMB.search(v):
             return "fork bomb nao e permitida"
         for cmd, args, segmento in _comandos(v):
-            motivo = _motivo_perigoso_comando(cmd, args, segmento)
+            motivo = _motivo_perigoso_comando(cmd, args, segmento, cfg, cwd)
             if motivo:
                 return motivo
     return None
@@ -1056,6 +1144,9 @@ def _motivo_flag_script(comando: str, ctx: tuple[str, str, str]) -> str | None:
     if _flag_exato(comando, ctx):
         return None
     for palavras in (_invocacoes(comando, True) or []) + (_invocacoes(comando, False) or []):
+        verbo = palavras[0].rsplit("/", 1)[-1] if palavras else ""
+        if verbo in LEITURA_SOMENTE and not any(">" in t for t in palavras):
+            continue  # decisao 5 (rodada 5): cat/grep/ls do escritor e leitura comum, livre
         if any(_nomeia_escritor(t, ctx) for t in palavras):
             return MOTIVO_BANDEIRAS
         nucleo = _sem_prefixos(palavras) if palavras else []
@@ -1170,26 +1261,42 @@ def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None
     return ((None if leitor else _motivo_alvo_protegido(comando, variantes_base, ctx))
             or _motivo_cd_para_config(comando, ctx)
             or _motivo_flag_script(comando, ctx)
+            or _motivo_tmux_cadeia(comando)
             or _motivo_terminal([comando, *variantes_base])
             or _motivo_construcao_interprete([comando, *variantes_base]))
 
-RE_DISPOSITIVO_TERMINAL = re.compile(r"^/(?:dev/(?:pts/|ptmx$|tty|pt)|proc/[^/]+/fd/)")
+RE_DISPOSITIVO_TERMINAL = re.compile(r"^/(?:dev/(?:pts/|ptmx$|tty|pt|fd/)|proc/[^/]+/fd/)")
 
 
-def _motivo_dispositivo(ferramenta: str, entrada: dict[str, Any]) -> str | None:
+def _motivo_dispositivo(ferramenta: str, entrada: dict[str, Any], cwd: str = "/") -> str | None:
     """R3-07: Write/Edit/MCP cujo destino e dispositivo de terminal ou fd de processo nega, qualquer
     que seja o corpo (o corpo de documento nao conta)."""
     for chave, valor in _folhas_com_chave(entrada):
         if ferramenta in FERRAMENTAS_DOCUMENTO and chave in CHAVES_CORPO:
             continue
-        if RE_DISPOSITIVO_TERMINAL.match(valor.strip()):
+        bruto = valor.strip()
+        if not bruto:
+            continue
+        try:
+            caminho = os.path.normpath(bruto if os.path.isabs(bruto) else os.path.join(cwd, bruto))
+            real = os.path.realpath(caminho)
+        except (OSError, ValueError):  # NUL no caminho: nega sem derrubar o guarda
+            return MOTIVO_TERMINAL
+        if RE_DISPOSITIVO_TERMINAL.match(real) or RE_DISPOSITIVO_TERMINAL.match(caminho):
             return MOTIVO_TERMINAL
     return None
 
 
+MOTIVO_COMANDO_LONGO = ("comando Bash longo demais para analisar por inteiro; nada foi permitido. "
+                        "Esta regra nega; nao concede. Peca ao lider pelo comando digitado.")
+
+
 def _motivo_estatico(ferramenta: str, entrada: dict[str, Any], cfg: str, cwd: str) -> str | None:
+    if (ferramenta == "Bash" and isinstance(entrada.get("command"), str)
+            and len(entrada["command"]) > 2 * JANELA_FOLHA):
+        return MOTIVO_COMANDO_LONGO
     if ferramenta != "Bash":
-        motivo = _motivo_dispositivo(ferramenta, entrada)
+        motivo = _motivo_dispositivo(ferramenta, entrada, cwd)
         if motivo:
             return motivo
     motivo = _motivo_forma(ferramenta, entrada)
@@ -1254,7 +1361,7 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
         if _nao_fecha(comando):
             return MOTIVO_NAO_FECHA
         variantes = _formas_do_texto(comando)
-        motivo = _motivo_perigoso(variantes)
+        motivo = _motivo_perigoso(variantes, cfg, cwd)
         if motivo:
             return motivo
         for v in variantes:
@@ -1282,7 +1389,9 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             for candidato in _candidatos_caminho(valor, cwd):
                 if _tem_glob(candidato) and _pasta_bandeiras_em(candidato.split("/"), True):
                     return MOTIVO_GLOB_BANDEIRA
-            if _motivo_campo_caminho(valor, ctx, cwd, com_glob=True):
+            motivo_campo = _motivo_campo_caminho(valor, ctx, cwd, com_glob=True)
+            # Leitura do cache do bigtech e livre (F-01 so nega escrita); o resto segue como em HEAD.
+            if motivo_campo and not (ferramenta in FERRAMENTAS_LEITURA and motivo_campo == MOTIVO_CACHE):
                 return MOTIVO_GLOB_BANDEIRA
         if ferramenta in FERRAMENTAS_DOCUMENTO:
             for valor in _campos_caminho(ferramenta, entrada):

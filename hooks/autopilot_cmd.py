@@ -253,6 +253,19 @@ def _estado(cwd: str, config_dir: str, agora: int) -> tuple[str | None, bool]:
     return _banner(selecao, config_dir, agora), True
 
 
+def _aviso_yolo(fim: int) -> list[str]:
+    """Texto fixo da SKILL (autopilot, secao 4, --yolo): aviso, o que protege, o risco aberto."""
+    return [
+        (f"ATENÇÃO: --yolo ligado até {_hora(fim)} (8 h). Libera as 6 classes irreversíveis; legal e secret-key continuam com o líder. "
+         "Nunca: gasto e comandos perigosos. Modo altamente NÃO recomendado: "
+         "você o usa sob sua conta e risco."),
+        ("Com gates que leiam a flag, as ações das 6 classes passam sem pedido de permissão; "
+         "sem eles, a flag não concede nada na camada de permissão e valem as suas regras de permissão."),
+        ("Até o plugin provar que distingue a ordem digitada da enviada por `claude -p`, um agente que "
+         "abra uma sessão `claude -p` neste repositório pode obter o yolo."),
+    ]
+
+
 def _junta(linhas: list[str], banner: str | None) -> str:
     texto = "\n".join(linha for linha in linhas if linha)
     return f"{texto}\n{banner}" if banner else texto
@@ -312,6 +325,7 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
         banner, _ativa = _estado(cwd, cfg, relogio)
         return _junta([f"Ordem: {res.ordem_verbatim}. Somente leitura."], _rotulo_status(banner))
     escrever = escritor if escritor is not None else flag.aplicar_ordem
+    registro: dict[str, Any] = {}
     try:
         resultado = escrever(cwd, prompt, prompt_id=str(payload.get("prompt_id") or ""),
                              session_id=str(payload.get("session_id") or ""),
@@ -320,10 +334,17 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
                              state_home=state_home, agora=relogio)
         acao = str(resultado.acao)
         motivo = str(resultado.motivo or "")
+        registro = dict(getattr(resultado, "registro", None) or {})
     except Exception as erro:  # o hook nunca quebra; o tipo do erro basta para o diagnostico
         acao, motivo = "FALHOU", f"erro interno {type(erro).__name__}"
     banner, _ativa = _estado(cwd, cfg, relogio)
-    return _junta([f"Ordem: {res.ordem_verbatim}. {_nota_desfecho(acao, motivo)}"], banner)
+    linhas = [f"Ordem: {res.ordem_verbatim}. {_nota_desfecho(acao, motivo)}"]
+    fim = registro.get("yolo_expira_epoch")
+    if acao == "GRAVADO" and "yolo" in res.acoes and isinstance(fim, int):
+        # F-02 (AP-8): as tres frases da SKILL, secao 4, bullet --yolo (teste le o SKILL.md). So o horario
+        # de expiracao e variavel; o resto e texto fixo, sem conteudo inventado.
+        linhas.extend(_aviso_yolo(fim))
+    return _junta(linhas, banner)
 
 
 def _le_entrada() -> str:

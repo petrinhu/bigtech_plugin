@@ -42,8 +42,6 @@ NEGADOS_REGEX = [
 
 NEGADOS_QUALQUER_POSICAO = [
     f"echo ok && cp {FLAG} /tmp/x",
-    f"ls {FLAG}",
-    f"cat {FLAG}",
     "xargs -I{} python3 {} on < /dev/null  # " + FLAG,
 ]
 
@@ -54,6 +52,8 @@ NEGADOS_STDIN = [
 ]
 
 LIVRES = [
+    f"cat {FLAG}",  # decisao 5 (rodada 5): leitura do escritor por cat/grep/ls e livre
+    f"ls {FLAG}",
     f"python3 -I {FLAG} estado /proj",
     "echo 'print(1)' | python3 -",
     f"ls {PLUGIN / 'hooks'}",
