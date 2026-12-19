@@ -96,7 +96,7 @@ export STUB_LEITOR_MODO=dormindo
 printf '%s' "$EVT_P" | bash "$PERM" >/dev/null
 rm -f "$ST/desvios.txt"
 bash "$VIGIA" check >/dev/null 2>&1
-bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 || true
+( cd "$SANDBOX/work/alfa" && bash "$VIGIA" registrar "Escolhi o indice B" >/dev/null 2>&1 ) || true
 out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"
 assert_has "$out" "== sessao: alfa ==" "acordar agrupa por sessao"
 assert_has "$out" "PERMISSAO: Bash: rm (+2 args)" "acordar imprime a permissao barrada"
@@ -107,7 +107,7 @@ CLR=$'\e[2J'
 export STUB_LEITOR_MODO=dormindo
 EVT_Q='{"hook_event_name":"PreToolUse","session_id":"sid-alfa","cwd":"'"$SANDBOX/work/alfa"'","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"oi\u001b]0;x\u0007\u001b[2J","options":[{"label":"Sim"}]}]}}'
 printf '%s' "$EVT_Q" | bash "$HOOK" >/dev/null
-bash "$VIGIA" registrar "$ESC$CLR decisao" >/dev/null 2>&1 || true
+( cd "$SANDBOX/work/alfa" && bash "$VIGIA" registrar "$ESC$CLR decisao" >/dev/null 2>&1 ) || true
 out_raw="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\033')"; then fail "acordar imprimiu ESC"; else pass "acordar nao imprime ESC (\\e)"; fi
 if printf '%s' "$out_raw" | LC_ALL=C grep -q "$(printf '\007')"; then fail "acordar imprimiu BEL"; else pass "acordar nao imprime BEL (\\a)"; fi

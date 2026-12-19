@@ -484,7 +484,7 @@ cmd_tokens() {
     # Repo de terceiro: so conta se o .git for do usuario atual, e com git endurecido
     # (sem fsmonitor, hooks, gpg nem verificacao de assinatura).
     if [ -n "$cwd" ] && [ -d "$cwd" ] && [ "$(stat -c %u "$cwd/.git" 2>/dev/null || echo x)" = "$(id -u)" ]; then
-      entregas="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -c gpg.program=true -c log.showSignature=false --no-pager -C "$cwd" log --no-show-signature --since="24 hours ago" --oneline 2>/dev/null | wc -l | tr -d ' ')" || entregas=0
+      entregas="$(git_limpo -c core.fsmonitor= -c core.hooksPath=/dev/null -c gpg.program=true -c log.showSignature=false --no-pager -C "$cwd" log --no-show-signature --since="24 hours ago" --oneline 2>/dev/null | wc -l | tr -d ' ')" || entregas=0
     fi
     fixnum entregas
     total=$(( tin + tout + tcache ))
@@ -624,18 +624,26 @@ else:
     print("desconhecida")
 '
 
+# Log de decisoes do projeto (protocolo.md, secao 6): o mesmo lookup do leitor (autopilot_flag.py,
+# decisoes_do_projeto), sem criar nada. Usa a copia fixa do timer quando existe; senao o leitor do plugin.
+PY_DECISOES='import sys; sys.path.insert(0, sys.argv[1]); import autopilot_flag; print(autopilot_flag.decisoes_do_projeto(sys.argv[2]))'
+
 cmd_registrar() {
   [ $# -ge 1 ] && [ -n "$1" ] || die "uso: vigia.sh registrar \"<texto da decisao>\"" 2
-  local texto="$1" nome hora
+  local texto="$1" nome hora raiz decisoes leitor_dir
   nome="$(python3 -I -c "$PY_NOME" "$PWD" "$SESS_DIR" 2>/dev/null | python3 -I "$LIMPA" || echo desconhecida)"
   texto="$(printf '%s' "$texto" | python3 -I "$LIMPA" | tr '\n' ' ')"
   hora="$(date +%Y-%m-%d\ %H:%M)"
-  ( umask 077; mkdir -p "$STATE_DIR" )
-  local ESCREVE
-  ESCREVE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/escreve_fila.py"
-  printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" | python3 -I "$ESCREVE" "$STATE_DIR/decisoes_clevel.md" \
-    || die "decisao nao gravada (escreve_fila recusou)" 1
-  printf 'decisao registrada (%s)\n' "$nome"
+  raiz="$(resolve_raiz "$PWD")" || die "registrar: raiz do projeto nao resolvida" 2
+  leitor_dir="$(dirname "$SELF")/../../../hooks"
+  [ -f "$DATA_DIR/autopilot_flag.py" ] && leitor_dir="$DATA_DIR"
+  decisoes="$(python3 -I -c "$PY_DECISOES" "$leitor_dir" "$raiz")" || die "registrar: log de decisoes nao resolvido" 1
+  # Anexa com o shell (protocolo.md, secao 6): recusa link simbolico; cria a pasta so quando falta.
+  if [ -L "$decisoes" ]; then die "registrar: o log de decisoes e um symlink, recusado" 1; fi
+  mkdir -p "$(dirname "$decisoes")" || die "registrar: pasta do log nao criada" 1
+  printf -- '- %s [%s] %s\n' "$hora" "$nome" "$texto" >> "$decisoes" \
+    || die "decisao nao gravada (escrita no log recusada)" 1
+  printf 'decisao registrada (%s) em %s\n' "$nome" "$decisoes"
 }
 
 # Agrupa fila, decisoes e desvios por sessao (uma chamada de python3, sem fork por item).
@@ -728,13 +736,18 @@ sys.stdout.write("itens do projeto: %d; mantidos na fila: %d\n" % (len(da_raiz),
 # folder (estado.py --raiz, contract flag-v2 2.2 and 6.4): never guessed here. A reader failure refuses
 # (status 1, nothing moved). A valid "no flag" answer falls back to the realpath, which matches only items
 # stored with that exact folder. GIT_* variables are removed before git runs.
+# git_limpo <args do git>: git sem as variaveis GIT_* herdadas do ambiente (V63). Um GIT_DIR exportado
+# (por exemplo por um git hook) trocaria o repo consultado: vale a pasta dos argumentos, nao a do ambiente.
+git_limpo() {
+  local v
+  while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[^=]*\)=.*/\1/p')
+  git "$@"
+}
+
 resolve_raiz() {
   local r c out
   r="$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1")" || return 1
-  c="$(
-    while IFS= read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[^=]*\)=.*/\1/p')
-    git -C "$r" rev-parse --path-format=absolute --git-common-dir 2>/dev/null </dev/null
-  )" || c=""
+  c="$(git_limpo -C "$r" rev-parse --path-format=absolute --git-common-dir 2>/dev/null </dev/null)" || c=""
   c="${c%%$'\n'*}"
   case "$c" in /*) ;; *) c="" ;; esac
   if [ -n "$c" ]; then

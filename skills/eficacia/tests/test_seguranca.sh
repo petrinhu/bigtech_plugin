@@ -18,7 +18,7 @@ export XDG_STATE_HOME="$SANDBOX/state"
 export XDG_CONFIG_HOME="$SANDBOX/conf"
 ST="$XDG_STATE_HOME/bigtech-eficacia"
 SESS="$HOME/.claude/sessions"
-mkdir -p "$SESS" "$SANDBOX/work/alfa"
+mkdir -p "$SESS" "$SANDBOX/work/alfa" "$ST"
 REALGIT="$(command -v git)"
 
 # Sessao "alfa" com cwd num repo com um commit.
@@ -41,8 +41,8 @@ ESC=$'\e'
 BEL=$'\a'
 
 echo "== 1. registrar: controle C1 e bidi nao entram no arquivo"
-bash "$VIGIA" registrar "ok${C1}x${BIDI}y${ESC}[2J" >/dev/null 2>&1
-dec="$(cat "$ST/decisoes_clevel.md" 2>/dev/null)"
+( cd "$SANDBOX/work/alfa" && bash "$VIGIA" registrar "ok${C1}x${BIDI}y${ESC}[2J" >/dev/null 2>&1 )
+dec="$(cat "$SANDBOX/work/alfa/docs/decisoes_autopilot.md" 2>/dev/null)"
 nao_tem "registrar: sem C1 (U+009B)" "$dec" "$C1"
 nao_tem "registrar: sem bidi (U+202E)" "$dec" "$BIDI"
 nao_tem "registrar: sem ESC" "$dec" "$ESC"
@@ -65,22 +65,16 @@ case "$args" in *core.hooksPath=/dev/null*) pass "git: hooksPath em /dev/null";;
 case "$args" in *gpg.program=true*) pass "git: gpg.program neutralizado";; *) fail "git: sem gpg.program";; esac
 case "$args" in *--no-show-signature*) pass "git: sem verificacao de assinatura";; *) fail "git: sem --no-show-signature";; esac
 
-echo "== 4. registrar: .fila.lock e decisoes_clevel.md symlink nao sao seguidos nem truncados (SEC-EF1b)"
-rm -f "$ST/.fila.lock" "$ST/decisoes_clevel.md"
-printf 'ALVO-LOCK-EF1B\n' > "$SANDBOX/alvo_lock_b"; ln -s "$SANDBOX/alvo_lock_b" "$ST/.fila.lock"
-bash "$VIGIA" registrar "decisao teste" >/dev/null 2>"$SANDBOX/err_b1"; rc1=$?
-if [ "$(cat "$SANDBOX/alvo_lock_b")" = "ALVO-LOCK-EF1B" ]; then pass "lock symlink (registrar): alvo nao truncado nem alterado"; else fail "lock symlink (registrar): alvo alterado"; fi
-if [ "$rc1" -ne 0 ]; then pass "lock symlink (registrar): saida nao zero (fail-closed)"; else fail "lock symlink (registrar): saida 0 com lock symlink"; fi
-if grep -q "symlink" "$SANDBOX/err_b1"; then pass "lock symlink (registrar): aviso de symlink em stderr"; else fail "lock symlink (registrar): sem aviso de symlink"; fi
-rm -f "$ST/.fila.lock"
-
-rm -f "$ST/decisoes_clevel.md" "$ST/.fila.lock"
-printf 'ALVO-DEC-EF1B\n' > "$SANDBOX/alvo_dec_b"; ln -s "$SANDBOX/alvo_dec_b" "$ST/decisoes_clevel.md"
-bash "$VIGIA" registrar "decisao teste 2" >/dev/null 2>"$SANDBOX/err_b2"; rc2=$?
+echo "== 4. registrar: log do projeto symlink nao e seguido nem truncado (SEC-EF1b)"
+# registrar nao usa mais o .fila.lock (anexa o log do projeto com >>, protocolo.md secao 6); por isso
+# o caso de .fila.lock symlink saiu deste teste. Fica o caso do log do projeto como link simbolico.
+rm -rf "$SANDBOX/work/alfa/docs"; mkdir -p "$SANDBOX/work/alfa/docs"
+printf 'ALVO-DEC-EF1B\n' > "$SANDBOX/alvo_dec_b"; ln -s "$SANDBOX/alvo_dec_b" "$SANDBOX/work/alfa/docs/decisoes_autopilot.md"
+( cd "$SANDBOX/work/alfa" && bash "$VIGIA" registrar "decisao teste 2" >/dev/null 2>"$SANDBOX/err_b2" ); rc2=$?
 if [ "$(cat "$SANDBOX/alvo_dec_b")" = "ALVO-DEC-EF1B" ]; then pass "decisoes symlink (registrar): alvo intacto"; else fail "decisoes symlink (registrar): alvo alterado"; fi
 if [ "$rc2" -ne 0 ]; then pass "decisoes symlink (registrar): saida nao zero (fail-closed)"; else fail "decisoes symlink (registrar): saida 0 com symlink"; fi
 if grep -q "symlink" "$SANDBOX/err_b2"; then pass "decisoes symlink (registrar): aviso de symlink em stderr"; else fail "decisoes symlink (registrar): sem aviso de symlink"; fi
-rm -f "$ST/decisoes_clevel.md"
+rm -rf "$SANDBOX/work/alfa/docs"
 
 echo "== 5. acordar: .fila.lock symlink nao e seguido nem truncado; fila nao e movida (SEC-EF1b)"
 rm -f "$ST/.fila.lock" "$ST/decisoes_clevel.md"; printf 'fila teste\n' > "$ST/fila.md"

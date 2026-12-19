@@ -62,22 +62,24 @@ assert_eq "$(grep -c '^## ' "$FILA")" "13" "13 blocos (1 + 12), nenhum intercala
 
 echo "== registrar: decisao do C-level com hora e sessao (cwd)"
 ( cd "$SANDBOX/work/alfa" && bash "$VIGIA" registrar "Escolhi o indice B, ratificar" >/dev/null )
-DEC="$ST/decisoes_clevel.md"
-if [ -f "$DEC" ]; then pass "decisoes_clevel.md criado"; else fail "decisoes_clevel.md nao criado"; fi
+# A raiz vem do leitor (STUB_LEITOR_RAIZ=$SANDBOX), o mesmo resolvedor de entregar.
+DEC="$SANDBOX/docs/decisoes_autopilot.md"
+if [ -f "$DEC" ]; then pass "log do projeto (docs/decisoes_autopilot.md) criado"; else fail "log do projeto nao criado"; fi
 assert_has "$(cat "$DEC" 2>/dev/null)" "Escolhi o indice B, ratificar" "registrar grava o texto"
 assert_has "$(cat "$DEC" 2>/dev/null)" "alfa" "registrar grava a sessao casada pelo cwd"
 
 echo "== entregar --projeto: imprime e arquiva a fila da raiz; decisoes ficam para o entregar simples"
+printf '[2026-12-18 10:04] decisao-do-clevel\n' > "$ST/decisoes_clevel.md"
 out="$(bash "$VIGIA" entregar --projeto "$SANDBOX" < /dev/null 2>&1)"
 assert_has "$out" "Trocar o banco agora?" "entregar imprime a fila da raiz"
 if [ ! -e "$FILA" ]; then pass "fila saiu da raiz"; else fail "fila ficou na raiz"; fi
 arq="$(find "$ST/arquivo" -name fila.md 2>/dev/null | head -n1)"
 if [ -n "$arq" ]; then pass "fila movida para arquivo/<data-hora>/"; else fail "fila nao foi movida para arquivo/"; fi
 assert_has "$(cat "$arq" 2>/dev/null)" "Trocar o banco agora?" "conteudo movido integro"
-if [ -f "$DEC" ]; then pass "--projeto deixa decisoes_clevel.md na pasta"; else fail "--projeto moveu decisoes_clevel.md"; fi
+if [ -f "$ST/decisoes_clevel.md" ]; then pass "--projeto deixa decisoes_clevel.md na pasta"; else fail "--projeto moveu decisoes_clevel.md"; fi
 out="$(bash "$VIGIA" entregar < /dev/null 2>&1)"
-assert_has "$out" "Escolhi o indice B" "entregar simples imprime as decisoes"
-if [ ! -e "$DEC" ]; then pass "entregar simples move decisoes_clevel.md"; else fail "entregar simples deixou decisoes_clevel.md"; fi
+assert_has "$out" "decisao-do-clevel" "entregar simples imprime o legado decisoes_clevel.md"
+if [ ! -e "$ST/decisoes_clevel.md" ]; then pass "entregar simples move decisoes_clevel.md"; else fail "entregar simples deixou decisoes_clevel.md"; fi
 
 echo "== hook Stop: silencio sem janela valida"
 export STUB_LEITOR_MODO=acordado

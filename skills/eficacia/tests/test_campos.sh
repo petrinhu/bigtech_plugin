@@ -38,11 +38,12 @@ bash "$VIGIA" status >/dev/null 2>&1
 if [ -e "$PWN" ] || [ -e "$PWN.tab" ]; then fail "status executou comando injetado"; else pass "status nao executa comando injetado"; fi
 
 echo "== 2. registrar: nome com quebra de linha nao injeta linha"
-bash "$VIGIA" registrar "decisao unica" >/dev/null 2>&1
+( cd "$SANDBOX/work/tab" && bash "$VIGIA" registrar "decisao unica" >/dev/null 2>&1 )
 ( cd "$SANDBOX/work/nl" && bash "$VIGIA" registrar "decisao nl" >/dev/null 2>&1 )
-linhas="$(grep -c . "$ST/decisoes_clevel.md" 2>/dev/null || echo 0)"
-if grep -q '^FAKE' "$ST/decisoes_clevel.md" 2>/dev/null; then fail "nome com \\n injetou linha FAKE"; else pass "nome com \\n nao injeta linha"; fi
-if [ "$linhas" = 2 ]; then pass "duas decisoes, duas linhas (uma por registrar)"; else fail "esperadas 2 linhas, obtidas $linhas"; fi
+LOG_NL="$SANDBOX/work/nl/docs/decisoes_autopilot.md"
+linhas="$(grep -c . "$LOG_NL" 2>/dev/null || echo 0)"
+if grep -q '^FAKE' "$LOG_NL" 2>/dev/null; then fail "nome com \\n injetou linha FAKE"; else pass "nome com \\n nao injeta linha"; fi
+if [ "$linhas" = 1 ]; then pass "uma decisao no log do projeto, uma linha"; else fail "esperada 1 linha no log do projeto, obtidas $linhas"; fi
 
 echo "== 3. check: nomes malucos nao quebram a passada"
 bash "$VIGIA" check --dry-run >/dev/null 2>&1; rc=$?
