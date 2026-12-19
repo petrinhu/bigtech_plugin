@@ -6,7 +6,7 @@ Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
 executam código na sua máquina, um deles pode rodar o comando de teste
 definido pelo projeto que você abrir, três deles negam perguntas e pedidos de
-permissão enquanto o repositório da sessão dorme pelo autopilot
+permissão enquanto o projeto da sessão dorme pelo autopilot
 (`/autopilot --sleep`), e alguns skills são opt-in e sobem processos ou
 serviços locais.** Abaixo, o detalhe de cada ponto.
 
@@ -36,9 +36,9 @@ executados localmente, com o seu usuário.
 | `hooks/tdd_guard.py` | PreToolUse (`Write\|Edit`) | Gate opt-in de TDD; pode bloquear a escrita de código de produção. |
 | `hooks/autopilot_guarda.py` | PreToolUse (todas as ferramentas) | Só nega, nunca concede. Com a bandeira do autopilot ativa, nega quando não consegue analisar a entrada (fail-closed). |
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
-| `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o repositório da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
-| `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o repositório da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o repositório da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. |
+| `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
+| `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. |
 
 Os 14 registros se distribuem assim: quatro em SessionStart, quatro em
 UserPromptSubmit, três em PreToolUse, um em PermissionRequest, um em Stop e um
@@ -77,7 +77,7 @@ hooks", mais abaixo.
   no diretório temporário compartilhado (`/tmp`). Recusa symlink no diretório
   e diretório de outro dono: nesse caso nada é gravado e a sessão segue
   (fail-open). Os arquivos são podados por idade.
-- **Hooks da `eficacia`:** só enquanto o repositório da sessão dorme pelo
+- **Hooks da `eficacia`:** só enquanto o projeto da sessão dorme pelo
   autopilot, os hooks de pergunta e de permissão acrescentam o que barraram a
   `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/fila.md`, com `flock`
   na trava `.fila.lock`, dentro de uma pasta criada com permissão `0700`. A
@@ -86,7 +86,7 @@ hooks", mais abaixo.
   permissão barrado: trate-a como privada. Um item só sai dali quando o
   `vigia.sh entregar` o move para `arquivo/<data-hora>/`, que não é podado: o
   `/autopilot --wake` roda o `entregar --projeto <raiz>`, que move só os itens
-  daquele repositório, e o `vigia.sh entregar` sem `--projeto` move tudo o
+  daquele projeto, e o `vigia.sh entregar` sem `--projeto` move tudo o
   que restar.
 
 ## O `git` dentro do hook de pendências
@@ -171,10 +171,10 @@ duas exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TD
 e pode recusar a escrita de código de produção quando não há um teste vermelho
 registrado. Esse gate também é opt-in (só atua com `.claude/tdd-guard.json`) e
 tem válvulas de escape descritas abaixo. A segunda são os três hooks da
-`eficacia`: enquanto um repositório dorme pelo autopilot
+`eficacia`: enquanto um projeto dorme pelo autopilot
 (`/autopilot --sleep`), eles negam a pergunta e o pedido de permissão e
 bloqueiam uma vez o fim do turno, nas sessões que trabalham nesse
-repositório. Fora disso, ou se a leitura da bandeira falhar, saem em
+projeto. Fora disso, ou se a leitura da bandeira falhar, saem em
 silêncio.
 
 Em particular:
@@ -298,15 +298,17 @@ sim, instala um timer permanente do `systemd --user`.
   (`journalctl --user -u bigtech-eficacia.service`), o vigia só deixa
   mensagens curtas de erro, como a de falha na leitura da bandeira, com a
   retenção que a configuração do journal do sistema definir.
-- **O sono é do repositório; a fila é da máquina.** O sono vem da bandeira do
-  autopilot do repositório, um arquivo numa pasta privada do seu usuário
+- **O sono é do projeto; a fila é da máquina.** O sono vem da bandeira do
+  autopilot do projeto, um arquivo numa pasta privada do seu usuário
   (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`, pasta `0700`, arquivo
   `0600`) que, no plugin, só o hook de prompt grava, quando você digita uma
   ordem `/autopilot`. O arquivo fica na sua máquina, e o plugin não o envia a
   lugar nenhum. Os três hooks só o leem, pelo `skills/autopilot/bin/estado.py`,
-  e agem só nas sessões que trabalham naquele repositório ou nos worktrees
-  ligados a ele. A janela de sono dura 10 horas; depois, a bandeira vale como
-  nível on, os hooks voltam ao silêncio e a fila espera o `/autopilot --wake`.
+  e agem só nas sessões que trabalham naquele projeto: num repositório git e
+  nos worktrees ligados a ele ou, fora do git, na pasta onde você digitou a
+  ordem e nas subpastas dela fora de qualquer repositório. A janela de sono
+  dura 10 horas; depois, a bandeira vale como nível on, os hooks voltam ao
+  silêncio e a fila espera o `/autopilot --wake`.
 - **Sanitizador único.** Todo texto que vem de fora (a pergunta, as opções, o
   comando, o nome da sessão, o texto do `vigia.sh registrar`) passa pelo
   `bin/limpa_texto.py` antes de ser gravado ou mostrado. Ele descarta todo
@@ -376,7 +378,7 @@ Você tem três níveis de controle para o TDD, do mais amplo ao mais específic
 Para os skills de processo local, use o comando `--off` de cada um. 
 
 Para a `eficacia`: o `/autopilot --wake` ou o `/autopilot --off`, digitados
-por você, tiram o repositório do sono, e os três hooks voltam ao silêncio;
+por você, tiram o projeto do sono, e os três hooks voltam ao silêncio;
 sem nenhum dos dois, o sono acaba sozinho depois de 10 horas; e o
 `vigia.sh remover` desliga e apaga o timer.
 
