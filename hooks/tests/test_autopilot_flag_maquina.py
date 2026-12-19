@@ -501,3 +501,58 @@ def test_i4_fora_de_git_remove_escopos_e_classes_de_git_sem_mudar_o_codigo():
     assert not {"force-push", "history-rewrite", "merge-main"} & set(fora.effective.irreversivel)
     assert "deploy-irreversible" in fora.effective.irreversivel
     assert "push" in dentro.effective.escopos and "force-push" in dentro.effective.irreversivel
+
+
+# ---------------------------------------------------------------------------
+# Lacunas da mutacao independente do AP-3b (rodada 6): slug, janelas, folgas, H1, modo
+# ---------------------------------------------------------------------------
+
+
+def test_prefixo_oneshot_sem_clean_nao_recebe_p():
+    slug = af.slug_do_projeto("/work/oneshot-x")
+    assert slug.startswith("oneshot-x-")
+    assert not slug.startswith("p-")
+
+
+@pytest.mark.parametrize("delta", [28799, 28801])
+def test_janela_de_yolo_fora_de_8h_exatas_e_window_invalid(delta):
+    verdict, bruto = _fixture("v2-yolo-all")
+    reg = json.loads(bruto)
+    reg["yolo_expira_epoch"] = reg["yolo_ligado_em_epoch"] + delta
+    assert af.validate(json.dumps(reg).encode("utf-8"), contexto_de(verdict, af)).reason == \
+        "WINDOW_INVALID"
+
+
+@pytest.mark.parametrize(("delta", "esperado"), [(60, "OK"), (61, "FUTURE_DATED")])
+def test_inicio_do_sono_no_futuro_respeita_a_folga_de_60_segundos(delta, esperado):
+    verdict, bruto = _fixture("v2-sleep-in-window")
+    reg = json.loads(bruto)
+    agora = verdict["context"]["now"]
+    reg["sleep_ligado_em_epoch"] = agora + delta
+    reg["sleep_expira_epoch"] = agora + delta + af.JANELA_SONO
+    assert af.validate(json.dumps(reg).encode("utf-8"), contexto_de(verdict, af)).reason == esperado
+
+
+@pytest.mark.parametrize(("delta", "esperado"), [(60, "OK"), (61, "FUTURE_DATED")])
+def test_ativacao_no_futuro_respeita_a_folga_de_60_segundos_f0(delta, esperado):
+    verdict, bruto = _fixture("v2-on-ok")
+    reg = json.loads(bruto)
+    reg["ligado_em_epoch"] = verdict["context"]["now"] + delta
+    assert af.validate(json.dumps(reg).encode("utf-8"), contexto_de(verdict, af)).reason == esperado
+
+
+def test_h1_common_dir_com_controle_recusa_com_project_unresolved():
+    # H1 (6.2): o caminho C tem de ser canonico; sem isso o motivo seria PROJECT_MISMATCH.
+    verdict, bruto = _fixture("v2-on-ok")
+    ctx = dataclasses.replace(contexto_de(verdict, af), git_common_dir="/work/pr\x01oj/.git")
+    assert af.validate(bruto, ctx).reason == "PROJECT_UNRESOLVED"
+
+
+@pytest.mark.parametrize("modo", [0o500, 0o100, 0o000])
+def test_pasta_de_bandeiras_com_modo_que_nao_e_0700_e_dir_unsafe(modo):
+    # A1 (3.1): o modo tem de ser exatamente 0700, nao "sem bits de grupo e outros".
+    verdict, bruto = _fixture("v2-on-ok")
+    ctx = dataclasses.replace(
+        contexto_de(verdict, af),
+        diretorio=af.Diretorio(eh_dir=True, eh_link=False, uid=1000, modo=modo))
+    assert af.validate(bruto, ctx).reason == "DIR_UNSAFE"

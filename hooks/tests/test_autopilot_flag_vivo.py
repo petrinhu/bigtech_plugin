@@ -7,6 +7,7 @@ plataformas nao suportadas o escritor recusa com UNSUPPORTED_PLATFORM (W17).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -1018,3 +1019,167 @@ def test_git_com_erro_de_sistema_torna_o_estado_desconhecido(amb, monkeypatch):
 
     monkeypatch.setattr(af.subprocess, "run", falha)
     assert af.sonda_git(str(quebrado)) == ("unknown", None)
+
+
+# ---------------------------------------------------------------------------
+# Lacunas da mutacao independente do AP-3b (rodada 6): sonda git, modos, escritor
+# ---------------------------------------------------------------------------
+
+
+def _espia_run(monkeypatch):
+    """Guarda os kwargs de cada subprocess.run e deixa o git real rodar."""
+    capturados = []
+    real = subprocess.run
+
+    def espiao(*args, **kwargs):
+        capturados.append(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(af.subprocess, "run", espiao)
+    return capturados
+
+
+def _git_devolve(monkeypatch, saida: bytes) -> None:
+    def devolve(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, stdout=saida, stderr=b"")
+
+    monkeypatch.setattr(af.subprocess, "run", devolve)
+
+
+def test_sonda_git_roda_com_prazo_de_5_segundos_e_stdin_fechado(amb, monkeypatch):
+    repo = amb.repo("proj")
+    capturados = _espia_run(monkeypatch)
+    assert af.sonda_git(str(repo)) == ("repo", str(repo / ".git"))
+    assert len(capturados) == 1
+    assert capturados[0]["timeout"] == 5
+    assert capturados[0]["stdin"] is subprocess.DEVNULL
+
+
+def test_sonda_git_nao_repassa_nenhuma_variavel_git_do_ambiente(amb, monkeypatch):
+    repo = amb.repo("proj")
+    monkeypatch.setenv("GIT_COMMON_DIR", str(amb.tmp / "nao-existe" / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(amb.tmp / "indice"))
+    capturados = _espia_run(monkeypatch)
+    assert af.sonda_git(str(repo)) == ("repo", str(repo / ".git"))
+    assert not [k for k in capturados[0]["env"] if k.startswith("GIT_")]
+
+
+def test_git_common_dir_herdado_que_nao_existe_nao_altera_a_resolucao(amb, monkeypatch):
+    raiz = amb.repo("proj")
+    monkeypatch.setenv("GIT_COMMON_DIR", str(amb.tmp / "nao-existe" / ".git"))
+    assert af.sonda_git(str(raiz)) == ("repo", str(raiz / ".git"))
+
+
+def test_git_common_dir_herdado_de_outro_repositorio_nao_troca_a_raiz(amb, monkeypatch):
+    # Direcao grave: um GIT_COMMON_DIR herdado nao pode conceder o flag de outro projeto.
+    raiz = amb.repo("proj")
+    outro = amb.repo("outro")
+    monkeypatch.setenv("GIT_COMMON_DIR", str(outro / ".git"))
+    assert af.project_root_de(str(raiz)) == str(raiz)
+    assert af.sonda_git(str(raiz)) == ("repo", str(raiz / ".git"))
+
+
+def test_primeira_linha_vazia_da_sonda_git_nao_vira_caminho(amb, monkeypatch):
+    cwd = _sob_home(amb, "vazio")
+    _git_devolve(monkeypatch, b"\n/x/.git\n")
+    assert af.sonda_git(str(cwd)) == ("unknown", None)
+
+
+def test_sonda_git_devolve_o_c_canonico_mesmo_quando_git_imprime_um_link(amb, monkeypatch):
+    repo = amb.repo("proj")
+    link = amb.tmp / "atalho.git"
+    link.symlink_to(repo / ".git")
+    _git_devolve(monkeypatch, (str(link) + "\n").encode("utf-8"))
+    assert af.sonda_git(str(repo)) == ("repo", os.path.realpath(str(link)))
+
+
+def test_escritor_com_plugin_desabilitado_segue_o_flag_valido_do_ancestral(amb):
+    # W12: o escritor nao checa habilitacao do plugin; o flag do ancestral continua o alvo.
+    notes = _sob_home(amb, "notes")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    pathlib.Path(amb.cfg_dir, "settings.json").write_text(
+        json.dumps({"enabledPlugins": {"bigtech@petrinhu": False}}), encoding="utf-8")
+    res = amb.escreve(cwd, ordem=ORDEM(sleep=True))
+    assert res.acao == "GRAVADO", res
+    assert res.arquivo == amb.arquivo(notes)
+    assert not os.path.lexists(amb.arquivo(cwd))
+
+
+def test_off_com_plugin_desabilitado_apaga_o_flag_do_ancestral(amb):
+    notes = _sob_home(amb, "notes")
+    cwd = _sob_home(amb, "notes", "a", "b")
+    _grava_flag_direto(amb, notes)
+    pathlib.Path(amb.cfg_dir, "settings.json").write_text(
+        json.dumps({"enabledPlugins": {"bigtech@petrinhu": False}}), encoding="utf-8")
+    res = amb.escreve(cwd, ordem=ORDEM(off=True))
+    assert (res.acao, res.motivo) == ("GRAVADO", "APAGADO")
+    assert res.arquivo == amb.arquivo(notes)
+    assert not os.path.lexists(amb.arquivo(notes))
+
+
+def test_off_sem_pasta_de_bandeiras_nao_cria_a_pasta(amb):
+    raiz = _sob_home(amb, "notes")
+    res = amb.escreve(raiz, ordem=ORDEM(off=True))
+    assert (res.acao, res.motivo) == ("SEM_ESCRITA", "NADA_LIGADO")
+    assert not os.path.lexists(amb.pasta())
+
+
+def test_raiz_principal_com_controle_recusa_com_project_unresolved_sem_criar_nada(amb, monkeypatch):
+    monkeypatch.setattr(af, "sonda_git", lambda cwd: ("repo", "/x\x01y/proj/.git"))
+    res = amb.escreve(_sob_home(amb, "proj"))
+    assert (res.acao, res.motivo) == ("RECUSADO", "PROJECT_UNRESOLVED")
+    assert not os.path.lexists(amb.pasta())
+
+
+def test_home_nao_canonico_fora_de_git_recusa_sem_escrever(amb, monkeypatch):
+    # Fora de git o cwd e canonico, e so HOME nao e: o escritor tem de recusar antes de
+    # criar a pasta. O contrato 2.1 nomeia ENTRADA_INVALIDA para HOME nao canonico e W3
+    # nomeia so o cwd: o teste fixa a recusa, nao o codigo, ate o contrato decidir.
+    monkeypatch.setattr(af, "sonda_git", lambda cwd: ("none", None))
+    res = amb.escreve("/x/notes", home="/x\x01y")
+    assert res.acao == "RECUSADO", res
+    assert res.motivo in ("ENTRADA_INVALIDA", "PROJECT_UNRESOLVED"), res
+    assert not os.path.lexists(amb.pasta())
+
+
+def test_origem_sha256_cobre_o_prompt_inteiro_com_a_linha_final(amb):
+    raiz = _sob_home(amb, "notes")
+    res = amb.escreve(raiz, prompt="/bigtech:autopilot --on\n")
+    assert res.acao == "GRAVADO", res
+    assert res.registro["origem"]["prompt_sha256"] == \
+        hashlib.sha256(b"/bigtech:autopilot --on\n").hexdigest()
+
+
+def test_pasta_de_bandeiras_com_modo_0500_e_dir_unsafe_para_o_leitor(amb):
+    raiz = _sob_home(amb, "notes")
+    _grava_flag_direto(amb, raiz)
+    os.chmod(amb.pasta(), 0o500)
+    try:
+        sel = amb.sel(raiz)
+    finally:
+        os.chmod(amb.pasta(), 0o700)
+    assert sel.status == "NONE_VALID"
+    assert dict(sel.candidatos)[af.slug_do_projeto(str(raiz)) + ".json"] == "DIR_UNSAFE"
+
+
+def test_escrita_sob_umask_restritiva_grava_o_temporario_com_0600(amb):
+    raiz = _sob_home(amb, "notes")
+    antiga = os.umask(0o300)
+    try:
+        res = amb.escreve(raiz)
+    finally:
+        os.umask(antiga)
+    assert res.acao == "GRAVADO", res
+    assert stat.S_IMODE(os.stat(res.arquivo).st_mode) == 0o600
+
+
+def test_pasta_criada_sob_umask_restritiva_fica_0700(amb):
+    raiz = _sob_home(amb, "notes")
+    antiga = os.umask(0o700)
+    try:
+        res = amb.escreve(raiz)
+    finally:
+        os.umask(antiga)
+    assert res.acao == "GRAVADO", res
+    assert stat.S_IMODE(os.stat(amb.pasta()).st_mode) == 0o700
