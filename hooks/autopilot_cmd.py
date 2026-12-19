@@ -80,16 +80,6 @@ def plugin_ligado(config_dir: str) -> bool:
         return False
 
 
-def _terminal_disponivel() -> bool:
-    """Ha terminal de controle para este processo? Sem ele, a sessao nao e um humano na tela."""
-    try:
-        fd = os.open("/dev/tty", os.O_RDONLY | getattr(os, "O_NOCTTY", 0))
-    except OSError:
-        return False
-    os.close(fd)
-    return True
-
-
 CLAUDE_NOMES = ("claude", "claude-code")
 FLAGS_NAO_INTERATIVO = ("-p", "--print")
 RE_VERSAO = re.compile(r"^\d+(\.\d+)*$")
@@ -164,27 +154,74 @@ def _executavel_claude(exe: str, argv: list[str]) -> bool:
     return False
 
 
-def _claude_interativo(pid: int, proc_root: str, limite: int) -> bool:
-    """True so se o primeiro claude provado pelo executavel existe e nao roda com -p/--print."""
+def _ancestral_claude(pid: int, proc_root: str, limite: int) -> tuple[int, list[str]] | None:
+    """(pid, argv) do primeiro ancestral claude provado pelo executavel, ou None.
+
+    O argv devolvido e o da linha de comando (Linux) ou o do `ps args=` (darwin, so depois de provado).
+    """
     atual = pid
     visitados: set[int] = set()
     for _ in range(limite):
         if atual <= 1 or atual in visitados:
-            return False
+            return None
         visitados.add(atual)
         info = _info_processo(atual, proc_root)
         if info is None:
-            return False
+            return None
         ppid, exe, argv = info
         if _executavel_claude(exe, argv):
             if not os.path.isdir(proc_root):
                 linha = _ps(["args=", atual])
                 if linha is None:
-                    return False
+                    return None
                 argv = linha.split()
-            return not any(a in FLAGS_NAO_INTERATIVO or a.startswith("--output-format") for a in argv)
+            return atual, argv
         atual = ppid
-    return False
+    return None
+
+
+def _claude_interativo(pid: int, proc_root: str, limite: int) -> bool:
+    """True so se o primeiro claude provado pelo executavel existe e nao roda com -p/--print."""
+    achado = _ancestral_claude(pid, proc_root, limite)
+    if achado is None:
+        return False
+    return not any(a in FLAGS_NAO_INTERATIVO or a.startswith("--output-format") for a in achado[1])
+
+
+def _terminal_do_claude(pid: int, proc_root: str) -> bool:
+    """R11: o processo claude ancestral tem terminal de controle? A prova e do claude, nao do hook (que
+    roda em sessao nova e nunca tem /dev/tty). Linux: fd 0, 1 ou 2 em /dev/pts ou /dev/tty, ou tty_nr
+    diferente de zero em /proc/<pid>/stat. Darwin: `ps -o tty=` nao vazio e diferente de `??`.
+    Sem evidencia legivel: nao ha terminal (fail-closed)."""
+    if not os.path.isdir(proc_root):
+        saida = _ps(["tty=", pid])
+        return saida is not None and saida.strip() not in ("", "??")
+    base = os.path.join(proc_root, str(pid))
+    for descritor in ("0", "1", "2"):
+        try:
+            destino = os.readlink(os.path.join(base, "fd", descritor))
+        except OSError:
+            continue
+        if destino.startswith(("/dev/pts/", "/dev/tty")):
+            return True
+    try:
+        with open(os.path.join(base, "stat"), encoding="utf-8") as fh:
+            campos = fh.read().rsplit(")", 1)[1].split()
+        return int(campos[4]) != 0  # tty_nr: campo 7 do stat (indice 4 depois do nome entre parenteses)
+    except (OSError, IndexError, ValueError):
+        return False
+
+
+def humano_pelo_ancestral(pid: int, proc_root: str = "/proc", limite: int = 32) -> bool:
+    """R11 (contrato 11.2 passo 4): humano so se o claude ancestral e interativo (sem -p/--print/
+    --output-format) E tem terminal de controle. O terminal do proprio hook nao entra na decisao."""
+    achado = _ancestral_claude(pid, proc_root, limite)
+    if achado is None:
+        return False
+    claude_pid, argv = achado
+    if any(a in FLAGS_NAO_INTERATIVO or a.startswith("--output-format") for a in argv):
+        return False
+    return _terminal_do_claude(claude_pid, proc_root)
 
 
 def claude_nao_interativo(pid: int, proc_root: str = "/proc", limite: int = 32) -> bool:
@@ -196,9 +233,10 @@ def claude_nao_interativo(pid: int, proc_root: str = "/proc", limite: int = 32) 
     return not _claude_interativo(pid, proc_root, limite)
 
 
-def sessao_nao_humana() -> bool:
-    """DEFESA EM PROFUNDIDADE, NAO PROVA: sem terminal ou sem claude interativo provado no ancestral."""
-    return (not _terminal_disponivel()) or claude_nao_interativo(os.getppid())
+def sessao_nao_humana(pid: int | None = None, proc_root: str = "/proc") -> bool:
+    """DEFESA EM PROFUNDIDADE, NAO PROVA. Nao humano = sem claude interativo com terminal provado no
+    ancestral. `pid` e o ponto de partida da busca (padrao: o pai do hook)."""
+    return not humano_pelo_ancestral(os.getppid() if pid is None else pid, proc_root)
 
 
 def _config_dir(config_dir: str | None) -> str:

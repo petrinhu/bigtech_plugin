@@ -147,10 +147,25 @@ def test_ciclo_na_arvore_de_processos_termina(proc):
     assert cmd.claude_nao_interativo(300, proc_root=str(proc)) is True
 
 
-def test_sessao_sem_terminal_e_nao_humana(monkeypatch):
-    monkeypatch.setattr(cmd, "_terminal_disponivel", lambda: False)
-    monkeypatch.setattr(cmd, "claude_nao_interativo", lambda pid, proc_root="/proc": False)
-    assert cmd.sessao_nao_humana() is True
+def test_sessao_sem_terminal_no_claude_ancestral_e_nao_humana(proc):
+    """R11: a prova de terminal e do claude ancestral (fd em pts/tty ou tty_nr), nao do hook. Ancestral
+    interativo com fds em pipe nao tem terminal: nao humano. Antes, este teste mockava
+    _terminal_disponivel (o /dev/tty do hook) e escondia o defeito de b975686."""
+    _proc_r11(proc, 100, 1, ["claude"], {"0": "pipe:[9]", "1": "pipe:[9]", "2": "pipe:[9]"})
+    _proc_r11(proc, 200, 100, ["hook"])
+    assert cmd.sessao_nao_humana(200, proc_root=str(proc)) is True
+
+
+def _proc_r11(raiz, pid, ppid, argv, fds=None):
+    pasta = raiz / str(pid)
+    pasta.mkdir(parents=True)
+    (pasta / "status").write_text(f"Name:\tx\nPPid:\t{ppid}\n", encoding="utf-8")
+    (pasta / "cmdline").write_bytes("\0".join(argv).encode("utf-8") + b"\0")
+    (pasta / "exe").symlink_to(_exe_de(argv))
+    (pasta / "fd").mkdir()
+    for descritor, destino in (fds or {}).items():
+        (pasta / "fd" / descritor).symlink_to(destino)
+    (pasta / "stat").write_text(f"{pid} (x) S {ppid} {pid} {pid} 0 -1\n", encoding="utf-8")
 
 
 def test_escrita_com_origem_nao_humana_entrega_sessao_nao_interativa(monkeypatch, tmp_path):
