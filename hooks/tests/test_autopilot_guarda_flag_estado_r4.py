@@ -60,10 +60,11 @@ def test_outra_forma_com_o_escritor_e_negada(estado, comando):
     assert _negou(comando), comando
 
 
-def test_estado_com_basename_igual_em_outro_lugar_nao_e_isento():
-    assert not guarda._flag_exato("python3 /tmp/x/autopilot_flag.py estado /proj",
-                                  guarda._ctx(CFG, "/proj"))
+def test_estado_com_basename_igual_em_outro_lugar_e_livre_rev6():
+    # rev. 6 (O-07): leitura de estado por basename exato, em qualquer caminho (so le).
+    assert guarda._flag_exato("python3 /tmp/x/autopilot_flag.py estado /proj", guarda._ctx(CFG, "/proj"))
     assert guarda._flag_exato(f"python3 {FLAG} estado /proj", guarda._ctx(CFG, "/proj"))
+    assert not guarda._flag_exato("python3 /tmp/x/outro.py estado /proj", guarda._ctx(CFG, "/proj"))
 
 
 def test_forma_estado_no_cache_do_plugin_e_livre_na_forma_exata(estado, monkeypatch):

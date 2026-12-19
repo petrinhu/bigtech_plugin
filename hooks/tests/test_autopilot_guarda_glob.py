@@ -146,7 +146,8 @@ def test_com_bandeira_glob_em_comando_nao_inerte_que_casa_a_config_e_negado(com_
     assert _negou(guarda.decide(_bash("rm /cfg/aut*/x"), config_dir="/cfg"))
     assert _negou(guarda.decide(_bash("rm ~/.claude/aut*/x"), config_dir="/cfg"))
     assert _negou(guarda.decide(_bash("ls * > /cfg/autonomo/out"), config_dir="/cfg"))
-    entrada = {"tool_name": "Glob", "tool_input": {"pattern": "*"}, "cwd": "/proj"}
+    # rev. 6 (O-03): so `path` e caminho; padrao `*` com path na configuracao nega.
+    entrada = {"tool_name": "Glob", "tool_input": {"pattern": "*", "path": "/cfg"}, "cwd": "/proj"}
     assert _negou(guarda.decide(entrada, config_dir="/cfg"))
 
 

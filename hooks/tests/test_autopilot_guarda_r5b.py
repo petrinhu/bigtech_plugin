@@ -157,8 +157,8 @@ def test_config_injetada_vale_sem_variavel_de_ambiente(bandeira_on):
 # Regressao (advisor, item 4): com a bandeira ligada, Read/Grep/Glob da pasta de bandeiras seguem
 # o comportamento de HEAD; so a leitura do cache do bigtech fica livre.
 @pytest.mark.parametrize("ferramenta, entrada, esperado", [
-    ("Read", {"file_path": CFG + "/autonomo/flag.json"}, True),
-    ("Grep", {"pattern": "x", "path": CFG + "/autonomo"}, True),
+    ("Read", {"file_path": CFG + "/autonomo/flag.json"}, False),  # rev. 6 (O-05): leitura livre
+    ("Grep", {"pattern": "x", "path": CFG + "/autonomo"}, False),  # rev. 6 (O-05): leitura livre
     ("Read", {"file_path": CFG + "/settings.json"}, False),
     ("Read", {"file_path": CFG + "/.credentials.json"}, False),
     ("Read", {"file_path": CACHE + "/hooks/hooks.json"}, False),

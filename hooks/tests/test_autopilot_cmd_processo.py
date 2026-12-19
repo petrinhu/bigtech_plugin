@@ -97,6 +97,14 @@ def test_aa08_guarda_nao_importa_do_cwd_nem_do_pythonpath(sandbox):
     assert b"Traceback" not in proc.stderr
 
 
+def _nao_parseia(texto: str) -> bool:
+    try:
+        json.loads(texto)
+    except ValueError:
+        return True
+    return False
+
+
 @pytest.mark.parametrize("entrada", ["", "{nao e json", "[1, 2]", "null", "\u0000\u0001", "x" * 2_000_000])
 def test_entrada_lixo_nunca_gera_traceback_e_sai_zero(sandbox, entrada):
     for evento, script in (("UserPromptSubmit", "autopilot_cmd.py"),
@@ -105,8 +113,9 @@ def test_entrada_lixo_nunca_gera_traceback_e_sai_zero(sandbox, entrada):
         proc = subprocess_run(comando, sandbox["env"], sandbox["cwd"], entrada)
         assert proc.returncode == 0, (script, proc.stderr)
         assert b"Traceback" not in proc.stdout + proc.stderr
-        if script == "autopilot_guarda.py" and len(entrada) > 1 << 20:
-            # R3-01: entrada grande ilegivel nao sai em silencio no guarda: falha fechada (deny).
+        if script == "autopilot_guarda.py" and entrada.strip() and _nao_parseia(entrada):
+            # R3-01 e rev. 6 (U-09): entrada que nao e JSON nao sai em silencio no guarda: falha fechada.
+            # JSON valido sem ferramenta (ex.: [1, 2]) so nega com escrita; sem escrita fica silencioso.
             assert b'"permissionDecision": "deny"' in proc.stdout, proc.stdout[:200]
         else:
             assert proc.stdout == b"", (script, proc.stdout)
