@@ -852,9 +852,10 @@ def _selecionar(sessao: Sessao, cfg: str, agora: int | None, verificar_plugin: b
 
 
 class _Recusa(Exception):
-    def __init__(self, codigo: str) -> None:
+    def __init__(self, codigo: str, caminhos: tuple[str, ...] = ()) -> None:
         super().__init__(codigo)
         self.codigo = codigo
+        self.caminhos = caminhos  # so DECISOES_AMBIGUO: os logs que empatam (2.4, regra 6)
 
 
 @dataclass(frozen=True)
@@ -1116,18 +1117,110 @@ def install_id_do_plugin(plugin_root: str) -> tuple[str, str]:
     return digest, versao
 
 
-def decisoes_do_projeto(root: str) -> str:
-    """2.4: log de decisoes resolvido pelo escritor, sem criar nada. Ordem: docs/decisoes.md,
-    decisoes.md (primeiro arquivo regular e nao link), senao docs/decisoes_autopilot.md."""
-    for relativo in (("docs", "decisoes.md"), ("decisoes.md",)):
-        candidato = os.path.join(root, *relativo)
-        try:
-            st = os.lstat(candidato)
-        except FileNotFoundError:
+RE_LOG_DE_DECISOES = re.compile(r"decis(?:oes|ões|ions?)(?:[_-][a-z0-9_-]*)?\.md")
+ERROS_DE_CAMINHO_AUSENTE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+
+
+def _logs_em(pasta: str, raiz: str) -> list[str]:
+    """Caminhos reais dos candidatos de uma pasta (2.4, regras 2 e 3). Nome e lido em minusculas;
+    o caminho real tem de ser arquivo regular .md dentro da raiz. Link pendurado, diretorio e
+    alvo de fora sao pulados; outro erro de sistema sobe e vira FALHA_IO."""
+    try:
+        nomes = os.listdir(pasta)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    achados = []
+    for nome in nomes:
+        if RE_LOG_DE_DECISOES.fullmatch(nome.lower()) is None:
             continue
-        if stat_mod.S_ISREG(st.st_mode) and not stat_mod.S_ISLNK(st.st_mode):
-            return candidato
-    return os.path.join(root, "docs", "decisoes_autopilot.md")
+        real = os.path.realpath(os.path.join(pasta, nome))
+        if not real.endswith(".md") or not _dentro(real, raiz):
+            continue
+        try:
+            st = os.stat(real)
+        except OSError as erro:
+            if erro.errno in ERROS_DE_CAMINHO_AUSENTE:
+                continue
+            raise
+        if stat_mod.S_ISREG(st.st_mode):
+            achados.append(real)
+    return achados
+
+
+def decisoes_do_projeto(root: str) -> str:
+    """2.4 (revisao 7): log de decisoes resolvido pelo escritor, sem criar nada.
+
+    Candidatos: os nomes de <raiz> e de <raiz>/docs que casam o padrao de log, contados pelo
+    caminho real. Zero candidatos: docs/decisoes_autopilot.md. Um: esse caminho real. Dois ou
+    mais: DECISOES_AMBIGUO, com os caminhos na excecao (a regra 6 e fail-closed de proposito).
+    """
+    raiz = os.path.realpath(root)
+    achados = set(_logs_em(raiz, raiz)) | set(_logs_em(os.path.join(raiz, "docs"), raiz))
+    if not achados:
+        return os.path.join(raiz, "docs", "decisoes_autopilot.md")
+    if len(achados) == 1:
+        return achados.pop()
+    raise _Recusa("DECISOES_AMBIGUO", tuple(sorted(achados)))
+
+
+# ---------------------------------------------------------------------------
+# Ramos padrao (secao 5.4, revisao 7)
+# ---------------------------------------------------------------------------
+
+RAMOS_SEMPRE = frozenset({"main", "master"})
+RE_CARACTERES_DE_RAMO = re.compile(r"[A-Za-z0-9._/-]+")
+
+
+def _nome_de_ramo_ok(nome: str) -> bool:
+    """Subconjunto conservador de check-ref-format: um nome fora dele nao entra no conjunto."""
+    if RE_CARACTERES_DE_RAMO.fullmatch(nome) is None or ".." in nome or nome.endswith(("/", ".")):
+        return False
+    return all(parte and not parte.startswith((".", "-")) and not parte.endswith(".lock")
+               for parte in nome.split("/"))
+
+
+def _git_saida(cwd: str, *args: str) -> str | None:
+    """git com as precaucoes de 2.2 (passo 1): sem GIT_*, entrada fechada, 5 s. Falha vira None."""
+    ambiente = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        proc = subprocess.run(["git", "-C", cwd, *args], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              env=ambiente, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def ramos_padrao(cwd: str) -> frozenset[str]:
+    """5.4: main, master, o HEAD de cada remoto e init.defaultBranch. So acrescenta nomes: uma
+    fonte que falha ou que traz nome invalido nao acrescenta nada, e nunca tira um nome."""
+    ramos = set(RAMOS_SEMPRE)
+    refs = _git_saida(cwd, "for-each-ref", "--format=%(refname)%00%(symref)", "refs/remotes")
+    for linha in (refs or "").splitlines():
+        nome, _, alvo = linha.partition("\x00")
+        if not (nome.startswith("refs/remotes/") and nome.endswith("/HEAD") and alvo):
+            continue
+        prefixo = nome[len("refs/remotes/"):-len("HEAD")]  # "<remoto>/", com barras se houver
+        if not alvo.startswith("refs/remotes/" + prefixo):
+            continue
+        ramo = alvo[len("refs/remotes/" + prefixo):]
+        if _nome_de_ramo_ok(ramo):
+            ramos.add(ramo)
+    padrao = _git_saida(cwd, "config", "--get", "init.defaultBranch")
+    if padrao is not None and _nome_de_ramo_ok(padrao.rstrip("\n")):
+        ramos.add(padrao.rstrip("\n"))
+    return frozenset(ramos)
+
+
+def e_ramo_nao_padrao(ramo: str | None, ramos: frozenset[str]) -> bool:
+    """5.4: um alvo e nao padrao so quando virou nome de ramo e o nome nao esta no conjunto.
+    Alvo que nao virou nome de ramo (None) e tratado como padrao."""
+    return ramo is not None and ramo not in ramos
 
 
 @dataclass(frozen=True)
@@ -1298,8 +1391,9 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
         cfg = config_dir or diretorio_config()                      # 7
         estado_dir = diretorio_estado(state_home)
         fila = caminho_fila(state_home)
+        casa = _home(home)                                          # 6 (2.1, rev 7: sempre)
         if not _caminho_canonico_ok(cfg) or estado_dir is None or fila is None \
-                or not _caminho_canonico_ok(fila):
+                or not _caminho_canonico_ok(fila) or casa is None or not _caminho_canonico_ok(casa):
             raise _Recusa("ENTRADA_INVALIDA")
         sessao = _sessao(cwd, config_dir=cfg, home=_home(home))     # 8 (W3, 2.2)
         root = _raiz_da_escrita(sessao)
@@ -1320,7 +1414,7 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
         finally:
             _destrava(fd)
     except _Recusa as recusa:
-        return Resultado("RECUSADO", recusa.codigo)
+        return Resultado("RECUSADO", recusa.codigo, pendencias=recusa.caminhos)
     except OSError as erro:
         return Resultado("FALHOU", "FALHA_IO", None, None, (type(erro).__name__,))
 

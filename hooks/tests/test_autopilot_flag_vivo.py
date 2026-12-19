@@ -1133,14 +1133,72 @@ def test_raiz_principal_com_controle_recusa_com_project_unresolved_sem_criar_nad
 
 
 def test_home_nao_canonico_fora_de_git_recusa_sem_escrever(amb, monkeypatch):
-    # Fora de git o cwd e canonico, e so HOME nao e: o escritor tem de recusar antes de
-    # criar a pasta. O contrato 2.1 nomeia ENTRADA_INVALIDA para HOME nao canonico e W3
-    # nomeia so o cwd: o teste fixa a recusa, nao o codigo, ate o contrato decidir.
+    # 2.1 e W3 (rev 7): HOME canonico e exigido sempre, no passo 6 (ENTRADA_INVALIDA), antes das
+    # regras de raiz. Fora de git o cwd e canonico, so HOME nao e.
     monkeypatch.setattr(af, "sonda_git", lambda cwd: ("none", None))
     res = amb.escreve("/x/notes", home="/x\x01y")
-    assert res.acao == "RECUSADO", res
-    assert res.motivo in ("ENTRADA_INVALIDA", "PROJECT_UNRESOLVED"), res
+    assert (res.acao, res.motivo) == ("RECUSADO", "ENTRADA_INVALIDA"), res
     assert not os.path.lexists(amb.pasta())
+
+
+def test_home_nao_canonico_dentro_de_git_recusa_com_entrada_invalida(amb):
+    # Rev 7: dentro de git o HOME tambem precisa ser canonico. Antes a ordem era gravada.
+    raiz = amb.repo("proj")
+    res = amb.escreve(raiz, home="/x\x01y")
+    assert (res.acao, res.motivo) == ("RECUSADO", "ENTRADA_INVALIDA"), res
+    assert not os.path.lexists(amb.arquivo(raiz))
+
+
+def test_home_relativo_recusa_com_entrada_invalida(amb):
+    raiz = amb.repo("proj")
+    res = amb.escreve(raiz, home="relativo/home")
+    assert (res.acao, res.motivo) == ("RECUSADO", "ENTRADA_INVALIDA"), res
+    assert not os.path.lexists(amb.arquivo(raiz))
+
+
+def test_decisoes_ambiguo_recusa_sem_gravar_e_lista_os_caminhos(amb):
+    raiz = amb.repo("proj")
+    (raiz / "docs").mkdir()
+    (raiz / "decisoes.md").write_text("# a\n", encoding="utf-8")
+    (raiz / "docs" / "decisions.md").write_text("# b\n", encoding="utf-8")
+    res = amb.escreve(raiz)
+    assert (res.acao, res.motivo) == ("RECUSADO", "DECISOES_AMBIGUO"), res
+    assert not os.path.lexists(amb.arquivo(raiz))
+    assert sorted(res.pendencias) == sorted([str(raiz / "decisoes.md"),
+                                             str(raiz / "docs" / "decisions.md")])
+
+
+def test_decisoes_ambiguo_nao_impede_reescrita_de_flag_vivo(amb):
+    # Regra 1 de 2.4: com flag valido o log nao e resolvido de novo; so a criacao o consulta.
+    raiz = amb.repo("proj")
+    assert amb.escreve(raiz).acao == "GRAVADO"
+    (raiz / "decisoes.md").write_text("# a\n", encoding="utf-8")
+    (raiz / "docs").mkdir()
+    (raiz / "docs" / "decisions.md").write_text("# b\n", encoding="utf-8")
+    res = amb.escreve(raiz, ordem=ORDEM(sleep=True))
+    assert res.acao == "GRAVADO", res
+    assert "DECISOES_AMBIGUO" != res.motivo
+
+
+def test_decisoes_ambiguo_nao_impede_o_off(amb):
+    raiz = amb.repo("proj")
+    assert amb.escreve(raiz).acao == "GRAVADO"
+    (raiz / "decisoes.md").write_text("# a\n", encoding="utf-8")
+    (raiz / "docs").mkdir()
+    (raiz / "docs" / "decisions.md").write_text("# b\n", encoding="utf-8")
+    res = amb.escreve(raiz, ordem=ORDEM(off=True))
+    assert (res.acao, res.motivo) == ("GRAVADO", "APAGADO"), res
+    assert not os.path.lexists(amb.arquivo(raiz))
+
+
+def test_sleep_mais_yolo_com_decisoes_ambiguo_responde_a_combinacao(amb):
+    # Passo 9 vem antes do passo 10 da ordem de escrita (11.2): a combinacao e recusada primeiro.
+    raiz = amb.repo("proj")
+    (raiz / "decisoes.md").write_text("# a\n", encoding="utf-8")
+    (raiz / "docs").mkdir()
+    (raiz / "docs" / "decisions.md").write_text("# b\n", encoding="utf-8")
+    res = amb.escreve(raiz, ordem=ORDEM(sleep=True, yolo=True))
+    assert (res.acao, res.motivo) == ("RECUSADO", "SLEEP_YOLO_COMBINADO"), res
 
 
 def test_origem_sha256_cobre_o_prompt_inteiro_com_a_linha_final(amb):
