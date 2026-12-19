@@ -93,10 +93,17 @@ def _executa_hook(payload: dict) -> str:
     return proc.stdout.decode()
 
 
-def test_main_nega_bash_de_2_mib_mesmo_sem_bandeira():
-    payload = {"tool_name": "Bash", "tool_input": {"command": "echo " + "a" * (2 << 20)},
+def test_main_nega_bash_de_2_mib_com_sinal_protegido_sem_bandeira():
+    """R12 (limite): sem bandeira, Bash de 2 MiB so nega com sinal protegido (texto livre passa)."""
+    payload = {"tool_name": "Bash", "tool_input": {"command": "echo autonomo " + "a" * (2 << 20)},
                "cwd": "/proj", "session_id": "s", "hook_event_name": "PreToolUse"}
     assert "deny" in _executa_hook(payload)
+
+
+def test_main_bash_de_2_mib_de_texto_sem_bandeira_e_livre():
+    payload = {"tool_name": "Bash", "tool_input": {"command": "echo " + "a" * (2 << 20)},
+               "cwd": "/proj", "session_id": "s", "hook_event_name": "PreToolUse"}
+    assert "deny" not in _executa_hook(payload)
 
 
 def test_main_deixa_passar_write_de_corpo_benigno_de_2_mib():

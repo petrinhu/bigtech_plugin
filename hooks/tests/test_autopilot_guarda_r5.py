@@ -100,9 +100,15 @@ def test_tmux_em_cadeia_de_leitura_livre(estado, comando):
     assert not _bash(comando), comando
 
 
-# (3) comando longo: nao e analisado em janelas; negado (documento nao conta)
+# (3) comando longo: nao e analisado em janelas; negado (documento nao conta).
+# R12 (limite, refinamento do coordenador): com a bandeira desligada, texto longo sem sinal protegido e
+# sem executor e livre; com a bandeira ativa segue negado.
 def test_comando_bash_acima_de_2_janelas_e_negado(estado):
-    assert _bash("echo " + "a" * (70 << 10))
+    if estado == "bandeira_on":
+        assert _bash("echo " + "a" * (70 << 10))
+    else:
+        assert not _bash("echo " + "a" * (70 << 10))
+        assert _bash("echo autonomo " + "a" * (70 << 10))
 
 
 def test_corpo_de_documento_grande_continua_livre(estado):

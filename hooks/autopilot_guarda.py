@@ -927,7 +927,85 @@ def _forma_canonica(caminho: str) -> str:
     return re.sub(r"^/+", "/", os.path.normpath(caminho)).casefold()
 
 
+MOTIVO_FIND_DESTRUTIVO = ("find com -delete ou exec de rm sobre raiz, HOME, ancestral de HOME ou da "
+                          "configuracao nao e permitido com a bandeira ativa")
+FIND_EXEC = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
+FIND_OPCOES_GLOBAIS = frozenset({"-h", "-l", "-p"})  # casefold: as variantes do analisador vem em minusculas
+RE_HOME_VAR = re.compile(r"\$(?:\{HOME\}|HOME(?![A-Za-z0-9_]))", re.IGNORECASE)
+# R12 (C-1): quem o find executa dentro de -exec/-execdir/-ok pode apagar; shell e wrapper contam.
+FIND_EXEC_DESTRUTIVO = frozenset({
+    "rm", "unlink", "shred", "sh", "bash", "zsh", "dash", "ksh", "env", "command", "xargs", "eval",
+    "sudo", "su", "doas", "nice", "timeout", "nohup", "exec", "find", "busybox", "python", "python3",
+    "perl"})
+
+
+def _find_destrutivo(args: list[str]) -> bool:
+    """R12 (C-1): -delete, ou exec/execdir/ok de programa que apaga (rm e wrappers/shells)."""
+    if "-delete" in args:
+        return True
+    return any(args[i] in FIND_EXEC and i + 1 < len(args)
+               and args[i + 1].rsplit("/", 1)[-1].lstrip("\\") in FIND_EXEC_DESTRUTIVO
+               for i in range(len(args)))
+
+
+def _find_inicios(args: list[str]) -> list[str]:
+    """Caminhos iniciais do find: depois de -H/-L/-P/-Ox/-D/--, ate a primeira expressao. Sem nenhum: `.`."""
+    i = 0
+    while i < len(args):
+        if args[i].casefold() in FIND_OPCOES_GLOBAIS or re.fullmatch(r"-o\d*", args[i].casefold()) or args[i] == "--":
+            i += 1
+        elif args[i].casefold() == "-d":
+            i += 2
+        else:
+            break
+    inicios: list[str] = []
+    while i < len(args) and not args[i].startswith(("-", "(", "!", ",")) and args[i] != ")":
+        inicios.append(args[i])
+        i += 1
+    return inicios or ["."]
+
+
+def _find_alcanca_protegido(args: list[str], cfg: str, cwd: str) -> bool:
+    """R12 (C-1): algum inicio e raiz, HOME, ancestral de HOME ou a configuracao. Inicio que nao resolve
+    (substituicao, crase, glob, variavel que nao e HOME) conta como protegido: falha fechada."""
+    for inicio in _find_inicios(args):
+        if any(c in inicio for c in ("`", "*", "?", "[", "{")):
+            return True
+        normalizado = RE_HOME_VAR.sub(lambda _m: os.path.expanduser("~"), inicio)
+        if "$" in normalizado or "`" in normalizado:
+            return True
+        if _alvo_raiz_home_ou_config(normalizado, cfg, cwd):
+            return True
+    return False
+
+
+RE_SEPARADOR_DE_COMANDO = re.compile(r"[;&|\n()`]")  # linear: so separa, sem casar padroes longos
+RE_PALAVRA_FIND = re.compile(r"(?<![\w-])find(?![\w-])")
+
+
+def _find_com_substituicao(comando: str) -> bool:
+    """R12 (C-1): comando com find destrutivo e find cujo caminho inicial tem substituicao ($, crase, que
+    nao e HOME). O analisador de segmentos parte o texto na substituicao e perderia o find; aqui e
+    falha fechada. Varredura linear: separa por separadores de comando e le so as palavras."""
+    palavras = RE_SEPARADOR_DE_COMANDO.sub(" ", comando).split()  # -delete; e -delete) contam
+    if not _find_destrutivo(palavras):
+        return False
+    if ("`" in comando or "$(" in comando) and RE_PALAVRA_FIND.search(comando):
+        return True  # find com substituicao colada (find `x` ou find $(x)): o pedaco perde o caminho
+    for pedaco in RE_SEPARADOR_DE_COMANDO.split(comando):
+        efetivo = _comando_efetivo(pedaco.split())
+        if efetivo is None or efetivo[0].lstrip("\\") != "find":
+            continue
+        for inicio in _find_inicios(efetivo[1]):
+            sem_home = RE_HOME_VAR.sub("", inicio)
+            if "$" in sem_home or "`" in sem_home:
+                return True
+    return False
+
+
 def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str, cfg: str, cwd: str) -> str | None:
+    if cmd.lstrip("\\") == "find" and _find_destrutivo(args) and _find_alcanca_protegido(args, cfg, cwd):
+        return MOTIVO_FIND_DESTRUTIVO
     if (cmd == "rm" and any(_opcao_com_letra(a, "r") or a == "--recursive" for a in args)
             and any(_alvo_raiz_home_ou_config(a, cfg, cwd) for a in args if not a.startswith("-"))):
         return "rm recursivo de raiz, HOME, ancestral de HOME ou da configuracao nao e permitido"
@@ -958,6 +1036,52 @@ def _motivo_perigoso(variantes: list[str], cfg: str, cwd: str) -> str | None:
             if motivo:
                 return motivo
     return None
+
+
+RE_HEREDOC_CITADO = re.compile(r"(?<!<)<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2")
+RE_OPERADOR_HEREDOC = re.compile(r"(?<!<)<<(?!<)")
+RE_SEPARADOR_DE_LINHA = re.compile(r"\|\||&&|[|&;()`]")
+RE_ALVO_SAIDA = re.compile(r">>?\s*([^\s;&|<>()`]+)")
+# R12 (B-1): so consumidores de texto puro tem o corpo citado tirado da analise. Qualquer outro comando
+# na mesma linha (shell, interprete, eval, source, ., xargs, ssh, sudo, echo...) mantem o corpo analisado.
+CONSUMIDORES_DE_TEXTO = frozenset({"cat", "tee", "git", "mail", "gh", "grep", "wc", "sort", "head", "tail"})
+
+
+def _linha_so_consumidores(linha: str) -> bool:
+    """Todo comando da linha (separado por | & ; ( ) ` e && ||) e consumidor de texto."""
+    for segmento in RE_SEPARADOR_DE_LINHA.split(linha):
+        efetivo = _comando_efetivo(segmento.split())
+        if efetivo is not None and efetivo[0].lstrip("\\") not in CONSUMIDORES_DE_TEXTO:
+            return False
+    return True
+
+
+def _sem_corpo_citado(comando: str) -> str:
+    """R12 (B-1): corpo de heredoc citado (<<'EOF', <<"EOF", <<-'EOF') sai da analise como texto, so quando:
+    o comando tem UM unico operador << (com ou sem aspas: um so; here-string <<< nao conta); a linha
+    desse operador e so de consumidores de texto; o delimitador fecha; e o alvo de saida (> arquivo) nao
+    reaparece no resto do comando. Nos demais casos o comando inteiro segue analisado (falha fechada).
+    Heredoc sem aspas expande o corpo: nunca sai."""
+    if len(RE_OPERADOR_HEREDOC.findall(comando)) != 1:
+        return comando
+    linhas = comando.split("\n")
+    i = next((k for k, lin in enumerate(linhas) if RE_OPERADOR_HEREDOC.search(lin)), None)
+    if i is None:
+        return comando
+    linha = linhas[i]
+    m = RE_HEREDOC_CITADO.search(linha)
+    if m is None or not _linha_so_consumidores(linha):
+        return comando
+    delimitador = m.group(3)
+    tira_tab = m.group(1) == "-"
+    fim = next((j for j in range(i + 1, len(linhas))
+                if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == delimitador), None)
+    if fim is None:
+        return comando
+    resto = "\n".join(linhas[:i] + linhas[fim + 1:])
+    if any(alvo in resto for alvo in RE_ALVO_SAIDA.findall(linha)):
+        return comando
+    return "\n".join(linhas[:i + 1] + linhas[fim + 1:])
 
 
 def _nao_fecha(comando: str) -> bool:
@@ -1818,10 +1942,60 @@ MOTIVO_COMANDO_LONGO = ("comando Bash longo demais para analisar por inteiro; na
                         "Esta regra nega; nao concede. Peca ao lider pelo comando digitado.")
 
 
+TOKENS_SINAL_PROTEGIDO = ("autonomo", "autopilot_flag", "autopilot_cmd", "autopilot_guarda",
+                          "plugin_bigtech", "bigtech", "enabledplugins", "settings.json",
+                          "settings.local.json", "/autopilot")
+
+
+def _sinal_protegido(texto: str) -> bool:
+    """R12 (limite): varredura linear por nome sensivel num comando longo que nao e analisado por inteiro."""
+    minusculo = texto.casefold()
+    return any(token in minusculo for token in TOKENS_SINAL_PROTEGIDO)
+
+
+EXECUTORES_DE_TEXTO_LONGO = frozenset({
+    "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "ash", "busybox", "eval", "source", ".",
+    "exec", "xargs", "ssh", "awk", "gawk", "mawk", "nawk", "env", "command", "nohup", "setsid", "time",
+    "timeout", "nice", "sudo", "su", "doas", "python", "python3", "perl", "ruby", "node", "php", "lua",
+    "tclsh", "wish", "osascript", "julia", "rscript", "deno", "bun", "nodejs", "pypy"})
+# Versoes no nome: python3.12, perl5.38, node22, php8.3, lua5.4, tclsh8.6 (casefold ja aplicado)
+RE_EXECUTOR_VERSIONADO = re.compile(
+    r"^(python|pypy|perl|ruby|node|nodejs|php|lua|tclsh|wish|osascript|julia|rscript|deno|bun)[\d.]*$")
+
+
+def _e_executor_de_texto(verbo: str) -> bool:
+    """R12 (addendum): compara o nome-base (sem caminho, sem barra de escape), com versao no nome."""
+    nome = os.path.basename(verbo).lstrip("\\").casefold()
+    return nome in EXECUTORES_DE_TEXTO_LONGO or RE_EXECUTOR_VERSIONADO.match(nome) is not None
+
+
+def _sinal_ou_executor(texto: str) -> bool:
+    """R12 (limite, camada 2): sinal protegido, ou comando que executa o texto (linear: separa e le palavras)."""
+    if _sinal_protegido(texto):
+        return True
+    for pedaco in RE_SEPARADOR_DE_COMANDO.split(texto):
+        efetivo = _comando_efetivo(pedaco.split())
+        if efetivo is not None and _e_executor_de_texto(efetivo[0]):
+            return True
+    return False
+
+
+def _entrada_sem_corpo_citado(ferramenta: str, entrada: dict[str, Any]) -> dict[str, Any]:
+    """Copia da entrada com o corpo citado de consumidor de texto retirado (B-1). Demais ferramentas: a mesma."""
+    comando = entrada.get("command")
+    if ferramenta != "Bash" or not isinstance(comando, str) or "<<" not in comando:
+        return entrada
+    return {**entrada, "command": _sem_corpo_citado(comando)}
+
+
+def _comando_longo(ferramenta: str, entrada: dict[str, Any]) -> str | None:
+    comando = entrada.get("command")
+    if ferramenta == "Bash" and isinstance(comando, str) and len(comando) > 2 * JANELA_FOLHA:
+        return comando
+    return None
+
+
 def _motivo_estatico(ferramenta: str, entrada: dict[str, Any], cfg: str, cwd: str) -> str | None:
-    if (ferramenta == "Bash" and isinstance(entrada.get("command"), str)
-            and len(entrada["command"]) > 2 * JANELA_FOLHA):
-        return MOTIVO_COMANDO_LONGO
     if ferramenta != "Bash":
         motivo = _motivo_dispositivo(ferramenta, entrada, cwd)
         if motivo:
@@ -1963,8 +2137,10 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
         comando = entrada.get("command")
         if not isinstance(comando, str):
             return None
-        if _nao_fecha(comando):
+        if _nao_fecha(comando):  # o corpo citado de consumidor de texto ja saiu em _decide (B-1)
             return MOTIVO_NAO_FECHA
+        if _find_com_substituicao(comando):  # R12 (C-1): find destrutivo com substituicao no inicio
+            return MOTIVO_FIND_DESTRUTIVO
         variantes = _formas_do_texto(comando)
         motivo = _motivo_perigoso(variantes, cfg, cwd)
         if motivo:
@@ -2087,9 +2263,20 @@ def _decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | 
     cfg = _config_dir(config_dir)
     try:
         _checa_orcamento()
-        motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
-        if motivo is None:
-            motivo = _motivo_dinamico(ferramenta, entrada, cwd, cfg)
+        # R12 (B-1, camada 1): corpo de heredoc citado de consumidor de texto sai ANTES do teto e da analise
+        entrada = _entrada_sem_corpo_citado(ferramenta, entrada)
+        longo = _comando_longo(ferramenta, entrada)
+        if longo is not None:
+            # R12 (limite, camada 2): so o que sobrou acima do teto. Com bandeira ativa (ou sonda indecisa)
+            # nega; com a bandeira desligada so nega com sinal protegido ou executor de corpo (shell,
+            # interprete, eval, source, xargs...); senao e texto livre.
+            if not (_bandeira_ativa(cwd) or _sinal_ou_executor(longo)):
+                return None
+            motivo = MOTIVO_COMANDO_LONGO
+        else:
+            motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
+            if motivo is None:
+                motivo = _motivo_dinamico(ferramenta, entrada, cwd, cfg)
     except OrcamentoEstourado:  # rev. 7: estouro do orcamento nega com o motivo proprio
         return _nega_motivo(MOTIVO_ORCAMENTO)
     except ExpansaoExcedida:  # rev. 8: expansao sem analise completa nega com motivo proprio
