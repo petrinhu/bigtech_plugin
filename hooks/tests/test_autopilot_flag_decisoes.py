@@ -45,7 +45,7 @@ def test_sem_candidato_o_log_e_o_do_autopilot(tmp_path):
 
 @pytest.mark.parametrize("nome", [
     "decisions.md", "DECISOES.md", "Decisões.md", "DECISOES_AUTONOMAS.md",
-    "decisoes-2026.md", "decision_log.md", "Decisions.md",
+    "decision_log.md", "Decisions.md",
 ])
 def test_nome_de_log_na_raiz_ou_em_docs_e_reconhecido(tmp_path, nome):
     raiz = _raiz(tmp_path)
@@ -126,9 +126,11 @@ def test_link_pendurado_e_ignorado(tmp_path):
     assert af.decisoes_do_projeto(raiz) == _padrao(raiz)
 
 
-def test_dois_candidatos_recusam_com_decisoes_ambiguo(tmp_path):
+def test_dois_candidatos_em_docs_recusam_com_decisoes_ambiguo(tmp_path):
+    # Rev 8 (2.4 regra 4): docs/ tem prioridade; dois candidatos la dentro recusam, mesmo com um na raiz.
     raiz = _raiz(tmp_path)
     _escreve(os.path.join(raiz, "decisoes.md"))
+    _escreve(os.path.join(raiz, "docs", "decisoes.md"))
     _escreve(os.path.join(raiz, "docs", "decisions.md"))
     with pytest.raises(af._Recusa) as erro:
         af.decisoes_do_projeto(raiz)

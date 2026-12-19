@@ -488,6 +488,7 @@ def test_i4_fora_de_git_remove_escopos_e_classes_de_git_sem_mudar_o_codigo():
     reg = _montar(af.Estado("YOLO", ligado=AGORA, yolo_ini=AGORA, escopos=ESCOPOS_TODOS, irrev=TODAS))
     reg["project_root"] = "/work/notes"
     reg["decisoes"] = "/work/notes/docs/decisoes_autopilot.md"
+    reg["git_common_dir"] = "/work/notes/.git"  # rev 8 (I5): flag escrito em repositorio tem a chave
     dados = json.dumps(reg).encode("utf-8")
     fora = af.validate(dados, _ctx_sem_git("/work/notes", raiz_nome_de="/work/notes"))
     dentro = af.validate(dados, af.Contexto(

@@ -78,6 +78,7 @@ CHAVES_YOLO = frozenset({
 CHAVES_SONO = frozenset({"sleep_ligado_em_epoch", "sleep_expira_epoch", "sleep_expira_legivel"})
 CHAVES_ORIGEM = frozenset({"comando", "prompt_id", "session_id", "prompt_sha256"})
 CHAVES_ESCRITOR = frozenset({"plugin", "versao", "install_id"})
+CHAVE_GIT = "git_common_dir"  # 4 (rev 8): so em repositorio, nunca null
 
 # Caminho canonico (4.1): barra inicial, componentes nao vazios sem barra nem controle,
 # nenhum componente "." ou "..". Controle = U+0000 a U+001F e U+007F.
@@ -345,6 +346,16 @@ def _etapa_e_janelas(obj: dict[str, Any], nivel: str, dormindo: bool) -> None:
         _texto_legivel(obj["sleep_expira_legivel"])
 
 
+def _etapa_e_git(obj: dict[str, Any]) -> None:
+    """E23 (rev 8): git_common_dir, quando presente, e texto canonico igual a <project_root>/.git.
+    Ausente fora de git. null e numero sao BAD_TYPE; outro caminho ou forma com barra final, BAD_VALUE."""
+    if CHAVE_GIT not in obj:
+        return
+    valor = obj[CHAVE_GIT]
+    _exige(isinstance(valor, str), "BAD_TYPE")
+    _exige(_caminho_canonico_ok(valor) and valor == obj["project_root"] + "/.git", "BAD_VALUE")
+
+
 def _etapa_e_proveniencia(obj: dict[str, Any]) -> None:
     ordem = obj["ordem_verbatim"]
     _exige(isinstance(ordem, str), "BAD_TYPE")
@@ -387,7 +398,7 @@ def _valida(data: bytes | None, ctx: Contexto, *, verificar_plugin: bool) -> Ver
     _exige(type(versao) is int and versao == VERSAO_FLAG, "UNSUPPORTED_VERSION")
     for chave in CHAVES_SEMPRE:
         _exige(chave in obj, "MISSING_FIELD")
-    permitidas = CHAVES_SEMPRE | CHAVES_RESERVADAS | CHAVES_YOLO | CHAVES_SONO | {"version"}
+    permitidas = CHAVES_SEMPRE | CHAVES_RESERVADAS | CHAVES_YOLO | CHAVES_SONO | {"version", CHAVE_GIT}
     for chave in obj:
         _exige(chave in permitidas, "UNKNOWN_FIELD")
     base = _etapa_e_base(obj)
@@ -396,6 +407,7 @@ def _valida(data: bytes | None, ctx: Contexto, *, verificar_plugin: bool) -> Ver
     _etapa_e_proveniencia(obj)
     # E22: o nome do arquivo tem de ser o slug da raiz declarada (2.2, 6.3).
     _exige(ctx.arquivo.nome == slug_do_projeto(obj["project_root"]) + ".json", "SLUG_MISMATCH")
+    _etapa_e_git(obj)  # E23 (rev 8)
 
     # Etapa F: janelas e ativacao no futuro.
     _exige(obj["ligado_em_epoch"] <= ctx.agora + FOLGA_FUTURO, "FUTURE_DATED")  # F0
@@ -425,7 +437,9 @@ def _valida(data: bytes | None, ctx: Contexto, *, verificar_plugin: bool) -> Ver
         razao = "OK_SLEEP_DEGRADED"
         efetivo_dormindo = False
     efetivo_escopos = obj["_escopos"]
-    if ctx.git == "none":  # I4 (5.6): fora de git, sem escopos nem classes de git
+    # I4 e I5 (5.6, rev 8): fora de git, ou em repositorio sem git_common_dir igual ao da sessao,
+    # sem escopos nem classes de git. Sem a chave o flag foi escrito fora de git (2.2).
+    if ctx.git == "none" or (ctx.git == "repo" and obj.get(CHAVE_GIT) != ctx.git_common_dir):
         efetivo_escopos = efetivo_escopos - {"push", "merge", "tag"}
         efetivo_irrev = efetivo_irrev - {"force-push", "history-rewrite", "merge-main"}
     efetivo = Efetivo(efetivo_nivel, efetivo_dormindo, efetivo_escopos, efetivo_irrev)
@@ -539,6 +553,8 @@ def authorize(verdict: Veredito, operation: Any) -> bool:
     chave = op_key(operation)
     if chave is None or not verdict.valid or verdict.effective is None:
         return False
+    if chave[0] in ("legal", "secret-key"):  # 5.2 (rev 8): decisao do lider, nunca pelo flag
+        return False
     escopos, classes = FORMAS[chave]
     efetivo = verdict.effective
     return escopos <= efetivo.escopos and classes <= efetivo.irreversivel
@@ -637,8 +653,9 @@ def _canonico(valor: str | None) -> str | None:
 
 
 def _sessao(cwd: str, *, config_dir: str, home: str | None) -> Sessao:
-    estado, comum = sonda_git(cwd)
-    return Sessao(estado, comum, _canonico(cwd), _canonico(home), _canonico(config_dir))
+    cwd_real = _canonico(cwd)
+    estado, comum = sonda_git(cwd_real or cwd)
+    return Sessao(estado, comum, cwd_real, _canonico(home), _canonico(config_dir))
 
 
 def raiz_principal(comum: str | None) -> str | None:
@@ -665,6 +682,15 @@ def slug_do_projeto(project_root: str) -> str:
 
 def diretorio_config() -> str:
     return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def config_resolvida(config_dir: str | None = None) -> str | None:
+    """6.1 passos 1 e 2 (rev 8): CLAUDE_CONFIG_DIR, quando definido e nao vazio, e checado como
+    escrito com 4.1 antes de qualquer resolucao; depois realpath. None = nao canonico (DIR_UNSAFE)."""
+    bruto = config_dir or os.environ.get("CLAUDE_CONFIG_DIR")
+    if bruto:
+        return os.path.realpath(bruto) if _caminho_canonico_ok(bruto) else None
+    return os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude"))
 
 
 def diretorio_bandeiras(config_dir: str | None = None) -> str:
@@ -790,7 +816,9 @@ def avaliar_projeto(cwd: str, *, config_dir: str | None = None, agora: int | Non
     """Secao 6.4 com E/S: le e valida cada candidato da pasta. Nunca escreve."""
     if not PLATAFORMA_SUPORTADA:
         return Selecao("UNSUPPORTED_PLATFORM", (), None, None, None)
-    cfg = config_dir or diretorio_config()
+    cfg = config_resolvida(config_dir)
+    if cfg is None:  # 6.4 passo 0 (rev 8): diretorio de config nao canonico, sem varredura
+        return Selecao("DIR_UNSAFE", (), None, None, None)
     return _selecionar(_sessao(cwd, config_dir=cfg, home=_home(home)), cfg, agora,
                        verificar_plugin)
 
@@ -1075,7 +1103,8 @@ def _data_legivel(epoch: int) -> str:
 
 
 def montar_registro(estado: Estado, *, project_root: str, ordem_verbatim: str, origem: Origem,
-                    install_id: str, versao: str, fila: str, decisoes: str) -> dict[str, Any]:
+                    install_id: str, versao: str, fila: str, decisoes: str,
+                    git_common_dir: str | None = None) -> dict[str, Any]:
     """Secao 4 e W5: registro completo, com janelas exatas e campos condicionais."""
     registro: dict[str, Any] = {
         "version": VERSAO_FLAG,
@@ -1092,6 +1121,8 @@ def montar_registro(estado: Estado, *, project_root: str, ordem_verbatim: str, o
         "fila": fila,
         "decisoes": decisoes,
     }
+    if git_common_dir is not None:  # 4 (rev 8): so em repositorio; nunca null
+        registro[CHAVE_GIT] = git_common_dir
     if estado.tipo == "YOLO":
         registro["irreversivel"] = list(estado.irrev)
         registro["yolo_ligado_em_epoch"] = estado.yolo_ini
@@ -1117,7 +1148,7 @@ def install_id_do_plugin(plugin_root: str) -> tuple[str, str]:
     return digest, versao
 
 
-RE_LOG_DE_DECISOES = re.compile(r"decis(?:oes|ões|ions?)(?:[_-][a-z0-9_-]*)?\.md")
+RE_LOG_DE_DECISOES = re.compile(r"(?![^\n]*[0-9]{4})decis(?:oes|ões|ions?)(?:[_-][a-z0-9_-]*)?\.md")
 ERROS_DE_CAMINHO_AUSENTE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 
 
@@ -1147,6 +1178,16 @@ def _logs_em(pasta: str, raiz: str) -> list[str]:
     return achados
 
 
+def log_proprio(caminho: str, root: str) -> bool:
+    """2.4 regra 1 (rev 8): o log do flag so se mantem enquanto o caminho real e .md regular na raiz."""
+    try:
+        real = os.path.realpath(caminho)
+        return real.endswith(".md") and _dentro(real, os.path.realpath(root)) \
+            and stat_mod.S_ISREG(os.stat(real).st_mode)
+    except OSError:
+        return False
+
+
 def decisoes_do_projeto(root: str) -> str:
     """2.4 (revisao 7): log de decisoes resolvido pelo escritor, sem criar nada.
 
@@ -1155,7 +1196,8 @@ def decisoes_do_projeto(root: str) -> str:
     mais: DECISOES_AMBIGUO, com os caminhos na excecao (a regra 6 e fail-closed de proposito).
     """
     raiz = os.path.realpath(root)
-    achados = set(_logs_em(raiz, raiz)) | set(_logs_em(os.path.join(raiz, "docs"), raiz))
+    em_docs = set(_logs_em(os.path.join(raiz, "docs"), raiz))  # 2.4 regra 4 (rev 8): docs primeiro
+    achados = em_docs if em_docs else set(_logs_em(raiz, raiz))
     if not achados:
         return os.path.join(raiz, "docs", "decisoes_autopilot.md")
     if len(achados) == 1:
@@ -1381,21 +1423,25 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
             return Resultado("SEM_ESCRITA", "STATUS")               # sem passos 4 e 5
         if sessao_interativa is not True:                           # 3 (passo 4)
             raise _Recusa("ORIGEM_NAO_HUMANA")
-        install_id = versao = ""
-        if "--off" not in tokens:
-            install_id, versao = _plugin_do_escritor(plugin_root)   # 4
+        install_id, versao = _plugin_do_escritor(plugin_root)       # 4 (rev 8: tambem --off, F-12)
         if not _guarda_registrada(plugin_root):                     # 5 (passo 5)
             raise _Recusa("PROVA_INCOMPLETA")
         origem = origem_do_prompt(prompt, prompt_id, session_id, comando)
         relogio = int(time.time()) if agora is None else agora
-        cfg = config_dir or diretorio_config()                      # 7
+        cfg_bruto = config_dir or diretorio_config()                # 6.1 passo 1: bruto, antes de tudo
+        if not _caminho_canonico_ok(cfg_bruto):
+            raise _Recusa("ENTRADA_INVALIDA")
+        cfg = os.path.realpath(cfg_bruto)                           # 6.1 passo 2
+        casa_bruta = _home(home)                                    # 6 (2.1, rev 7: sempre)
+        if casa_bruta is None or not os.path.isabs(casa_bruta):
+            raise _Recusa("ENTRADA_INVALIDA")
+        casa = os.path.realpath(casa_bruta)
         estado_dir = diretorio_estado(state_home)
         fila = caminho_fila(state_home)
-        casa = _home(home)                                          # 6 (2.1, rev 7: sempre)
-        if not _caminho_canonico_ok(cfg) or estado_dir is None or fila is None \
-                or not _caminho_canonico_ok(fila) or casa is None or not _caminho_canonico_ok(casa):
+        if not _caminho_canonico_ok(cfg) or not _caminho_canonico_ok(casa) or estado_dir is None \
+                or fila is None or not _caminho_canonico_ok(fila):
             raise _Recusa("ENTRADA_INVALIDA")
-        sessao = _sessao(cwd, config_dir=cfg, home=_home(home))     # 8 (W3, 2.2)
+        sessao = _sessao(cwd, config_dir=cfg, home=casa)            # 8 (W3, 2.2)
         root = _raiz_da_escrita(sessao)
         pasta = diretorio_bandeiras(cfg)
         final = os.path.join(pasta, f"{slug_do_projeto(root)}.json")
@@ -1419,21 +1465,34 @@ def aplicar_ordem(cwd: str, prompt: str, *, prompt_id: str, session_id: str,
         return Resultado("FALHOU", "FALHA_IO", None, None, (type(erro).__name__,))
 
 
+def _entrada_de_outra_raiz(ctx: Contexto, dados: bytes | None, root: str) -> bool:
+    """3.6 (rev 8): a entrada passa das etapas A2 a B3 (link, arquivo regular, dono, modo, tamanho,
+    leitura, objeto JSON) e tem project_root de topo texto diferente da raiz da ordem. E flag de outra
+    raiz no mesmo slug: --off recusa e nao apaga. Qualquer outro motivo continua removivel."""
+    try:
+        _etapa_a(dados, ctx)
+        assert dados is not None  # garantido pela etapa A
+        obj = _decodifica(dados)
+    except _Falha:
+        return False
+    return isinstance(obj.get("project_root"), str) and obj["project_root"] != root
+
+
 def _sob_trava(pasta: str, final: str, slug: str, ordem: Ordem, agora: int, sessao: Sessao,
                root: str, origem: Origem, corpo: str, install_id: str, versao: str,
                fila: str) -> Resultado:
     existe, arq, dados = _coleta(pasta, os.path.basename(final))  # 9
     registro: dict[str, Any] | None = None
     if existe and arq is not None:
-        veredito = _validate_com_etapas(
-            dados, Contexto(agora, _uid_leitor(), _facts_diretorio(pasta),
-                            dataclasses.replace(arq, nome=os.path.basename(final)), sessao.comum,
-                            None, git=sessao.git, cwd=sessao.cwd, home=sessao.home,
-                            config_dir=sessao.config_dir),
-            verificar_plugin=False,
-        )
+        ctx = Contexto(agora, _uid_leitor(), _facts_diretorio(pasta),
+                       dataclasses.replace(arq, nome=os.path.basename(final)), sessao.comum,
+                       None, git=sessao.git, cwd=sessao.cwd, home=sessao.home,
+                       config_dir=sessao.config_dir)
+        veredito = _validate_com_etapas(dados, ctx, verificar_plugin=False)
         if not veredito.valid:
             if ordem.off:
+                if _entrada_de_outra_raiz(ctx, dados, root):  # 3.6 (rev 8): colisao de slug
+                    raise _Recusa("EXISTENTE_INVALIDO")
                 os.unlink(final)
                 _fsync_diretorio(pasta)
                 return Resultado("GRAVADO", "APAGADO", final)
@@ -1450,9 +1509,18 @@ def _sob_trava(pasta: str, final: str, slug: str, ordem: Ordem, agora: int, sess
 
     estado = plano.estado
     assert estado is not None
-    decisoes = registro["decisoes"] if registro is not None else decisoes_do_projeto(root)
+    # 2.4 regra 1 (rev 8): o log do flag so se mantem enquanto for .md regular na raiz.
+    decisoes = registro["decisoes"] if registro is not None and log_proprio(registro["decisoes"], root) \
+        else decisoes_do_projeto(root)
+    # 4 e W5 (rev 8): a chave git_common_dir nasce na criacao e no --on, em repositorio; nas demais
+    # transicoes ela segue como estava. Fora de git ela nao existe (nunca null).
+    if registro is None or ordem.on:
+        git_dir = f"{root}/.git" if sessao.git == "repo" else None
+    else:
+        git_dir = registro.get(CHAVE_GIT)
     novo = montar_registro(estado, project_root=root, ordem_verbatim=corpo, origem=origem,
-                           install_id=install_id, versao=versao, fila=fila, decisoes=decisoes)
+                           install_id=install_id, versao=versao, fila=fila, decisoes=decisoes,
+                           git_common_dir=git_dir)
     pendencias = _escreve_atomico(pasta, final, _bytes_do_registro(novo), slug, agora, sessao)  # 11
     return Resultado("GRAVADO", estado.tipo, final, novo, pendencias, plano.fila_devida)
 

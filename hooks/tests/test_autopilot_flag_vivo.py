@@ -332,9 +332,9 @@ def test_off_apaga_e_o_segundo_off_nao_escreve(amb):
     assert amb.escreve(raiz, ordem=ORDEM(off=True)).acao == "SEM_ESCRITA"
 
 
-def test_off_nao_exige_plugin_json_mas_exige_a_guarda(amb):
-    # W6/W12 (rev 3): --off nao grava escritor, entao dispensa plugin.json; a guarda
-    # (11.2 passo 5) vale para toda ordem, --off incluido.
+def test_off_exige_plugin_json_antes_da_guarda(amb):
+    # Rev 8 (F-12, 11.2): --off tambem passa pela raiz do plugin antes da guarda. Sem plugin.json
+    # legivel: PLUGIN_NAO_RESOLVIDO, e o flag fica.
     raiz = amb.repo("proj")
     amb.escreve(raiz)
     sem_json = amb.tmp / "plugin-sem-json"
@@ -343,7 +343,8 @@ def test_off_nao_exige_plugin_json_mas_exige_a_guarda(amb):
     res = af.aplicar_ordem(str(raiz), PROMPT_OFF, prompt_id="p", session_id="s",
                            plugin_root=str(sem_json), sessao_interativa=True,
                            config_dir=amb.cfg_dir, state_home=amb.state_home, agora=AGORA)
-    assert res.motivo == "APAGADO"
+    assert res.motivo == "PLUGIN_NAO_RESOLVIDO"
+    assert os.path.exists(amb.arquivo(raiz))
 
 
 def test_sem_prova_de_origem_nada_e_criado(amb):
@@ -495,11 +496,12 @@ def test_decisoes_ignora_link_simbolico_como_log_existente(amb):
 
 
 def test_reescrita_mantem_o_decisoes_do_flag_valido(amb):
-    # Regra 1 de 2.4: o log nao muda enquanto o flag viver.
+    # Regra 1 de 2.4 (rev 8): o log do flag so se mantem enquanto for .md regular na raiz.
     raiz = amb.repo("proj")
     amb.escreve(raiz)
     (raiz / "docs").mkdir()
-    (raiz / "docs" / "decisoes.md").write_text("# log\n", encoding="utf-8")
+    (raiz / "docs" / "decisoes_autopilot.md").write_text("# log\n", encoding="utf-8")
+    (raiz / "docs" / "decisoes.md").write_text("# outro\n", encoding="utf-8")
     amb.escreve(raiz, ordem=ORDEM(sleep=True))
     reg = json.loads(open(amb.arquivo(raiz), encoding="utf-8").read())
     assert reg["decisoes"] == str(raiz / "docs" / "decisoes_autopilot.md")
@@ -1157,14 +1159,16 @@ def test_home_relativo_recusa_com_entrada_invalida(amb):
 
 
 def test_decisoes_ambiguo_recusa_sem_gravar_e_lista_os_caminhos(amb):
+    # Rev 8 (2.4 regra 4): docs/ tem prioridade; dois logs em docs/ recusam, e o da raiz nao conta.
     raiz = amb.repo("proj")
     (raiz / "docs").mkdir()
     (raiz / "decisoes.md").write_text("# a\n", encoding="utf-8")
-    (raiz / "docs" / "decisions.md").write_text("# b\n", encoding="utf-8")
+    (raiz / "docs" / "decisoes.md").write_text("# b\n", encoding="utf-8")
+    (raiz / "docs" / "decisions.md").write_text("# c\n", encoding="utf-8")
     res = amb.escreve(raiz)
     assert (res.acao, res.motivo) == ("RECUSADO", "DECISOES_AMBIGUO"), res
     assert not os.path.lexists(amb.arquivo(raiz))
-    assert sorted(res.pendencias) == sorted([str(raiz / "decisoes.md"),
+    assert sorted(res.pendencias) == sorted([str(raiz / "docs" / "decisoes.md"),
                                              str(raiz / "docs" / "decisions.md")])
 
 

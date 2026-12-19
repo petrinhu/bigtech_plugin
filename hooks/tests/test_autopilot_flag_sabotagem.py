@@ -22,7 +22,8 @@ TESTES_PUROS = [
     str(HOOKS / "tests" / "test_autopilot_flag_fixtures.py"),
     str(HOOKS / "tests" / "test_autopilot_flag_maquina.py"),
 ]
-TESTES_VIVOS = [str(HOOKS / "tests" / "test_autopilot_flag_vivo.py")]
+TESTES_VIVOS = [str(HOOKS / "tests" / "test_autopilot_flag_vivo.py"),
+                str(HOOKS / "tests" / "test_autopilot_flag_rev8.py")]  # rev 8: regras novas
 POSIX = os.name == "posix"
 
 # (descricao, trecho antigo, trecho novo, precisa de POSIX)
@@ -118,11 +119,12 @@ MUTANTES = [
      "        if False:", True),
     ("11.2 passo 4 aceita sessao nao interativa (None)",
      "    if sessao_interativa is not True:", "    if sessao_interativa is False:", True),
-    ("W6 exige plugin.json em --off",
-     '        if "--off" not in tokens:', "        if True:", True),
-    ("3.4 escritor reusa decisoes sem resolver o flag valido",
-     'decisoes = registro["decisoes"] if registro is not None else decisoes_do_projeto(root)',
-     'decisoes = decisoes_do_projeto(root)', True),
+    ("F-12 (rev 7) --off pula a raiz do plugin antes da guarda",
+     '        install_id, versao = _plugin_do_escritor(plugin_root)       # 4 (rev 8: tambem --off, F-12)',
+     '        install_id, versao = ("", "") if "--off" in tokens else _plugin_do_escritor(plugin_root)', True),
+    ("2.4 regra 1 (rev 8) nao rechecka o log do flag",
+     'registro is not None and log_proprio(registro["decisoes"], root)',
+     'registro is not None', True),
     ("2.4 XDG relativo nao e recusado",
      'return xdg if os.path.isabs(xdg) else None', 'return xdg', False),
     ("6.4 leitor nao checa plataforma nao suportada",
