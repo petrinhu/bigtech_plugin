@@ -8,9 +8,14 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import sys
 import types
 
 import autopilot_cmd as cmd
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "bandeira ativa exige plataforma suportada (secao 16): so POSIX"))
 
 SKILL = pathlib.Path(cmd.__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
 FIM = 1_700_028_800

@@ -21,6 +21,9 @@ from autopilot_cmd_helpers import (
     payload_prompt,
 )
 
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "bandeira ativa exige plataforma suportada (secao 16): so POSIX"))
+
 
 class EscritorGravador:
     """Substitui aplicar_ordem: grava as chamadas e devolve o resultado pedido."""

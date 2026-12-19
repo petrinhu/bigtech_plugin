@@ -15,11 +15,15 @@ Regras testadas (/proc falso, em tmp):
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import autopilot_cmd as cmd
 import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "/proc falso e ps (darwin): so POSIX (contrato da secao 16)"))
 
 
 def _proc(raiz: Path, pid: int, ppid: int, argv: list[str], fds: dict[str, str] | None = None,

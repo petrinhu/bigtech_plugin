@@ -15,6 +15,9 @@ import autopilot_cmd as cmd
 import pytest
 from autopilot_cmd_helpers import payload_prompt
 
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "/proc falso, ps e pseudo-terminal: so POSIX (contrato da secao 16)"))
+
 
 def _exe_de(argv: list[str]) -> str:
     """Executavel REAL escolhido pelo teste (caminho fictizio: realpath nao pode seguir um link do host)."""

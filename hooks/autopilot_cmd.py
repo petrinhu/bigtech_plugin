@@ -41,6 +41,9 @@ PLUGIN_ID = "bigtech@petrinhu"
 PLATAFORMAS_SUPORTADAS = ("linux", "darwin")
 LIMITE_ENTRADA = 1 << 20
 PROTOCOLO_REL = os.path.join("skills", "autopilot", "references", "protocolo.md")
+ECO_MAXIMO = 80  # B: a ordem ecoada numa linha, no maximo 80 caracteres
+EPOCA_MAXIMA = 253402300799  # D: 9999-12-31T23:59:59 UTC, limite do calendario de datetime
+BANNER_INDISPONIVEL = "Autopilot ligado. Banner indisponível."
 
 
 def plataforma_suportada(plataforma: str | None = None) -> bool:
@@ -248,8 +251,26 @@ def _plugin_root(plugin_root: str | None) -> str:
     return plugin_root or os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(HOOKS_DIR)
 
 
+def _epoca(valor: object) -> int | None:
+    """D: epoca usavel no banner; bool, texto, nao positivo e fora do calendario viram None."""
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        return None
+    return valor if 0 < valor <= EPOCA_MAXIMA else None
+
+
 def _hora(epoch: int) -> str:
-    return datetime.datetime.fromtimestamp(epoch).strftime("%H:%M")
+    try:
+        return datetime.datetime.fromtimestamp(epoch).strftime("%H:%M")
+    except (OverflowError, OSError, ValueError):  # fuso no limite do calendario: horario desconhecido
+        return "--:--"
+
+
+def _eco(texto: str) -> str:
+    """B: a ordem como uma linha so, com os caracteres de controle escapados por ascii() e no maximo 80."""
+    escapado = ascii(texto)[1:-1]  # ascii() poe aspas em volta; a nota as dispensa
+    if len(escapado) > ECO_MAXIMO:
+        escapado = escapado[:ECO_MAXIMO - 3] + "..."
+    return escapado
 
 
 def _le_registro_ativo(config_dir: str, nome: str) -> dict[str, Any] | None:
@@ -266,19 +287,19 @@ def _le_registro_ativo(config_dir: str, nome: str) -> dict[str, Any] | None:
 
 def _banner(selecao, config_dir: str, agora: int) -> str:
     registro = _le_registro_ativo(config_dir, selecao.nome_ativo or "") or {}
-    ligado = registro.get("ligado_em_epoch")
-    if isinstance(ligado, int) and ligado > 0:
+    ligado = _epoca(registro.get("ligado_em_epoch"))
+    if ligado is not None:
         horas = max(0, agora - ligado) // 3600
         idade = f"há {horas}h" if horas >= 1 else "há menos de 1h"
     else:
         idade = "há tempo desconhecido"
     partes = [f"Autopilot ligado {idade}", f"nível {selecao.efetivo.nivel}"]
     if selecao.efetivo.dormindo:
-        fim = registro.get("sleep_expira_epoch")
-        partes.append("dormindo" + (f" até {_hora(fim)}" if isinstance(fim, int) else ""))
+        fim = _epoca(registro.get("sleep_expira_epoch"))
+        partes.append("dormindo" + (f" até {_hora(fim)}" if fim is not None else ""))
     if selecao.efetivo.nivel == "yolo":
-        fim = registro.get("yolo_expira_epoch")
-        partes.append("yolo" + (f" até {_hora(fim)}" if isinstance(fim, int) else ""))
+        fim = _epoca(registro.get("yolo_expira_epoch"))
+        partes[1] += f" até {_hora(fim)}" if fim is not None else ""
     caminho = os.path.join(os.path.dirname(HOOKS_DIR), PROTOCOLO_REL)
     return ". ".join(partes) + f". Regras: {caminho}"
 
@@ -288,7 +309,10 @@ def _estado(cwd: str, config_dir: str, agora: int) -> tuple[str | None, bool]:
     selecao = flag.avaliar_projeto(cwd, config_dir=config_dir, agora=agora)
     if selecao.status != "ACTIVE" or selecao.efetivo is None:
         return None, False
-    return _banner(selecao, config_dir, agora), True
+    try:
+        return _banner(selecao, config_dir, agora), True
+    except Exception:  # D: um banner ruim nao apaga a nota; o resultado da escrita segue
+        return BANNER_INDISPONIVEL, True
 
 
 def _aviso_yolo(fim: int) -> list[str]:
@@ -302,6 +326,10 @@ def _aviso_yolo(fim: int) -> list[str]:
         ("Até o plugin provar que distingue a ordem digitada da enviada por `claude -p`, um agente que "
          "abra uma sessão `claude -p` neste repositório pode obter o yolo."),
     ]
+
+
+def _aviso_fila_devida() -> str:
+    return "Fila devida: a sessão acordou; entregue a fila do eficacia antes de seguir (seção 2)."
 
 
 def _junta(linhas: list[str], banner: str | None) -> str:
@@ -339,7 +367,7 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
     if not plugin_ligado(cfg):
         # R3-12: settings ilegivel com ordem de comando tem recusa visivel; plugin desligado, silencio.
         if _settings_ilegivel(cfg) and origem.interpreta(prompt) is not None:
-            linha = (f"Ordem: {origem.sem_envelope(prompt)}. Recusada (CONFIG_ILEGIVEL): "
+            linha = (f"Ordem: {_eco(origem.sem_envelope(prompt))}. Recusada (CONFIG_ILEGIVEL): "
                      "settings.json ilegível; nada foi gravado.")
             return _junta([linha], None)
         return None
@@ -350,7 +378,7 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
             return None
         banner, _ativa = _estado(cwd, cfg, relogio)
         return banner
-    ordem_texto = origem.sem_envelope(prompt)
+    ordem_texto = _eco(origem.sem_envelope(prompt))
     if not plataforma_suportada(plataforma):
         aviso = f"Ordem: {ordem_texto}. Autopilot não suportado nesta plataforma; nada foi gravado."
         return _junta([aviso], None)
@@ -361,9 +389,10 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
         return _junta([linha], banner)
     if res.sem_argumento or res.acoes == frozenset({"status"}):
         banner, _ativa = _estado(cwd, cfg, relogio)
-        return _junta([f"Ordem: {res.ordem_verbatim}. Somente leitura."], _rotulo_status(banner))
+        return _junta([f"Ordem: {_eco(res.ordem_verbatim)}. Somente leitura."], _rotulo_status(banner))
     escrever = escritor if escritor is not None else flag.aplicar_ordem
     registro: dict[str, Any] = {}
+    fila_devida = False
     try:
         resultado = escrever(cwd, prompt, prompt_id=str(payload.get("prompt_id") or ""),
                              session_id=str(payload.get("session_id") or ""),
@@ -373,15 +402,20 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
         acao = str(resultado.acao)
         motivo = str(resultado.motivo or "")
         registro = dict(getattr(resultado, "registro", None) or {})
+        fila_devida = getattr(resultado, "fila_devida", False) is True
     except Exception as erro:  # o hook nunca quebra; o tipo do erro basta para o diagnostico
         acao, motivo = "FALHOU", f"erro interno {type(erro).__name__}"
     banner, _ativa = _estado(cwd, cfg, relogio)
-    linhas = [f"Ordem: {res.ordem_verbatim}. {_nota_desfecho(acao, motivo)}"]
+    linhas = [f"Ordem: {_eco(res.ordem_verbatim)}. {_nota_desfecho(acao, motivo)}"]
     fim = registro.get("yolo_expira_epoch")
     if acao == "GRAVADO" and "yolo" in res.acoes and isinstance(fim, int):
         # F-02 (AP-8): as tres frases da SKILL, secao 4, bullet --yolo (teste le o SKILL.md). So o horario
         # de expiracao e variavel; o resto e texto fixo, sem conteudo inventado.
         linhas.extend(_aviso_yolo(fim))
+    if acao == "GRAVADO" and fila_devida:
+        # flag-v2 2.4 e 8: --wake, e --on a partir de SLEEP, reportam a fila devida sem consumi-la.
+        # A SKILL (secao 2) manda entregar a fila quando a nota a marca como devida.
+        linhas.append(_aviso_fila_devida())
     return _junta(linhas, banner)
 
 

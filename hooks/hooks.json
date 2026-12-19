@@ -56,7 +56,7 @@
             "type": "command",
             "command": "python3",
             "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_cmd.py"],
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }

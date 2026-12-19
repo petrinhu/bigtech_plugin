@@ -652,8 +652,26 @@ _AUDITADOS["hooks/tests/autopilot_cmd_helpers.py"] = (
 for _nome in (
     "hooks/tests/test_autopilot_flag_vivo.py",
     "hooks/tests/test_autopilot_flag_sabotagem.py",
+    # Testes da bandeira v2 com git de fixture ou CLI por argv fixo (sem shell).
+    "hooks/tests/test_autopilot_flag_lacunas_r3.py",
+    "hooks/tests/test_autopilot_flag_ramos.py",
+    "hooks/tests/test_autopilot_flag_rev8.py",
+    "hooks/tests/test_autopilot_flag_timeout.py",
 ):
     _AUDITADOS[_nome] = _T_AF_TESTE
+# Testes de guarda do autopilot: rodam o hook por subprocess com argv fixo (sem shell).
+for _nome in (
+    "hooks/tests/test_autopilot_guarda_pior_caso_r6.py",
+    "hooks/tests/test_autopilot_guarda_r5b.py",
+    "hooks/tests/test_autopilot_guarda_tamanho.py",
+):
+    _AUDITADOS[_nome] = _T_HOOK
+# Testes do autopilot na eficacia (AP-4e): escritor de fila e leitor de estado por argv fixo.
+for _nome in (
+    "skills/eficacia/tests/test_ap4e_escreve_fila.py",
+    "skills/eficacia/tests/test_ap4e_estado_gate.py",
+):
+    _AUDITADOS[_nome] = _T_FIX
 
 
 def test_guarda_processo_pega_as_variantes_do_relatorio():

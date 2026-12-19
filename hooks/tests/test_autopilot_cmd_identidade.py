@@ -12,10 +12,14 @@ aceito pelo lider em 18/12/2026). Nao ha allowlist de shutil.which nem de arquiv
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import autopilot_cmd as cmd
 import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "/proc falso e ps (darwin): so POSIX (contrato da secao 16)"))
 
 
 def _proc(raiz: Path, pid: int, ppid: int, argv: list[str], exe: str) -> None:

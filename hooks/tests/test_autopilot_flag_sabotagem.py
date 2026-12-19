@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
+import site
 import subprocess
 import sys
 
@@ -26,6 +28,10 @@ TESTES_VIVOS = [str(HOOKS / "tests" / "test_autopilot_flag_vivo.py"),
                 str(HOOKS / "tests" / "test_autopilot_flag_rev8.py")]  # rev 8: regras novas
 POSIX = os.name == "posix"
 
+# Matriz inteira: cada mutante roda o pytest em subprocesso (~245 s no Linux). Produto so POSIX.
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "matriz de sabotagem: produto so POSIX (secao 16) e ~245 s a matriz inteira em subprocessos"))
+
 # (descricao, trecho antigo, trecho novo, precisa de POSIX)
 MUTANTES = [
     ("A0 sem checagem de plataforma",
@@ -35,8 +41,8 @@ MUTANTES = [
      "_exige(f.regular and f.nlink == 1, \"NOT_REGULAR_FILE\")",
      '_exige(f.regular, "NOT_REGULAR_FILE")', False),
     ("B2 aceita substituto isolado",
-     "    _sem_substitutos(obj)\n    return obj",
-     "    return obj", False),
+     "        _sem_substitutos(obj)  # recursao Python: profundidade excessiva estoura aqui (B, MALFORMED)\n",
+     "", False),
     ("B1 aceita BOM",
      '_exige(data[:3] != b"\\xef\\xbb\\xbf", "MALFORMED")',
      '_exige(True, "MALFORMED")', False),
@@ -206,10 +212,16 @@ EQUIVALENTES = {
 _SEM_ALVO_UNICO = [m for m in MUTANTES if FONTE.read_text(encoding="utf-8").count(m[1]) != 1]
 
 
-def _roda(modulo_dir: pathlib.Path, arquivos: list[str]) -> subprocess.CompletedProcess:
+def _roda(modulo_dir: pathlib.Path, arquivos: list[str], casa: pathlib.Path) -> subprocess.CompletedProcess:
     ambiente = dict(os.environ)
     ambiente["PYTHONPATH"] = os.pathsep.join([str(modulo_dir), str(HOOKS)])
     ambiente.pop("PYTEST_ADDOPTS", None)
+    # Casa, configuracao e estado isolados: o subprocesso nunca toca o HOME real do usuario.
+    for chave, pasta in (("HOME", "home"), ("CLAUDE_CONFIG_DIR", "cfg"), ("XDG_STATE_HOME", "state")):
+        (casa / pasta).mkdir(parents=True, exist_ok=True)
+        ambiente[chave] = str(casa / pasta)
+    # pytest pode viver no site do usuario (fora do HOME isolado): aponta a base real do usuario.
+    ambiente["PYTHONUSERBASE"] = site.USER_BASE
     return subprocess.run(
         [sys.executable, "-P", "-m", "pytest", *arquivos, "-q", "-p", "no:cacheprovider", "--tb=no"],
         cwd=str(modulo_dir), env=ambiente, capture_output=True, text=True, timeout=600,
@@ -229,7 +241,7 @@ def test_linha_de_base_verde(tmp_path):
     copia = tmp_path / "base"
     copia.mkdir()
     shutil.copyfile(FONTE, copia / "autopilot_flag.py")
-    res = _roda(copia, _arquivos())
+    res = _roda(copia, _arquivos(), tmp_path)
     assert res.returncode == 0, res.stdout[-2000:]
 
 
@@ -249,5 +261,10 @@ def test_mutante_deixa_algum_teste_vermelho(tmp_path, descricao, antigo, novo, p
     copia = tmp_path / "mut"
     copia.mkdir()
     (copia / "autopilot_flag.py").write_text(fonte.replace(antigo, novo, 1), encoding="utf-8")
-    res = _roda(copia, _arquivos())
-    assert res.returncode != 0, f"mutante sobreviveu: {descricao}"
+    res = _roda(copia, _arquivos(), tmp_path)
+    # Morto = falha de teste (exit 1 com "N failed"). Exit 2 e erro de coleta (ex.: SyntaxError do
+    # mutante): nao conta como teste vermelho.
+    linhas = [linha for linha in res.stdout.splitlines() if linha.strip()]
+    resumo = linhas[-1] if linhas else ""
+    assert res.returncode == 1, f"mutante nao virou falha de teste (exit {res.returncode}): {descricao}"
+    assert re.search(r"\b\d+ failed\b", resumo), f"mutante sem linha 'failed': {descricao}: {resumo}"

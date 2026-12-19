@@ -215,10 +215,10 @@ def _decodifica(data: bytes) -> dict[str, Any]:
     try:
         texto = data.decode("utf-8")
         obj = json.loads(texto, object_pairs_hook=_sem_repetidos, parse_constant=_constante_proibida)
+        _sem_substitutos(obj)  # recursao Python: profundidade excessiva estoura aqui (B, MALFORMED)
     except (ValueError, RecursionError) as erro:
         raise _Falha("MALFORMED", type(erro).__name__) from erro
     _exige(isinstance(obj, dict), "MALFORMED")
-    _sem_substitutos(obj)
     return obj
 
 
@@ -753,7 +753,8 @@ def ler_configuracoes(config_dir: str) -> Any:
             bruto = arq.read(LIMITE_CONFIG + 1)
         if len(bruto) > LIMITE_CONFIG:
             return None
-        return json.loads(bruto.decode("utf-8"))
+        # C: chave repetida em qualquer profundidade torna o arquivo ilegivel (6.1, contexto settings = null)
+        return json.loads(bruto.decode("utf-8"), object_pairs_hook=_sem_repetidos)
     except (OSError, ValueError):
         return None
 

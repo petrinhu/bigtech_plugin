@@ -33,6 +33,7 @@ jobs:
   mudanca:
     name: mudanca so de docs?
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -100,6 +101,7 @@ jobs:
     needs: mudanca
     if: needs.mudanca.outputs.testes == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       # fail-fast: false: uma falha em um SO nao cancela o resto da matriz; o Windows sempre roda.
       fail-fast: false

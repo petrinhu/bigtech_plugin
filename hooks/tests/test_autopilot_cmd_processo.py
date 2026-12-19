@@ -25,6 +25,9 @@ from autopilot_cmd_helpers import (
     payload_prompt,
 )
 
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "pty de controle e /bin/sh: so POSIX (contrato da secao 16)"))
+
 HOOKS_JSON = PLUGIN_ROOT / "hooks" / "hooks.json"
 
 
