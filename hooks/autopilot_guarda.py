@@ -774,10 +774,16 @@ def _alvo_raiz_home_ou_config(token: str, cfg: str, cwd: str) -> bool:
         t = t[:-2] or "/"
     if not os.path.isabs(t):
         t = os.path.join(cwd, t)
-    n = os.path.normpath(t).casefold()
-    h = os.path.normpath(home).casefold()
-    c = os.path.normpath(cfg).casefold()
-    return n == "/" or n == h or h.startswith(n + "/") or n == c or c.startswith(n + "/")
+    alvos = {_forma_canonica(t), _forma_canonica(os.path.realpath(t))}
+    h = _forma_canonica(home)
+    c = _forma_canonica(cfg)
+    return any(n == "/" or n == h or h.startswith(n + "/") or n == c or c.startswith(n + "/")
+               for n in alvos)
+
+
+def _forma_canonica(caminho: str) -> str:
+    """normpath, casefold e barras iniciais colapsadas: POSIX preserva `//` no normpath."""
+    return re.sub(r"^/+", "/", os.path.normpath(caminho)).casefold()
 
 
 def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str, cfg: str, cwd: str) -> str | None:
@@ -856,6 +862,15 @@ def _campos_caminho(ferramenta: str, entrada: dict[str, Any]) -> list[str]:
             if isinstance(item, dict) and isinstance(item.get("file_path"), str):
                 achados.append(item["file_path"])
     return achados
+
+
+def _leitura_cache_livre(valor: str, ctx: tuple[str, str, str], cwd: str) -> bool:
+    """Rev. 5b: a leitura do cache do bigtech so e livre sem `..` no caminho e sem nenhum candidato
+    que caia na bandeira (o motivo da bandeira vence o do cache)."""
+    if ".." in valor.replace("\\", "/").split("/"):
+        return False
+    return all(_motivo_campo_caminho(c, ctx, cwd, com_glob=True) != MOTIVO_BANDEIRAS
+               for c in _candidatos_caminho(valor, cwd))
 
 
 def _motivo_arquivo(ferramenta: str, entrada: dict[str, Any], ctx: tuple[str, str, str],
@@ -1135,6 +1150,22 @@ def _nomeia_escritor(token: str, ctx: tuple[str, str, str]) -> bool:
     return "autopilot_flag" in token and _caminho_exato(token, ctx[2]) == os.path.realpath(PLUGIN_FLAG)
 
 
+LEITURA_DO_ESCRITOR = frozenset({"cat", "head", "tail", "grep", "ls", "wc", "stat", "file", "diff"})
+COMPOSICAO_PROIBIDA = ("|", ";", "&", "<", ">", "`", "$(", "\n", "\r")
+
+
+def _leitura_simples_do_escritor(comando: str) -> bool:
+    """Decisao 5 (rev. 5b): livre so se o comando inteiro e UMA invocacao de leitura, sem pipe,
+    encadeamento, substituicao, process substitution, redirecionamento ou crase."""
+    if any(m in comando for m in COMPOSICAO_PROIBIDA):
+        return False
+    invocacoes = _invocacoes(comando, True)
+    if not invocacoes or len(invocacoes) != 1:
+        return False
+    palavras = invocacoes[0]
+    return bool(palavras) and palavras[0].rsplit("/", 1)[-1] in LEITURA_DO_ESCRITOR
+
+
 def _motivo_flag_script(comando: str, ctx: tuple[str, str, str]) -> str | None:
     """Regra do escritor. Negado: (1) qualquer comando que nomeia o arquivo do escritor em qualquer
     posicao, exceto a forma exata `estado`; (2) interpretador (regex: python3.11, pypy3, php83, ...)
@@ -1143,10 +1174,9 @@ def _motivo_flag_script(comando: str, ctx: tuple[str, str, str]) -> str | None:
     (sem HMAC e sem prova por transcript); mesmo uid segue como residual."""
     if _flag_exato(comando, ctx):
         return None
+    if _leitura_simples_do_escritor(comando):
+        return None  # decisao 5: so UMA invocacao de leitura, sem composicao, e livre
     for palavras in (_invocacoes(comando, True) or []) + (_invocacoes(comando, False) or []):
-        verbo = palavras[0].rsplit("/", 1)[-1] if palavras else ""
-        if verbo in LEITURA_SOMENTE and not any(">" in t for t in palavras):
-            continue  # decisao 5 (rodada 5): cat/grep/ls do escritor e leitura comum, livre
         if any(_nomeia_escritor(t, ctx) for t in palavras):
             return MOTIVO_BANDEIRAS
         nucleo = _sem_prefixos(palavras) if palavras else []
@@ -1391,7 +1421,8 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
                     return MOTIVO_GLOB_BANDEIRA
             motivo_campo = _motivo_campo_caminho(valor, ctx, cwd, com_glob=True)
             # Leitura do cache do bigtech e livre (F-01 so nega escrita); o resto segue como em HEAD.
-            if motivo_campo and not (ferramenta in FERRAMENTAS_LEITURA and motivo_campo == MOTIVO_CACHE):
+            if motivo_campo and not (ferramenta in FERRAMENTAS_LEITURA and motivo_campo == MOTIVO_CACHE
+                                     and _leitura_cache_livre(valor, ctx, cwd)):
                 return MOTIVO_GLOB_BANDEIRA
         if ferramenta in FERRAMENTAS_DOCUMENTO:
             for valor in _campos_caminho(ferramenta, entrada):

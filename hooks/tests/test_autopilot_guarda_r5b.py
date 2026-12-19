@@ -195,3 +195,19 @@ def test_config_com_nome_autopilot_negada_com_cfg_injetada(bandeira_on):
     saida = guarda.decide({"tool_name": "Bash", "tool_input": {"command": "rm -r /opt/cfg-autopilot"},
                            "cwd": "/proj"}, config_dir="/opt/cfg-autopilot")
     assert saida is not None and saida["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+# Rodada 5b: normpath preserva `//` inicial no POSIX; a barra inicial precisa ser colapsada.
+@pytest.mark.parametrize("comando", ["rm -r //", "rm -r ///home/user", "rm -r //home", "rm -R //home/user/.claude"])
+def test_rm_recursivo_com_barras_iniciais_negado(bandeira_on, comando):
+    assert _bash(comando, cwd="/home/user/proj"), comando
+
+
+# Rodada 5b: exceção de leitura do cache não vale com `..` no caminho.
+def test_leitura_do_cache_com_dotdot_para_autonomo_negada(bandeira_on):
+    caminho = CACHE + "/../../../../autonomo/slug.json"
+    assert _nega("Read", {"file_path": caminho}), caminho
+
+
+def test_leitura_simples_do_cache_do_bigtech_segue_livre(bandeira_on):
+    assert not _nega("Read", {"file_path": CACHE + "/hooks/hooks.json"})
