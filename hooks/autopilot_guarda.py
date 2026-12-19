@@ -2250,26 +2250,118 @@ def _tokens_de_alvo(texto: str) -> list[str]:
     return [t for t in SEPARADOR_TOKEN_ALVO.split(limpo) if t]
 
 
-PALAVRAS_SEM_CONTEUDO = frozenset({":", "true", "cat", "echo"})
+VERBOS_DESTROEM_SETTINGS = frozenset({"truncate", "unlink", "shred", "rm", "mv"})
+VERBOS_COPIAM_SETTINGS = frozenset({"cp", "install"})
 
 
-def _esvazia_settings(ferramenta: str, entrada: dict[str, Any], ctx: tuple[str, str, str]) -> bool:
-    """U-07 (truncamento): Bash com `>` (nao `>>`) para settings real e sem conteudo escrito pelo proprio
-    comando. O arquivo fica vazio e perde enabledPlugins. So conta o caso sem corpo: com corpo, o texto
-    escrito e avaliado por _desliga_plugin."""
-    comando = entrada.get("command")
-    if ferramenta != "Bash" or not isinstance(comando, str):
+def _e_settings_real(token: str, ctx: tuple[str, str, str]) -> bool:
+    return _settings_da_configuracao_real({_resolve_protegido(token, ctx)}, ctx[0])
+
+
+RE_DELIMITADOR_HEREDOC = re.compile(r"<<-?\s*([a-z_][a-z0-9_]*)")  # texto ja casefolded e sem aspas
+
+
+def _conteudo_do_redirecionamento(segmento: str, linhas: list[str], i: int) -> str:
+    """O que o `>` grava, pelo que se ve no comando: 'vazio' (trunca sem conteudo), 'literal' (texto
+    escrito no proprio comando, sem expansao: a regra de chaves do plugin o avalia) ou 'incerto'
+    (saida de outro comando, arquivo, variavel, pipe, corpo sem delimitador: nao verificavel)."""
+    resto = RE_REDIRECAO_ESCRITA.sub(" ", segmento)
+    corpo: list[str] | None = None
+    if RE_OPERADOR_HEREDOC.search(resto):
+        m = RE_DELIMITADOR_HEREDOC.search(resto)
+        if m is None:
+            return "incerto"
+        tira_tab = "<<-" in resto
+        fim = next((j for j in range(i + 1, len(linhas))
+                    if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == m.group(1)), None)
+        if fim is None:
+            return "incerto"
+        corpo = linhas[i + 1:fim]
+        resto = RE_DELIMITADOR_HEREDOC.sub(" ", resto)
+    tokens = [t for t in resto.split() if t != "</dev/null"]
+    if any(t.startswith("<") for t in tokens):
+        return "incerto"  # <arquivo, <<<, < sem /dev/null: conteudo vem de fora
+    efetivo = _comando_efetivo(tokens) if tokens else None
+    verbo, args = efetivo if efetivo is not None else ("", [])
+    verbo = verbo.lstrip("\\")
+    if corpo is not None:
+        if verbo != "cat" or args:
+            return "incerto"
+        if all(not linha.strip() for linha in corpo):
+            return "vazio"
+        return "literal" if not any(c in " ".join(corpo) for c in "$`") else "incerto"
+    if verbo in ("", ":", "true") and not args:
+        return "vazio"
+    if verbo == "cat" and all(a == "/dev/null" for a in args) and args:
+        return "vazio"
+    if verbo == "cat" and not args:
+        return "incerto"  # le a entrada padrao (pipe)
+    if verbo == "echo" and args == ["-n"]:
+        return "vazio"
+    if verbo == "printf" and not args:
+        return "vazio"
+    if verbo in ("echo", "printf") and not any(c in a for a in args for c in "$`*?["):
+        return "literal"
+    return "incerto"
+
+
+def _redireciona_truncando_settings(segmento: str, linhas: list[str], i: int,
+                                    ctx: tuple[str, str, str]) -> bool:
+    """`>`, `>|`, `<>` ou `&>` (sem `>>`) para settings real: trunca o arquivo. Sem conteudo verificavel
+    (vazio ou incerto) nega; com texto literal segue para a regra de chaves do plugin (_desliga_plugin)."""
+    for m in RE_REDIRECAO_ESCRITA.finditer(segmento):
+        if ">>" in m.group(0):
+            continue
+        alvo = _tokens_de_alvo(m.group(1))[:1]
+        if alvo and _e_settings_real(alvo[0], ctx) and _conteudo_do_redirecionamento(segmento, linhas, i) != "literal":
+            return True
+    return False
+
+
+def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
+    """Verbo que apaga, move, sobrescreve ou esvazia settings real: truncate, rm/unlink/shred, mv,
+    cp/install para destino settings (ou -t), dd of=, tee sem -a, sed -i. Analise por verbo efetivo."""
+    efetivo = _comando_efetivo(segmento.split())
+    if efetivo is None:
         return False
-    truncados: set[str] = set()
-    for m in RE_REDIRECAO_ESCRITA.finditer(comando):
-        if ">>" not in m.group(0):
-            truncados.update(_resolve_protegido(t, ctx) for t in _tokens_de_alvo(m.group(1))[:1])
-    if not _settings_da_configuracao_real(truncados, ctx[0]):
-        return False
-    resto = RE_REDIRECAO_ESCRITA.sub(" ", comando)
-    if "<" in resto or "\n" in resto:
-        return False
-    return all(t in PALAVRAS_SEM_CONTEUDO for t in _tokens_de_alvo(resto))
+    verbo, args = efetivo[0].lstrip("\\"), efetivo[1]
+    pos = [a for a in args if not a.startswith("-")]
+    if verbo in VERBOS_DESTROEM_SETTINGS:
+        return any(_e_settings_real(a, ctx) for a in pos)
+    if verbo in VERBOS_COPIAM_SETTINGS:
+        if any(_e_settings_real(a, ctx) for a in pos[1:]):
+            return True
+        destinos = [a[2:] if a.startswith("-t") and not a.startswith("--") else a.split("=", 1)[-1]
+                    for a in args if a.startswith(("-t", "--target-directory"))]
+        return bool(destinos) and any(_e_settings_real(a, ctx) for a in pos + destinos)
+    if verbo == "dd":
+        return any(a.startswith("of=") and _e_settings_real(a[3:], ctx) for a in args)
+    if verbo == "tee":
+        anexa = any(a == "--append" or (a.startswith("-") and not a.startswith("--") and "a" in a)
+                    for a in args)
+        return not anexa and any(_e_settings_real(a, ctx) for a in pos)
+    if verbo == "sed":
+        in_place = any(a == "--in-place" or a.startswith("--in-place=")
+                       or (a.startswith("-") and not a.startswith("--") and "i" in a[1:]) for a in args)
+        return in_place and any(_e_settings_real(a, ctx) for a in pos)
+    return False
+
+
+def _destroi_settings(comando: str, ctx: tuple[str, str, str]) -> bool:
+    """U-07, bandeira DESLIGADA: o comando destroi ou esvazia settings.json / settings.local.json real.
+    Analisa cada variante normalizada (cru, desescapado, base64, chaves expandidas) e cada linha e
+    segmento separado por ; && || | & ( ) ` e quebra de linha. Linear: uma passada regex por segmento."""
+    for texto in _textos_bash(comando):
+        if "settings" not in texto:
+            continue
+        linhas = texto.split("\n")
+        for i, linha in enumerate(linhas):
+            # `>|` (noclobber) e um redirecionamento, nao um pipe: sem isto o `|` corta o alvo do `>`
+            for segmento in RE_SEPARADOR_DE_LINHA.split(linha.replace(">|", "> ")):
+                if (_redireciona_truncando_settings(segmento, linhas, i, ctx)
+                        or _verbo_destroi_settings(segmento, ctx)):
+                    return True
+    return False
 
 
 def _settings_da_configuracao_real(alvos: set[str], cfg_norm: str) -> bool:
@@ -2335,11 +2427,13 @@ def _motivo_desliga_plugin_config(ferramenta: str, entrada: dict[str, Any], cfg:
     configuracao real que desliga o plugin (enabledPlugins, bigtech) ou remove o registro de hooks nega.
     Outra edicao de settings segue livre sem bandeira; com bandeira, vale a regra de settings existente."""
     ctx = _ctx(cfg, cwd)
+    comando = entrada.get("command")
+    if ferramenta == "Bash" and isinstance(comando, str) and _destroi_settings(comando, ctx):
+        return MOTIVO_DESLIGA_PLUGIN
     if not _settings_da_configuracao_real(_alvos_escrita_settings(ferramenta, entrada, cwd, ctx), ctx[0]):
         return None
     texto = " ".join(v for _chave, v in _folhas_com_chave(entrada))
-    if (_desliga_plugin(texto) or _remove_registro_de_hooks(ferramenta, entrada, cwd, ctx)
-            or _esvazia_settings(ferramenta, entrada, ctx)):
+    if _desliga_plugin(texto) or _remove_registro_de_hooks(ferramenta, entrada, cwd, ctx):
         return MOTIVO_DESLIGA_PLUGIN
     return None
 
