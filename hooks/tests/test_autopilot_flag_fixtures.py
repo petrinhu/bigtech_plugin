@@ -49,11 +49,11 @@ def test_cabecalho_do_contrato_declara_revisao_numerica_e_formato_2():
     assert len(SHA) == 64
 
 
-def test_cabecalho_fixado_na_revisao_7_com_145_casos_e_o_hash_da_pasta():
-    # Repin deliberado da revisao 7 (18/12/2026): so texto desde a 6, mesma contagem e mesmo hash.
-    assert CABECALHO["CONTRACT-REVISION"] == "7"
-    assert CONTAGEM == 145
-    assert SHA == "e945948cc2c1e280e72a1ac7fffcd086fc5663eeb636cdbfc28c1edc960d1d21"
+def test_cabecalho_fixado_na_revisao_8_com_150_casos_e_o_hash_da_pasta():
+    # Repin deliberado da revisao 8 (18/12/2026): 5 casos alterados, 5 novos, 30 arquivos com a chave git_common_dir.
+    assert CABECALHO["CONTRACT-REVISION"] == "8"
+    assert CONTAGEM == 150
+    assert SHA == "fd32e6511ea1de1d277e3314b773b3104f08989750634986401a1a0e1d4365f2"
 
 
 def test_contagem_do_cabecalho_bate_com_os_casos_no_disco():

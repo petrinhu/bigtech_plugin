@@ -1,6 +1,6 @@
 {
   "case": "v2-gitlater-same",
-  "note": "git init in the flagged folder itself: the main root equals project_root, so the flag applies with its git scopes without a new order.",
+  "note": "git init in the flagged folder after the flag was written outside git: the flag has no git_common_dir, so the repository does not grant its git scopes until /autopilot --on is typed again in the root (2.2, 5.6, revision 8). It keeps clean only.",
   "context": {
     "platform": "linux",
     "now": 1797000000,
@@ -45,9 +45,6 @@
     "nivel": "on",
     "dormindo": false,
     "escopos": [
-      "push",
-      "merge",
-      "tag",
       "clean"
     ],
     "irreversivel": []
@@ -58,7 +55,7 @@
         "op": "push",
         "target": "default"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {

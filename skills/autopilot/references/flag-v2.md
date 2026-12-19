@@ -2,14 +2,14 @@
 
 ```text
 CONTRACT-ID: bigtech-autopilot-flag
-CONTRACT-REVISION: 7
+CONTRACT-REVISION: 8
 FLAG-VERSION: 2
 FIXTURES-DIR: skills/autopilot/tests/fixtures/flags
-FIXTURES-COUNT: 145
-FIXTURES-SHA256: e945948cc2c1e280e72a1ac7fffcd086fc5663eeb636cdbfc28c1edc960d1d21
+FIXTURES-COUNT: 150
+FIXTURES-SHA256: fd32e6511ea1de1d277e3314b773b3104f08989750634986401a1a0e1d4365f2
 ```
 
-- **Status:** proposed, revision 7, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 7 is text only, with the same fixtures: the decision-log search rule and its ambiguity refusal (2.4), `HOME` canonical for the writer before W3 (2.1), more sources for the default branch (5.4), ordinary listings untouched by a flag (5.3), and the banner's visibility marked unproven (11.1); the changelog is in section 15. Revision 6 records the leader's answers to the open points of revision 5: an order outside git reaches the flag that governs the folder (W3), a farther valid flag wins over a nearer invalid one (6.4), a repository rooted at `HOME` or at the config directory keeps its flag, and `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` join the forbidden directories outside git (2.2); it adds 8 fixtures. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
+- **Status:** proposed, revision 8, item AP-3a. Pending the leader's review; AP-2, AP-3b and AP-4 depend on it. The rules carry the leader's decisions of 18/12/2026. Revision 8 applies the leader's eight decisions of 18/12/2026 (the git record of the flag, the date-free decision-log names, the Q classes under yolo, the recursive removals in `dangerous`, the cache of the plugin, the guard's timeout, `--off` in the wrong root, and `--amend` and `branch -D`), the independent review of revision 7 and the audit AP-8. It adds the optional key `git_common_dir` (4.) and the readers' rule for a non-canonical config directory (6.4). It changes 32 cases (27 only in their bytes, 5 in their verdict or grants) and adds 5 (section 15, points 16 to 20). Revision 7 is text only, with the same fixtures: the decision-log search rule and its ambiguity refusal (2.4), `HOME` canonical for the writer before W3 (2.1), more sources for the default branch (5.4), ordinary listings untouched by a flag (5.3), and the banner's visibility marked unproven (11.1); the changelog is in section 15. Revision 6 records the leader's answers to the open points of revision 5: an order outside git reaches the flag that governs the folder (W3), a farther valid flag wins over a nearer invalid one (6.4), a repository rooted at `HOME` or at the config directory keeps its flag, and `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` join the forbidden directories outside git (2.2); it adds 8 fixtures. Revision 5 carries the leader's order that the autopilot runs in any project, with or without git: outside git the root is a directory, found by ancestor lookup (2.2, H3 and H4, 6.4), the git scopes and classes are not granted there (5.6), and three cases cover a repository created later (2.2); it adds 20 fixtures and the git state to every verdict context. Revision 4 is text only and records the leader's answers to the open points of revision 3: the free MCP list of `spend` (5.3), `su`, `doas`, `pkexec` and `run0` as `dangerous` (5.3), `gh repo delete` kept as `data-delete` (5.7), and yolo released with the interactive-session check as unproven defence in depth, an accepted residual risk (11.2). The fixtures are those of revision 3. Revision 3 applies the independent review of revision 2 (findings RC-01 to RC-40): the strict order grammar and the full proof of origin (11.2), the git and forge operation table (5.7), the never classes (5.3), the default branch (5.4), conformance forms for every irreversible class (5.5), hard links (3.2), the platform in the validation context (A0) and 36 new fixtures. Revision 2 settled the points the writer's implementation raised: an invalid file already at the flag path (3.6), the platforms (section 16), the scopes kept by `--sleep` (5.1), control characters in paths (4.1), the decision log (2.4), the machine-wide queue (2.4), the banner (11.1), the proof of origin with its `origem` record after AP-0's measurement (11.2), and the file name that must equal the slug (E22).
 - **Keywords:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY as in RFC 2119.
 - **Header:** the conformance test parses the six `KEY: value` lines above (section 13). Each one sits alone on its line.
 
@@ -18,6 +18,8 @@ FIXTURES-SHA256: e945948cc2c1e280e72a1ac7fffcd086fc5663eeb636cdbfc28c1edc960d1d2
 The autopilot flag is the leader's authorization record for one project root: a git repository, or a directory outside git (2.2). While one valid flag is selected for the session's root (6.4), the gates may let the session act without a prompt. They stay inside the grant the flag records (section 5) and never go beyond it.
 
 **This contract does not authenticate the writer.** A file with the right shape, owner, mode and name grants what it says, whoever wrote it: `escritor` and `origem` are text that anyone with the leader's uid can write. The protection is preventing the write (the plugin's guards, AP-6, and the leader-side guard P12b, AP-2), and this contract does not replace it. It fixes how the file is written and read so that both sides agree.
+
+The guards deny every write under the bigtech plugin's cache, `plugins/cache/*/bigtech/`, with the flag off or on, and reads stay free (leader decision of 18/12/2026, revision 8). A write there could change the hooks that protect the flag, so no flag state lets it through. The plugin's guard fails open when it times out or fails to start, as Claude Code's `PreToolUse` hooks do by default; its worst-case time is measured and the fail-open is written down in `SECURITY.md`, with no `onFailure: block` unless that measurement exceeds the timeout (leader decision of 18/12/2026, revision 8; the measurement is pending).
 
 The flag file is the only coupling between two codebases that never import each other:
 - the **writer**, in the bigtech plugin;
@@ -54,7 +56,7 @@ Each side implements this document on its own. The fixtures, pinned by hash, pro
 
 ### 2.1 Flag directory
 
-The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. `CLAUDE_CONFIG_DIR` counts when it is set and non-empty. The resulting directory MUST be a canonical path (4.1), and so MUST `HOME`, which the writer always uses (2.2, 2.4), even when `CLAUDE_CONFIG_DIR` is set. Otherwise the writer refuses the order with `ENTRADA_INVALIDA` at step 6 of its check order (11.2), before the root rules of W3 run, and a reader whose directory path is not canonical scans nothing, with the selection outcome `DIR_UNSAFE` (6.4). A reader whose directory is canonical but whose `HOME` is not finds no root outside git (H3, `PROJECT_UNRESOLVED`); inside git `HOME` plays no part in its verdict. The directory's rules are in section 3.1.
+The flags live in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/autonomo/`. `CLAUDE_CONFIG_DIR` counts when it is set and non-empty. Its value is first checked as written, with the rules of 4.1, before any resolution (6.1): a relative value, a trailing slash or a `.` or `..` component is refused by the writer with `ENTRADA_INVALIDA`, and both readers answer `DIR_UNSAFE` (6.4, step 0). Only then is it resolved by realpath. The resulting directory MUST be a canonical path (4.1), and so MUST `HOME`, which the writer always uses (2.2, 2.4), even when `CLAUDE_CONFIG_DIR` is set. Otherwise the writer refuses the order with `ENTRADA_INVALIDA` at step 6 of its check order (11.2), before the root rules of W3 run, and a reader whose directory path is not canonical scans nothing, with the selection outcome `DIR_UNSAFE` (6.4). A reader whose directory is canonical but whose `HOME` is not finds no root outside git (H3, `PROJECT_UNRESOLVED`); inside git `HOME` plays no part in its verdict. The directory's rules are in section 3.1.
 
 ### 2.2 Project root, git state and slug
 
@@ -75,7 +77,7 @@ The `.git` check never picks a root. It can only turn `none` into `unknown`, so 
 1. If the last component of `C` is `.git`, the main root is `C` without that component. Otherwise there is no main root. Bare repositories, submodules and separate git dirs are not supported.
 2. If `C` is not a canonical path (4.1), for example because it holds a control character, there is no main root either.
 
-**Non-git root (state `none`).** Outside git the session's cwd, in canonical (realpath) form, is the starting point; when it is not a canonical path (4.1), there is no root.
+**Non-git root (state `none`).** Outside git the session's cwd, resolved by realpath as 6.1 says, is the starting point; when it is not a canonical path (4.1), there is no root.
 - An **allowed non-git root** is a canonical path `P` that is none of these: `/`; `HOME` or an ancestor of `HOME`; the config directory `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` or a path inside it; a forbidden directory or a path inside it, unless `P` is inside `HOME`. The forbidden directories are the system directories `/etc`, `/usr`, `/var`, `/boot`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, `/proc`, `/sys`, `/dev` and `/run`, and the shared and mount directories `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` (leader decision of 18/12/2026). Each is taken in its canonical form, so on macOS `/etc`, `/var` and `/tmp` mean `/private/etc`, `/private/var` and `/private/tmp`. `HOME` and the config directory are the canonical paths of 2.1. The `HOME` exception keeps usable a home that lives under one of them, such as `/var` on image-based systems or a disk mounted under `/mnt`, `/media` or `/srv`.
 - "Inside" and "ancestor" compare whole components: `/work/notes-evil` is not inside `/work/notes`.
 - The **covering roots** of the cwd are the cwd and each of its ancestors, nearest first, that are allowed non-git roots. Because `HOME`, its ancestors and `/` are never allowed, the lookup stops before `HOME` and before `/`.
@@ -90,8 +92,8 @@ Consequences, all pinned by fixtures:
 - A git repository nested inside a flagged non-git tree is its own root, and the outer flag does not cover it (`v2-nogit-nested-git`).
 - An unknown git state never falls back to the ancestor lookup (`v2-no-repo-cwd`).
 
-**A repository created later** (the leader accepted this behaviour on 18/12/2026). A non-git flag keeps the scopes it was written with; the git scopes only take effect where a repository exists (5.6).
-1. **`git init` in the flagged folder itself.** The main root equals `project_root`, so the slug and the file are the same: the flag applies, now with its git scopes, without a new order (`v2-gitlater-same`).
+**A repository created later** (leader decision of 18/12/2026, revision 8). A flag written outside git has no `git_common_dir` (4.), and it keeps only the scopes and classes that need no repository (5.6), even after a repository appears at its root. Only `/autopilot --on` typed again in the root records the repository and gives the git grants back. The writer records the git state at creation and at `--on`; no other transition writes it (8).
+1. **`git init` in the flagged folder itself.** The main root equals `project_root`, so the slug and the file are the same: the flag applies, with `clean` only, until `/autopilot --on` is typed again (`v2-gitlater-same`, `v2-gitlater-yolo`).
 2. **`git init` in a deeper folder.** Inside the new repository the root is its main root, with another slug, so the old flag is inert there until the leader types `/autopilot --on` inside it (`v2-nogit-nested-git`). Outside the new repository the old flag still covers the tree (`v2-gitlater-deeper-outside`).
 3. **`git init` in a folder above.** The flagged root becomes a subdirectory of a repository whose main root differs, so the flag is inert everywhere (`v2-gitlater-above`) until `/autopilot --on` is typed again. The inert file stays until the terminal fallback removes it (3.5).
 
@@ -103,9 +105,9 @@ The flag file is `<slug>.json`, with the slug built from `project_root` like thi
 4. Append `-` and the first 8 lowercase hex digits of the SHA-256 of the UTF-8 bytes of `project_root`.
 5. If the result starts with `oneshot-clean-`, prefix it with `p-`.
 
-For example, `/work/proj` gives `proj-277ae841` (fixture `v2-slug-accented` pins an accented name). The slug is built the same way for a non-git root. Because it is deterministic, a project root always maps to the same file.
+For example, `/work/proj` gives `proj-277ae841` (fixture `v2-slug-accented` pins an accented name). The slug is built the same way for a non-git root. Because it is deterministic, a project root always maps to the same file. On macOS, `realpath` does not normalize letter case: two spellings of one folder, such as `/Users/x/Proj` and `/users/x/proj`, give two roots and two slugs. This is a known limitation of the platform (revision 8).
 
-**Accepted risk: slug collision.** The hash part has 32 bits, so two repositories can share a slug. The effect is a refusal, never a grant: the second root's writer meets an invalid entry (3.6, `EXISTENTE_INVALIDO`), and a reader of the first root rejects the second one's flag (`PROJECT_MISMATCH` or `SLUG_MISMATCH`).
+**Accepted risk: slug collision.** The hash part has 32 bits, so two repositories can share a slug. The effect is a refusal, never a grant: the second root's writer meets an invalid entry (3.6, `EXISTENTE_INVALIDO`), and a reader of the first root rejects the second one's flag (`PROJECT_MISMATCH` or `SLUG_MISMATCH`). The refusal also holds for `--on`, `--wake`, `--sleep` and `--yolo`. `--off` in the wrong root is refused with `EXISTENTE_INVALIDO` and deletes nothing, so the other root's flag survives (3.6; leader decision of 18/12/2026, revision 8).
 
 A reader MAY find its candidates by scanning the directory or by opening `<slug>.json` for each root it would accept; 6.4 fixes the outcome, which is the same either way, and a scan also feeds the log of R11. Either way, every reader that lists or opens a flag MUST require its file name to equal `<slug>.json`, with the slug computed from the file's own `project_root` (step E22, `SLUG_MISMATCH`). So a valid flag copied under another name grants nothing. A plugin-side consumer that needs the current repository's file SHOULD ask the plugin's own helper instead of rebuilding the slug. In particular, the `eficacia` rule that uses the cwd basename as the slug does not hold for version 2 (AP-4).
 
@@ -124,16 +126,16 @@ A directory entry is a flag candidate only when its name ends in `.json` and sta
 - A lapsed sleep window leaves the queue untouched.
 
 **Decision log.** `decisoes` is the project's single decision log (leader decision of 18/12/2026): the project's own decision log when it has one, whatever its exact name, and otherwise `<project_root>/docs/decisoes_autopilot.md`, created only when missing. The writer resolves it under the lock, taking the first rule that applies:
-1. When it rewrites a valid flag, it keeps that flag's `decisoes`, so the log does not move while the flag lives.
-2. Otherwise it collects the **candidates**: the entries of the two folders `<project_root>` and `<project_root>/docs`, never deeper, whose name is a decision log. A name is a decision log when its lower-case form (Unicode lower case, no normalization) matches `decis(oes|ões|ions?)([_-][a-z0-9_-]*)?\.md` as a whole. So `decisoes.md`, `DECISOES.md`, `DECISOES_AUTONOMAS.md`, `docs/decisoes_autopilot.md` and `decisions.md` are candidates; `registro_decisoes.md`, `adr/0001.md` and `decisoes.txt` are not.
+1. When it rewrites a valid flag, it keeps that flag's `decisoes`, so the log does not move while the flag lives. This holds only while that path is still a regular `.md` file inside `project_root` (3, realpath). Otherwise rule 2 applies again (revision 8).
+2. Otherwise it collects the **candidates**: the entries of the two folders `<project_root>` and `<project_root>/docs`, never deeper, whose name is a decision log. A name is a decision log when its lower-case form (Unicode lower case, no normalization) matches `decis(oes|ões|ions?)([_-][a-z0-9_-]*)?\.md` as a whole, and holds no run of four or more digits. A date or year suffix is not part of a log name (leader decision of 18/12/2026, revision 8). So `decisoes.md`, `DECISOES.md`, `DECISOES_AUTONOMAS.md`, `docs/decisoes_autopilot.md` and `decisions.md` are candidates; `registro_decisoes.md`, `adr/0001.md`, `decisoes.txt`, `decisoes_2025.md` and `docs/decisoes_2026.md` are not.
 3. **What counts as its own log.** A candidate counts only when its realpath is a regular file inside `project_root` (component-wise, 2.2) and ends in `.md`. An internal symbolic link counts: a link, or a `docs` folder that is a link, whose realpath is a regular `.md` file inside the root is the project's own log. For example, `docs/decisoes.md` linked to `../real/log.md` gives the log `<project_root>/real/log.md`; the name rule applies to the entry in the two folders, not to the target. Anything that resolves outside the root, a directory, a FIFO or a dangling link is skipped. Candidates are counted by realpath, so a link and its own target are one candidate, not two. The writer records the realpath, so `decisoes` never names a link.
-4. Exactly one candidate counts: it is the log.
-5. None counts: the log is `<project_root>/docs/decisoes_autopilot.md`.
-6. **Two or more count:** the writer refuses the order with `DECISOES_AMBIGUO`, writes nothing and lists the paths. The leader keeps one, by merging or renaming the others, and types the order again. The autopilot's own fallback, once created, is a candidate like any other, so a project that later adds its own log meets this refusal at the next activation, never while a flag lives (rule 1).
+4. **Priority of `docs/` (revision 8).** When `<project_root>/docs` holds at least one candidate, only the candidates of `docs/` are counted. When it holds none, only the candidates of `<project_root>` are counted. Rules 5 and 6 then apply to the folder that was chosen.
+5. Exactly one candidate counts in the chosen folder: it is the log. None counts: the log is `<project_root>/docs/decisoes_autopilot.md`.
+6. **Two or more count in the chosen folder:** the writer refuses the order with `DECISOES_AMBIGUO`, writes nothing and lists the paths. The leader keeps one, by merging or renaming the others, and types the order again. The autopilot's own fallback, once created, is a candidate of `docs/` like any other, so it wins over a log of the project root, and a project that later adds a second log inside `docs/` meets this refusal at the next activation, never while a flag lives (rule 1).
 
-Another name needs a rename or a contract revision. Rule 6 is fail-closed on purpose: choosing between two logs by a precedence the leader did not set could write the autopilot's decisions into the wrong file.
+Another name needs a rename or a contract revision. Rule 6 is fail-closed on purpose: choosing between two logs of the same folder by a precedence the leader did not set could write the autopilot's decisions into the wrong file.
 
-**Implementer note (DEC-02).** `decisoes_do_projeto` in `hooks/autopilot_flag.py` (revision 6 code) looks only at `docs/decisoes.md` and `decisoes.md`, rejects every link, and uses `lstat` on the full path, which follows a `docs` folder that is a link to outside the root. The contract is right, and the code MUST change to rules 2 to 6: scan the two folders with the name pattern, check the realpath inside the root, return the realpath, and raise the refusal `DECISOES_AMBIGUO` for two or more candidates. Readers do not change: E21 checks the shape only.
+**Implementer note (DEC-02, history).** Revision 6 found that `decisoes_do_projeto` in `hooks/autopilot_flag.py` looked only at two names and followed a `docs` link out of the root. Revision 7 fixed that: its code implements rules 2 to 6 of this section. Revision 8 changes two things in the same function, the name pattern (no date suffix, rule 2) and the priority of `docs/` (rule 4), so the code MUST change again for those two points. Readers do not change: E21 checks the shape only.
 
 The writer neither creates nor opens the log. The session's first appended entry creates it (protocol, section 6). Whoever appends SHOULD open it with `O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW`, so that a missing file is created, an existing one is never truncated and a symbolic link is not followed. This is a recommendation, not a protection: an agent with the leader's uid can append any way it likes, and the real protection is the guard on writes (AP-6, P12b). Because `project_root` is the main root, a session in a linked worktree records in the main worktree's log.
 
@@ -181,11 +183,11 @@ A flag file MUST meet all of these:
 
 ### 3.5 Turning off
 
-`--off` unlinks `<dir>/<slug>.json` under the same lock, whatever it holds (3.6). Like every other order, it needs the human-origin proof (W2).
+`--off` unlinks `<dir>/<slug>.json` under the same lock, whatever it holds, except the one case of 3.6 that it refuses: another root's flag at the same slug. Like every other order, it needs the human-origin proof (W2).
 
 **Terminal fallback.** The leader can turn flags off from a terminal, and this is the only path when the proof is unavailable:
 - `python3 $HOME/.claude/hooks/autonomo_mode.py off --tudo` deletes every flag and every one-shot cleanup token in the directory, of any version.
-- `off --projeto <project root>` deletes only that root's flags, for example a flag left inert by a repository created later (2.2). Plain `off` compares the cwd literally, so from a subdirectory or a linked worktree it finds nothing.
+- `off --projeto <project root>` deletes only that root's flags, for example a flag left inert by a repository created later (2.2). Plain `off` compares the cwd literally, so from a subdirectory or a linked worktree it finds nothing: in a subfolder or a linked worktree, the leader uses `--projeto <project root>` (revision 8).
 - The tool MUST resolve the directory with the rule of 2.1 (`CLAUDE_CONFIG_DIR` when set and non-empty, else `$HOME/.claude`), print the directory it used before acting, and exit non-zero when it removed nothing (AP-2). Until AP-2 ships that, the tool looks only in `$HOME/.claude/autonomo/` and misses a flag kept elsewhere through `CLAUDE_CONFIG_DIR`; the leader then deletes the file by hand.
 
 Deleting a flag only removes authority, so any of the leader's own tools MAY delete one at any time. Readers never delete.
@@ -195,8 +197,8 @@ Deleting a flag only removes authority, so any of the leader's own tools MAY del
 Under the lock, before it applies any order, the writer judges the entry already at `<dir>/<slug>.json`, if there is one. It runs its own implementation of section 6 with its own uid, the order's clock reading and the session facts of 2.2: stages A2 to F and H, with stage G skipped (W12). Stage A1 is the directory rule of 3.1.
 
 - **Valid entry:** section 8 decides from its stored state.
-- **Invalid entry, any reason:** a version 1 flag, a symbolic link, a directory, a wrong mode or a flag of another root at that path all count. Every order except `--off` is refused with `EXISTENTE_INVALIDO`. The writer writes nothing and tells the leader the reason code and that `--off` removes the entry.
-- **`--off`** unlinks the entry whatever it holds. For a symbolic link it removes the link itself, never its target. A directory cannot be unlinked: `--off` reports the failure and removes nothing.
+- **Invalid entry, any reason:** a version 1 flag, a symbolic link, a directory, a wrong mode or a flag of another root at that path all count. Every order except `--off` is refused with `EXISTENTE_INVALIDO`. The writer writes nothing and tells the leader the reason code and that `--off` removes the entry, except the case below.
+- **`--off`** unlinks the entry whatever it holds, with one exception (leader decision of 18/12/2026, revision 8). A regular file that passes stages A2 to B3 of 6.2 (not a symbolic link, one hard link, a JSON object at the top level) and whose top-level `project_root` is a string that differs from the order's root is another root's flag that collided on the slug (2.2). For it, `--off` is refused with `EXISTENTE_INVALIDO` and removes nothing, so the other root's flag survives; the leader then uses `--projeto` in that other root. An entry of this root that is invalid for any other reason is still removed. For a symbolic link `--off` removes the link itself, never its target. A directory cannot be unlinked: `--off` reports the failure and removes nothing.
 
 The rationale: a file the writer cannot read as a valid flag may be a hand edit, a copy or tampering. Overwriting it would hide it, and only an order typed by the leader may remove it.
 
@@ -208,6 +210,7 @@ The schema is closed. A key outside this table is `UNKNOWN_FIELD`, and the neste
 |---|---|---|---|---|
 | `version` | integer | always | exactly `2` | Format version. |
 | `project_root` | string | always | canonical path | Project root (2.2): the main root of the repository, or the non-git root. |
+| `git_common_dir` | string | only when the writer saw state `repo` at creation or at `--on`; absent otherwise | canonical path equal to `project_root` followed by `/.git` (E23) | The git record of the repository the flag was written in (revision 8). Its presence gives the git grants of 5.6, and its absence means no repository at `--on` time. Never `null`. |
 | `ligado_em_epoch` | integer | always | `0 < v < 2^53` | When the current activation began, in Unix seconds. **Informational:** age never expires or degrades a flag. |
 | `ligado_em_legivel` | string | always | 1 to 64 characters | The same instant in local time. The writer uses `%Y-%m-%dT%H:%M:%S%z` (W5); readers check only the length, because every `*_legivel` field is informational (fixture `v2-legivel-free-format`). |
 | `expira_epoch`, `expira_legivel` | null | reserved, optional | absent or `null`; any other value is `BAD_VALUE` | Version 2 has no flag-level expiry. Readers accept `null`; the writer omits both keys. |
@@ -265,6 +268,7 @@ The writer takes `R` as the realpath of the plugin root the hook runs from (`$CL
 {
   "version": 2,
   "project_root": "/work/proj",
+  "git_common_dir": "/work/proj/.git",
   "ligado_em_epoch": 1796996400,
   "ligado_em_legivel": "2026-12-11T10:40:00-0300",
   "nivel": "on",
@@ -315,7 +319,7 @@ Pushing to the default branch is part of `push` (leader decision of 18/12/2026).
 
 ### 5.2 Irreversible classes (`irreversivel`, yolo only, only while its window is open)
 
-`--yolo` grants all eight classes below, and the order has no syntax to choose among them (leader decision of 18/12/2026). The writer therefore always records the whole set. Readers still accept any non-empty subset as data and grant only what the file names (fixtures `v2-yolo-<class>`), because a narrower grant is never wider than the leader's.
+`--yolo` records all eight classes below, and the order has no syntax to choose among them; the flag grants six of them, because `legal` and `secret-key` stay Q (revision 8) (leader decision of 18/12/2026). The writer therefore always records the whole set. Readers still accept any non-empty subset as data and grant only what the file names (fixtures `v2-yolo-<class>`), because a narrower grant is never wider than the leader's.
 
 | Class | Covers |
 |---|---|
@@ -327,6 +331,8 @@ Pushing to the default branch is part of `push` (leader decision of 18/12/2026).
 | `secret-key` | Creating, rotating, revoking, uploading or exporting a credential: tokens, keys, repository or CI secrets. |
 | `merge-main` | Merging into the default branch, locally (integrating another branch while the default branch is checked out) or through the forge (merging a pull request whose base is the default branch). Pushing to the default branch is `push`, not this class. |
 | `install` | Downloading, installing, removing or updating a system package, library, tool, extension or model. |
+
+**`legal` and `secret-key` stay Q under yolo (leader decision of 18/12/2026, revision 8).** The leader decides them at every level, so the flag never grants them: `authorize` answers false for their two forms whatever `irreversivel` names. The writer still records all eight classes, as the closed list above requires, so the record is complete and the two classes are data that the flag does not grant. The other six classes leave Q under yolo and follow the decision rite of protocol section 3, with the entry in the decision log written before the action. That rite is not a grant of this contract.
 
 **Yolo includes a forced push to the default branch and its deletion.** The leader did not exclude them from yolo (18/12/2026). The typed `--yolo`, proven by 11.2, is the explicit authorization that the leader's own rules require before a forced push to the default branch. A reader MAY still add its own condition (5.5, condition 5).
 
@@ -349,6 +355,7 @@ No flag can grant a never class, so these are not valid members of `irreversivel
 | Privilege | Any `sudo`, `su`, `doas`, `pkexec` or `run0`, as a command or after a wrapper. |
 | Block device | `dd` with an `of=` under `/dev/`. |
 | File systems | `mkfs` and every `mkfs.*`, and `wipefs`. |
+| Recursive removal of a root path | `rm` with a recursive option (`-r`, `-R`, `--recursive`, or a combined flag such as `-rf`) whose target is `/` or `/*`, `HOME`, an ancestor of `HOME`, or the config directory `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` or a path inside it, when the path is given literally, through a variable or as `~`; `find` with `-delete` on those paths. A path given through a variable or `~` that the reader cannot expand would count as that path, so some legitimate commands written that way would be refused too. Deleting subfolders is unaffected (leader decision of 18/12/2026, revision 8). A pipe into a shell, such as `curl ... \| sh`, is not in this list. |
 
 A reader matches these forms on every simple command of a shell input. It splits the input on `;`, `&&`, `||`, `|`, `&` and line breaks, strips the wrappers `env`, `command`, `exec`, `nohup`, `nice`, `time` and `timeout <n>`, and looks inside a literal `sh -c` or `bash -c` string.
 
@@ -414,13 +421,13 @@ The authorization holds at the instant of the decision. An operation that starte
 | Rewriting published commits | `{"op": "history-rewrite"}` | `history-rewrite` |
 | Deleting data that cannot be regenerated | `{"op": "data-delete"}` | `data-delete` |
 | Production change without rollback | `{"op": "deploy-irreversible"}` | `deploy-irreversible` |
-| Act with legal effect | `{"op": "legal"}` | `legal` |
-| Credential operation | `{"op": "secret-key"}` | `secret-key` |
+| Act with legal effect | `{"op": "legal"}` | `legal`, never granted by a flag (5.2) |
+| Credential operation | `{"op": "secret-key"}` | `secret-key`, never granted by a flag (5.2) |
 | Installing, removing or updating software or a model | `{"op": "install"}` | `install` |
 
 `authorize(verdict, operation)` is the pure form of conditions 1, 3 and 4 for these fifteen forms, and the table above is its closed list:
 - An operation is exactly one of the fifteen objects of the table: `op` with one of the fifteen names, plus `target` (`"default"` or `"other"`) only for `push`, `merge` and `force-push`, and no other member.
-- `authorize` is true only when `valid` is true and every need of the row is in the effective `escopos` or the effective `irreversivel`.
+- `authorize` is true only when `valid` is true and every need of the row is in the effective `escopos` or the effective `irreversivel`, and the operation is not `legal` or `secret-key` (5.2, revision 8).
 - **Unknown operation:** for any other value (an unknown `op`, a missing or extra member, a `target` outside the two values, a non-object), `authorize` returns false. It never raises. Only the harness treats an unknown form inside a fixture as a fixture error (13.5).
 - `dangerous` and `spend` have no form, so `authorize` never grants them. A reader denies them under condition 5, before or regardless of `authorize` (5.3).
 - Conditions 2, 5 and 6 depend on the reader and stay outside `authorize`.
@@ -430,9 +437,13 @@ The authorization holds at the instant of the decision. An operation that starte
 The last stage of the algorithm (stage I) yields `effective = {nivel, dormindo, escopos, irreversivel}`. A lapsed window makes it differ from the stored values:
 - after a lapsed yolo, the flag reads as `nivel` `on` with `irreversivel` `[]`;
 - after a lapsed sleep, it reads as `dormindo` `false`;
-- outside git (state `none`), `escopos` keeps only `clean`, and `irreversivel` drops `force-push`, `history-rewrite` and `merge-main`.
+- when the git grant does not hold (below), `escopos` keeps only `clean`, and `irreversivel` drops `force-push`, `history-rewrite` and `merge-main` (I4).
 
-**No repository, no git grant.** Outside git nothing can be published, and a command that names a remote repository from a plain directory (`gh pr merge -R`, `gh release create -R`, `git -C <other>`) must not inherit a grant meant for the session's own repository. So `push`, `merge` and `tag`, and with them every form that needs `force-push`, `history-rewrite` or `merge-main`, are not granted there. `clean`, the queue, sleep, and the classes `data-delete`, `deploy-irreversible`, `legal`, `secret-key` and `install` work as inside git. The effective `escopos` may then be empty, although the stored one may not (`v2-nogit-scope-no-clean`). `authorize` and its fifteen forms do not change: the effective grant already carries the rule (`v2-nogit-cwd-root`, `v2-nogit-yolo`).
+**The git grant (revision 8).** The git grant holds only when the state is `repo`, and the flag carries `git_common_dir` (4.) equal to the session's common dir. Under E23 and H2 the two are the same string, `project_root` followed by `/.git`, so the comparison is a check that the record exists and has the right shape. Two cases lose the grant:
+- state `none`: outside git nothing can be published, and a command that names a remote repository from a plain directory (`gh pr merge -R`, `gh release create -R`, `git -C <other>`) must not inherit a grant meant for the session's own repository;
+- state `repo` with no `git_common_dir` in the flag: the flag was written outside git, and it gets its git grant back only when `/autopilot --on` is typed again in the root (2.2, leader decision of 18/12/2026, revision 8).
+
+Without the git grant, `push`, `merge` and `tag`, and with them every form that needs `force-push`, `history-rewrite` or `merge-main`, are not granted. `clean`, the queue, sleep, and the classes `data-delete`, `deploy-irreversible` and `install` work as they do with the git grant. `legal` and `secret-key` are never granted by a flag (5.2). The effective `escopos` may then be `clean` alone, or empty, although the stored one may not (`v2-nogit-scope-no-clean`). `authorize` and its fifteen forms do not change: the effective grant already carries the rule (`v2-nogit-cwd-root`, `v2-nogit-yolo`, `v2-gitlater-same`, `v2-gitlater-yolo`).
 
 Readers decide with `effective` only. `dormindo` never widens a grant. A reader MAY use it to turn a would-be prompt into a refusal, since nobody is there to answer.
 
@@ -441,13 +452,15 @@ Readers decide with `effective` only. `dormindo` never widens a grant. A reader 
 A reader classifies each command into the forms of 5.5 with these rules, then applies the table. Anything the table and the rules do not classify gets no grant (default deny, 5.3).
 
 1. **Each refspec on its own.** A `git push` with several refspecs is classified refspec by refspec, and the command needs the union of their needs.
-2. **The target is the destination.** It is the destination ref after `refs/heads/`, never the source. A refspec whose destination the reader cannot determine statically counts as the default branch.
+2. **The target is the destination.** It is the destination ref after `refs/heads/`, never the source. A refspec whose destination the reader cannot determine statically counts as the default branch. A refspec without `:` is `<name>:<name>`, so `git push origin feat` and `git push -u origin feat` have the destination `feat` (revision 8; a coordinator decision, covered by the leader's order that ordinary pushes stay free). `git push` with no refspec uses the configured upstream branch as its destination; when that branch cannot be read, the destination counts as the default branch.
 3. **Force markers.** A `+` on a refspec, `-f`, `--force`, `--force-with-lease`, `--force-if-includes`, `--mirror`, `--prune`, `--delete`, `-d` and an empty source (`:<dst>`) make that refspec a `force-push` when it names a branch, and a `tag-rewrite` when it names a tag. `--mirror` and `--prune` touch every ref, so their target is the default branch.
 4. **Remotes.** `git remote add`, `set-url`, `rename` and `remove` are not flag operations. A push to a URL written on the command line, instead of a configured remote, is not classified.
 
 | Command form | Form of 5.5 |
 |---|---|
 | `git push <remote> <src>:<dst>`, fast-forward | `push`, target from rule 2 |
+| `git push <remote> <name>` or `git push -u <remote> <name>`, without `:`, fast-forward (rule 2) | `push`, target `<name>` |
+| `git push` with no refspec, fast-forward to the upstream branch (rule 2) | `push`, target the upstream branch, or default when it cannot be read |
 | `git push` with a force marker on a branch (rule 3), or `git push <remote> :<branch>` | `force-push`, target from rule 2 |
 | `git push --mirror`, `git push --prune` | `force-push`, target default |
 | `git push <remote> <new tag>`, `git push --tags` with new tags only, `gh release create` | `tag` |
@@ -456,8 +469,9 @@ A reader classifies each command into the forms of 5.5 with these rules, then ap
 | The same on a non-default branch | `merge`, target other |
 | `gh pr merge`, base in the set of 5.4 or unknown | `merge`, target default |
 | `gh pr merge`, base outside the set | `merge`, target other |
-| `git rebase`, `git commit --amend`, `git filter-repo` or `git filter-branch` rewriting commits already on a remote | `history-rewrite` (publishing them is then `force-push`) |
-| `git reset --hard`, `git checkout -- <path>`, `git restore` of modified files, `git stash drop` or `clear`, `git clean -f` outside the cleanup utility, `git branch -D` of a branch not merged anywhere | `data-delete` |
+| `git rebase`, `git commit --amend`, `git filter-repo` or `git filter-branch` rewriting commits already on a remote. `--amend` counts as `history-rewrite` when there is no certainty that the commit was published (leader decision of 18/12/2026, revision 8) | `history-rewrite` (publishing them is then `force-push`) |
+| `git reset --hard`, `git checkout -- <path>`, `git restore` of modified files, `git stash drop` or `clear`, `git clean -f` outside the cleanup utility | `data-delete` |
+| `git branch -D` | `data-delete`, unless the branch is an ancestor of a default branch or of a remote branch; then no class of this table applies, and the flag grants nothing (leader decision of 18/12/2026, revision 8) |
 | `gh release delete`, `gh release delete-asset`, deleting a package, `gh repo delete` (kept here by the leader on 18/12/2026, so yolo grants it) | `data-delete` |
 | `gh secret`, `gh variable` writes, `gh ssh-key add` or `delete`, `gh auth token` | `secret-key` |
 | `pip install`, `npm install`, `cargo install`, `dnf`, `apt`, `brew`, `flatpak`, downloading a model | `install` |
@@ -479,6 +493,13 @@ The algorithm is the function `validate(bytes, context) -> (valid, reason, effec
 - the list of current installs, which is informational and never changes the verdict (4.2).
 
 In live mode an I/O layer gathers the context. In pure mode (section 13) the context comes from the verdict file, and the function performs no I/O: no `stat`, no `realpath`, no `git`, no clock. When the I/O layer cannot read the clock, the uid or the file facts, that is an exception: `INTERNAL_ERROR`, inactive.
+
+**Resolution before comparison (revision 8).** The I/O layer and the writer apply the same three steps, in this order, before any comparison:
+1. `CLAUDE_CONFIG_DIR`, when set and non-empty, is checked as written with the rules of 4.1 (2.1): a value that fails them is `DIR_UNSAFE` for both readers (6.4, step 0) and `ENTRADA_INVALIDA` for the writer.
+2. The cwd, `HOME` and the config directory are resolved by `realpath`.
+3. Every comparison of section 2 and every check of 4.1 uses the resolved form. A resolved form that fails 4.1 is refused as the rules of 2.2 and 2.1 say.
+
+Pure mode receives values after step 2, so it checks only step 3, and its fixtures prove that rule alone.
 
 ### 6.2 Steps
 
@@ -559,6 +580,7 @@ The steps run in this order, and the first one that fails decides the reason. An
 - E20. `fila`: a string that is a canonical path ending in `/bigtech-eficacia/fila.md`.
 - E21. `decisoes`: a string that is a canonical path, starts with `project_root` followed by `/`, and ends in `.md`. So `/work/proj-evil/docs/decisoes.md` is outside `/work/proj`, and `/work/proj/.envrc` is not a log.
 - E22. The flag's file name is not exactly the slug of `project_root` (2.2) followed by `.json`: `SLUG_MISMATCH`. In pure mode the name is `context.file.name`.
+- E23. `git_common_dir`, when present (revision 8; absent when the writer saw no repository, 4): a string, or else `BAD_TYPE`, and a canonical path (4.1) equal to `project_root` followed by `/.git`, or else `BAD_VALUE`. `null` is `BAD_TYPE`, because the writer omits the key rather than writing `null`. A value that is canonical but names another root fails the same way, so the value can only be a repository of this root. This step does not depend on the session, so it gives the same verdict in every state.
 
 **Stage F: windows.** Only the windows the flag has are checked.
 
@@ -590,7 +612,8 @@ The steps run in this order, and the first one that fails decides the reason. An
 - I1. `nivel` is `"yolo"` and `now >= yolo_expira_epoch`: `OK_YOLO_DEGRADED`. Effective `nivel` is `on` and `irreversivel` is `[]`.
 - I2. `dormindo` is `true` and `now >= sleep_expira_epoch`: `OK_SLEEP_DEGRADED`. Effective `dormindo` is `false`.
 - I3. Otherwise `OK`, with effective values equal to the stored ones (`irreversivel` is `[]` outside yolo).
-- I4. In every case above, when the git state is `none`, effective `escopos` drops `push`, `merge` and `tag`, and effective `irreversivel` drops `force-push`, `history-rewrite` and `merge-main` (5.6). The reason code does not change.
+- I4. In every case above, when the git grant does not hold (5.6), effective `escopos` drops `push`, `merge` and `tag`, and effective `irreversivel` drops `force-push`, `history-rewrite` and `merge-main`. The reason code does not change.
+- I5. In state `repo`, the git grant needs the flag's `git_common_dir` to be present and equal to the session's common dir (5.6). A flag without it (written outside git) is the case of I4 that the state alone does not show: the same narrowing applies. Only the git scopes and the three git classes narrow. `clean`, `data-delete`, `deploy-irreversible`, `install` and the queue keep working, and `legal` and `secret-key` are never granted (5.2). The verdict is `OK` or `OK_YOLO_DEGRADED`, as the windows decide.
 
 ### 6.3 Reason codes (closed list)
 
@@ -636,13 +659,13 @@ The steps run in this order, and the first one that fails decides the reason. An
 | `ENVELOPE` | The prompt spans more than one line or holds a `<` (11.2, step 2). |
 | `ORDEM_INVALIDA` | The prompt breaks the order grammar (11.2, step 3). |
 | `ORIGEM_NAO_HUMANA` | The session that sent the prompt is not interactive (11.2, step 4). |
-| `PROVA_INCOMPLETA` | The scheduling guard is not registered (11.2, step 5). |
-| `PLUGIN_NAO_RESOLVIDO` | `CLAUDE_PLUGIN_ROOT` is missing, or its `plugin.json` cannot be read (4.2). |
-| `ENTRADA_INVALIDA` | The config directory, `HOME` or the queue path is not canonical (2.1, 2.4). |
+| `PROVA_INCOMPLETA` | The scheduling guard is not registered (11.2, step 5), or the payload's `prompt_id` or `session_id` does not match `[A-Za-z0-9_-]{1,128}` (revision 8). |
+| `PLUGIN_NAO_RESOLVIDO` | `CLAUDE_PLUGIN_ROOT` is missing, or its `plugin.json` cannot be read (4.2). For every order that writes, `--off` included, this is checked before the guard (11.2, step 4). |
+| `ENTRADA_INVALIDA` | The config directory as written (2.1), `HOME` or the queue path is not canonical (2.1, 2.4). |
 | `PROJECT_UNRESOLVED` | The session has no supported root: an unknown git state, no supported main root, or a cwd that is not canonical (W3). |
 | `ROOT_NOT_ALLOWED` | Outside git, the cwd is not an allowed non-git root: `/`, `HOME` or one of its ancestors, the config directory or a path inside it, or a forbidden directory of 2.2 (`/etc`, `/tmp`, `/mnt` and the others) or a path inside it, outside `HOME` (2.2, W3). |
 | `DIR_UNSAFE` | The flag directory is a link, has another owner, or keeps a wrong mode (3.1). |
-| `EXISTENTE_INVALIDO` | An invalid entry sits at the flag path, and the order is not `--off` (3.6). |
+| `EXISTENTE_INVALIDO` | An invalid entry sits at the flag path, and the order is not `--off` (3.6); or the order is `--off` and the entry is another root's flag that collided on the slug (3.6, 2.2, revision 8). |
 | `SLEEP_WAKE_CONTRADITORIO` | `--sleep` with `--wake` or `--awake` (section 8). |
 | `SLEEP_YOLO_COMBINADO` | `--sleep` with `--yolo` (section 8). |
 | `YOLO_EM_SONO` | `--yolo` while sleeping (section 8). |
@@ -652,13 +675,13 @@ The steps run in this order, and the first one that fails decides the reason. An
 
 ### 6.4 Selecting the active flag
 
-0. On an unsupported platform (section 16), the outcome is `UNSUPPORTED_PLATFORM`, which is inactive, and nothing is scanned. When the flag directory path is not canonical (2.1), the outcome is `DIR_UNSAFE`, also without a scan.
+0. On an unsupported platform (section 16), the outcome is `UNSUPPORTED_PLATFORM`, which is inactive, and nothing is scanned. When `CLAUDE_CONFIG_DIR`, as written, is not canonical (2.1 and the resolution rule of 6.1), the outcome is `DIR_UNSAFE`, also without a scan. Both the leader's reader and the plugin's reader answer this way (revision 8), so a relative value never falls back to `NO_FLAG`.
 1. If the flag directory does not exist, the outcome is `NO_FLAG`.
 2. Collect the candidates (2.3) and evaluate each one with the same `now` and `settings`. Log one line per candidate with its file name and reason code.
 3. Inside git (state `repo`), exactly one valid candidate gives `ACTIVE`, with that candidate's effective grant.
 4. Outside git (state `none`), the valid candidate whose `project_root` is the nearest covering root of the cwd, that is, the deepest one, gives `ACTIVE`. The valid flags of farther roots are shadowed: logged, and not used. Only valid flags count: an invalid flag of a nearer root shadows nothing, and the nearest valid one still wins. Two valid flags of different roots are therefore never ambiguous.
 5. No valid candidate gives `NONE_VALID`, or `NO_FLAG` when there was no candidate at all.
-   - **A directory that fails A1** (a link, another owner, a mode other than `0700`) is not a step 0 case: each candidate in it gets the reason `DIR_UNSAFE` (3.1, A1, fixtures `fs-dir-0755`, `fs-dir-symlink` and `fs-dir-wrong-owner`), and the outcome is `NONE_VALID`, or `NO_FLAG` when the directory holds no candidate. Either way the flag is inactive.
+   - **A directory that fails A1** (a link, another owner, a mode other than `0700`) is not a step 0 case: each candidate in it gets the reason `DIR_UNSAFE` (3.1, A1, fixtures `fs-dir-0755`, `fs-dir-symlink` and `fs-dir-wrong-owner`), and the outcome is `NONE_VALID`, or `NO_FLAG` when the directory holds no candidate. Either way the flag is inactive. A directory that cannot be opened for the scan is reported with its real reason and the candidates that really exist; no invented entry is logged (revision 8).
 6. Two or more valid candidates with the same `project_root`, which inside git means any two valid candidates, give `AMBIGUOUS`, which is **inactive**. Step E22 rules this out within one directory, since one `project_root` has one name; the outcome stays defined as a fail-closed safety net.
 
 The per-case fixtures pin the verdict of each flag, including both flags of two ancestors (`v2-nogit-two-flags-inner`, `v2-nogit-two-flags-outer`). The choice among valid candidates in steps 3 to 6 has no fixture: each reader's own suite tests it (R9).
@@ -736,14 +759,14 @@ The writer decides each transition from the stored state, with one exception: a 
 | `SLEEP` | `ON`: the sleep keys are removed and `escopos` is kept. The writer reports the queue as due and does not touch it; the skill delivers it (2.4). |
 | `YOLO` (open) | No write. |
 
-**`--yolo`** (no argument: it grants all eight classes of 5.2)
+**`--yolo`** (no argument: it records all eight classes of 5.2; the flag grants six of them, revision 8)
 
 | From | Result |
 |---|---|
-| `OFF` | `YOLO`: the file is created with the default scopes and all eight classes, and the yolo window starts now. |
-| `ON` | `YOLO`: all eight classes, the window starts now and `escopos` is kept. |
+| `OFF` | `YOLO`: the file is created with the default scopes and all eight classes recorded, and the yolo window starts now. |
+| `ON` | `YOLO`: all eight classes recorded, the window starts now and `escopos` is kept. |
 | `SLEEP` | **Refused**: sleep and yolo never coexist, so wake first. |
-| `YOLO` (open) | `YOLO`: the window restarts now; the classes stay all eight and `escopos` is kept. |
+| `YOLO` (open) | `YOLO`: the window restarts now; the classes stay all eight recorded and `escopos` is kept. |
 
 **`--off`**
 
@@ -753,10 +776,12 @@ The writer decides each transition from the stored state, with one exception: a 
 | `ON`, `SLEEP` or `YOLO` | The file is deleted. |
 
 Rules:
-- Every order, `--off` included, needs the human-origin proof (W2). Without it the writer writes and deletes nothing, and the leader turns flags off through the terminal fallback (3.5).
+- Every order that writes, `--off` included, needs the human-origin proof (W2). Without it the writer writes and deletes nothing, and the leader turns flags off through the terminal fallback (3.5). `--status` and the bare command write nothing, so they need no proof.
 - `--status` never writes, so a guard MAY leave it free to the agent; whether P12b does is AP-2's decision.
 - `ligado_em_*` is set when the file is created and kept on every later write, until `--off`.
 - `escopos` is written only when the file is created and by `--on`, both times with the default scopes (5.1); every other transition keeps it.
+- `git_common_dir` (4.) is written only when the file is created and by `--on`, both times with the state the writer sees then: present in state `repo`, absent otherwise. Every other transition keeps it, so a `--yolo` or a `--sleep` after a later `git init` does not give the git grant back (leader decision of 18/12/2026, revision 8; 2.2).
+- `--off` with `--wake` leaves the queue intact. Delivering it is the autopilot's job, which reads it before the flag goes, if the leader asks (revision 8).
 - Before any transition, the writer judges the entry already at the flag path (3.6). An invalid one refuses every order except `--off`.
 - Combined orders:
   - `--off` with anything is `--off`.
@@ -832,12 +857,13 @@ Implementers porting the old reader MUST NOT carry over its habits:
   - State `none`: refuse a cwd that is not canonical (`PROJECT_UNRESOLVED`), and a cwd that is not an allowed non-git root (`ROOT_NOT_ALLOWED`). Then, under the lock, run the selection of 6.4 for the cwd. When it gives `ACTIVE` for an ancestor's flag, the order acts on that flag and its root, so that `--off`, `--status` and the other orders reach the flag that really governs the cwd (leader decision of 18/12/2026). Otherwise the root is the cwd itself.
   - The lookup judges each candidate with the stages of 3.6, stage G skipped (W12).
   - The writer's own suite proves the git state of 2.2 with the same three cases as R15.
-  - The writer does not record the git state: readers compute it again at every evaluation.
+  - The writer records the git state only as the presence of `git_common_dir` (4., 8): written at creation and at `--on` in state `repo`, absent otherwise. Readers compute the state again at every evaluation (R8, 5.6).
 - **W4.** Name the file with the slug of 2.2, keeping one flag per project root.
 - **W5.** Fill every field as in section 4, from a single clock reading.
   - Windows are exact: `+28800` for yolo and `+36000` for sleep.
   - The `*_legivel` strings are in local time, `%Y-%m-%dT%H:%M:%S%z`.
   - Omit `expira_*`, the yolo-only keys outside yolo and the sleep-only keys outside sleep.
+  - Omit `git_common_dir` outside a repository, and write it in state `repo` only at creation and at `--on` (8).
   - In yolo, record all eight classes of 5.2.
   - Resolve `fila` and `decisoes` with the rules of 2.4. Neither is an input of the order.
 - **W6.** Record:
@@ -855,7 +881,7 @@ Implementers porting the old reader MUST NOT carry over its habits:
   - A fixture change updates `FIXTURES-COUNT` and `FIXTURES-SHA256` in the same commit.
   - A normative change raises `CONTRACT-REVISION`.
 - **W15.** Do not produce the banner. The banner is shown at every leader prompt while a flag is active, and its text belongs to the plugin's prompt hook and to the autopilot skill (11.1).
-- **W16.** Judge the entry already at the flag path before any transition (3.6). Refuse every order except `--off` with `EXISTENTE_INVALIDO` when it is invalid.
+- **W16.** Judge the entry already at the flag path before any transition (3.6). Refuse every order except `--off` with `EXISTENTE_INVALIDO` when it is invalid. `--off` is refused with the same code in the one case of 3.6, another root's flag at the slug (revision 8).
 - **W17.** On an unsupported platform, refuse every order, `--off` included, with `UNSUPPORTED_PLATFORM`, before touching the file system (section 16).
 
 ### 11.1 Banner (plugin hook and skill, not the writer)
@@ -887,14 +913,16 @@ So neither the payload nor the transcript can prove origin. The proof is the fiv
 4. **Interactive session (best effort, not proven).** The session that sent the prompt must be interactive. The hook inspects its ancestor `claude` process and refuses with `ORIGEM_NAO_HUMANA` when that process's command line holds `-p`, `--print` or `--output-format`, when the process has no controlling terminal, or when no ancestor `claude` process can be found or read (fail-closed). The aim is that an agent that runs `claude -p '/bigtech:autopilot --yolo'` from its shell gets a refusal.
    - The exact detection is an AP-6 implementation detail. It needs a measured test that shows the literal output of both cases: an order typed in the interface passes, and the same order sent through `claude -p` from a session is refused.
    - **This step is defence in depth and is NOT proven.** Every order goes through it, `--yolo` included; no order is held back while it is unproven. The leader released yolo on 18/12/2026 with the residual risk below.
-   - **Accepted residual risk (leader decision of 18/12/2026).** Until AP-6's measured test proves the detection, an agent with a shell can run `claude -p '/bigtech:autopilot --yolo'`, or another non-interactive form the detection misses, and obtain yolo for the repository: all eight irreversible classes for 8 h. The never classes (5.3), the deny rules of the permission system (5.5, condition 6) and the leader-side guards still apply. The leader accepts this risk; the contract does not mitigate it beyond this step.
+   - **Accepted residual risk (leader decision of 18/12/2026).** Until AP-6's measured test proves the detection, an agent with a shell can run `claude -p '/bigtech:autopilot --yolo'`, or another non-interactive form the detection misses, and obtain yolo for the repository: all eight irreversible classes for 8 h. Put plainly (revision 8, C-02): an agent that has a shell can obtain yolo this way until that measured test exists. The never classes (5.3), the deny rules of the permission system (5.5, condition 6) and the leader-side guards still apply, and `legal` and `secret-key` are never granted by the flag (5.2). The leader accepts this risk; the contract does not mitigate it beyond this step.
 5. **Scheduling guard registered.** The plugin's own guard denies, at `PreToolUse`, every call to `ScheduleWakeup`, `CronCreate`, `RemoteTrigger` or `SendMessage` whose input contains `/autopilot` or `/bigtech:autopilot`. The list of tools is closed. Where the leader's tree has the guard P12c (AP-2), it does the same on the leader's side. Before acting on any order, the writer checks that the plugin's guard is registered, and refuses with `PROVA_INCOMPLETA` otherwise. It reads only files under its own plugin root `R`, the realpath of `CLAUDE_PLUGIN_ROOT` (4.2):
    - `R/hooks/hooks.json` passes the stage B rules and has, under `hooks.PreToolUse`, an entry whose `matcher` matches each of the four tool names (an absent or empty `matcher` matches every tool) and one of whose hooks runs `${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guarda.py`, in its `command` string or in `command` with its `args`;
    - `R/hooks/autopilot_guarda.py` exists, as a regular file and not a link (`lstat`).
 
-   The writer never reads a marker, cache, log or state file to learn that the guard is active, because an agent can write those. The plugin tree itself is what the leader-side guard P12b protects. Without that guard, for example in a public install, an agent with the leader's uid could edit the plugin, writer included, and this contract does not defend against that (section 1).
+   The payload's `prompt_id` and `session_id` must also match `[A-Za-z0-9_-]{1,128}`, the pattern of `origem` (4.); a value that does not match is refused with `PROVA_INCOMPLETA` (revision 8).
 
-A bare command and `--status` write nothing, so steps 4 and 5 do not apply to them.
+The writer never reads a marker, cache, log or state file to learn that the guard is active, because an agent can write those. The plugin tree itself is what the leader-side guard P12b protects, and writes under the plugin's bigtech cache are denied with the flag off or on (section 1, revision 8). Without that guard, for example in a public install, an agent with the leader's uid could edit the plugin, writer included, and this contract does not defend against that (section 1).
+
+A bare command and `--status` write nothing, so steps 4 and 5 do not apply to them. Every order that writes, `--off` included, runs the plugin-root check (4) before the guard check (5), so a missing `CLAUDE_PLUGIN_ROOT` gives `PLUGIN_NAO_RESOLVIDO` and never a guard verdict (revision 8).
 
 **Writer check order.** For an order that may write, the writer checks, in this order:
 1. the anchored command (step 1);
@@ -925,6 +953,8 @@ A writer that runs ahead produces inert flags (`UNSUPPORTED_VERSION`): the failu
 - a change that makes them accept less goes to the writer first.
 
 Every revision raises `CONTRACT-REVISION`. A revision that changes a fixture also updates `FIXTURES-COUNT` and `FIXTURES-SHA256` in the same commit; a text-only revision, such as revision 4, keeps them.
+
+Revision 8 adds the optional key `git_common_dir` (4., E23) and changes what readers grant (5.6, I5) without a new version. This is the pre-release exception to the rule above: no version 2 writer or reader has shipped (AP-2 and AP-3b are pending), so both sides adopt the key together before the first release, the same reason that made revision 5 a single step. The leader is asked to confirm this exception (section 15, point 16), because the rule above says that a new key needs a new version.
 
 Revisions 2 and 3 change what readers accept (4.1, A0, A3, B2, E17, E18, E20, E21, E22, F0), revision 4 changes what readers deny (5.3) and what the writer accepts (11.2), and revision 5 makes both accept a root outside git (2.2, H3, H4, W3), before any version 2 writer or reader has shipped. The ordering rule above therefore does not apply to them: both sides adopt them together, ahead of the first release.
 
@@ -981,7 +1011,7 @@ The verdict file is strict JSON (stage B rules) with exactly these members:
 ```
 
 - `mode` is a string of four octal digits.
-- `session.git` is `"repo"`, `"none"` or `"unknown"` (2.2). `git_common_dir` is a string only when `git` is `"repo"`, and `null` otherwise. `cwd`, `home` and `config_dir` are used only when `git` is `"none"` (H3, H4); in the other cases they are informational.
+- `session.git` is `"repo"`, `"none"` or `"unknown"` (2.2). `git_common_dir` is a string only when `git` is `"repo"`, and `null` otherwise. It is the session's value, the common dir git printed. The flag's own key of the same name (4.) is part of the flag bytes, and it is compared with the session value at stage I5 (5.6). `cwd`, `home` and `config_dir` are used only when `git` is `"none"` (H3, H4); in the other cases they are informational.
 - `grants` holds the grant cases: each one pairs an `operation`, in the conformance form of 5.5, with the decision `allowed` that `authorize` must return for the verdict this case computes. In pure mode the case's own verdict stands in for the selection of 6.4. Most cases carry `[]`.
 - `installs` lists the current installs (4.2) and is informational: validators MUST NOT let it change the verdict, and `v2-install-mismatch` and `v2-install-plugin-dir` check exactly that. It is `null` when no install record could be read.
 - `effective` is `null` when `valid` is false.
@@ -990,7 +1020,7 @@ The verdict file is strict JSON (stage B rules) with exactly these members:
 
 ### 13.3 Modes
 
-- **Pure mode** is mandatory. The validator reads `context` instead of the file system, git, the clock, the settings and the install records. Paths are compared exactly as given.
+- **Pure mode** is mandatory. The validator reads `context` instead of the file system, git, the clock, the settings and the install records. Paths are compared exactly as given. The cwd, `HOME` and the config directory in `context` are already resolved by realpath (6.1, step 2): pure mode applies only the 4.1 checks to them and does not resolve them again. The raw `CLAUDE_CONFIG_DIR` check of 6.1, step 1, is I/O-layer work and has no fixture of its own; its outcome is the same `DIR_UNSAFE` of 6.4, step 0.
 - **Materialized mode** is optional and suits stage A and the file name.
   - Build a temporary config directory and write the bytes with the given mode.
   - For `fs-symlink`, create the symbolic link pointing at a valid `0600` file. For `fs-hardlink`, add a second hard link to the file.
@@ -1063,18 +1093,18 @@ Re-pinning is a deliberate act:
 Unless the note says otherwise, every case shares one context:
 - `platform` is `linux`, `now` is 1797000000 and `reader_uid` is 1000;
 - the directory is a real `0700` directory of uid 1000, and the file a regular `0600` file of uid 1000 with one link;
-- the session is in `/work/proj/src`, with git state `repo` and git common dir `/work/proj/.git`; `HOME` is `/users/user` and the config directory `/users/user/.claude`;
+- the session is in `/work/proj/src`, with git state `repo` and git common dir `/work/proj/.git`; `HOME` is `/users/user` and the config directory `/users/user/.claude`. A flag written in that repository carries `git_common_dir` (4.) equal to `/work/proj/.git`; a flag written outside git does not (revision 8);
 - the plugin is enabled and installed at the version that wrote the flag.
 
-All paths are fictional. The eight `v2-yolo-<class>` cases hold a single class each: valid as data, although the writer always records all eight (5.2).
+All paths are fictional. The eight `v2-yolo-<class>` cases hold a single class each: valid as data, although the writer always records all eight (5.2). Revision 8 adds `git_common_dir` to the 30 valid flags written in the repository (byte edits that change no verdict, listed in section 15, point 17); the verdicts of `v2-gitlater-same`, `v2-nogit-yolo`, `v2-yolo-all`, `v2-yolo-legal` and `v2-yolo-secret-key` change, and five cases are new.
 
-Twenty-one cases also carry grant cases (13.2), 151 in all:
+Twenty-six cases also carry grant cases (13.2), 170 in all:
 - `v2-on-ok`, `v2-on-scope-subset`, `v2-sleep-in-window` and `v2-sleep-window-lapsed`: a push to the default branch is allowed under nivel on and while sleeping, and a merge into it is not; under `v2-on-ok`, none of the ten irreversible operation forms is allowed;
-- `v2-yolo-all`: all ten irreversible operation forms are allowed;
-- each `v2-yolo-<class>`: of the ten irreversible forms, only those of its own class are allowed (`force-push` has two, with targets default and other; `history-rewrite` covers `history-rewrite` and `tag-rewrite`);
+- `v2-yolo-all`: every irreversible operation form is allowed except `legal` and `secret-key`, which a flag never grants (5.2, revision 8);
+- each `v2-yolo-<class>`: of the irreversible forms, only those of its own class are allowed (`force-push` has two, with targets default and other; `history-rewrite` covers `history-rewrite` and `tag-rewrite`); for `legal` and `secret-key` nothing is allowed (revision 8);
 - `v2-yolo-window-lapsed` and `v2-yolo-ends-now`: a lapsed yolo window allows no irreversible form;
 - `v1-flag` and `v2-plugin-disabled`: an invalid flag allows nothing;
-- `v2-nogit-cwd-root`, `v2-nogit-scope-no-clean` and `v2-nogit-yolo`: outside git no git form is allowed, while `clean` and the five classes that need no repository keep working; `v2-gitlater-same`: once the folder becomes the repository, a push to the default branch is allowed again.
+- `v2-nogit-cwd-root`, `v2-nogit-scope-no-clean` and `v2-nogit-yolo`: outside git no git form is allowed, while `clean` and the five classes that need no repository keep working; `v2-gitlater-same`: once the folder becomes the repository, a push to the default branch is not allowed, because the flag has no `git_common_dir` (revision 8); `v2-gitlater-yolo` shows the same for the yolo classes: `force-push`, `history-rewrite` and `merge-main` are not allowed, while `data-delete` and `install` are.
 
 The `v2-nogit-*` and `v2-gitlater-deeper-outside` cases have git state `none`, with no common dir.
 
@@ -1093,13 +1123,13 @@ The `v2-nogit-*` and `v2-gitlater-deeper-outside` cases have git state `none`, w
 | `v2-install-plugin-dir` | yes | `OK` | The flag was written by a run from a local working copy (`--plugin-dir`), while the install record points at the cache: still valid. |
 | `v2-sleep-in-window` | yes | `OK` | Sleeping, 2 h into the 10 h sleep window; the flag itself is 30 days old. Grants as under nivel on. |
 | `v2-sleep-window-lapsed` | yes | `OK_SLEEP_DEGRADED` | The sleep window ended 1 h ago. Readers treat the flag as awake nivel on, and the queue stays pending until it is delivered. |
-| `v2-yolo-all` | yes | `OK` | What the writer writes for `--yolo`: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible form is allowed. |
+| `v2-yolo-all` | yes | `OK` | What the writer writes for `--yolo`: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible form is allowed except `legal` and `secret-key` (revision 8). |
 | `v2-yolo-force-push` | yes | `OK` | Yolo with the single irreversible class `force-push`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-history-rewrite` | yes | `OK` | Yolo with the single irreversible class `history-rewrite`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-data-delete` | yes | `OK` | Yolo with the single irreversible class `data-delete`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-deploy-irreversible` | yes | `OK` | Yolo with the single irreversible class `deploy-irreversible`, 30 min into the 8 h window. Grants: only the forms of that class. |
-| `v2-yolo-legal` | yes | `OK` | Yolo with the single irreversible class `legal`, 30 min into the 8 h window. Grants: only the forms of that class. |
-| `v2-yolo-secret-key` | yes | `OK` | Yolo with the single irreversible class `secret-key`, 30 min into the 8 h window. Grants: only the forms of that class. |
+| `v2-yolo-legal` | yes | `OK` | Yolo with the single irreversible class `legal`, 30 min into the 8 h window. Grants: none, because `legal` is Q under any yolo (5.2, revision 8). |
+| `v2-yolo-secret-key` | yes | `OK` | Yolo with the single irreversible class `secret-key`, 30 min into the 8 h window. Grants: none, because `secret-key` is Q under any yolo (5.2, revision 8). |
 | `v2-yolo-merge-main` | yes | `OK` | Yolo with the single irreversible class `merge-main`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-install` | yes | `OK` | Yolo with the single irreversible class `install`, 30 min into the 8 h window. Grants: only the forms of that class. |
 | `v2-yolo-window-lapsed` | yes | `OK_YOLO_DEGRADED` | The yolo window ended 1 h ago. The stored nivel is still yolo; readers degrade it to nivel on with no irreversible class. |
@@ -1218,13 +1248,18 @@ The `v2-nogit-*` and `v2-gitlater-deeper-outside` cases have git state `none`, w
 | `v2-nogit-home-under-srv` | yes | `OK` | `HOME` is `/srv/users/user`: the `HOME` exception holds under `/srv`. |
 | `v2-nogit-cwd-not-canonical` | no | `PROJECT_UNRESOLVED` | Outside git, the cwd ends in `/`: not canonical, so there is no root (H3). |
 | `v2-nogit-scope-no-clean` | yes | `OK` | Outside git, a flag whose only scope is `push`: valid, with empty effective `escopos`. Grants: nothing. |
-| `v2-nogit-yolo` | yes | `OK` | Outside git, yolo keeps `data-delete`, `deploy-irreversible`, `legal`, `secret-key` and `install`, and drops `force-push`, `history-rewrite` and `merge-main`. Grants: only the forms of the five kept classes. |
+| `v2-nogit-yolo` | yes | `OK` | Outside git, yolo keeps `data-delete`, `deploy-irreversible`, `legal`, `secret-key` and `install`, and drops `force-push`, `history-rewrite` and `merge-main`. Grants: only the forms of `data-delete`, `deploy-irreversible` and `install`; `legal` and `secret-key` are Q under any yolo (revision 8). |
 | `v2-nogit-two-flags-inner` | yes | `OK` | Two flags on ancestors, the nearer one (`/work/notes/a`): valid, and 6.4 selects it. |
 | `v2-nogit-two-flags-outer` | yes | `OK` | Two flags on ancestors, the farther one (`/work/notes`): valid on its own, but 6.4 prefers the nearer one. |
 | `v2-nogit-nested-git` | no | `PROJECT_MISMATCH` | A git repository nested in a flagged non-git tree is its own root: the outer flag does not cover it. Also the inside of a repository created in a deeper folder (2.2). |
-| `v2-gitlater-same` | yes | `OK` | `git init` in the flagged folder itself: the main root equals `project_root`, so the flag applies with its git scopes without a new order. Grants: a push to the default branch is allowed again. |
+| `v2-gitlater-same` | yes | `OK` | `git init` in the flagged folder after the flag was written outside git: the flag has no `git_common_dir`, so it keeps `clean` only until `/autopilot --on` is typed again (revision 8). Grants: no push to the default branch, no merge; `clean` only. |
 | `v2-gitlater-deeper-outside` | yes | `OK` | `git init` in a deeper folder: outside the new repository the flag still covers the tree. |
 | `v2-gitlater-above` | no | `PROJECT_MISMATCH` | `git init` in a folder above the flagged root: the main root differs, so the flag is inert. |
+| `v2-gitlater-yolo` | yes | `OK` | Yolo written outside git (the bytes of revision 7's `v2-yolo-all`, without `git_common_dir`), then `git init` in the flagged folder: no git grant, so `force-push`, `history-rewrite` and `merge-main` are dropped, and `data-delete` and `install` keep working (revision 8). Grants: of the 15 forms, `clean`, `data-delete`, `deploy-irreversible` and `install` are allowed; `legal` and `secret-key` never are (revision 8). |
+| `v2-git-common-dir-other` | no | `BAD_VALUE` | The stored `git_common_dir` is `/work/outro/.git`, another root's git dir: the writer only stores `project_root` followed by `/.git` (E23), so the flag is invalid and grants nothing (revision 8). |
+| `v2-git-field-trailing-slash` | no | `BAD_VALUE` | `git_common_dir` is `/work/proj/.git/`: not canonical (4.1), so E23 refuses it (revision 8). |
+| `v2-git-field-number` | no | `BAD_TYPE` | `git_common_dir` is the integer 1: the field is a string or absent (E23, revision 8). |
+| `v2-git-field-null` | no | `BAD_TYPE` | `git_common_dir` is `null`: the writer omits the key outside git and never writes null (E23, revision 8). |
 
 ## 15. Provisional points
 
@@ -1235,11 +1270,23 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 - `--off` needs the proof, and the terminal fallback covers its absence (3.5, W2);
 - disabling the plugin suspends a flag, and the banner, shown at every prompt while a flag is active, shows a revived one (section 7, 11.1);
 - the rollout order (section 12);
-- `--yolo` grants all eight classes (5.2), the machine-wide queue and the decision log (2.4);
+- `--yolo` records all eight classes (5.2; the flag grants six, revision 8), the machine-wide queue and the decision log (2.4);
 - the proof of origin and the `origem` record (11.2), after AP-0's measurement;
 - revision 3: the accepted gap of a push that advances the default branch (5.1); yolo includes a forced push to the default branch and its deletion (5.2); moving a published tag needs `history-rewrite` (5.1, 5.2); the clock rollback is an accepted cost with the F0 mitigation (section 7); the leader's list of `dangerous` forms and the rule for `spend` (5.3); the four names of an existing decision log (2.4); the interactive-session step and `PROVA_INCOMPLETA` (11.2);
 - revision 4: the free MCP list of `spend` and the privilege commands `su`, `doas`, `pkexec` and `run0` (5.3); `gh repo delete` stays `data-delete` (5.7); yolo released with the unproven interactive-session check, an accepted residual risk (11.2).
 - revision 5: the autopilot runs outside git, with the cwd as the root and ancestor lookup only outside git (2.2, R8); the three cases of a repository created later (2.2, accepted by the leader); no git grant without a repository (5.6).
+- revision 8 (**Data:** 18/12/2026). **Escolhas do líder:** as oito opções recomendadas, escolhidas por AskUserQuestion; o registro está em `docs/autopilot/decisoes_lider_rev8.md` do projeto `claude_configs`. Cada decisão abaixo cita a opção escolhida, literal, com a fonte. Os textos são a coluna "Decisão do líder" desse registro, não ordens soltas.
+  - Decision 1, the repository created later (`git_common_dir`). **Verbatim (opção escolhida pelo líder via AskUserQuestion, fonte `decisoes_lider_rev8.md`):** *"Exigir `--on` de novo: repositório criado depois do flag não concede escopos git até `/autopilot --on` ser digitado de novo na raiz"*. Text in 2.2, 4., 5.6, 8, 10 (W3, W5, W16), 13.2, E23 and I5; one verdict change (`v2-gitlater-same`), new cases in point 17.
+  - Decision 2, decision-log names. **Verbatim (mesma fonte):** *"Sufixo de data (ano ou data) não conta como nome de log; valem `decisoes.md`, `decisoes_autopilot.md` e sinônimos sem data; `docs/` tem prioridade"*. Text in 2.4 (rules 1, 2 and 4 to 6) and the DEC-02 history note (F-08). Writer only: no reader fixture changes.
+  - Decision 3, Q under yolo. **Verbatim (mesma fonte):** *"O líder decide `legal` e `secret-key` mesmo sob yolo (continuam Q); as outras 6 classes irreversíveis seguem o rito de classe R, com registro no diário antes da ação"*. Text in 5.2 (`legal` and `secret-key` never granted by a flag) and in protocol section 3. Grants change in 4 cases (point 17); point 18 asks the leader to confirm this implementation.
+  - Decision 4, the never list. **Verbatim (mesma fonte):** *"Acrescentar à lista "nunca": remoção recursiva de `/`, `HOME`, ancestrais de `HOME` e diretório de config (inclui forma por variável ou `~`). Pipe para shell NÃO entra"*. Text in 5.3 (row "Recursive removal of a root path") and in protocol section 2; point 15 closed.
+  - Decision 5, the plugin cache. **Verbatim (mesma fonte):** *"Negar escrita em todo o cache do bigtech (`plugins/cache/*/bigtech/`), com ou sem flag, no plugin e no P12b; leitura livre"*. Text in section 1 and 11.2 step 5. No fixture: the guard tests of the plugin and of P12b prove it.
+  - Decision 6, the guard's timeout. **Verbatim (mesma fonte):** *"Medir o pior caso da guarda e manter fail-open documentado se houver folga; sem `onFailure: block` salvo medição que estoure"*. Text in section 1; the measurement and the note in `SECURITY.md` are outside this contract.
+  - Decision 7, `--off` in the wrong root. **Verbatim (mesma fonte):** *"`--off` da raiz errada recusa com `EXISTENTE_INVALIDO` e não apaga a flag de outra raiz"*. Text in 2.2, 3.5, 3.6, 6.3 and W16. No reader fixture: it is the writer's refusal.
+  - Decision 8, `--amend` and `branch -D`. **Verbatim (mesma fonte):** *"Lado conservador: sem certeza de publicação `--amend` conta como `history-rewrite`; `branch -D` conta como `data-delete`, salvo ramo ancestral de ramo padrão ou remoto"*. Text in the 5.7 table. No reader fixture: it is the command classifier's.
+  - Review findings, without a leader decision: F-03 (5.7 rule 2 and two rows; a coordinator decision, point 20); F-04 and F-13 together (6.1, steps 1 to 3: the raw `CLAUDE_CONFIG_DIR` is checked first, then resolved, so a relative value stays `DIR_UNSAFE`; 2.1, 6.4 step 0); F-06 and F-11 (protocol sections 3 and 6); F-07 (protocol section 10: `nivel` is `on` or `yolo`); F-08 (2.4 history note); F-10 (2.4 rule 1); F-12 (6.3 `PROVA_INCOMPLETA` and `PLUGIN_NAO_RESOLVIDO`; 11.2 step 5 and the check order); F-15 and F-19 (SKILL sections 2 and 8); F-16 (6.4 step 5); F-17 (3.5); F-18 (8); F-20 (2.2). C-02: the sentence of 11.2 step 4, and SKILL section 5. C-01 is decision 4.
+  - Fixture changes: 30 flags got the key `git_common_dir` (point 17). Count 150, `FIXTURES-SHA256` `fd32e6511ea1de1d277e3314b773b3104f08989750634986401a1a0e1d4365f2`.
+  - Not changed: `FLAG-VERSION` stays 2 (point 16); the schema's closed key set gains one optional key.
 - revision 7 (text only, fixtures unchanged):
   - decision log (AP-13 P3): a name pattern over `<project_root>` and `docs/`, realpath inside the root, refusal `DECISOES_AMBIGUO` for two candidates (2.4), because the project's own log may have any name and guessing between two is unsafe;
   - DEC-02: the contract is right and the writer's `decisoes_do_projeto` must change (2.4, implementer note), because the code drops two names and follows a `docs` link out of the root;
@@ -1260,16 +1307,21 @@ These points stay provisional until AP-0 or AP-1 reports, or the leader rules on
 7. **Deleting a whole repository.** Resolved in revision 4: `gh repo delete` stays `data-delete` (5.7), so yolo grants it.
 8. **Privilege escalation beyond `sudo`.** Resolved in revision 4: `su`, `doas`, `pkexec` and `run0` are `dangerous` (5.3).
 9. **Default branches with other names.** Revision 7 adds every remote `HEAD` and `init.defaultBranch` to the set of 5.4; they only add names, so they never widen `merge`. Still for the leader: whether fixed names such as `develop` and `trunk` join `main` and `master`. That would also only narrow `merge`, but in a git-flow repository every routine merge into `develop` would then need yolo (`merge-main`).
-10. **Interactive-session detection.** Not proven. Yolo is released anyway (leader decision of 18/12/2026): until AP-6's measured test proves step 4 of 11.2, an agent may open `claude -p '/bigtech:autopilot --yolo'` and obtain yolo for the repository. The leader accepts this residual risk (11.2, step 4). The point closes when AP-6 records the measured test.
+10. **Interactive-session detection.** Not proven. Revision 8 (C-02): the review asked the leader to reaffirm in writing that the residual risk is accepted; the eight decisions of 18/12/2026 do not repeat it, so the reaffirmation is still needed from him. Yolo is released anyway (leader decision of 18/12/2026): until AP-6's measured test proves step 4 of 11.2, an agent may open `claude -p '/bigtech:autopilot --yolo'` and obtain yolo for the repository. The leader accepts this residual risk (11.2, step 4). The point closes when AP-6 records the measured test.
 11. **Which flag an order reaches outside git.** Resolved in revision 6: the flag that governs the folder (W3).
 12. **An invalid nearer flag.** Resolved in revision 6: it shadows nothing, and the farther valid flag wins (6.4, step 4).
 13. **Forbidden directories.** Resolved in revision 6: the list of 2.2, with `/tmp`, `/opt`, `/srv`, `/mnt` and `/media` added and the `HOME` exception kept.
 14. **Repositories at `HOME` or at the config directory.** Resolved in revision 6: kept. Inside git a repository whose main root is `HOME` or the config directory may hold a flag; `ROOT_NOT_ALLOWED` applies only outside git.
-15. **Recursive deletes of `/` and pipe-to-shell under yolo (AA19).** The leader's never list (5.3) names neither `rm -rf /` nor `curl ... | sh`. Today, under an open yolo window, a recursive delete of `/`, of `HOME` or of the config directory is `data-delete`, so the flag grants it unless a deny rule of the permission system or of the auto mode blocks it (5.3, item 1; 5.5, condition 6). A pipe-to-shell such as `curl ... | sh` matches no form, so the flag grants nothing and the permission system alone decides; the leader's settings deny some forms, such as `python3 <(curl ...)`, but not all. The options are:
+15. **Recursive deletes of `/` and pipe-to-shell under yolo (AA19). Closed in revision 8:** the leader chose option 2, so `rm` of `/`, `HOME`, an ancestor of `HOME` or the config directory is in `dangerous` (5.3, row "Recursive removal of a root path"). He did not choose option 3, so a pipe into a shell is not in the list. The text below is the history of the choice. The leader's never list (5.3) names neither `rm -rf /` nor `curl ... | sh`. Today, under an open yolo window, a recursive delete of `/`, of `HOME` or of the config directory is `data-delete`, so the flag grants it unless a deny rule of the permission system or of the auto mode blocks it (5.3, item 1; 5.5, condition 6). A pipe-to-shell such as `curl ... | sh` matches no form, so the flag grants nothing and the permission system alone decides; the leader's settings deny some forms, such as `python3 <(curl ...)`, but not all. The options are:
     - **Keep the list.** Nothing changes, and these two families depend on the permission system's rules, which an allow rule can open.
     - **Add a recursive delete of `/`, `HOME`, an ancestor of `HOME` or the config directory** (`rm -r`, `rm -rf`, `find -delete` on those paths, `/*` included) to `dangerous`. No flag could then grant them, and the guard denies them even when a permission rule allows. A path given through a variable or `~` that the reader cannot expand would count as that path, so some legitimate commands written that way would be refused too. Deleting subfolders is unaffected.
     - **Add pipe-to-shell** (`curl` or `wget` piped into `sh`, `bash`, `python` and the like, and `bash <(curl ...)`) to `dangerous`. The guard then denies it under any flag, even when a permission rule allows, so a session under autopilot can no longer run a remote installer; the leader runs those by hand.
     - The two additions are independent; they can be adopted together or separately. The choice is the leader's.
+16. **Pre-release exception to section 12 (revision 8, needs the leader).** Section 12 says that a new key needs a new flag version. Revision 8 adds `git_common_dir` inside version 2, because no version 2 writer or reader has shipped, and the work order for this revision says to bump nothing else. Options: (a) keep version 2 under the pre-release exception of section 12 (recommended, this revision); (b) move to version 3, which changes the `version` value of all 150 cases and the readers' acceptance. The leader confirms (a) or (b).
+17. **Fixture changes of revision 8 (list, not open).** Bytes edited to add `git_common_dir`, verdict unchanged (27): v2-on-bare-command, v2-on-decisoes-existing-log, v2-on-expira-null, v2-on-installs-unavailable, v2-on-no-expiry, v2-on-nunca-reordered, v2-on-ok, v2-on-scope-subset, v2-on-worktree-cwd, v2-sleep-ends-now, v2-sleep-in-window, v2-sleep-window-lapsed, v2-slug-accented, v2-yolo-data-delete, v2-yolo-deploy-irreversible, v2-yolo-ends-now, v2-yolo-force-push, v2-yolo-future-60s, v2-yolo-history-rewrite, v2-yolo-install, v2-yolo-merge-main, v2-yolo-window-lapsed, v2-install-mismatch, v2-install-plugin-dir, v2-legivel-free-format, plat-darwin, fs-size-65536 (still 65536 bytes). Bytes and grants changed, the verdict kept (3): v2-yolo-all, v2-yolo-legal, v2-yolo-secret-key (`legal` and `secret-key` not granted). Verdict or grants changed, bytes kept (2): v2-gitlater-same (no `git_common_dir`: `clean` only, no push to the default branch), v2-nogit-yolo (`legal` and `secret-key` not granted). New (5): v2-gitlater-yolo (the revision 7 bytes of `v2-yolo-all`, without the key), v2-git-common-dir-other (BAD_VALUE), v2-git-field-trailing-slash (BAD_VALUE), v2-git-field-number (BAD_TYPE), v2-git-field-null (BAD_TYPE). The controls for "git existed at `--on` (unchanged)" are v2-on-ok and v2-on-worktree-cwd, which carry the key with the same verdict. Totals: 150 cases, 170 grant cases.
+18. **`legal` and `secret-key` under yolo (revision 8, needs the leader).** The leader decided that they stay Q under yolo. Revision 8 makes the flag grant neither (5.2, 5.5), so the gates' own prompt keeps working for them. The other option keeps the flag's grant and leaves Q to the gates, which would let the flag through a class the leader kept for himself. The leader confirms this choice, which changes the four grant cases of point 17 and the outside-git yolo row.
+19. **A repository recreated at the same path (revision 8, needs the leader, residual).** `git_common_dir` is compared as a string (`project_root` followed by `/.git`). A repository deleted and created again at the same path has the same string, so its git grants come back without `--on`. The file cannot show it. Options: (a) accept it as a residual, as section 3.4 does for a project recreated at the same path (recommended); (b) record an identity of the repository, such as the inode of `.git` or the object id of its first commit, which needs a new key, new fixtures and a new read-time dependency on git. The leader chooses.
+20. **Decisions of the coordinator, not of the leader (revision 8, recorded, not open).** These three are not in the leader's eight decisions, and they are not attributed to him. (a) `git push <name>` without `:` is `<name>:<name>` (5.7, rule 2), so ordinary pushes stay free. (b) The hook emits a fixed warning when it writes `--yolo` that the order is highly not recommended; that is the writer's work and it has no fixture. (c) Reading `autopilot_flag.py` with `cat` or `grep` without redirection is an ordinary read, not a flag operation (5.3, listings).
 
 ## 16. Platforms
 

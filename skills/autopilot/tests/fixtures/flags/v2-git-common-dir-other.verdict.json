@@ -1,0 +1,54 @@
+{
+  "case": "v2-git-common-dir-other",
+  "note": "The stored git_common_dir names another root. The writer only stores project_root followed by /.git, so the value fails E23 and the flag is invalid: nothing is granted.",
+  "context": {
+    "platform": "linux",
+    "now": 1797000000,
+    "reader_uid": 1000,
+    "dir": {
+      "is_dir": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0700"
+    },
+    "file": {
+      "name": "proj-277ae841.json",
+      "is_regular": true,
+      "is_symlink": false,
+      "uid": 1000,
+      "mode": "0600",
+      "nlink": 1,
+      "readable": true
+    },
+    "session": {
+      "git": "repo",
+      "git_common_dir": "/work/proj/.git",
+      "cwd": "/work/proj/src",
+      "home": "/users/user",
+      "config_dir": "/users/user/.claude"
+    },
+    "settings": {
+      "enabledPlugins": {
+        "bigtech@petrinhu": true
+      }
+    },
+    "installs": [
+      {
+        "path": "/users/user/.claude/plugins/cache/petrinhu/bigtech/2.4.0",
+        "version": "2.4.0"
+      }
+    ]
+  },
+  "valid": false,
+  "reason": "BAD_VALUE",
+  "effective": null,
+  "grants": [
+    {
+      "operation": {
+        "op": "push",
+        "target": "default"
+      },
+      "allowed": false
+    }
+  ]
+}

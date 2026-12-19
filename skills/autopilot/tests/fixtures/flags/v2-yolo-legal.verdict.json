@@ -1,6 +1,6 @@
 {
   "case": "v2-yolo-legal",
-  "note": "Yolo with the single irreversible class legal, 30 min into the 8 h window: valid as data, although the writer always records all eight. Grants: only the operations of that class.",
+  "note": "Yolo with the single irreversible class legal, 30 min into the 8 h window: valid as data, although the writer always records all eight. legal is Q under any yolo (revision 8), so no operation is granted.",
   "context": {
     "platform": "linux",
     "now": 1797000000,
@@ -104,7 +104,7 @@
       "operation": {
         "op": "legal"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {

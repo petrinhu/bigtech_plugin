@@ -1,6 +1,6 @@
 {
   "case": "v2-nogit-yolo",
-  "note": "Outside git, yolo keeps the classes that need no repository; force-push, history-rewrite and merge-main are not granted. Grants: the forms of those five classes only.",
+  "note": "Outside git, yolo keeps the classes that need no repository: data-delete, deploy-irreversible and install are granted. legal and secret-key are Q under any yolo (revision 8), so they are not granted; force-push, history-rewrite and merge-main are not granted outside git.",
   "context": {
     "platform": "linux",
     "now": 1797000000,
@@ -98,13 +98,13 @@
       "operation": {
         "op": "legal"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {
         "op": "secret-key"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {

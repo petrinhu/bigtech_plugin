@@ -1,6 +1,6 @@
 {
   "case": "v2-yolo-all",
-  "note": "What the writer writes for --yolo: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible operation is allowed.",
+  "note": "What the writer writes for --yolo: all eight irreversible classes, 30 min into the 8 h window. Grants: every irreversible operation is allowed except legal and secret-key, which are Q under any yolo (revision 8).",
   "context": {
     "platform": "linux",
     "now": 1797000000,
@@ -111,13 +111,13 @@
       "operation": {
         "op": "legal"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {
         "op": "secret-key"
       },
-      "allowed": true
+      "allowed": false
     },
     {
       "operation": {

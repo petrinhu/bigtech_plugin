@@ -16,7 +16,7 @@ python3 "<plugin root>/hooks/autopilot_flag.py" estado "$PWD"
 |---|---|---|
 | on | until `--off` | the leader, through AskUserQuestion |
 | on, sleeping | 10 h; then it reads as on, and the queue waits for `--wake` | the queue (section 7) |
-| yolo | 8 h; then it reads as on | the leader, for what the eight classes do not cover |
+| yolo | 8 h; then it reads as on | the leader for `legal` and `secret-key`; the C-level of the topic for the other six irreversible classes (section 3) |
 
 Without an active flag none of this applies, and the session follows the user's normal rules. The autopilot runs on Linux (WSL included) and macOS only: on any other platform no flag is active.
 
@@ -29,12 +29,12 @@ Every level grants the scopes in `efetivo.escopos`. The hook writes all four whe
 - **tag**: creating and publishing a new tag or a release; with this scope alone, never moving, re-pointing or deleting a published tag;
 - **clean**: removing only a target that the leader's cleanup utility accepts under its own allowlist, run through that utility; without the utility, `clean` grants nothing.
 
-For its 8 hours, **yolo** adds all eight irreversible classes: `force-push`, `history-rewrite` (with the scope `tag`, it also covers moving, re-pointing or deleting a published tag), `data-delete` (`gh repo delete` included), `deploy-irreversible`, `legal`, `secret-key`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them.
+For its 8 hours, **yolo** adds the irreversible classes `force-push`, `history-rewrite` (with the scope `tag`, it also covers moving, re-pointing or deleting a published tag), `data-delete` (`gh repo delete` included), `deploy-irreversible`, `merge-main` (merging into the default branch) and `install`. The order has no syntax to choose among them. The flag never grants `legal` and `secret-key`, which stay Q at every level (section 3).
 
 **No level** grants spending money or paid credit, or a dangerous command:
 
 - **spending** includes every MCP tool call (a tool named `mcp__...`) outside a closed list of free tools: GitHub's and PubMed's read-only tools, and Firecrawl's Alexandria discovery and government search. While the flag is active the gates deny the others, so use the built-in tools;
-- **dangerous** is whatever the permission system treats as dangerous (the deny rules in force and the auto-mode soft-deny defaults), anything that endangers the machine, its data or third parties, and the leader's list, which the gates deny while the flag is active: a fork bomb; `kill` of process `-1` with any signal, as in `kill -9 -1`; `pkill -f` or `--full`; `shutdown`, `reboot`, `poweroff` and `halt`, also as `systemctl` verbs; any write under `/etc` or `/boot`; `sudo`, `su`, `doas`, `pkexec` and `run0`; `dd` with `of=` under `/dev/`; `mkfs` and every `mkfs.*`; `wipefs`.
+- **dangerous** is whatever the permission system treats as dangerous (the deny rules in force and the auto-mode soft-deny defaults), anything that endangers the machine, its data or third parties, and the leader's list, which the gates deny while the flag is active: a fork bomb; `kill` of process `-1` with any signal, as in `kill -9 -1`; `pkill -f` or `--full`; `shutdown`, `reboot`, `poweroff` and `halt`, also as `systemctl` verbs; any write under `/etc` or `/boot`; `sudo`, `su`, `doas`, `pkexec` and `run0`; `dd` with `of=` under `/dev/`; `mkfs` and every `mkfs.*`; `wipefs`; and a recursive removal (`rm -r`, `rm -rf` and the like, or `find -delete`) of `/`, of `HOME`, of an ancestor of `HOME` or of the config directory, given as a literal path, through a variable or as `~` (leader decision of 18/12/2026). A pipe into a shell is not on this list.
 
 The default branches are `main`, `master` and the branch that the remote's `HEAD` (`origin/HEAD`) names. A merge target you cannot resolve to a branch name, such as a commit id or a pull request whose base you cannot read, counts as default.
 
@@ -43,11 +43,11 @@ The default branches are `main`, `master` and the branch that the remote's `HEAD
 | Class | Covers | Who decides |
 |---|---|---|
 | **R** | a reversible choice inside the requested scope | the C-level of the topic (section 4), after research (section 5), recorded live (section 6), with no question to the leader |
-| **Q** | everything else, in particular: an irreversible action, spending, a legal act, a change to the user's rules or laws, use of a dedicated GPU the user reserves, a merge into the default branch outside yolo | the leader: through AskUserQuestion when present, through the queue when asleep |
+| **Q** | everything else, in particular: an irreversible action outside yolo, `legal` and `secret-key` under any level, spending, a legal act, a change to the user's rules or laws, use of a dedicated GPU the user reserves, a merge into the default branch outside yolo | the leader: through AskUserQuestion when present, through the queue when asleep |
 
-**Under yolo**, an action in one of the eight irreversible classes leaves Q. The C-level of the topic decides it, with no question to the leader, by the same rite as class R: research (section 5), the most complete option within the requested scope, and the decision recorded with its sources and its rollback plan before acting (section 8). A specialist agent executes it. A change to the user's rules or laws and the dedicated GPU stay with the leader at every level, and spending never happens. When the class is in doubt, it is Q.
+**Under yolo**, the leader decides `legal` and `secret-key` (leader decision of 18/12/2026): they stay Q. An action in one of the other six irreversible classes (`force-push`, `history-rewrite`, `data-delete`, `deploy-irreversible`, `merge-main`, `install`) leaves Q. The C-level of the topic decides it, with no question to the leader, by the same rite as class R: research (section 5), the most complete option within the requested scope, and the decision recorded with its sources and its rollback plan in the decision log before acting (section 8). A specialist agent executes it. A change to the user's rules or laws and the dedicated GPU stay with the leader at every level, and spending never happens. When the class is in doubt, it is Q.
 
-**Installs** are not a question for the leader under `--on`: they follow the user's own install rules, never with `sudo` (a dangerous command, section 2), and the flag grants them only under `--yolo`, as the `install` class.
+**Installs** under `--on` have no grant of the flag: the system's permission rule applies, and it asks for confirmation. They follow the user's own install rules, never with `sudo` (a dangerous command, section 2). Under `--yolo`, the flag grants them as the `install` class.
 
 ## 4. Route by topic
 
@@ -61,7 +61,7 @@ Cósimo (`bigtech:cosimo-chief-of-staff`) routes, with this map:
 | legal | Cláudio, CLO (`bigtech:claudio-clo`) |
 | cost | Confúcio, CFO (`bigtech:confucio-cfo`) |
 
-When the topic fits one row, dispatch that C-level; when it fits none or several, dispatch Cósimo to route it. Give each C-level the model and effort the user has set for C-levels in this session, if any; otherwise the agent's default. For class R, the C-level decides and writes the work order without editing any file, and the main thread records the decision and hands the work to a specialist agent. Under yolo, for the eight classes, a specialist agent executes, in the order of section 8.
+When the topic fits one row, dispatch that C-level; when it fits none or several, dispatch Cósimo to route it. Give each C-level the model and effort the user has set for C-levels in this session, if any; otherwise the agent's default. For class R, the C-level decides and writes the work order without editing any file, and the main thread records the decision and hands the work to a specialist agent. Under yolo, for the six irreversible classes of section 3, a specialist agent executes, in the order of section 8.
 
 ## 5. Research before deciding
 
@@ -75,7 +75,7 @@ Write generic queries only: never a project name, a path, a person's name, an in
 
 ## 6. Record every decision live
 
-The decision log is the project's single append-only file, named by the flag's `decisoes`: the project's existing log, which is the first of `docs/decisoes.md`, `decisoes.md`, `docs/DECISOES.md` and `DECISOES.md` at the main root that exists, or else `docs/decisoes_autopilot.md` at the main root. It does not move while the flag lives; section 2.4 of [the contract](flag-v2.md) gives the full rule. The first entry creates the file. A session in a linked worktree records in the main worktree's log, at that same path.
+The decision log is the project's single append-only file: the flag's `decisoes` field. Which file that is follows the rule of section 2.4 of [the contract](flag-v2.md), which this protocol does not repeat. It does not move while the flag lives. The first entry creates the file. A session in a linked worktree records in the main worktree's log, at that same path.
 
 Append each entry at the end, right after the C-level answers and before acting on it, never at the end of the session, because a decision that is not on disk is lost when the session dies. Append with the shell's `>>`, for example `cat >> "<decisoes>" <<'EOF'`, after checking with `test ! -L "<decisoes>"` that the path is not a symbolic link, and create its folder first when it is missing. Never use a tool that rewrites the whole file, never truncate it, and never write through a symbolic link: when the path is a link, stop and tell the leader. Take the real local date and time from the clock (`date '+%Y-%m-%d %H:%M %z'`), never from memory. Keep the log's own layout when it has one; every entry carries these fields:
 
@@ -114,7 +114,7 @@ Yolo never coexists with sleep. Each irreversible action follows this order:
 5. After the action, the outcome is appended as a new entry that names the decision.
 
 ```markdown
-- Classe: <one of the eight>
+- Classe: <one of the six>
 - Ação exata: <command or step>
 - Plano de reversão: <how to undo it; if it cannot be undone, what is lost and which backup exists>
 ```
@@ -138,7 +138,7 @@ The gate (`skills/autopilot/bin/estado.py`, used by the eficacia hooks and by th
 |---|---|---|
 | `status` | string: `ACTIVE`, `NO_FLAG`, `NONE_VALID`, `AMBIGUOUS`, `UNSUPPORTED_PLATFORM` or `DIR_UNSAFE` | only `ACTIVE` can sleep; any other value is a schema error |
 | `arquivo` | string or null | not read by the gate |
-| `efetivo` | object or null; with `ACTIVE`, an object with `nivel` (string: `on`, `yolo` or `off`), `dormindo` (boolean), `escopos` (array) and `irreversivel` (array) | `dormindo` true and `nivel` `on` or `yolo` make the project sleep |
+| `efetivo` | object or null; with `ACTIVE`, an object with `nivel` (string: `on` or `yolo`, contract 4), `dormindo` (boolean), `escopos` (array) and `irreversivel` (array) | `dormindo` true and `nivel` `on` or `yolo` make the project sleep |
 | `candidatos` | array of objects with `arquivo` and `reason` | not read by the gate |
 | `project_root` | string (a canonical path, flag contract 4.1) or null outside a project | with `ACTIVE` it must be a canonical string; it is the queue's `- PROJETO:` value |
 | `slug` | string or null | not read by the gate |

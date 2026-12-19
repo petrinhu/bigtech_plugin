@@ -1,6 +1,7 @@
 {
   "version": 2,
   "project_root": "/work/proj",
+  "git_common_dir": "/work/proj/.git",
   "ligado_em_epoch": 1796967600,
   "ligado_em_legivel": "2026-12-11T02:40:00-0300",
   "nivel": "yolo",
