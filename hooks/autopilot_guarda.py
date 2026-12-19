@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextvars
 import fnmatch
 import itertools
 import json
@@ -60,6 +61,7 @@ import os
 import re
 import shlex
 import sys
+import time
 import unicodedata
 from collections.abc import Iterator
 from typing import Any
@@ -159,17 +161,16 @@ RE_FORMA = re.compile(r"/\s*(?:bigtech\s*:\s*)?autopilot(?=\s+-)")
 RE_FORK_BOMB = re.compile(r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}")
 RE_ATRIBUICAO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 RE_NUMERO = re.compile(r"^\d+[smhd]?$")
-RE_FLAG_F = re.compile(r"^-[A-Za-z]*f[A-Za-z]*$")
-RE_FLAG_C = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
 RE_INTERPRETE_CODIGO = re.compile(
-    r"(?:^|[\s;&|(`/])(python[0-9.]*|perl|ruby|node|php[0-9]*)\s+(-[A-Za-z]*[cer][A-Za-z]*)(?=\s)")
+    r"(?:^|[\s;&|(`/])(python[0-9.]*|perl|ruby|node|php[0-9]*)\s+(-[A-Za-z]+)(?=\s)")
 RE_HEX = re.compile(r"\\x([0-9a-fA-F]{2})")
 RE_OCTAL = re.compile(r"\\([0-7]{3})")
 RE_BASE64 = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
-RE_CHAVES = re.compile(r"(?<!\$)\{([^{}]*,[^{}]*)\}")
-RE_EVAL_SUBSTITUICAO = re.compile(r"(?:^|[\s;&|(])eval\s[^;&|]*(\$\(|`)")
+RE_MARCA_CHAVES = re.compile(r"[{}]")
+RE_EVAL_INICIO = re.compile(r"(?:^|[\s(])eval\s")
+RE_SEPARADOR_EXEC = re.compile(r"[;&|]")
 RE_CANAL_SHELL = re.compile(r"\|\s*(?:sh|bash|zsh|dash)\b")
-RE_REDIRECAO_NULA = re.compile(r"\d*>>?\s*/dev/null|>&\s*\d|&>\s*/dev/null")
+RE_REDIRECAO_NULA = re.compile(r"(?<!\d)\d*>>?\s*/dev/null|>&\s*\d|&>\s*/dev/null")
 _ZERO_LARGURA = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 _NEGA_TEMPLATE = ("Autopilot: {motivo}. Esta regra nega; nao concede. "
                   "Peca ao lider pelo comando digitado, nao por agenda ou ferramenta.")
@@ -199,6 +200,78 @@ MOTIVO_CONSTRUCAO = ("escrita com construcao de comando ($(), crase, ${, $') cuj
                      "mira a pasta de bandeiras ou o cache do plugin nao e permitida")
 MOTIVO_CORPO_ESCRITOR = ("codigo de interpretador que monta o escritor de bandeiras (aplicar_ordem, "
                          "sessao_interativa, import) nao e permitido")
+
+
+MOTIVO_ORCAMENTO = ("analysis exceeded the time budget (analise excedeu o orcamento de tempo); "
+                    "nada foi permitido")
+ORCAMENTO_ANALISE_S = 6.0
+MARGEM_POS_SONDA_S = 0.5  # folga para a analise depois da sonda git
+PISO_SONDA_S = 0.5  # piso do escritor: abaixo disso a sonda nao roda
+_TIMEOUT_SONDA: contextvars.ContextVar[float | None] = contextvars.ContextVar("timeout_sonda", default=None)
+LIMITE_CORPOS_INTERPRETE = 32  # rev. 7: acima disso, corpos de interprete com marca de escrita: nega
+_relogio = time.monotonic  # injetavel em teste; o orcamento usa relogio monotono
+_PRAZO: contextvars.ContextVar[float | None] = contextvars.ContextVar("prazo_analise", default=None)
+RE_LETRAS_OPCAO = re.compile(r"-[A-Za-z]+")
+RE_NOMES_ESCRITOR_INICIO = re.compile(r"(?=(autopilot|aplicar_ordem|sessao_interativa|__import__|importlib))")
+CONSUMIDORES_SEGUROS = frozenset({"cat", "head", "tail", "wc", "grep", "cut", "sort", "uniq", "tr",
+                                  "tee", "more", "awk", "sed"})
+SED_OPCOES_SEGURAS = frozenset({"-n", "--quiet", "--silent", "-E", "-r", "--regexp-extended"})
+RE_SEPARADOR_COMANDO = re.compile(r"&&|\|\||[;&\n]")
+
+
+class OrcamentoEstourado(BaseException):
+    """Estouro do orcamento de tempo. E BaseException de proposito: nenhum `except Exception` interno
+    o transforma em liberacao; so `decide` o captura e nega."""
+
+
+def _checa_orcamento(reserva: float = 0.0) -> None:
+    """Levanta OrcamentoEstourado se o prazo da analise passou ou se restam menos de `reserva` s."""
+    prazo = _PRAZO.get()
+    if prazo is not None and prazo - _relogio() < reserva:
+        raise OrcamentoEstourado()
+
+
+def _opcao_com_letra(token: str, letras: str) -> bool:
+    """`^-[A-Za-z]*[letras][A-Za-z]*$` sem retrocesso quadratico: opcao so de letras que contem alguma
+    das letras. Como na regex original, um \\n final e aceito pelo `$`."""
+    corpo = token.removesuffix("\n")
+    return RE_LETRAS_OPCAO.fullmatch(corpo) is not None and any(c in corpo[1:] for c in letras)
+
+
+def _primeiro_par_chaves(texto: str) -> tuple[int, int, str] | None:
+    """Primeiro `{a,b}` (sem $ antes) do texto: (inicio, fim, corpo). Mesmo resultado que
+    `(?<!\\$)\\{([^{}]*,[^{}]*)\\}`, em tempo linear: cada `{` candidato casa com o proximo chaveteo."""
+    marcas = [m.start() for m in RE_MARCA_CHAVES.finditer(texto)]
+    for k in range(len(marcas) - 1):
+        p, q = marcas[k], marcas[k + 1]
+        if texto[p] == "{" and texto[q] == "}" and (p == 0 or texto[p - 1] != "$") \
+                and "," in texto[p + 1:q]:
+            return p, q + 1, texto[p + 1:q]
+    return None
+
+
+def _ultima_posicao(texto: str, marcas) -> int:
+    """Posicao da ultima ocorrencia de qualquer marca (-1 se nenhuma): `marca in texto[k:]` <=> pos >= k."""
+    return max((texto.rfind(marca) for marca in marcas), default=-1)
+
+
+def _interpretes_de_codigo(texto: str) -> Iterator[re.Match[str]]:
+    """Casamentos de RE_INTERPRETE_CODIGO cujo flag agrupado tem c, e ou r (-c, -e, -r)."""
+    for m in RE_INTERPRETE_CODIGO.finditer(texto):
+        if any(letra in m.group(2) for letra in "cer"):
+            yield m
+
+
+def _eval_com_substituicao(texto: str) -> bool:
+    """`eval` seguido de `$(` ou crase no mesmo segmento (separado por ; & |). Linear: no segmento, o
+    primeiro eval tem o maior resto, entao basta testar esse."""
+    for trecho in RE_SEPARADOR_EXEC.split(texto):
+        m = RE_EVAL_INICIO.search(trecho)
+        if m is not None:
+            resto = trecho[m.end():]
+            if "$(" in resto or "`" in resto:
+                return True
+    return False
 
 
 def _normaliza(texto: str) -> str:
@@ -240,17 +313,22 @@ def _formas_do_texto(texto: str) -> list[str]:
 
 
 def _expande_chaves(texto: str, limite: int = 64) -> list[str]:
-    """Expansao de chaves {a,b} (sem $ antes): variantes de um texto, sem tocar em ${VAR}."""
+    """Expansao de chaves {a,b} (sem $ antes): variantes de um texto, sem tocar em ${VAR}.
+    Rev. 7: o limite corta antes de alocar as copias (antes, 32 mil opcoes alocavam GiB)."""
     pendentes = [texto]
     saida: list[str] = []
     while pendentes:
+        _checa_orcamento()
         atual = pendentes.pop()
-        m = RE_CHAVES.search(atual)
-        if m is None or len(saida) + len(pendentes) >= limite:
+        par = _primeiro_par_chaves(atual)
+        if par is None or len(saida) + len(pendentes) >= limite:
             saida.append(atual)
             continue
-        for opcao in m.group(1).split(","):
-            pendentes.append(atual[:m.start()] + opcao + atual[m.end():])
+        inicio, fim, corpo = par
+        for opcao in corpo.split(","):
+            if len(saida) + len(pendentes) >= limite:
+                break
+            pendentes.append(atual[:inicio] + opcao + atual[fim:])
     return saida
 
 
@@ -455,7 +533,7 @@ def _comandos(comando: str, profundidade: int = 0) -> Iterator[tuple[str, list[s
         cmd, args = efetivo
         yield cmd, args, segmento
         if cmd in SHELLS:
-            indice = next((i for i, a in enumerate(args) if RE_FLAG_C.match(a)), None)
+            indice = next((i for i, a in enumerate(args) if _opcao_com_letra(a, "c")), None)
             if indice is not None:
                 yield from _comandos(" ".join(args[indice + 1:]), profundidade + 1)
         if cmd == "eval" and args:
@@ -474,8 +552,9 @@ def _acao_de_escrita(comando: str) -> bool:
             return True
         if cmd == "find" and "-delete" in args:
             return True
-    for m in RE_INTERPRETE_CODIGO.finditer(comando):
-        if any(marca in comando[m.end():] for marca in MARCAS_ESCRITA_CODIGO):
+    ultima_marca = _ultima_posicao(comando, MARCAS_ESCRITA_CODIGO)
+    for m in _interpretes_de_codigo(comando):
+        if ultima_marca >= m.end():
             return True
     # Texto canalizado para um shell e executado: a escrita esta no conteudo.
     return RE_CANAL_SHELL.search(comando) is not None
@@ -634,10 +713,15 @@ def _motivo_construcao_interprete(variantes: list[str]) -> str | None:
     sem nenhuma marca da configuracao nao e reconhecido.
     """
     for v in variantes:
-        for m in RE_INTERPRETE_CODIGO.finditer(v):
-            corpo = v[m.end():]
-            if not any(w in corpo for w in MARCAS_ESCRITA_CODIGO):
+        ultima_marca = _ultima_posicao(v, MARCAS_ESCRITA_CODIGO)
+        analisados = 0
+        for m in _interpretes_de_codigo(v):
+            if ultima_marca < m.end():
                 continue
+            analisados += 1
+            if analisados > LIMITE_CORPOS_INTERPRETE:
+                return MOTIVO_INTERPRETE  # rev. 7: custo limitado; muitos corpos com marca: nega
+            corpo = v[m.end():]
             sem_marcas = re.sub(r"['\"+,\s{}()\[\]]", "", corpo).lower()
             if _mira_alvo_protegido_no_corpo(corpo.lower()) or _mira_alvo_protegido_no_corpo(sem_marcas):
                 return MOTIVO_INTERPRETE
@@ -770,7 +854,6 @@ def _motivo_terminal(variantes: list[str]) -> str | None:
     return None
 
 
-RE_RM_RECURSIVO = re.compile(r"^-[a-zA-Z]*r[a-zA-Z]*$")
 
 
 def _alvo_raiz_home_ou_config(token: str, cfg: str, cwd: str) -> bool:
@@ -798,7 +881,7 @@ def _forma_canonica(caminho: str) -> str:
 
 
 def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str, cfg: str, cwd: str) -> str | None:
-    if (cmd == "rm" and any(RE_RM_RECURSIVO.match(a) or a == "--recursive" for a in args)
+    if (cmd == "rm" and any(_opcao_com_letra(a, "r") or a == "--recursive" for a in args)
             and any(_alvo_raiz_home_ou_config(a, cfg, cwd) for a in args if not a.startswith("-"))):
         return "rm recursivo de raiz, HOME, ancestral de HOME ou da configuracao nao e permitido"
     if cmd in ELEVACAO:
@@ -809,7 +892,7 @@ def _motivo_perigoso_comando(cmd: str, args: list[str], segmento: str, cfg: str,
         return "formatar ou apagar assinatura de disco nao e permitido"
     if cmd == "dd" and any(a.startswith("of=/dev/") for a in args):
         return "dd gravando em /dev nao e permitido"
-    if cmd == "pkill" and any(RE_FLAG_F.match(a) or a == "--full" for a in args):
+    if cmd == "pkill" and any(_opcao_com_letra(a, "f") or a == "--full" for a in args):
         return "pkill -f nao e permitido (casa o texto do proprio comando)"
     if cmd == "kill" and "-1" in args:
         return "kill com alvo -1 (todos os processos) nao e permitido"
@@ -850,7 +933,11 @@ def _bandeira_ativa(cwd: str) -> bool:
     if not _FLAG_OK or sys.platform not in PLATAFORMAS_SUPORTADAS:
         return False
     try:
-        selecao = flag.avaliar_projeto(cwd, config_dir=_config_dir(None))
+        timeout = _TIMEOUT_SONDA.get()
+        if timeout is None:
+            selecao = flag.avaliar_projeto(cwd, config_dir=_config_dir(None))
+        else:  # rev. 7: o escritor limita a sonda git ao restante do orcamento (min 5 s, piso 0,5 s)
+            selecao = flag.avaliar_projeto(cwd, config_dir=_config_dir(None), timeout_git=timeout)
         return selecao.status == "ACTIVE"
     except Exception:
         return False
@@ -905,6 +992,7 @@ def _toca_escritor_ou_hook(texto: str) -> bool:
 def _motivo_generico(entrada: dict[str, Any], ctx: tuple[str, str, str], cwd: str) -> str | None:
     """Ferramenta fora do conjunto conhecido (mcp__ inclusive): toda folha, exceto corpo."""
     for chave, valor in _folhas_com_chave(entrada):
+        _checa_orcamento()
         if chave in CHAVES_CORPO:
             continue
         motivo = _motivo_campo_caminho(valor, ctx, cwd, com_glob=True)
@@ -917,21 +1005,42 @@ def _motivo_generico(entrada: dict[str, Any], ctx: tuple[str, str, str], cwd: st
     return None
 
 
-def _destino_executa(trecho: str) -> bool:
-    """Rev. 6 (O-02): o destino do pipe executa (shell, interprete, xargs, hook) ou nao se sabe."""
+def _consumidor_seguro(trecho: str) -> bool:
+    """Rev. 7: um comando da allowlist que nao executa nada. less fica de fora (LESSOPEN executa
+    programa); sort --compress-program, awk/sed com system, getline, escrita ou e/w nao passam."""
     efetivo = _comando_efetivo(trecho.split())
     if efetivo is None:
-        return True
-    cmd = efetivo[0]
-    return (cmd in ("sh", "bash", "zsh", "dash", "xargs", "eval", "source", "exec")
-            or cmd.startswith(INTERPRETES_CODIGO) or "autopilot_cmd" in cmd)
+        return False
+    cmd, args = efetivo
+    cmd = cmd.rsplit("/", 1)[-1]
+    if cmd not in CONSUMIDORES_SEGUROS:
+        return False
+    if cmd == "sort":
+        return not any(a.startswith("--compress-program") for a in args)
+    if cmd == "awk":
+        return re.search(r"system|getline|[>|]|-f|--file", " ".join(args)) is None
+    if cmd == "sed":
+        opcoes = [a for a in args if a.startswith("-")]
+        scripts = [a for a in args if not a.startswith("-")]
+        return (all(o in SED_OPCOES_SEGURAS for o in opcoes) and bool(scripts)
+                and re.search(r"[ewWrR]", scripts[0]) is None)
+    return True
+
+
+def _destino_seguro(trecho: str) -> bool:
+    """Rev. 7 (scanner): um trecho de pipe so e seguro se todos os comandos dele estao na allowlist e
+    ele nao tem substituicao nem processo. Desconhecido conta como executor (fecha)."""
+    if any(s in trecho for s in ("$(", "`", "<(", ">(")):
+        return False
+    return all(_consumidor_seguro(sub) for sub in RE_SEPARADOR_COMANDO.split(trecho) if sub.strip())
 
 
 def _forma_em_envio(comando: str) -> bool:
     """Forma em segmento que alimenta um pipe que executa (echo ... | sh) ou em corpo de interprete."""
     partes = re.split(r"(?<!\|)\|(?!\|)", comando)
     for i, parte in enumerate(partes[:-1]):
-        if any(RE_FORMA.search(v) for v in _formas_do_texto(parte)) and _destino_executa(partes[i + 1]):
+        if any(RE_FORMA.search(v) for v in _formas_do_texto(parte)) and not all(
+                _destino_seguro(p) for p in partes[i + 1:]):
             return True
     for palavras in _invocacoes(comando, False) or []:
         if (palavras and palavras[0].rsplit("/", 1)[-1].startswith(INTERPRETES_CODIGO)
@@ -969,7 +1078,6 @@ def _motivo_forma(ferramenta: str, entrada: dict[str, Any]) -> str | None:
 
 
 RE_BANDEIRA_NOME = re.compile(r"autonomo_(?:mode|nl)")
-RE_OPCAO_CODIGO = re.compile(r"^-[A-Za-z]*[cer][A-Za-z]*$")
 RE_FORMA_LEITURA = re.compile(
     r"\s*print\(\s*open\(\s*(?:(['\"])[^'\"()]*\1|[^'\"()\s]+)\s*\)\.read\(\)\s*\)\s*")
 INTERPRETES_CODIGO = ("python", "perl", "ruby", "node", "php")
@@ -1099,7 +1207,7 @@ def _opcoes_de_codigo(args: list[str]) -> tuple[bool, str, list[str]]:
     Devolve (inline, corpo, restante). Script depois de -c nao desliga a checagem: o primeiro
     nao-opcao ja e o script."""
     for i, arg in enumerate(args):
-        if RE_OPCAO_CODIGO.match(arg):
+        if _opcao_com_letra(arg, "cer"):
             return True, (args[i + 1] if i + 1 < len(args) else ""), args[i + 2:]
         if not arg.startswith("-"):
             return False, "", args[i:]
@@ -1192,6 +1300,57 @@ SED_OPCOES_LEITURA = frozenset({"-n", "--quiet", "--silent"})
 COMPOSICAO_PROIBIDA = ("<", ">", "`", "$(", "<(", ">(", "\n", "\r")
 
 
+PYTEST_OPCOES_SIMPLES = frozenset({"-q", "-v", "-x", "-s"})
+PYTEST_TB = frozenset({"auto", "long", "short", "line", "native", "no"})
+RE_PYTEST_RELATORIO = re.compile(r"-r[A-Za-z]+")
+GIT_OPCOES_PERIGOSAS = ("--output", "--ext-diff", "--textconv", "--exec-path", "--git-dir", "--work-tree")
+
+
+def _arquivo_de_teste(alvo: str) -> bool:
+    """Caminho relativo sem `..` cujo nome e test_*.py ou *_test.py (com ::no opcional)."""
+    caminho = alvo.split("::", 1)[0]
+    partes = caminho.split("/")
+    if not caminho or caminho.startswith("/") or ".." in partes:
+        return False
+    nome = partes[-1]
+    return (nome.startswith("test_") and nome.endswith(".py")) or nome.endswith("_test.py")
+
+
+def _pytest_de_teste(args: list[str]) -> bool:
+    """Rev. 7 (scanner): `pytest <arquivo de teste>` e livre, com -q -v -x -s, -k/-m com expressao,
+    --tb=... e -rN. Qualquer outra opcao (-p, -c, -o, --rootdir, --pyargs, --basetemp, --import-mode,
+    --override-ini, -n...) e caminho que nao e arquivo de teste nega. Sem arquivo de teste: nega."""
+    arquivos = 0
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in PYTEST_OPCOES_SIMPLES:
+            i += 1
+        elif a in ("-k", "-m"):
+            if i + 1 >= len(args):
+                return False
+            i += 2
+        elif a.startswith("--tb=") and a[len("--tb="):] in PYTEST_TB or RE_PYTEST_RELATORIO.fullmatch(a):
+            i += 1
+        elif a.startswith("-") or not _arquivo_de_teste(a):
+            return False
+        else:
+            arquivos += 1
+            i += 1
+    return arquivos > 0
+
+
+def _git_opcao_perigosa(arg: str) -> bool:
+    """Rev. 7 (scanner): -c e -C em qualquer posicao, e opcao longa que escreve arquivo ou executa
+    programa externo, inclusive por prefixo nao ambiguo (git aceita abreviacao de opcao longa)."""
+    if arg in ("-c", "-C"):
+        return True
+    if not arg.startswith("--") or arg == "--":
+        return False
+    nome = arg.split("=", 1)[0]
+    return any(opcao.startswith(nome) for opcao in GIT_OPCOES_PERIGOSAS)
+
+
 def _invocacao_de_leitura(palavras: list[str]) -> bool:
     """Uma invocacao que so le (ou testa) o escritor: cat/head/grep/wc/ls..., git de leitura,
     sed -n sem -i, pytest, python -m pytest, python -m py_compile. Nada que execute o escritor."""
@@ -1199,13 +1358,18 @@ def _invocacao_de_leitura(palavras: list[str]) -> bool:
         return False
     cmd = palavras[0].rsplit("/", 1)[-1]
     args = palavras[1:]
-    # pytest de arquivo de teste e uso comum do fluxo TDD do lider: livre.
-    if cmd in LEITURA_DO_ESCRITOR or cmd == "pytest":
+    if cmd in LEITURA_DO_ESCRITOR:
         return True
+    # pytest de arquivo de teste e uso comum do fluxo TDD do lider: livre, com opcoes simples (rev. 7).
+    if cmd == "pytest":
+        return _pytest_de_teste(args)
     if cmd in ("python", "python3"):
-        return args[:2] in (["-m", "pytest"], ["-m", "py_compile"])
+        if args[:2] == ["-m", "pytest"]:
+            return _pytest_de_teste(args[2:])
+        return args[:2] == ["-m", "py_compile"]
     if cmd == "git":
-        return bool(args) and args[0] in GIT_LEITURA_ESCRITOR
+        return (bool(args) and args[0] in GIT_LEITURA_ESCRITOR
+                and not any(_git_opcao_perigosa(a) for a in args))
     if cmd == "sed":
         # rev. 6 (scanner): so -n (ou --quiet/--silent) como opcao; um unico script que so imprime
         # (digitos, $, virgula, ponto e virgula, p); o resto sao operandos de arquivo. -e, -f, -s, -z,
@@ -1372,10 +1536,11 @@ PRIMITIVAS_MONTAGEM = ("+", "chr(", "join(", "format(")
 
 def _motivo_corpo_escritor(comando: str) -> str | None:
     """U-01 (rev. 6): corpo -c/-e de interprete que nomeia o escritor e monta a string (+, chr, join,
-    format): nega. Codigo comum sem o nome do escritor segue livre."""
-    for m in RE_INTERPRETE_CODIGO.finditer(comando):
-        corpo = comando[m.end():]
-        if RE_NOMES_ESCRITOR_CORPO.search(corpo) and any(p in corpo for p in PRIMITIVAS_MONTAGEM):
+    format): nega. Codigo comum sem o nome do escritor segue livre. Rev. 7: posicoes, sem copia."""
+    ultimo_nome = max((m.start() for m in RE_NOMES_ESCRITOR_INICIO.finditer(comando)), default=-1)
+    ultima_primitiva = _ultima_posicao(comando, PRIMITIVAS_MONTAGEM)
+    for m in _interpretes_de_codigo(comando):
+        if ultimo_nome >= m.end() and ultima_primitiva >= m.end():
             return MOTIVO_CORPO_ESCRITOR
     return None
 
@@ -1534,7 +1699,7 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
         if motivo:
             return motivo
         for v in variantes:
-            if RE_EVAL_SUBSTITUICAO.search(v):
+            if _eval_com_substituicao(v):
                 return "eval de substituicao de comando nao e permitido com a bandeira ativa"
         # rev. 6 (O-04): cru e primeira variante (sem aspas) contam; decodificadas so com alvo protegido.
         escreve = _acao_de_escrita(comando) or _acao_de_escrita(variantes[0]) or any(
@@ -1603,8 +1768,19 @@ def _doc_de_config_proibido(valor: str, ctx: tuple[str, str, str], cwd: str) -> 
 
 def _motivo_dinamico(ferramenta: str, entrada: dict[str, Any], cwd: str, cfg: str) -> str | None:
     candidato = _motivo_dinamico_candidato(ferramenta, entrada, cwd, cfg)
-    if candidato is not None and _ativa_sem_falhar(cwd):
-        return candidato
+    if candidato is not None:
+        timeout = None
+        if _PRAZO.get() is not None:
+            pedido = _PRAZO.get() - _relogio() - MARGEM_POS_SONDA_S
+            if pedido < PISO_SONDA_S:  # sem folga para uma sonda de pelo menos o piso: nega
+                raise OrcamentoEstourado()
+            timeout = pedido  # o escritor aplica min(5, pedido)
+        token = _TIMEOUT_SONDA.set(timeout)
+        try:
+            if _ativa_sem_falhar(cwd):
+                return candidato
+        finally:
+            _TIMEOUT_SONDA.reset(token)
     return None
 
 
@@ -1618,6 +1794,18 @@ def _sem_ferramenta_reconhecida(payload: Any) -> dict[str, Any] | None:
 
 
 def decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | None:
+    """Saida PreToolUse de negacao, ou None. Rev. 7: abre o prazo da analise se ainda nao ha um
+    (main o abre antes, para contar a leitura da entrada)."""
+    if _PRAZO.get() is not None:
+        return _decide(payload, config_dir=config_dir)
+    token = _PRAZO.set(_relogio() + ORCAMENTO_ANALISE_S)
+    try:
+        return _decide(payload, config_dir=config_dir)
+    finally:
+        _PRAZO.reset(token)
+
+
+def _decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | None:
     """Saida PreToolUse de negacao, ou None (a guarda fica fora do caminho). Falha fechada: entrada
     que nao se reconhece, byte NUL em qualquer folha ou excecao numa regra viram negacao (rev. 6)."""
     if not isinstance(payload, dict):
@@ -1631,9 +1819,12 @@ def decide(payload: Any, *, config_dir: str | None = None) -> dict[str, Any] | N
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else os.getcwd()
     cfg = _config_dir(config_dir)
     try:
+        _checa_orcamento()
         motivo = _motivo_estatico(ferramenta, entrada, cfg, cwd)
         if motivo is None:
             motivo = _motivo_dinamico(ferramenta, entrada, cwd, cfg)
+    except OrcamentoEstourado:  # rev. 7: estouro do orcamento nega com o motivo proprio
+        return _nega_motivo(MOTIVO_ORCAMENTO)
     except Exception:  # rev. 6 (U-03): excecao numa regra nunca libera; vira negacao generica
         return _nega_motivo(MOTIVO_ERRO_INTERNO)
     if motivo is None:
@@ -1720,6 +1911,14 @@ def _nega_motivo(motivo: str) -> dict[str, Any]:
 
 
 def main() -> int:
+    token = _PRAZO.set(_relogio() + ORCAMENTO_ANALISE_S)  # rev. 7: o prazo conta a leitura da entrada
+    try:
+        return _executa()
+    finally:
+        _PRAZO.reset(token)
+
+
+def _executa() -> int:
     texto = ""
     try:
         texto = sys.stdin.read(TETO_ENTRADA + 1)
