@@ -2234,9 +2234,42 @@ def _alvos_escrita_settings(ferramenta: str, entrada: dict[str, Any], cwd: str,
         variantes = _formas_do_texto(comando)
         if any(_acao_de_escrita(v) for v in variantes):
             for texto in _textos_bash(comando):
-                for token in _tokens(texto):
-                    alvos.add(_caminho_real(token, home, _cwd))
+                for token in _tokens_de_alvo(texto):
+                    alvos.add(_resolve_protegido(token, ctx))
     return alvos
+
+
+RE_VAR_CHAVES = re.compile(r"\$\{(\w+)\}")
+SEPARADOR_TOKEN_ALVO = re.compile(r"[\s;&|<>`=(){}]+")
+
+
+def _tokens_de_alvo(texto: str) -> list[str]:
+    """Tokens para o alvo de escrita do U-07: como _tokens, mas tambem separa ( ) { } e tira aspas,
+    e ${NOME} vira $NOME antes da separacao (para que as chaves da variavel nao cortem o alvo)."""
+    limpo = RE_VAR_CHAVES.sub(r"$\1", texto).replace('"', "").replace("'", "")
+    return [t for t in SEPARADOR_TOKEN_ALVO.split(limpo) if t]
+
+
+PALAVRAS_SEM_CONTEUDO = frozenset({":", "true", "cat", "echo"})
+
+
+def _esvazia_settings(ferramenta: str, entrada: dict[str, Any], ctx: tuple[str, str, str]) -> bool:
+    """U-07 (truncamento): Bash com `>` (nao `>>`) para settings real e sem conteudo escrito pelo proprio
+    comando. O arquivo fica vazio e perde enabledPlugins. So conta o caso sem corpo: com corpo, o texto
+    escrito e avaliado por _desliga_plugin."""
+    comando = entrada.get("command")
+    if ferramenta != "Bash" or not isinstance(comando, str):
+        return False
+    truncados: set[str] = set()
+    for m in RE_REDIRECAO_ESCRITA.finditer(comando):
+        if ">>" not in m.group(0):
+            truncados.update(_resolve_protegido(t, ctx) for t in _tokens_de_alvo(m.group(1))[:1])
+    if not _settings_da_configuracao_real(truncados, ctx[0]):
+        return False
+    resto = RE_REDIRECAO_ESCRITA.sub(" ", comando)
+    if "<" in resto or "\n" in resto:
+        return False
+    return all(t in PALAVRAS_SEM_CONTEUDO for t in _tokens_de_alvo(resto))
 
 
 def _settings_da_configuracao_real(alvos: set[str], cfg_norm: str) -> bool:
@@ -2305,7 +2338,8 @@ def _motivo_desliga_plugin_config(ferramenta: str, entrada: dict[str, Any], cfg:
     if not _settings_da_configuracao_real(_alvos_escrita_settings(ferramenta, entrada, cwd, ctx), ctx[0]):
         return None
     texto = " ".join(v for _chave, v in _folhas_com_chave(entrada))
-    if _desliga_plugin(texto) or _remove_registro_de_hooks(ferramenta, entrada, cwd, ctx):
+    if (_desliga_plugin(texto) or _remove_registro_de_hooks(ferramenta, entrada, cwd, ctx)
+            or _esvazia_settings(ferramenta, entrada, ctx)):
         return MOTIVO_DESLIGA_PLUGIN
     return None
 
