@@ -651,6 +651,46 @@ def _mascara_citas(texto: str) -> str:
     return "".join(saida)
 
 
+SEPARADORES_CITADOS = frozenset("|;&()\n\r")
+
+
+def _separador_citado_neutro(texto: str) -> str:
+    """AP-6 (caso 5): `|`, `;`, `&`, `(` e `)` dentro de aspas sao dado, nao separador de comando. Ao
+    tirar as aspas (_sem_aspas), esses caracteres viravam separadores e um padrao de busca como
+    `grep -n "^## \\|^### " arq | head` era lido como comando `^###`. Aqui cada um vira espaco
+    enquanto estiver citado; fora de aspas o texto segue igual. `$(` e crase dentro de aspas duplas
+    continuam: o `(` que segue `$` nao e trocado, e a crase nao e tocada. Aspas desbalanceadas ou
+    texto ambiguo devolvem o texto sem troca (falha fechada: a analise antiga segue)."""
+    if RE_TEXTO_AMBIGUO.search(texto) is not None:
+        return texto
+    saida: list[str] = []
+    i, n = 0, len(texto)
+    while i < n:
+        c = texto[i]
+        if c == "\\" and i + 1 < n:
+            saida.append(texto[i:i + 2])
+            i += 2
+            continue
+        if c not in "'\"":
+            saida.append(c)
+            i += 1
+            continue
+        escapa = c == '"' or (c == "'" and i > 0 and texto[i - 1] == "$")
+        j = i + 1
+        while j < n and texto[j] != c:
+            j += 2 if escapa and texto[j] == "\\" else 1
+        if j >= n:
+            return texto
+        miolo = texto[i + 1:j]
+        trocado = "".join(
+            " " if (ch in SEPARADORES_CITADOS and not (
+                ch == "(" and k > 0 and miolo[k - 1] == "$" and c == '"')) else ch
+            for k, ch in enumerate(miolo))
+        saida.append(c + trocado + c)
+        i = j + 1
+    return "".join(saida)
+
+
 def _acao_de_escrita(comando: str, cru: bool = False, redir: bool = True) -> bool:
     """Escrita: redirecao, verbo que escreve, sed -i, find -delete, eval, ou interpretador -c/-e
     cujo corpo escreve (open(...,'w'), os.rename, shutil...).
@@ -664,7 +704,9 @@ def _acao_de_escrita(comando: str, cru: bool = False, redir: bool = True) -> boo
     visivel = alvo if cru or _executa_codigo(alvo) else _mascara_citas(alvo)
     if redir and ">" in RE_NULO_ARQUIVO.sub("", visivel):
         return True
-    for cmd, args, segmento in _comandos(alvo):
+    # AP-6 (caso 5): sem codigo executado, separador citado e dado: a busca de verbos le o texto neutro.
+    for cmd, args, segmento in _comandos(alvo if cru or _executa_codigo(alvo)
+                                         else _separador_citado_neutro(alvo)):
         if cmd in VERBOS_ESCRITA or cmd == "eval":
             return True
         if cmd == "sed" and any(a.startswith("-i") or a == "--in-place" for a in args):
@@ -777,6 +819,9 @@ def _motivo_alvo_protegido(comando: str, variantes: list[str],
     # G2: o `>` do texto cru e lido com as aspas mascaradas; as variantes (sem aspas) so pelas decodificadas.
     redireciona_cru = ">" in RE_NULO_ARQUIVO.sub(
         "", comando if _executa_codigo(comando) else _mascara_citas(comando))
+    # AP-6 (caso 5): a variante sem aspas da variante crua nao pode criar separador a partir de texto citado.
+    if variantes:
+        variantes = [_sem_aspas(_normaliza(_separador_citado_neutro(comando)))] + variantes[1:]
     for i, v in enumerate(variantes):
         # Variante decodificada sem alvo (lixo de base64, por exemplo) nao e comando executado aqui.
         if not _referencia_protegida([v], v, ctx):
@@ -2881,7 +2926,9 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             if _eval_com_substituicao(v):
                 return "eval de substituicao de comando nao e permitido com a bandeira ativa"
         # rev. 6 (O-04): cru e primeira variante (sem aspas) contam; decodificadas so com alvo protegido.
-        escreve = _acao_de_escrita(comando) or _acao_de_escrita(variantes[0], redir=False) or any(
+        escreve = _acao_de_escrita(comando) or _acao_de_escrita(
+            variantes[0] if _executa_codigo(comando) else _sem_aspas(
+                _normaliza(_separador_citado_neutro(comando))), redir=False) or any(
             _acao_de_escrita(v) and _tem_alvo_protegido(v, ctx) for v in variantes[1:])
         # Listagem inerte (ls, cat, grep...) sem redirecionamento: o glob e livre.
         for texto in ([] if _so_inerte(comando) else _textos_bash(comando)):
