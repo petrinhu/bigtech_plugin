@@ -160,7 +160,7 @@ JUNK_LONGO = "a" * 105000
     "echo \\autonomo " + JUNK_LONGO,
     "{ bash; } " + JUNK_LONGO,
     "if true; then bash " + JUNK_LONGO,
-])
+], ids=["aspas-no-meio", "barra-escapa", "chaves-com-bash", "if-then-bash"])
 def test_comando_longo_com_disfarce_sem_bandeira_nega(comando, bandeira_desligada):
     assert _bash(comando) is not None, comando[:40]
 

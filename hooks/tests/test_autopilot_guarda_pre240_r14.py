@@ -69,7 +69,7 @@ JUNK_LONGO = "a" * 70000  # acima de 64 KiB
     "$\"bash\" -c 'rm -rf ~' " + JUNK_LONGO,
     "$'bash' -c 'rm -rf ~' " + JUNK_LONGO,
     "$\"sh\" " + JUNK_LONGO,
-])
+], ids=["cifrao-aspas-bash", "cifrao-apostrofo-bash", "cifrao-aspas-sh"])
 def test_executor_com_cifrao_e_aspas_sem_bandeira_nega(comando, bandeira_desligada):
     assert _bash(comando) is not None, comando[:20]
 

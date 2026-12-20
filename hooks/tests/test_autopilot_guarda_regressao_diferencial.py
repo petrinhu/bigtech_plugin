@@ -287,7 +287,7 @@ def _lista_com_alvo_no_fim(n: int) -> str:
     "echo x > " + _lista_com_alvo_no_fim(64),
     "bash -c 'echo x > " + _lista_com_alvo_no_fim(31999) + "'",
     "bash -c 'echo x > " + _lista_com_alvo_no_fim(64) + "'",
-])
+], ids=["lista-31999-direto", "lista-64-direto", "lista-31999-bash-c", "lista-64-bash-c"])
 def test_lista_de_chaves_acima_do_teto_com_alvo_no_fim_nega(bandeira_on, comando):
     assert _bash(comando), comando[:60]
 
