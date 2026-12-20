@@ -8,13 +8,13 @@
 | | |
 |---|---|
 | Product | **bigtech** plugin for Claude Code |
-| Package version | **2.4.1** (`plugin.json`, `marketplace.json` and `bigtech-completo`). Each new tag ships with green CI and the leader's OK at the time |
+| Package version | **2.4.2** (`plugin.json`, `marketplace.json` and `bigtech-completo`). Each new tag ships with green CI and the leader's OK at the time |
 | Campaign 2026-08-16 | **CLOSED** - tag `campanha/2026-08-16-fechada` |
 | Package | 71 agents (12 C-level + 59 operational), 16 skills, TDD + governance hooks |
 | License | Apache-2.0 |
 | Author | petrinhu |
 
-**Current release line:** 2.4.1 (tag `v2.4.0` exists; `v2.4.1` is the current release line and ships with green CI on main and the leader's OK); before it, the tags `v2.4.0`, `v2.3.15`, `v2.3.14`, `v2.3.13`, `v2.3.12`, `v2.3.11`, `v2.3.10`, `v2.3.9`, `v2.3.8`, `v2.3.7`, `v2.3.6`, `v2.3.5`, `v2.3.4`, `v2.3.3`, `v2.3.2`, `v2.3.1`, `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` and `v2.0.0`. The 2026-08-16 campaign closed at tag `campanha/2026-08-16-fechada`.  
+**Current release line:** 2.4.2 (tag `v2.4.1` exists; `v2.4.2` is the current release line and ships with green CI on main and the leader's OK); before it, the tags `v2.4.1`, `v2.4.0`, `v2.3.15`, `v2.3.14`, `v2.3.13`, `v2.3.12`, `v2.3.11`, `v2.3.10`, `v2.3.9`, `v2.3.8`, `v2.3.7`, `v2.3.6`, `v2.3.5`, `v2.3.4`, `v2.3.3`, `v2.3.2`, `v2.3.1`, `v2.3.0`, `v2.2.3`, `v2.2.2`, `v2.2.1`, `v2.2.0`, `v2.1.2`, `v2.1.1`, `v2.1.0` and `v2.0.0`. The 2026-08-16 campaign closed at tag `campanha/2026-08-16-fechada`.  
 Before citing a count from this page (agents, skills, version), check it in the repository.
 
 GitHub release: https://github.com/petrinhu/bigtech_plugin/releases/tag/campanha/2026-08-16-fechada  
