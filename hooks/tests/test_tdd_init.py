@@ -15,11 +15,19 @@ CTEST_OK = "enable_testing()\nadd_test(NAME unit COMMAND unit)\n"
 INIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tdd_init.py")
 
 
+def _path_sem_pesado():
+    """PATH do runner sem as pastas que tem um `pesado`: o comando acha o pesado pelo PATH primeiro,
+    e o teste nunca pode chegar ao pesado real da maquina."""
+    pastas = os.environ.get("PATH", "").split(os.pathsep)
+    return os.pathsep.join(p for p in pastas if not os.path.exists(os.path.join(p or ".", "pesado")))
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("PATH", _path_sem_pesado())
     return home
 
 
@@ -247,6 +255,39 @@ def test_cpp_honors_claude_config_dir(tmp_path, _home):
     assert "--teto 2 -- sh -c" in (_home / "log").read_text()
 
 
+def _pesado_no_path(tmp_path, monkeypatch):
+    """Pesado falso so numa pasta do PATH (AP-20: o pesado e chamado pelo nome, fora da configuracao)."""
+    bin_dir = tmp_path / "pathbin"
+    bin_dir.mkdir()
+    pesado = bin_dir / "pesado"
+    pesado.write_text(FAKE_PESADO)
+    pesado.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+@POSIX_ONLY
+def test_cpp_finds_pesado_by_name_on_path(tmp_path, _home, monkeypatch):
+    _pesado_no_path(tmp_path, monkeypatch)
+    assert not (_home / ".claude" / "bin" / "pesado").exists()
+    root = _proj(tmp_path)
+    r = _exec(_cmd(root, tmp_path / "builds"), root, _home)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- sh -c" in (_home / "log").read_text()
+
+
+@POSIX_ONLY
+def test_rust_finds_pesado_by_name_on_path(tmp_path, _home, monkeypatch):
+    _touch(tmp_path, "Cargo.toml", '[package]\nname = "x"\n')
+    _touch(tmp_path, "src/lib.rs", "pub fn f() {}\n")
+    _pesado_no_path(tmp_path, monkeypatch)
+    cmd = _propose(tmp_path)["test_command"]
+    r = _exec(cmd, tmp_path, _home, fila="TICKET x")
+    assert r.returncode == 126, r.stderr
+    r = _exec(cmd, tmp_path, _home, fila="fila vazia", rc=0)
+    assert r.returncode == 0, r.stderr
+    assert "--teto 2 -- cargo test --quiet" in (_home / "log").read_text()
+
+
 @POSIX_ONLY
 def test_t6_cpp_command_goes_through_pesado_queue(tmp_path, _home):
     _touch(tmp_path, "CMakeLists.txt", CTEST_OK)
@@ -293,6 +334,7 @@ def test_rust_cargo_preset_detected_and_generated(tmp_path):
     assert raw["preset"] == "rust-cargo"
     cfg = c.resolve_config(raw)
     assert "cargo test --quiet" in cfg["test_command"]
+    assert "command -v pesado" in cfg["test_command"]
     assert "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado" in cfg["test_command"]
     assert cfg["timeout_sec"] == 165
     assert c.classify("tests/integra.rs", cfg) == "test"
