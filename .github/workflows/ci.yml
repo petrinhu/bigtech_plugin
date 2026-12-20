@@ -130,9 +130,10 @@ jobs:
       - name: Instalar dependencias de teste
         run: pip install -r requirements-dev.txt
 
-      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests
+      # Marker `slow` (matriz de sabotagem) fica fora do PR: roda no job sabotagem.
+      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
         if: runner.os == 'Windows'
-        run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
+        run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: validate_plugin (ZERO-ORFAOS)
         if: runner.os == 'Windows'
@@ -189,7 +190,8 @@ jobs:
         run: ruff check hooks/ scripts/
 
       # Ubuntu: roda so o preci.sh, que tem os mesmos gates dos passos acima
-      # (esses passos rodam so no Windows).
+      # (esses passos rodam so no Windows). Seu pytest usa -m "not slow": a matriz
+      # de sabotagem roda no job `sabotagem` (push em main e tags). Local: python3 -m pytest -m slow.
       - name: preci.sh (Ubuntu only)
         if: runner.os == 'Linux'
         run: bash scripts/preci.sh
@@ -203,7 +205,8 @@ jobs:
       # Suites shell da skill eficacia (fila, vigia, hooks, autopilot gate). Linux only:
       # dependem de bash/flock/jq do host POSIX; o job Windows nao roda estes arquivos.
       # Os testes Python do autopilot (hooks/tests/test_autopilot_*) ja rodam no
-      # passo pytest do Windows e no preci.sh do Linux, sem duplicar aqui.
+      # passo pytest do Windows e no preci.sh do Linux (sem o marker slow), sem duplicar aqui.
+      # A matriz de sabotagem (slow) esta no job sabotagem, abaixo.
       - name: suites shell eficacia (Linux only)
         if: runner.os == 'Linux'
         shell: bash
@@ -215,6 +218,36 @@ jobs:
             bash "$suite" || { echo "FALHOU: $suite" >&2; falhou=1; }
           done
           exit "$falhou"
+
+  # ---------------------------------------------------------------------
+  # Matriz de sabotagem (marker `slow`): ~245 s, so Linux/Python 3.12. Fora do PR
+  # e do preci.sh (-m "not slow"); roda em push para main e em tags, com o mesmo
+  # filtro de docs-only do job test. Local: python3 -m pytest -m slow.
+  # ---------------------------------------------------------------------
+  sabotagem:
+    name: sabotagem (matriz slow, ubuntu py3.12)
+    needs: mudanca
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.testes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Python
+        # actions/setup-python v7.0.0
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias de teste
+        run: pip install -r requirements-dev.txt
+
+      - name: Matriz de sabotagem (marker slow)
+        run: python3 -m pytest hooks/tests/test_autopilot_flag_sabotagem.py -m slow -q
 
   # ---------------------------------------------------------------------
   # Containers: Debian 12, Fedora 41, Arch (sobre ubuntu-latest), so na tag.
@@ -264,8 +297,9 @@ jobs:
       - name: PATH do venv
         run: echo "/tmp/venv/bin" >> "$GITHUB_PATH"
 
-      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests
-        run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
+      # Sem marker slow: a matriz de sabotagem roda uma vez no job sabotagem (tag).
+      - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
+        run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: validate_plugin (ZERO-ORFAOS)
         run: /tmp/venv/bin/python scripts/validate_plugin.py

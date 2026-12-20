@@ -29,8 +29,9 @@ TESTES_VIVOS = [str(HOOKS / "tests" / "test_autopilot_flag_vivo.py"),
 POSIX = os.name == "posix"
 
 # Matriz inteira: cada mutante roda o pytest em subprocesso (~245 s no Linux). Produto so POSIX.
-pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
-    "matriz de sabotagem: produto so POSIX (secao 16) e ~245 s a matriz inteira em subprocessos"))
+# Marca `slow`: fora do PR e do preci.sh (-m "not slow"); roda no job sabotagem do CI.
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "matriz de sabotagem: produto so POSIX (secao 16) e ~245 s a matriz inteira em subprocessos"))]
 
 # (descricao, trecho antigo, trecho novo, precisa de POSIX)
 MUTANTES = [

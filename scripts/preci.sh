@@ -9,7 +9,7 @@
 #
 # Gates (em ordem), sao 9 no total:
 #   1. Gate ZERO-ORFAOS (spec 4.1)   -> python3 scripts/validate_plugin.py
-#   2. Testes (hooks + scripts + tab_pendencias) -> python3 -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q
+#   2. Testes (hooks + scripts + tab_pendencias) -> python3 -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 #   3. JSON valido (4 manifestos)    -> python3 -m json.tool em cada um
 #   4. Paridade de versao            -> plugin.json == marketplace.json (plugins[0].version)
 #   5. Lint Python (ruff, obrigatorio) -> ruff check hooks/ scripts/  [ruff fixado em requirements-dev.txt]
@@ -26,6 +26,10 @@
 # Onde roda: no host (a suite de testes roda na maquina de quem chama). Para
 # isolamento mais forte, rode o preci dentro de um container; a opcao fica
 # aberta para quando as regras do usuario exigirem.
+#
+# Matriz de sabotagem (marker `slow`, hooks/tests/test_autopilot_flag_sabotagem.py):
+# NAO roda aqui nem no PR. Roda no job `sabotagem` do CI (push em main e tags).
+# Local, quando for preciso: python3 -m pytest -m slow (ou o arquivo direto).
 #
 # Ferramenta (ruff): obrigatoria, como no CI, que sempre a roda. Ausente = FAIL,
 # nao SKIP: antes, sem ruff o gate pulava e o preci saia 0 enquanto o CI reprovava
@@ -103,11 +107,11 @@ fi
 # =================================================================================
 # Gate 2 — Testes (hooks + scripts/gates + skills/tab_pendencias/tests)
 # =================================================================================
-gate "Testes: pytest hooks/tests scripts/tests skills/tab_pendencias/tests"
+gate "Testes: pytest hooks/tests scripts/tests skills/tab_pendencias/tests -m \"not slow\""
 if ! ${PY} -c 'import pytest' >/dev/null 2>&1; then
   fail "pytest nao instalado localmente. Instale com: ${PY} -m pip install pytest"
 fi
-if ${PY} -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q; then
+if ${PY} -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"; then
   pass "suite de testes (hooks + scripts + tab_pendencias) verde."
 else
   fail "pytest reprovou — veja a saida acima."
