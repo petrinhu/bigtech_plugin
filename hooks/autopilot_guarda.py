@@ -2437,6 +2437,9 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
+        motivo = _motivo_cd_aninhado(_destinos_de_cd_em([*textos[1:], *nested_de_formas]), cfg, home, [cwd0])
+        if motivo:
+            return motivo
         destinos = _destinos_de_cd_em([*textos, *nested_formas])
         return MOTIVO_CD_DESTINO if any(
             s in t.casefold() for t in _tokens_de_caminho(comando) + destinos for s in nomes) else None
@@ -2446,10 +2449,25 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
     for atual, p in execucoes:
         if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
-    # C: o simulador so modela o comando de fora; o cd nos textos aninhados cai na checagem por nome
+    # C: o simulador so modela o comando de fora; o cd nos textos aninhados nao e simulado na posicao
     aninhados = _destinos_de_cd_em([*textos[1:], *nested_de_formas])
+    motivo = _motivo_cd_aninhado(aninhados, cfg, home, [cwd0, *trilha])
+    if motivo:
+        return motivo
     return MOTIVO_CD_DESTINO if any(
         s in a.casefold() for a in aninhados for s in (".claude", "plugins", "autonomo")) else None
+
+
+def _motivo_cd_aninhado(args: list[str], cfg: str, home: str, bases: list[str]) -> str | None:
+    """AP-6 (fail closed): argumento de cd dentro de corpo executado aninhado que o simulador nao modela
+    (variavel, glob, `~user`, `-`, expansao) nega. Argumento modelavel nega se cai na configuracao a partir
+    de qualquer cwd conhecido do comando externo (`bases`): a posicao exata do cd no corpo nao e simulada."""
+    for a in args:
+        if _cd_nao_modelado(a, False):
+            return MOTIVO_CD_DESTINO
+        if any(_dentro_da_configuracao(_caminho_real(a, home, base), cfg) for base in bases):
+            return MOTIVO_CD_DESTINO
+    return None
 
 
 def _dentro_da_configuracao(caminho: str, cfg: str) -> bool:

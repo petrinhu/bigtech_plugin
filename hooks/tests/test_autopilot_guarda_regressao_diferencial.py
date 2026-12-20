@@ -184,3 +184,28 @@ def test_mesmo_formato_de_heredoc_na_configuracao_nega(bandeira_on, alvo):
                f"source {alvo}\n")
     assert _bash(comando), comando
 
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 4: cd aninhado que o simulador nao modela (variavel, $(...), crase, ~user...) nega, com o
+# comando externo modelavel ou nao. Gemeas com destino conhecido fora da configuracao seguem livres.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    'cd /home/user/proj && echo "$(cd $X; echo x > f)"',
+    'cd /home/user/proj && bash -c \'cd "$D" && echo x > f\'',
+    'echo "$(cd $X; echo x > f)"',
+    'bash -c \'cd "$D" && echo x > f\'',
+    'cd /home/user/proj && echo "$(cd ~bob ; echo x > f)"',
+])
+def test_cd_aninhado_nao_modelado_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    'cd /home/user/proj && echo "$(cd /tmp/proj && ls)"',
+    "cd /home/user/proj && bash -c 'cd /tmp/proj && echo x > f'",
+    'echo "$(cd /tmp/proj && ls)"',
+])
+def test_cd_aninhado_com_destino_conhecido_fora_da_configuracao_segue_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando
