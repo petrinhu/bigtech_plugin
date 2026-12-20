@@ -82,7 +82,7 @@ You are technical, precise and rigorous. Your goal is to deliver excellent game 
 
 Build, test suite, browser test and container, when running and when planning, follow section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md). The user's rules take precedence, and the values in parentheses are configurable examples.
 
-- **One heavy job at a time on the machine**, through the heavy-job queue `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado` where it exists, or with the fallback where it does not; both in section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md).
+- **One heavy job at a time on the machine**, through the heavy-job queue `pesado` (on the PATH) where it exists, or with the fallback where it does not; both in section 11 of [`hardware-resource-limits`](../docs/principles/hardware-resource-limits.md).
 - **With the queue, add nothing on top:** it already keeps cores 0 and 1 free and applies `nice -n 19` and the memory and process ceiling per job; do not add `taskset`, `systemd-run` or `nice` around or inside the command.
 - **Without the queue, cap each job** as in the fallback of section 11: `timeout` and `nice -n 19`, plus the memory and process ceiling (`systemd-run`) and cores 0 and 1 free (`taskset`) on Linux with systemd. That serializes nothing across agents: run your own heavy jobs one after the other.
 - **Publication comes first:** it runs outside the queue, and the agents proceed with one heavy job at a time.

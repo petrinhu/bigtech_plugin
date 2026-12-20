@@ -315,12 +315,12 @@ the user's rules define other locks or limits, they take precedence.
   code tree (`cmake -B <build folder>`), and a fast linker (`mold`) is used wherever the project accepts it.
 
 **The heavy-job queue (`pesado`).** `pesado` is a FIFO queue for heavy jobs, with a time cap. It
-comes from the user's own configuration, not from this plugin; check for it with
-`test -x "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"`. Where it exists, every heavy job goes
-through it (example values):
+comes from the user's own setup, not from this plugin, and is called by its bare name from the
+PATH; check for it with `command -v pesado`. Where it exists, every heavy job goes through it
+(example values):
 
 ```bash
-"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado" --teto 15 -- <heavy command>
+pesado --teto 15 -- <heavy command>
 ```
 
 - Jobs run one at a time, in order of arrival, for every project and session on the machine. The

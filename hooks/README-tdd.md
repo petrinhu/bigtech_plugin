@@ -124,7 +124,7 @@ python3 <raiz-do-plugin>/hooks/tdd_trust.py list
 
 ## Presets disponíveis
 
-São 9 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_command` que faça o build antes do `ctest`, a suíte fica verde para sempre e o guard trava a produção. O `tdd_init.py` gera o comando com build. Esse comando roda pela fila ~/.claude/bin/pesado. Sem o pesado ou com a fila ocupada, sai com 126 (rodada não feita, o guard só avisa).
+São 9 presets prontos para uso. O `cpp-ctest` não compila: sem um `test_command` que faça o build antes do `ctest`, a suíte fica verde para sempre e o guard trava a produção. O `tdd_init.py` gera o comando com build. Esse comando roda pela fila `pesado`, achada pelo nome no PATH (na falta, no caminho antigo, dentro da pasta de configuração). Sem o pesado ou com a fila ocupada, sai com 126 (rodada não feita, o guard só avisa).
 
 | Preset | Comando padrão | Extensões de produção | Extensões de teste |
 |---|---|---|---|
