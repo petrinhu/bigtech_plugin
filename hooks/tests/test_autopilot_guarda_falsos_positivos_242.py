@@ -1,0 +1,61 @@
+"""Rodada 242 (AP-20): falsos positivos da guarda. (E) leitura do hook de comando e do escritor
+com cd, descritor e /dev/null; (D, G, I) texto de Agent, Task e SubagentHandback e dado, nao shell;
+(F) a nota "sem mudanca" do hook de prompt nomeia o projeto. Flag ON e OFF conforme cada caso.
+"""
+from __future__ import annotations
+
+import autopilot_guarda as guarda
+import pytest
+
+CFG = "/home/user/.claude"
+
+
+@pytest.fixture(params=["bandeira_off", "bandeira_on"])
+def estado(request, monkeypatch):
+    monkeypatch.setenv("HOME", "/home/user")
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setattr(guarda, "_bandeira_ativa", lambda cwd: request.param == "bandeira_on")
+    return request.param
+
+
+def _nega(comando: str) -> bool:
+    saida = guarda.decide({"tool_name": "Bash", "tool_input": {"command": comando}, "cwd": "/proj"},
+                          config_dir=CFG)
+    return saida is not None and saida["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+# E (ambos os estados): leitura do hook e do escritor com cd, descritor e /dev/null e liberada.
+E_LIBERADOS = [
+    r'cd /home/user/proj && grep -n -i "a\|b c" skills/x/flag-v2.md hooks/autopilot_cmd.py | head -40',
+    "cd /home/user/proj && wc -l hooks/autopilot_guarda.py hooks/autopilot_cmd.py && grep -n def hooks/autopilot_cmd.py | head",
+    "wc -l hooks/autopilot_cmd.py 2>/dev/null",
+    "grep -n def hooks/autopilot_cmd.py 2>&1 | head",
+    "wc -l hooks/autopilot_cmd.py; echo ---; grep -n def hooks/autopilot_cmd.py",
+    "cd hooks && cat autopilot_flag.py",
+]
+
+
+@pytest.mark.parametrize("comando", E_LIBERADOS, ids=[f"e{i}" for i in range(len(E_LIBERADOS))])
+def test_leitura_do_escritor_com_cd_e_descritor_liberada(estado, comando):
+    assert not _nega(comando), comando
+
+
+# Controles de E (ambos os estados): composicao que executa, redireciona para arquivo ou quebra a leitura.
+E_CONTROLES = [
+    "cat hooks/autopilot_cmd.py 2>/dev/nullx",
+    "cat hooks/autopilot_cmd.py 2>/dev/null > /tmp/x",
+    "cd hooks && python3 autopilot_cmd.py",
+    "cd hooks && ./autopilot_cmd.py",
+    "pushd hooks && bash autopilot_cmd.py",
+    "echo '{}' | python3 hooks/autopilot_cmd.py",
+    "cat hooks/autopilot_cmd.py >/dev/null && python3 hooks/autopilot_cmd.py",
+    "cd hooks && cp autopilot_cmd.py /tmp/x",
+    "echo autopilot_cmd.py | sh",
+    "cd hooks && python3 autopilot_flag.py on",
+    "cd hooks && cat autopilot_flag.py | python3 -",
+]
+
+
+@pytest.mark.parametrize("comando", E_CONTROLES, ids=[f"f{i}" for i in range(len(E_CONTROLES))])
+def test_controle_de_leitura_do_escritor_negado(estado, comando):
+    assert _nega(comando), comando

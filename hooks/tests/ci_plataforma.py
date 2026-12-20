@@ -25,6 +25,7 @@ AUTOPILOT_POSIX_ONLY_WIN: frozenset[str] = frozenset({
     "test_autopilot_guarda_baixos_r4.py",
     "test_autopilot_guarda_desempenho_r7.py",
     "test_autopilot_guarda_escritor_r4.py",
+    "test_autopilot_guarda_falsos_positivos_242.py",
     "test_autopilot_guarda_falsos_positivos_cache.py",
     "test_autopilot_guarda_falsos_positivos_uso.py",
     "test_autopilot_guarda_flag_estado_r4.py",
