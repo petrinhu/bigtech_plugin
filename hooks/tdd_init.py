@@ -25,8 +25,14 @@ import tdd_common
 # Build dir guard: base and per-user dir are created private (umask 077, mode 700) and must be
 # real dirs (no symlink), owned by the current user, with no group/other write bit. Any failure
 # -> 126 and nothing is compiled. Validation runs after mkdir, never through an unvalidated base.
+# The queue is found by name on PATH (only an absolute path counts); without it, the old
+# location in the config dir is the fallback, so a machine that did not move it keeps working.
+RESOLVE_PESADO = (
+    'P=$(command -v pesado 2>/dev/null); '
+    'case "$P" in /*) ;; *) P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado";; esac; '
+)
 CMD_CPP = (
-    'P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"; '
+    RESOLVE_PESADO +
     '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
     '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
     'BASE=/var/tmp/builds; S=$BASE/$(id -u); D=$S/tdd; '
@@ -44,7 +50,7 @@ CMD_CPP = (
 
 # Rust (cargo) compila: mesma regra de fila do C++ (pesado, teto 2 min, outer 135 s, 124 -> 126).
 CMD_RUST = (
-    'P="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/pesado"; '
+    RESOLVE_PESADO +
     '[ -x "$P" ] || { echo "tdd: pesado not found, run skipped" >&2; exit 126; }; '
     '"$P" --fila | grep -qx "fila vazia" || { echo "tdd: pesado queue busy, run skipped" >&2; exit 126; }; '
     'timeout 135 "$P" --teto 2 -- cargo test --quiet; '
