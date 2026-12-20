@@ -2271,11 +2271,29 @@ def _sem_conteudo(texto: str) -> bool:
     return all(t in PALAVRAS_SEM_CONTEUDO for t in _tokens_de_alvo(texto))
 
 
+def _objeto_json_sem_plugin(texto: str) -> bool:
+    """Objeto JSON que nao carrega a chave do plugin: gravado sobre settings, apaga enabledPlugins."""
+    try:
+        obj = json.loads(texto)
+    except ValueError:
+        return False
+    return isinstance(obj, dict) and not _desliga_plugin(texto)
+
+
+def _texto_de_argumentos(args: list[str]) -> str | None:
+    """Texto que o shell entrega ao comando (aspas removidas), ou None se as aspas nao fecham."""
+    try:
+        return " ".join(shlex.split(" ".join(args)))
+    except ValueError:
+        return None
+
+
 def _classe_do_texto(texto: str) -> str:
-    """'incerto' (expansao: $ ou crase, nao verificavel), 'vazio' (nao grava nada) ou 'literal'."""
+    """'incerto' (expansao: $ ou crase, nao verificavel), 'vazio' (nao grava o plugin: sem conteudo ou
+    objeto JSON sem a chave do plugin) ou 'literal' (texto que nao e objeto JSON, como `x`)."""
     if any(c in texto for c in "$`"):
         return "incerto"
-    return "vazio" if _sem_conteudo(texto) else "literal"
+    return "vazio" if _sem_conteudo(texto) or _objeto_json_sem_plugin(texto) else "literal"
 
 
 def _verbo_sem_redirecionamento(segmento: str) -> tuple[str, list[str]]:
@@ -2287,20 +2305,49 @@ def _verbo_sem_redirecionamento(segmento: str) -> tuple[str, list[str]]:
     return verbo.lstrip("\\"), args
 
 
+def _estado_de_aspas(linha: str, estado: str | None) -> str | None:
+    """Aspa aberta no fim da linha (`'` ou `"`), ou None se tudo fechou. Barra no fim fora de aspas
+    (continuacao de linha) devolve "\\". Uma passada por linha, o estado segue entre linhas."""
+    i, n = 0, len(linha)
+    while i < n:
+        c = linha[i]
+        if estado == "'":
+            if c == "'":
+                estado = None
+        elif estado == '"':
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                estado = None
+        elif c == "\\":
+            if i == n - 1:
+                return "\\"
+            i += 1
+        elif c in "'\"":
+            estado = c
+        i += 1
+    return estado
+
+
 def _mapa_de_heredocs(linhas: list[str]) -> tuple[dict[int, list[str]], set[int]]:
     """Uma passada. Para cada linha com `<<` cujo delimitador fecha: o corpo (linhas entre a abertura e o
     delimitador). `dados` traz as linhas de corpo que sao DADO puro (nao sao comando): so quando a linha
-    de abertura e um `cat` sem argumento, sem outro segmento na linha, e o corpo nao tem $ nem crase
-    (sem expansao, nada executa). Sem delimitador fechado: para aqui, o resto segue sendo analisado linha a linha."""
+    de abertura e um `cat` sem argumento, sem outro segmento na linha, o corpo nao tem $ nem crase (sem
+    expansao) e a abertura nao esta dentro de aspas abertas em linha anterior nem apos continuacao de
+    linha (fail closed: nesses casos as linhas seguem analisadas como comando). Sem delimitador fechado:
+    para aqui, o resto segue sendo analisado linha a linha."""
     corpos: dict[int, list[str]] = {}
     dados: set[int] = set()
+    estado: str | None = None
     i, n = 0, len(linhas)
     while i < n:
         linha = linhas[i]
         m = RE_DELIMITADOR_HEREDOC.search(linha) if RE_OPERADOR_HEREDOC.search(linha) else None
         if m is None:
+            estado = _estado_de_aspas(linha, estado)
             i += 1
             continue
+        confiavel = estado is None
         tira_tab = "<<-" in linha
         fim = next((j for j in range(i + 1, n)
                     if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == m.group(1)), None)
@@ -2309,9 +2356,10 @@ def _mapa_de_heredocs(linhas: list[str]) -> tuple[dict[int, list[str]], set[int]
         corpo = linhas[i + 1:fim]
         corpos[i] = corpo
         segmentos = [s for s in RE_SEPARADOR_DE_LINHA.split(linha.replace(">|", "> ")) if s.strip()]
-        if len(segmentos) == 1 and _verbo_sem_redirecionamento(segmentos[0]) == ("cat", []) \
+        if confiavel and len(segmentos) == 1 and _verbo_sem_redirecionamento(segmentos[0]) == ("cat", []) \
                 and not any(c in "\n".join(corpo) for c in "$`"):
             dados.update(range(i + 1, fim + 1))
+        estado = _estado_de_aspas(linha, estado)
         i = fim + 1
     return corpos, dados
 
@@ -2343,7 +2391,8 @@ def _conteudo_do_redirecionamento(segmento: str, corpo: list[str] | None) -> str
     if verbo == "echo" and args == ["-n"]:
         return "vazio"
     if verbo in ("echo", "printf") and not any(c in a for a in args for c in "$`*?["):
-        return _classe_do_texto(" ".join(args))
+        texto = _texto_de_argumentos(args)
+        return "incerto" if texto is None else _classe_do_texto(texto)
     return "incerto"
 
 
@@ -2417,7 +2466,10 @@ def _destroi_settings(comando: str, ctx: tuple[str, str, str]) -> bool:
     Analisa cada variante normalizada (cru, desescapado, base64, chaves expandidas) e cada linha e
     segmento separado por ; && || | & ( ) ` e quebra de linha. Corpo de heredoc `cat` sem expansao e dado
     (nao e varrido como comando). Linear: uma passada por variante para os heredocs e uma por segmento."""
-    for texto in _textos_bash(comando):
+    # A variante com aspas preservadas (delimitador de heredoc sem aspas) deixa o JSON literal legivel
+    # para _objeto_json_sem_plugin; as variantes normalizadas removem as aspas do conteudo.
+    com_aspas = RE_HEREDOC_CITADO.sub(r"<<\1\3", comando).casefold()
+    for texto in [*_textos_bash(comando), com_aspas]:
         if "settings" not in texto:
             continue
         linhas = texto.split("\n")

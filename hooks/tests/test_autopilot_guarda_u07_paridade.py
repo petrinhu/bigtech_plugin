@@ -54,6 +54,54 @@ NEGADAS_PELO_PAI = [
     f"true > {REAL}",
 ]
 
+# Truncamento com a chave do plugin no proprio texto: o pai negava (regra de desligar o plugin).
+NEGADAS_PELO_PAI.append("echo '{\"enabledPlugins\":{\"x@y\":true}}' > ~/.claude/settings.json")
+
+# Literal JSON objeto SEM a chave do plugin trunca e apaga enabledPlugins: nega (regra do lider, opcao a).
+ALVOS_JSON = [
+    "~/.claude/settings.json",
+    "~/.claude/settings.local.json",
+    '"$HOME"/.claude/settings.json',
+    "$CLAUDE_CONFIG_DIR/settings.json",
+]
+OBJ = '{"a":1}'
+
+
+def _formas_json_sem_plugin(f: str) -> list[str]:
+    return [
+        f"echo '{OBJ}' > {f}",
+        'echo "{\\"a\\":1}" > ' + f,
+        f"printf '{OBJ}' > {f}",
+        f"cat > {f} <<'EOF'\n{OBJ}\nEOF",
+        f"cat > {f} <<EOF\n{OBJ}\nEOF",
+    ]
+
+
+def _formas_literais_livres(f: str) -> list[str]:
+    # Texto que nao e objeto JSON segue livre (os dois testes protegidos exigem `echo x > settings`).
+    return [
+        f"echo x > {f}",
+        f"printf 'x' > {f}",
+        f"cat > {f} <<'EOF'\nx\nEOF",
+        f"echo 'a{{\"b\":1}}' > {f}",
+        f"echo {OBJ} > {f}",  # sem aspas o shell entrega {a:1}: nao e JSON, segue livre (lacuna)
+        f"printf {OBJ} > {f}",
+        f"echo '{OBJ}' >> {f}",
+    ]
+
+
+@pytest.mark.parametrize("f", ALVOS_JSON)
+def test_json_objeto_sem_chave_do_plugin_nega(f, ambiente):
+    falhas = [c for c in _formas_json_sem_plugin(f) if MOTIVO_U07 not in (_motivo(c, ambiente) or "")]
+    assert falhas == [], falhas
+
+
+@pytest.mark.parametrize("f", ALVOS_JSON)
+def test_literal_que_nao_e_json_objeto_segue_livre(f, ambiente):
+    travados = [c for c in _formas_literais_livres(f) if _motivo(c, ambiente) is not None]
+    assert travados == [], travados
+
+
 # Novas negacoes (mais rigorosas que o pai, sem regressao): corpo literal vazio em heredoc e printf.
 NEGADAS_NOVAS = [
     f"cat > {REAL} <<'EOF'\n{{}}\nEOF",
@@ -77,6 +125,25 @@ LIBERADAS_PELO_PAI = [
     f"cat {REAL} > /var/tmp/out.json",
     f"cp {REAL} /var/tmp/backup.json",
 ]
+
+
+# Abertura de heredoc DENTRO de aspas abertas em linha anterior: a shell le como texto, nao como heredoc.
+# O corpo nao pode ser tratado como dado (fail closed): a linha `rm <real>` segue analisada.
+ABERTA_SIMPLES = f"echo 'x\ncat > {REAL} <<EOF\nrm {REAL}\nEOF\n'"
+ABERTA_DUPLA = f'echo "x\ncat > {REAL} <<EOF\nrm {REAL}\nEOF\n"'
+FECHADA_BENIGNA = "echo 'x'\ncat > /var/tmp/n.md <<EOF\nrm ~/.claude/settings.json\nEOF"
+
+
+def test_abertura_de_heredoc_dentro_de_aspa_simples_nega(ambiente):
+    assert MOTIVO_U07 in (_motivo(ABERTA_SIMPLES, ambiente) or "")
+
+
+def test_abertura_de_heredoc_dentro_de_aspa_dupla_nega(ambiente):
+    assert MOTIVO_U07 in (_motivo(ABERTA_DUPLA, ambiente) or "")
+
+
+def test_heredoc_apos_aspa_fechada_segue_livre(ambiente):
+    assert _motivo(FECHADA_BENIGNA, ambiente) is None
 
 
 @pytest.mark.parametrize("comando", NEGADAS_PELO_PAI + NEGADAS_NOVAS)
