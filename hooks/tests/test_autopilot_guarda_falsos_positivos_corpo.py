@@ -68,10 +68,6 @@ BENIGNOS = [
     "git add t.test.ts && git commit -F - <<'EOF'\n" + CORPO_TERMINAL + "EOF\n",
     # (B) commit -F - sozinho
     "git commit -F - <<'EOF'\n" + CORPO_TERMINAL + "EOF\n",
-    # (B) -m com quebra de linha: o valor e mensagem de git, nao comando
-    "git add t.test.ts && git commit -m 'feat: x\n\ntmux send-keys'",
-    "git commit -m \"feat: x\n\ntmux send-keys\"",
-    "git commit --message='fix: teclado\n\nscreen -x e tmux'",
     # consumidor de texto para alvo de dado, palavras de terminal no corpo
     "cat > docs/nota.md <<'EOF'\nUse tmux e send-keys no terminal.\nEOF\n",
 ]
@@ -80,6 +76,21 @@ BENIGNOS = [
 @pytest.mark.parametrize("comando", BENIGNOS)
 def test_corpo_de_dado_nao_gera_falso_positivo(bandeira_ligada, comando):
     assert _motivo(comando) is None, comando[:80]
+
+
+LIMITE_ACEITO_MENSAGEM_GIT = [
+    # limite aceito (AP-6): mensagem de git que cita tmux/screen volta a ser negada, como na main
+    "git add t.test.ts && git commit -m 'feat: x\n\ntmux send-keys'",
+    # limite aceito (AP-6): mensagem de git que cita tmux/screen volta a ser negada, como na main
+    "git commit -m \"feat: x\n\ntmux send-keys\"",
+    # limite aceito (AP-6): mensagem de git que cita tmux/screen volta a ser negada, como na main
+    "git commit --message='fix: teclado\n\nscreen -x e tmux'",
+]
+
+
+@pytest.mark.parametrize("comando", LIMITE_ACEITO_MENSAGEM_GIT)
+def test_mensagem_de_git_com_terminal_volta_a_ser_negada(bandeira_ligada, comando):
+    assert _nega(comando), comando[:80]
 
 
 # ---------------------------------------------------------------------------

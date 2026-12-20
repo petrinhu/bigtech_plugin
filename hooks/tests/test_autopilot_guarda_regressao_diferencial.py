@@ -360,10 +360,17 @@ def test_mensagem_de_outro_comando_na_mesma_linha_nega(bandeira_on, comando):
     'git commit -m "fix autonomo_mode handling"',
     "git tag -a v1 -m 'text'",
     f"git commit -m \"$(cat <<'EOF'\nfix: {SENSIVEL}\nEOF\n)\"",
-    f"git commit -m 'feat: {SENSIVEL}'",
 ])
 def test_mensagem_de_git_segue_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# limite aceito (AP-6): mensagem de git com caminho de terminal volta a ser negada, como na main
+@pytest.mark.parametrize("comando", [
+    f"git commit -m 'feat: {SENSIVEL}'",
+])
+def test_mensagem_de_git_com_caminho_de_terminal_volta_a_ser_negada(bandeira_on, comando):
+    assert _bash(comando), comando
 
 
 # ---------------------------------------------------------------------------

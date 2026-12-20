@@ -1399,10 +1399,6 @@ EXTENSOES_DE_FONTE_TS = frozenset({"ts", "tsx", "mts", "cts"})
 RE_SEP_DE_STDIN = re.compile(r"\|&|\|\||&&|[|&;]")  # R15: separador que pode ligar stdin (| e |&)
 RE_CONTEXTO_DE_SUBSHELL = re.compile(r"[()`]|\$\(")  # R15: contexto que muda quem recebe o corpo: conservador
 RE_SED_INSERE = re.compile(r"(?:\d+|\$)?i\s[^\n]+")  # R15: sed 'N i texto' de uma linha: so texto, sem e/w/r
-RE_MENSAGEM_GIT = re.compile(r"(?<![\w-])git\b[^\n]*?\b(?:commit|tag|notes|merge|stash|revert)\b")
-# R15: valor de -m/--message de git: entre aspas simples, ou duplas sem $ nem crase (nao expande). Dado de git.
-RE_VALOR_DE_MENSAGEM = re.compile(
-    r"""(?<![\w-])(?:-m\s*|--message(?:=|\s+))(?:'[^']*'|"(?:[^"\\$`]|\\.)*")""", re.DOTALL)
 RE_REDIRECAO_ESCRITA = re.compile(r"(?<![<>])(?:&|\d)?(?:<>|>{1,2})\|?[ \t]*([^\s;&|<>()`]+)")  # R14: <> tambem
 
 
@@ -2250,78 +2246,6 @@ def _motivo_execucao_bandeira(texto: str, cru: bool = False, profundidade: int =
     return None
 
 
-SUBCOMANDOS_GIT_DE_MENSAGEM = frozenset({"commit", "tag", "notes", "merge", "stash", "revert"})
-# AP-6: fora dos valores de mensagem, qualquer um destes faz o comando inteiro seguir o texto cru (falha fechada)
-CARACTERES_DE_FALHA_FECHADA = ("<(", ">(", "(", ")", "{", "}", "`", ">&", "&>", "<&", "\\;", "$(")
-GLOBAIS_DE_GIT_COM_VALOR = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
-
-
-def _subcomando_de_git_argv(palavras: list[str]) -> str | None:
-    """Subcomando de um argv de git (pula opcoes globais com valor, como -C dir), ou None."""
-    i = 1
-    while i < len(palavras):
-        palavra = palavras[i]
-        if palavra in GLOBAIS_DE_GIT_COM_VALOR:
-            i += 2
-            continue
-        if palavra.startswith("-"):
-            i += 1
-            continue
-        return palavra
-    return None
-
-
-def _sem_valor_de_mensagem_git(comando: str) -> str:
-    """R15: valor de -m/--message em comando git de mensagem e dado (git nao executa mensagem). Sai do texto
-    da regra de terminal (quebra de linha dentro das aspas virava comando falso). Aspas duplas com $ ou
-    crase nao saem: expandem no shell.
-    AP-6 (falha fechada): so sai o valor quando a linha inteira e simples: fora dos valores nao ha subshell,
-    substituicao de processo, chaves, crase, redirecao com & nem \\; (CARACTERES_DE_FALHA_FECHADA); todo
-    comando com -m/--message e git de mensagem (commit, tag, notes, merge, stash, revert); nenhum outro
-    segmento executa codigo. Qualquer outra forma devolve o texto cru, analisado como antes."""
-    if RE_MENSAGEM_GIT.search(comando) is None:
-        return comando
-    valores = list(RE_VALOR_DE_MENSAGEM.finditer(comando))
-    if not valores:
-        return comando
-    fora = comando
-    for m in reversed(valores):
-        fora = fora[:m.start()] + " " + fora[m.end():]
-    if any(c in fora for c in CARACTERES_DE_FALHA_FECHADA):
-        return comando
-    invocacoes = _invocacoes(comando.replace("\n", " ; "), False)
-    if invocacoes is None:
-        return comando
-    for palavras in invocacoes:
-        if not palavras:
-            continue
-        nome = palavras[0].rsplit("/", 1)[-1]
-        eh_mensagem = nome == "git" and _subcomando_de_git_argv(palavras) in SUBCOMANDOS_GIT_DE_MENSAGEM
-        if eh_mensagem:
-            restantes: list[str] = []
-            pular = False
-            for palavra in palavras:
-                if pular:
-                    pular = False
-                    continue
-                if palavra in ("-m", "--message"):
-                    pular = True
-                    continue
-                if not palavra.startswith("--message="):
-                    restantes.append(palavra)
-            if _executa_codigo(" ".join(restantes)):
-                return comando
-        else:
-            if any(palavra.startswith(("-m", "--message")) for palavra in palavras):
-                return comando  # -m de comando que nao e git de mensagem: fica no texto
-            if _executa_codigo(" ".join(palavras)):
-                return comando
-    sem = comando
-    for m in reversed(valores):
-        sem = sem[:m.start()] + "-m ''" + sem[m.end():]
-    return sem
-
-
 def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None:
     """Bash: execucao de script de bandeira, alvo protegido (inversao), terminal, interpretador.
 
@@ -2345,13 +2269,11 @@ def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None
             motivo = _motivo_execucao_bandeira(texto)
             if motivo:
                 return motivo
-    sem_mensagem = _sem_valor_de_mensagem_git(comando)
-    variantes_terminal = variantes_base if sem_mensagem == comando else _formas_do_texto(sem_mensagem)
     return ((None if leitor else _motivo_alvo_protegido(comando, variantes_base, ctx))
             or _motivo_cd_para_config(comando, ctx)
             or _motivo_flag_script(comando, ctx)
             or _motivo_tmux_cadeia(comando)
-            or _motivo_terminal([sem_mensagem, *variantes_terminal])
+            or _motivo_terminal([comando, *variantes_base])
             or _motivo_construcao_interprete([comando, *variantes_base])
             or _motivo_hook_de_comando(comando)
             or _motivo_corpo_escritor(comando)
