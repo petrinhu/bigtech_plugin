@@ -1,5 +1,5 @@
 """AP-6: regressao diferencial contra main (7373d42). Seis formas de escrita real na configuracao
-protegida que main negava com a bandeira ativa e a 2.4.1 deixava passar:
+protegida que main negava com a bandeira ativa:
 
 (1) bash -c com cd .. ; cd .claude ; redirect
 (2) redirect dentro de substituicao de comando $( ... ) com cd para a configuracao
@@ -339,8 +339,8 @@ def test_cd_encadeado_contagem_do_pai_benigna_segue_livre(bandeira_on, comando):
 
 
 # ---------------------------------------------------------------------------
-# AP-6 rodada 11: o valor de -m/--message sai do texto da regra de terminal so no argv de um git de mensagem
-# (commit, tag, notes, merge, stash, revert). Mensagem de outro comando, na mesma linha, continua analisada.
+# AP-6 rodada 11: o comando cru e sempre analisado, inclusive o valor de -m/--message. Mensagem de outro
+# comando na mesma linha continua negada quando cita caminho de terminal.
 # ---------------------------------------------------------------------------
 
 SENSIVEL = "/dev/pts/0"
@@ -365,7 +365,7 @@ def test_mensagem_de_git_segue_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
 
 
-# limite aceito (AP-6): mensagem de git com caminho de terminal volta a ser negada, como na main
+# limite aceito (AP-6, como em 2.4.0): mensagem de git que cita tmux, screen ou /dev/pts/N na linha e negada
 @pytest.mark.parametrize("comando", [
     f"git commit -m 'feat: {SENSIVEL}'",
 ])
@@ -374,8 +374,8 @@ def test_mensagem_de_git_com_caminho_de_terminal_volta_a_ser_negada(bandeira_on,
 
 
 # ---------------------------------------------------------------------------
-# AP-6 rodada 12: a remocao do valor de -m so acontece com a linha inteira simples (git de mensagem, sem
-# substituicao de processo, subshell, chaves, redirecao com &, nem \;). Qualquer outra forma: texto cru.
+# AP-6 rodada 12: o comando cru e analisado inteiro. Substituicao de processo, subshell, chaves, redirecao
+# com & e \; nao isentam o -m: caminho de terminal nesses casos e negado.
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("comando", [
@@ -385,14 +385,5 @@ def test_mensagem_de_git_com_caminho_de_terminal_volta_a_ser_negada(bandeira_on,
     f"git commit -m x \\; tool -m '{SENSIVEL}'",
     f"tool -m '{SENSIVEL}' &> /dev/null; git commit -m x",
 ])
-def test_forma_fora_da_linha_simples_de_git_nega_como_no_main(bandeira_on, comando):
+def test_comando_composto_com_caminho_de_terminal_nega(bandeira_on, comando):
     assert _bash(comando), comando
-
-
-@pytest.mark.parametrize("comando", [
-    'git commit -m "fix autonomo_mode handling"',
-    "git tag -a v1 -m 'text'",
-    f"git commit -m \"$(cat <<'EOF'\nfix: {SENSIVEL}\nEOF\n)\"",
-])
-def test_mensagem_de_git_na_linha_simples_segue_livre(bandeira_on, comando):
-    assert _bash(comando) is None, comando
