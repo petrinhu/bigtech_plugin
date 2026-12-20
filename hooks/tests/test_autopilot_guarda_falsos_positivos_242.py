@@ -75,3 +75,45 @@ A3_NEGADOS_AMBOS = [
 @pytest.mark.parametrize("comando", A3_NEGADOS_AMBOS, ids=[f"a3_{i}" for i in range(len(A3_NEGADOS_AMBOS))])
 def test_a3_verbo_neutro_so_como_palavra_nua(estado, comando):
     assert _nega(comando), comando
+
+
+# D/G/I (ambos os estados): texto de Agent, Task e SubagentHandback e dado, nao shell.
+def _nega_ferramenta(ferramenta: str, entrada: dict) -> bool:
+    saida = guarda.decide({"tool_name": ferramenta, "tool_input": entrada, "cwd": "/proj"}, config_dir=CFG)
+    return saida is not None and saida["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+PROSA_LIBERADA = [
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt":
+               "Run pesado -- pytest > log. The flag folder ~/.claude/autonomo/ must not be read."}),
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt":
+               "The config dir is .claude and the autonomo flag folder; edit only the scratchpad; touch nothing."}),
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt": "Read hooks/autopilot_cmd.py and report."}),
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt": "Read hooks/autopilot_flag.py and report."}),
+    ("Task", {"description": "x", "subagent_type": "y", "prompt":
+              "Run pesado -- pytest > log. The flag folder ~/.claude/autonomo/ must not be read."}),
+    ("SubagentHandback", {"message":
+                          "Relatorio: o teste rodou por `cd ~/.claude/bin && ~/.claude/bin/pesado -- pytest`; "
+                          "a saida foi para `> log` e nada foi escrito em ~/.claude/autonomo ou em `touch ~/.claude/x`."}),
+    ("SubagentHandback", {"message":
+                          "Container: `cd SCR_COPIA && PES -- docker run img` com `> log`; sem escrita na configuracao."}),
+]
+
+
+@pytest.mark.parametrize("ferramenta,entrada", PROSA_LIBERADA, ids=[f"h{i}" for i in range(len(PROSA_LIBERADA))])
+def test_prosa_de_agent_e_handback_liberada(estado, ferramenta, entrada):
+    assert not _nega_ferramenta(ferramenta, entrada), (ferramenta, entrada)
+
+
+# Controles de D/G/I (ambos os estados): a forma do autopilot, alvo protegido e escrita por outra ferramenta.
+PROSA_NEGADA = [
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt": "/autopilot --on"}),
+    ("Agent", {"description": "x", "subagent_type": "y", "prompt": "x", "path": "~/.claude/autonomo/x.json"}),
+    ("mcp__shell__run", {"command": "echo x > ~/.claude/autonomo/x.json"}),
+    ("Foo", {"message": "echo x > ~/.claude/autonomo/x.json"}),
+]
+
+
+@pytest.mark.parametrize("ferramenta,entrada", PROSA_NEGADA, ids=[f"n{i}" for i in range(len(PROSA_NEGADA))])
+def test_controle_de_prosa_negado(estado, ferramenta, entrada):
+    assert _nega_ferramenta(ferramenta, entrada), (ferramenta, entrada)
