@@ -133,12 +133,14 @@ jobs:
       # Marker `slow` (matriz de sabotagem) fica fora do PR: roda no job sabotagem.
       # Evidencia de travamento (AP-9): PYTEST_ADDOPTS vai antes do -q da linha de
       # comando, entao -vv liquido = -v (uma linha por teste). faulthandler_timeout=120
-      # despeja o traceback de todas as threads se um teste passar de 120 s.
+      # despeja o traceback de todas as threads se um teste passar de 120 s. --timeout=120
+      # (pytest-timeout, requirements-dev.txt) MATA o processo de teste no mesmo limite:
+      # um teste travado nao segura o job ate o timeout-minutes. Sem slow, sabotagem fora.
       - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
         if: runner.os == 'Windows'
-        timeout-minutes: 14
+        timeout-minutes: 12
         env:
-          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120"
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: processos restantes apos pytest (Windows, sempre)
@@ -209,9 +211,9 @@ jobs:
       # passo Windows acima para o porque do -vv e do faulthandler_timeout.
       - name: preci.sh (Ubuntu only)
         if: runner.os == 'Linux'
-        timeout-minutes: 14
+        timeout-minutes: 12
         env:
-          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120"
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: bash scripts/preci.sh
 
       - name: processos restantes apos preci.sh (Ubuntu, sempre)

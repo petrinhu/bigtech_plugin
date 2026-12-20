@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent.parent
@@ -19,6 +22,13 @@ PLUGIN_ROOT = HOOKS_DIR.parent
 CMD_HOOK = HOOKS_DIR / "autopilot_cmd.py"
 GUARDA_HOOK = HOOKS_DIR / "autopilot_guarda.py"
 CONTRATO_FIXTURES = PLUGIN_ROOT / "skills" / "autopilot" / "tests" / "fixtures" / "flags"
+
+# Filho em sessao propria (POSIX): ele e lider do grupo, pgid == pid. Assim o grupo inteiro
+# (shell wrapper, hook e netos) pode ser morto de uma vez com killpg. Windows ignora a flag.
+_NOVA_SESSAO = os.name != "nt"
+# Prazo para drenar a saida depois de matar o grupo: um neto que escapou do grupo nao pode
+# segurar o teste para sempre.
+SEGUNDOS_APOS_MORTE = 5
 
 
 def ambiente_limpo(config_dir: Path, home: Path, state_home: Path) -> dict[str, str]:
@@ -34,11 +44,89 @@ def ambiente_limpo(config_dir: Path, home: Path, state_home: Path) -> dict[str, 
     return env
 
 
+def mata_grupo(proc: subprocess.Popen) -> None:
+    """Mata o filho e tudo que ficou no grupo dele (POSIX: killpg; Windows: so o filho)."""
+    if not _NOVA_SESSAO:
+        proc.kill()
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # o grupo ja nao existe: nada a matar
+
+
+def executa_com_limite(comando: list[str], timeout: float, *, entrada: bytes | None = None,
+                       **kw) -> subprocess.CompletedProcess:
+    """Roda `comando` com prazo total de `timeout` segundos e nunca trava o teste.
+
+    Argv literal em lista, sem shell. O filho vira lider de sessao (ver _NOVA_SESSAO). Se o
+    prazo estoura, o grupo inteiro e morto e a falha diz o que o processo escreveu ate la.
+    Netos que seguram o pipe nao travam a drenagem: ela tem prazo proprio.
+    """
+    kw.setdefault("stdin", subprocess.PIPE if entrada is not None else subprocess.DEVNULL)
+    kw.setdefault("stdout", subprocess.PIPE)
+    kw.setdefault("stderr", subprocess.PIPE)
+    kw.setdefault("start_new_session", _NOVA_SESSAO)
+    proc = subprocess.Popen(comando, **kw)
+    try:
+        saida, erro = proc.communicate(entrada, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        mata_grupo(proc)
+        try:
+            proc.communicate(timeout=SEGUNDOS_APOS_MORTE)
+        except subprocess.TimeoutExpired:
+            pass  # um neto fora do grupo ainda segura o pipe: o teste falha mesmo assim
+        finally:
+            proc.wait(timeout=SEGUNDOS_APOS_MORTE)
+        parcial_out = (exc.stdout or b"")[-800:]
+        parcial_err = (exc.stderr or b"")[-800:]
+        raise AssertionError(
+            f"processo do teste passou de {timeout} s e foi morto (grupo SIGKILL): "
+            f"{comando[0]!r}; stdout parcial={parcial_out!r}; stderr parcial={parcial_err!r}"
+        ) from None
+    return subprocess.CompletedProcess(comando, proc.returncode, saida, erro)
+
+
+def encerra_grupo(proc: subprocess.Popen, espera: float = 10) -> None:
+    """Fecha o stdin do filho e espera; se ele nao sair no prazo, mata o grupo."""
+    if proc.stdin is not None and not proc.stdin.closed:
+        proc.stdin.close()
+    try:
+        proc.wait(timeout=espera)
+    except subprocess.TimeoutExpired:
+        mata_grupo(proc)
+        proc.wait(timeout=SEGUNDOS_APOS_MORTE)
+        raise AssertionError(f"filho nao saiu {espera} s apos fechar o stdin; grupo morto")
+
+
+def le_linha_com_limite(pipe, segundos: float) -> str:
+    """Le uma linha do stdout do filho com prazo (POSIX: select + os.read, um byte por vez).
+
+    Um filho que nao escreve a linha no prazo falha o teste com mensagem, em vez de travar.
+    Le so ate o fim da linha, para nao consumir nada alem dela.
+    """
+    fd = pipe.fileno()
+    prazo = time.monotonic() + segundos
+    buf = b""
+    while not buf.endswith(b"\n"):
+        restante = prazo - time.monotonic()
+        pronto, _, _ = select.select([fd], [], [], max(restante, 0))
+        if not pronto:
+            raise AssertionError(f"filho nao escreveu a linha em {segundos} s; lido={buf!r}")
+        pedaco = os.read(fd, 1)
+        if not pedaco:
+            raise AssertionError(f"filho fechou o stdout sem escrever a linha; lido={buf!r}")
+        buf += pedaco
+    return buf.decode("utf-8").strip()
+
+
 def git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(cwd), *args], check=True,
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, env={k: v for k, v in os.environ.items()
-                                                    if not k.startswith("GIT_")})
+    resultado = executa_com_limite(["git", "-C", str(cwd), *args], 30,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   env={k: v for k, v in os.environ.items()
+                                        if not k.startswith("GIT_")})
+    if resultado.returncode != 0:
+        raise subprocess.CalledProcessError(resultado.returncode, resultado.args)
 
 
 def cria_repositorio(base: Path) -> Path:
@@ -136,13 +224,14 @@ def roda_com_terminal(comando: list[str], env: dict[str, str], cwd: Path, entrad
     mestre, escravo = pty.openpty()
 
     def torna_controle() -> None:
-        os.setsid()
+        # start_new_session ja fez setsid() antes deste preexec_fn: aqui so o terminal de
+        # controle. Um segundo setsid() falharia com EPERM.
         fcntl.ioctl(escravo, termios.TIOCSCTTY, 0)
 
     try:
-        return subprocess.run(comando, input=entrada.encode("utf-8"), capture_output=True,
-                              cwd=str(cwd), env=env, timeout=60, preexec_fn=torna_controle,
-                              pass_fds=(escravo,))
+        return executa_com_limite(comando, 60, entrada=entrada.encode("utf-8"),
+                                  cwd=str(cwd), env=env, preexec_fn=torna_controle,
+                                  pass_fds=(escravo,))
     finally:
         os.close(escravo)
         os.close(mestre)
@@ -178,20 +267,15 @@ def comando_sob_claude(comando: list[str]) -> list[str]:
 
 def inicia_sob_claude(comando: list[str]) -> subprocess.Popen:
     """Sobe o comando sob o wrapper `claude` sem esperar: stdin/stdout em pipe, para o teste
-    ler o pid do filho enquanto o ancestral ainda esta vivo."""
+    ler o pid do filho enquanto o ancestral ainda esta vivo. Sessao propria: o teste mata o
+    grupo com encerra_grupo se algo travar."""
     return subprocess.Popen(comando_sob_claude(comando), stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE)
+                            stdout=subprocess.PIPE, start_new_session=_NOVA_SESSAO)
 
 
 def roda_hook(script: Path, payload: object, env: dict[str, str], cwd: Path,
               *, bruto: str | None = None) -> subprocess.CompletedProcess:
-    """Roda o hook como o host: `python3 -I <script>`, JSON no stdin, cwd dado."""
+    """Roda o hook como o host: `python3 -I <script>`, JSON no stdin, cwd dado, prazo de 60 s."""
     entrada = bruto if bruto is not None else json.dumps(payload)
-    return subprocess.run(
-        [sys.executable, "-I", str(script)],
-        input=entrada.encode("utf-8"),
-        capture_output=True,
-        cwd=str(cwd),
-        env=env,
-        timeout=60,
-    )
+    return executa_com_limite([sys.executable, "-I", str(script)], 60,
+                              entrada=entrada.encode("utf-8"), cwd=str(cwd), env=env)

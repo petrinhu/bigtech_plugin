@@ -2,4 +2,6 @@
 # Runtime do plugin (hooks, scripts de gate) e stdlib; isto so cobre a ferramenta
 # de teste e o lint no pre-CI / GitHub Actions. Piso Python: 3.11.
 pytest>=8,<9
+# Limite por teste (AP-9): --timeout no CI mata um teste travado; nao e usado no preci.sh local.
+pytest-timeout>=2,<3
 ruff==0.17.6  # o mesmo que o CI instala (log de 2026-12-01); pinado para o pre-CI local bater com o CI

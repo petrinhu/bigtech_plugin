@@ -240,7 +240,12 @@ def test_wrapper_claude_e_reconhecido_como_ancestral_pelo_executavel(tmp_path):
     # real. Se alguem voltar a um symlink ou a um script, este teste fica vermelho sem claude real.
     import os
 
-    from autopilot_cmd_helpers import copia_claude, inicia_sob_claude
+    from autopilot_cmd_helpers import (
+        copia_claude,
+        encerra_grupo,
+        inicia_sob_claude,
+        le_linha_com_limite,
+    )
 
     prova = tmp_path / "prova"
     prova.mkdir()
@@ -248,9 +253,10 @@ def test_wrapper_claude_e_reconhecido_como_ancestral_pelo_executavel(tmp_path):
     proc = inicia_sob_claude([sys.executable, "-c",
                               "import os,sys; print(os.getpid(), flush=True); sys.stdin.read()"])
     try:
-        filho = int(proc.stdout.readline().strip())
+        # Prazo de 10 s: sem ele, um filho que nao escreve o pid trava o job de CI inteiro.
+        filho = int(le_linha_com_limite(proc.stdout, 10))
         achado = cmd._ancestral_claude(filho, "/proc", 8)
         assert achado is not None and achado[0] == proc.pid
     finally:
-        proc.stdin.close()
-        proc.wait(timeout=10)
+        # Fecha o stdin (o filho sai do sys.stdin.read) e mata o grupo se nao sair em 10 s.
+        encerra_grupo(proc, espera=10)

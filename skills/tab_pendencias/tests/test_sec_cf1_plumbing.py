@@ -646,9 +646,10 @@ _AUDITADOS["skills/autopilot/bin/estado.py"] = (
 # terminal de controle ao processo do hook (ORIGEM_NAO_HUMANA, sessao interativa) e e
 # fechado no finally. Nao roda sobre o repo do usuario: so fixture temporaria.
 _AUDITADOS["hooks/tests/autopilot_cmd_helpers.py"] = (
-    "helper de teste: argv literal em lista (sys.executable -I hook), sem shell, timeout 60 s, "
-    "stdin so com payload fixo do teste; pty so para dar terminal de controle ao hook, "
-    "fechado no finally; roda so em fixture temporaria")
+    "helper de teste: argv literal em lista (sys.executable -I hook), sem shell, Popen em "
+    "sessao propria com prazo (60 s hook, 30 s git) e killpg no estouro; stdin so com payload "
+    "fixo do teste; pty so para dar terminal de controle ao hook, fechado no finally; leitura "
+    "de linha com prazo (select, 10 s); roda so em fixture temporaria")
 for _nome in (
     "hooks/tests/test_autopilot_flag_vivo.py",
     "hooks/tests/test_autopilot_flag_sabotagem.py",
