@@ -117,3 +117,15 @@ PROSA_NEGADA = [
 @pytest.mark.parametrize("ferramenta,entrada", PROSA_NEGADA, ids=[f"n{i}" for i in range(len(PROSA_NEGADA))])
 def test_controle_de_prosa_negado(estado, ferramenta, entrada):
     assert _nega_ferramenta(ferramenta, entrada), (ferramenta, entrada)
+
+
+# F (hook de prompt): a nota "sem mudanca" nomeia o projeto pelo slug do arquivo da bandeira.
+def test_nota_sem_mudanca_nomeia_o_projeto_por_slug():
+    import autopilot_cmd as hook
+    nota = hook._nota_desfecho("SEM_ESCRITA", "", "/tmp/autonomo/claude_configs-1a2b3c4d.json")
+    assert nota == "Resultado: sem mudança (claude_configs-1a2b3c4d)."
+
+
+def test_nota_sem_mudanca_slug_invalido_fica_curta():
+    import autopilot_cmd as hook
+    assert hook._nota_desfecho("SEM_ESCRITA", "", "/tmp/autonomo/x y!.json") == "Resultado: sem mudança."
