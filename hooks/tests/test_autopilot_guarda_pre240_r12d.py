@@ -25,7 +25,7 @@ def _bash(comando: str) -> str | None:
 
 
 @pytest.mark.parametrize("verbo", [
-    "python3.12 <<'EOF'\n" + "x = 1\n" * 15000 + "EOF",   # heredoc citado para interprete versionado
+    pytest.param("python3.12 <<'EOF'\n" + "x = 1\n" * 15000 + "EOF", id="heredoc_15k_linhas"),  # heredoc citado para interprete versionado
     "/usr/bin/python3",
     "perl5.38",
     "ruby3.2",

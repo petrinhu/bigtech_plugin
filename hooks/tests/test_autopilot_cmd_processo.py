@@ -108,7 +108,7 @@ def _nao_parseia(texto: str) -> bool:
     return False
 
 
-@pytest.mark.parametrize("entrada", ["", "{nao e json", "[1, 2]", "null", "\u0000\u0001", "x" * 2_000_000])
+@pytest.mark.parametrize("entrada", ["", "{nao e json", "[1, 2]", "null", "\u0000\u0001", pytest.param("x" * 2_000_000, id="x2MB")])
 def test_entrada_lixo_nunca_gera_traceback_e_sai_zero(sandbox, entrada):
     for evento, script in (("UserPromptSubmit", "autopilot_cmd.py"),
                            ("PreToolUse", "autopilot_guarda.py")):
