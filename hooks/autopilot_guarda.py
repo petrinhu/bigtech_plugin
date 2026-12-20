@@ -2123,7 +2123,8 @@ def _invocacao_permitida_do_escritor(palavras: list[str]) -> bool:
     nega em COMPOSICAO_PROIBIDA); as demais invocacoes seguem a regra de leitura."""
     if not palavras:
         return False
-    return palavras[0].rsplit("/", 1)[-1] in VERBOS_NEUTROS_E or _invocacao_de_leitura(palavras)
+    # A3: so como palavra nua; um caminho nessa posicao (/tmp/x/echo) e um programa qualquer
+    return palavras[0] in VERBOS_NEUTROS_E or _invocacao_de_leitura(palavras)
 
 
 def _leitura_permitida_do_escritor(comando: str) -> bool:
