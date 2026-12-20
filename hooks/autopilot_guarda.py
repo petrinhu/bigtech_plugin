@@ -439,6 +439,29 @@ def _mascara_chaves_nao_expandem(texto: str) -> str:
     return "".join(saida)
 
 
+def _expande_chaves_parcial(texto: str, limite: int = 64) -> tuple[list[str], bool]:
+    """Como _expande_chaves, mas sem levantar: ao passar do teto, para de abrir chaves e devolve o que
+    ja tem (candidatos ate ali, com o resto cru). Devolve (candidatos, excedeu)."""
+    pendentes = [texto]
+    saida: list[str] = []
+    while pendentes:
+        _checa_orcamento()
+        atual = pendentes.pop()
+        par = _primeiro_par_chaves(atual)
+        if par is None:
+            saida.append(atual)
+            continue
+        inicio, fim, corpo = par
+        opcoes = corpo.split(",")
+        if len(saida) + len(pendentes) + len(opcoes) - 1 > limite:
+            saida.append(atual)
+            saida.extend(pendentes)
+            return saida, True
+        for opcao in opcoes:
+            pendentes.append(atual[:inicio] + opcao + atual[fim:])
+    return saida, False
+
+
 def _tokens(texto: str) -> list[str]:
     return [t for t in SEPARADOR_TOKEN.split(texto) if t]
 
@@ -594,9 +617,15 @@ def _motivo_campo_caminho(valor: str, ctx: tuple[str, str, str], cwd: str,
 
 
 def _textos_bash(comando: str) -> list[str]:
-    """Textos do comando para casar regras. As formas cruas entram como estao (`${HOME}` continua visivel);
-    a expansao de chaves roda so sobre a versao mascarada, sem chaves que o bash nao expande (AP-6)."""
+    """Textos do comando para casar regras. Tres fontes, nenhuma remove candidato (AP-6):
+    as formas cruas; a expansao de chaves do texto NAO mascarado (com teto: se passar do teto, os
+    candidatos ate ali entram e o casamento de alvo protegido ve esses); e a expansao do texto mascarado
+    (chaves que o bash nao expande fora). So o mascarado decide o erro de limite: se ele tambem passa do
+    teto, existe bomba real e a analise nega."""
     saida: list[str] = list(_formas_do_texto(comando))
+    for variante in _formas_do_texto(comando):
+        candidatos, _excedeu = _expande_chaves_parcial(variante)
+        saida.extend(candidatos)
     for variante in _formas_do_texto(_mascara_chaves_nao_expandem(comando)):
         saida.extend(_expande_chaves(variante))
     return saida
@@ -2437,6 +2466,8 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
+        if _cd_encadeado_relativo([*textos[1:], *nested_de_formas]):
+            return MOTIVO_CD_DESTINO
         motivo = _motivo_cd_aninhado(_destinos_de_cd_em([*textos[1:], *nested_de_formas]), cfg, home, [cwd0])
         if motivo:
             return motivo
@@ -2450,12 +2481,26 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
     # C: o simulador so modela o comando de fora; o cd nos textos aninhados nao e simulado na posicao
+    if _cd_encadeado_relativo([*textos[1:], *nested_de_formas]):
+        return MOTIVO_CD_DESTINO
     aninhados = _destinos_de_cd_em([*textos[1:], *nested_de_formas])
     motivo = _motivo_cd_aninhado(aninhados, cfg, home, [cwd0, *trilha])
     if motivo:
         return motivo
     return MOTIVO_CD_DESTINO if any(
         s in a.casefold() for a in aninhados for s in (".claude", "plugins", "autonomo")) else None
+
+
+def _cd_encadeado_relativo(textos: list[str]) -> bool:
+    """AP-6 (fail closed): num mesmo corpo aninhado, dois ou mais cd/pushd/popd com argumento relativo (nao
+    absoluto nem `~`) fazem o cwd depender da cadeia, que o simulador nao compoe na posicao do corpo."""
+    for t in textos:
+        cds = [_args_de_cd(p) for p in _invocacoes_sem_estrutura(t)
+               if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD]
+        cds = [[a for a in args if a not in OPCOES_CD_IGNORADAS] for args in cds]
+        if len(cds) > 1 and any(a and not a.startswith(("/", "~")) for args in cds for a in args):
+            return True
+    return False
 
 
 def _motivo_cd_aninhado(args: list[str], cfg: str, home: str, bases: list[str]) -> str | None:
@@ -3148,7 +3193,9 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
                 pai = token.rsplit("/", 1)[0] if "/" in token else ""
                 if escreve and pai in (home, "~", "$home", "${home}"):
                     return MOTIVO_GLOB_CONFIG
-        if escreve and any(_mencao_config_token(t, ctx) for v in variantes for t in _tokens(v)):
+        # AP-6: alvo de configuracao escondido por chave (`.c{la,}ude/f`) so aparece nas expansoes
+        expandidos = [t for t in _textos_bash(comando) if t not in variantes]
+        if escreve and any(_mencao_config_token(t, ctx) for v in [*variantes, *expandidos] for t in _tokens(v)):
             return MOTIVO_CONFIG
         return _motivo_settings_bandeira(ferramenta, entrada, cfg, cwd)
     if ferramenta in FERRAMENTAS_ARQUIVO:

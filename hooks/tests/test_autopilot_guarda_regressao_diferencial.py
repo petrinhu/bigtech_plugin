@@ -209,3 +209,40 @@ def test_cd_aninhado_nao_modelado_nega(bandeira_on, comando):
 ])
 def test_cd_aninhado_com_destino_conhecido_fora_da_configuracao_segue_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 5: cd/pushd/popd encadeados num corpo aninhado com argumento relativo nao sao compostos pelo
+# simulador: nega. Um cd so, ou cds so com caminho absoluto fora da configuracao, seguem livres.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    'cd /home/user/proj && echo "$(cd .. ; cd .claude ; echo x > f)"',
+    "bash -c 'cd a; cd ..; cd .claude; echo x > f'",
+    'echo "$(pushd .claude; echo x > f; popd)"',
+    "cd /home/user/proj && bash -c 'cd a; cd ..; echo x > f'",
+])
+def test_cd_encadeado_relativo_em_corpo_aninhado_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    'echo "$(cd /tmp/p && ls)"',
+    "bash -c 'cd /tmp/p && cd /tmp/q && echo x > f'",
+    "bash -c 'cd src && echo ok > f'",
+])
+def test_cd_encadeado_absoluto_fora_ou_cd_unico_segue_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 6: a mascara de chaves nunca remove candidato. Alvo escondido por chave continua visivel.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    "echo x > ~/.c{la,}ude/settings.json # 'quote",
+    "cat > /tmp/ap6_nota.txt <<'EOF'\nit's a note\nEOF\necho x > ~/.c{la,}ude/f",
+    "echo x > /home/user/.c{la,}ude/settings.json",
+])
+def test_alvo_escondido_por_chave_continua_negado(bandeira_on, comando):
+    assert _bash(comando), comando
