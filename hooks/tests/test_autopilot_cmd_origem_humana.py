@@ -210,6 +210,7 @@ def test_com_terminal_de_controle_a_escrita_real_nao_e_recusada_pela_origem(tmp_
     from autopilot_cmd_helpers import (
         CMD_HOOK,
         ambiente_limpo,
+        copia_claude,
         cria_configuracao,
         cria_repositorio,
         roda_com_terminal,
@@ -218,16 +219,38 @@ def test_com_terminal_de_controle_a_escrita_real_nao_e_recusada_pela_origem(tmp_
     repo = cria_repositorio(tmp_path)
     config_dir, home, state_home = cria_configuracao(tmp_path)
     env = ambiente_limpo(config_dir, home, state_home)
-    # R-03: sessao humana exige um ancestral claude interativo. Um wrapper chamado `claude`
-    # (shell que roda o hook e espera) faz esse papel; sem ele a sessao e nao humana.
-    wrapper = tmp_path / "bin" / "claude"
-    wrapper.parent.mkdir()
-    wrapper.write_text('#!/bin/sh\n"$@"\nexit $?\n', encoding="utf-8")
-    wrapper.chmod(0o755)
-    proc = roda_com_terminal(["/bin/sh", str(wrapper), sys.executable, "-I", str(CMD_HOOK)], env,
+    # R-03: sessao humana exige um ancestral claude interativo. Uma COPIA do shell chamada `claude`
+    # (que roda o hook e espera) faz esse papel; sem ele a sessao e nao humana.
+    pasta = tmp_path / "bin"
+    pasta.mkdir()
+    wrapper = copia_claude(pasta)
+    proc = roda_com_terminal([str(wrapper), "-c", '"$@"; exit $?', "sh", sys.executable, "-I",
+                              str(CMD_HOOK)], env,
                              repo, json.dumps(payload_prompt("/autopilot --on", repo)))
     assert proc.returncode == 0
     assert b"Traceback" not in proc.stderr
     contexto = json.loads(proc.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
     assert "ORIGEM_NAO_HUMANA" not in contexto
     assert "aplicada" in contexto
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc real: Linux")
+def test_wrapper_claude_e_reconhecido_como_ancestral_pelo_executavel(tmp_path):
+    # Trava do falso verde: o wrapper so vale se o finder do hook o reconhece pelo executavel
+    # real. Se alguem voltar a um symlink ou a um script, este teste fica vermelho sem claude real.
+    import os
+
+    from autopilot_cmd_helpers import copia_claude, inicia_sob_claude
+
+    prova = tmp_path / "prova"
+    prova.mkdir()
+    assert os.path.realpath(copia_claude(prova)).endswith("/claude")
+    proc = inicia_sob_claude([sys.executable, "-c",
+                              "import os,sys; print(os.getpid(), flush=True); sys.stdin.read()"])
+    try:
+        filho = int(proc.stdout.readline().strip())
+        achado = cmd._ancestral_claude(filho, "/proc", 8)
+        assert achado is not None and achado[0] == proc.pid
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=10)

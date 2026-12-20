@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent.parent
@@ -149,20 +151,36 @@ def roda_com_terminal(comando: list[str], env: dict[str, str], cwd: Path, entrad
 _WRAPPER_CLAUDE: Path | None = None
 
 
-def comando_sob_claude(comando: list[str]) -> list[str]:
-    """Envolve o comando num shell chamado `claude` (ancestral comprovado pelo executavel).
+def copia_claude(pasta: Path) -> Path:
+    """Copia o shell para `pasta/claude` e devolve o caminho do executavel fake do claude.
 
-    O shell espera o filho, entao ele fica como pai do hook; o executavel real e /bin/sh, e a
-    identidade nao vem do argv: por isso o wrapper precisa ser um executavel chamado claude.
+    A identidade do ancestral e provada pelo realpath de /proc/<pid>/exe (autopilot_cmd
+    `_executavel_claude`). Um symlink nao serve: realpath resolve o alvo (sh/bash) e o basename
+    some. So uma copia real, com esse nome, e identificada como claude.
+    """
+    destino = pasta / "claude"
+    shutil.copy2(os.path.realpath("/bin/sh"), destino)
+    destino.chmod(0o755)
+    return destino
+
+
+def comando_sob_claude(comando: list[str]) -> list[str]:
+    """Envolve o comando num shell copiado e chamado `claude` (ancestral comprovado pelo executavel).
+
+    O shell espera o filho, entao ele fica como pai do hook e e o ancestral claude.
     """
     global _WRAPPER_CLAUDE
     if _WRAPPER_CLAUDE is None or not _WRAPPER_CLAUDE.exists():
-        import tempfile
         pasta = Path(tempfile.mkdtemp(prefix="ap6-claude-"))
-        _WRAPPER_CLAUDE = pasta / "claude"
-        _WRAPPER_CLAUDE.write_text('#!/bin/sh\n"$@"\nexit $?\n', encoding="utf-8")
-        _WRAPPER_CLAUDE.chmod(0o755)
-    return ["/bin/sh", str(_WRAPPER_CLAUDE), *comando]
+        _WRAPPER_CLAUDE = copia_claude(pasta)
+    return [str(_WRAPPER_CLAUDE), "-c", '"$@"; exit $?', "sh", *comando]
+
+
+def inicia_sob_claude(comando: list[str]) -> subprocess.Popen:
+    """Sobe o comando sob o wrapper `claude` sem esperar: stdin/stdout em pipe, para o teste
+    ler o pid do filho enquanto o ancestral ainda esta vivo."""
+    return subprocess.Popen(comando_sob_claude(comando), stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE)
 
 
 def roda_hook(script: Path, payload: object, env: dict[str, str], cwd: Path,
