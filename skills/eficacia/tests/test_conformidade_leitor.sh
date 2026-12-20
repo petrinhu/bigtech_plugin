@@ -51,6 +51,7 @@ agora = int(agora)
 with open(fixture, encoding="utf-8") as f:
     d = json.load(f)
 d["project_root"] = raiz
+d["git_common_dir"] = raiz + "/.git"  # E23: texto canonico igual a <project_root>/.git
 d["ligado_em_epoch"] = agora - 7200
 d["ligado_em_legivel"] = "2026-12-18T10:00:00-0300"
 d["sleep_ligado_em_epoch"] = agora - 3600
