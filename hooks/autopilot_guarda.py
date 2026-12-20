@@ -2261,22 +2261,70 @@ def _e_settings_real(token: str, ctx: tuple[str, str, str]) -> bool:
 RE_DELIMITADOR_HEREDOC = re.compile(r"<<-?\s*([a-z_][a-z0-9_]*)")  # texto ja casefolded e sem aspas
 
 
-def _conteudo_do_redirecionamento(segmento: str, linhas: list[str], i: int) -> str:
-    """O que o `>` grava, pelo que se ve no comando: 'vazio' (trunca sem conteudo), 'literal' (texto
-    escrito no proprio comando, sem expansao: a regra de chaves do plugin o avalia) ou 'incerto'
-    (saida de outro comando, arquivo, variavel, pipe, corpo sem delimitador: nao verificavel)."""
-    resto = RE_REDIRECAO_ESCRITA.sub(" ", segmento)
-    corpo: list[str] | None = None
-    if RE_OPERADOR_HEREDOC.search(resto):
-        m = RE_DELIMITADOR_HEREDOC.search(resto)
+PALAVRAS_SEM_CONTEUDO = frozenset({":", "true", "cat", "echo"})  # regra do pai (5728959^): nada gravado
+VALOR_EM_OPCAO_DE_COPIA = frozenset({"-m", "-o", "-g", "-S"})  # cp/install: o proximo argumento e valor
+
+
+def _sem_conteudo(texto: str) -> bool:
+    """Texto que nao grava nada: depois da reducao do alvo (aspas, { } ( ) ; & |...), so sobram
+    palavras sem conteudo (ou nenhuma). Mesma regra que o pai aplicava ao corpo dos redirecionamentos."""
+    return all(t in PALAVRAS_SEM_CONTEUDO for t in _tokens_de_alvo(texto))
+
+
+def _classe_do_texto(texto: str) -> str:
+    """'incerto' (expansao: $ ou crase, nao verificavel), 'vazio' (nao grava nada) ou 'literal'."""
+    if any(c in texto for c in "$`"):
+        return "incerto"
+    return "vazio" if _sem_conteudo(texto) else "literal"
+
+
+def _verbo_sem_redirecionamento(segmento: str) -> tuple[str, list[str]]:
+    """Verbo efetivo e argumentos do segmento, sem redirecionamentos de escrita nem delimitador de heredoc."""
+    resto = RE_DELIMITADOR_HEREDOC.sub(" ", RE_REDIRECAO_ESCRITA.sub(" ", segmento))
+    tokens = [t for t in resto.split() if t != "</dev/null"]
+    efetivo = _comando_efetivo(tokens) if tokens else None
+    verbo, args = efetivo if efetivo is not None else ("", [])
+    return verbo.lstrip("\\"), args
+
+
+def _mapa_de_heredocs(linhas: list[str]) -> tuple[dict[int, list[str]], set[int]]:
+    """Uma passada. Para cada linha com `<<` cujo delimitador fecha: o corpo (linhas entre a abertura e o
+    delimitador). `dados` traz as linhas de corpo que sao DADO puro (nao sao comando): so quando a linha
+    de abertura e um `cat` sem argumento, sem outro segmento na linha, e o corpo nao tem $ nem crase
+    (sem expansao, nada executa). Sem delimitador fechado: para aqui, o resto segue sendo analisado linha a linha."""
+    corpos: dict[int, list[str]] = {}
+    dados: set[int] = set()
+    i, n = 0, len(linhas)
+    while i < n:
+        linha = linhas[i]
+        m = RE_DELIMITADOR_HEREDOC.search(linha) if RE_OPERADOR_HEREDOC.search(linha) else None
         if m is None:
-            return "incerto"
-        tira_tab = "<<-" in resto
-        fim = next((j for j in range(i + 1, len(linhas))
+            i += 1
+            continue
+        tira_tab = "<<-" in linha
+        fim = next((j for j in range(i + 1, n)
                     if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == m.group(1)), None)
         if fim is None:
-            return "incerto"
+            break
         corpo = linhas[i + 1:fim]
+        corpos[i] = corpo
+        segmentos = [s for s in RE_SEPARADOR_DE_LINHA.split(linha.replace(">|", "> ")) if s.strip()]
+        if len(segmentos) == 1 and _verbo_sem_redirecionamento(segmentos[0]) == ("cat", []) \
+                and not any(c in "\n".join(corpo) for c in "$`"):
+            dados.update(range(i + 1, fim + 1))
+        i = fim + 1
+    return corpos, dados
+
+
+def _conteudo_do_redirecionamento(segmento: str, corpo: list[str] | None) -> str:
+    """O que o `>` grava, pelo que se ve no comando: 'vazio' (nao grava nada), 'literal' (texto escrito no
+    proprio comando, sem expansao: a regra de chaves do plugin o avalia) ou 'incerto' (saida de outro
+    comando, arquivo, variavel, pipe, expansao, heredoc sem corpo fechado: nao verificavel)."""
+    resto = RE_REDIRECAO_ESCRITA.sub(" ", segmento)
+    heredoc = RE_OPERADOR_HEREDOC.search(resto) is not None
+    if heredoc:
+        if corpo is None or RE_DELIMITADOR_HEREDOC.search(resto) is None:
+            return "incerto"
         resto = RE_DELIMITADOR_HEREDOC.sub(" ", resto)
     tokens = [t for t in resto.split() if t != "</dev/null"]
     if any(t.startswith("<") for t in tokens):
@@ -2284,12 +2332,8 @@ def _conteudo_do_redirecionamento(segmento: str, linhas: list[str], i: int) -> s
     efetivo = _comando_efetivo(tokens) if tokens else None
     verbo, args = efetivo if efetivo is not None else ("", [])
     verbo = verbo.lstrip("\\")
-    if corpo is not None:
-        if verbo != "cat" or args:
-            return "incerto"
-        if all(not linha.strip() for linha in corpo):
-            return "vazio"
-        return "literal" if not any(c in " ".join(corpo) for c in "$`") else "incerto"
+    if heredoc:
+        return _classe_do_texto("\n".join(corpo or [])) if verbo == "cat" and not args else "incerto"
     if verbo in ("", ":", "true") and not args:
         return "vazio"
     if verbo == "cat" and all(a == "/dev/null" for a in args) and args:
@@ -2298,14 +2342,12 @@ def _conteudo_do_redirecionamento(segmento: str, linhas: list[str], i: int) -> s
         return "incerto"  # le a entrada padrao (pipe)
     if verbo == "echo" and args == ["-n"]:
         return "vazio"
-    if verbo == "printf" and not args:
-        return "vazio"
     if verbo in ("echo", "printf") and not any(c in a for a in args for c in "$`*?["):
-        return "literal"
+        return _classe_do_texto(" ".join(args))
     return "incerto"
 
 
-def _redireciona_truncando_settings(segmento: str, linhas: list[str], i: int,
+def _redireciona_truncando_settings(segmento: str, corpo: list[str] | None,
                                     ctx: tuple[str, str, str]) -> bool:
     """`>`, `>|`, `<>` ou `&>` (sem `>>`) para settings real: trunca o arquivo. Sem conteudo verificavel
     (vazio ou incerto) nega; com texto literal segue para a regra de chaves do plugin (_desliga_plugin)."""
@@ -2313,9 +2355,36 @@ def _redireciona_truncando_settings(segmento: str, linhas: list[str], i: int,
         if ">>" in m.group(0):
             continue
         alvo = _tokens_de_alvo(m.group(1))[:1]
-        if alvo and _e_settings_real(alvo[0], ctx) and _conteudo_do_redirecionamento(segmento, linhas, i) != "literal":
+        if alvo and _e_settings_real(alvo[0], ctx) and _conteudo_do_redirecionamento(segmento, corpo) != "literal":
             return True
     return False
+
+
+def _destinos_de_copia(args: list[str]) -> list[str]:
+    """Destino de cp/install: o valor de -t/--target-directory, ou o ultimo argumento posicional (sem
+    valores de opcao). O settings real como ORIGEM (cp settings /tmp/x) nao e destino."""
+    de_t: list[str] = []
+    posicionais: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-t", "--target-directory") and i + 1 < len(args):
+            de_t.append(args[i + 1])
+            i += 2
+            continue
+        if a.startswith("--target-directory="):
+            de_t.append(a.split("=", 1)[1])
+        elif a.startswith("-t") and not a.startswith("--") and len(a) > 2:
+            de_t.append(a[2:])
+        elif a in VALOR_EM_OPCAO_DE_COPIA:
+            i += 2
+            continue
+        elif not a.startswith("-"):
+            posicionais.append(a)
+        i += 1
+    if de_t:
+        return de_t
+    return posicionais[-1:] if len(posicionais) >= 2 else []
 
 
 def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
@@ -2329,11 +2398,7 @@ def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
     if verbo in VERBOS_DESTROEM_SETTINGS:
         return any(_e_settings_real(a, ctx) for a in pos)
     if verbo in VERBOS_COPIAM_SETTINGS:
-        if any(_e_settings_real(a, ctx) for a in pos[1:]):
-            return True
-        destinos = [a[2:] if a.startswith("-t") and not a.startswith("--") else a.split("=", 1)[-1]
-                    for a in args if a.startswith(("-t", "--target-directory"))]
-        return bool(destinos) and any(_e_settings_real(a, ctx) for a in pos + destinos)
+        return any(_e_settings_real(a, ctx) for a in _destinos_de_copia(args))
     if verbo == "dd":
         return any(a.startswith("of=") and _e_settings_real(a[3:], ctx) for a in args)
     if verbo == "tee":
@@ -2350,15 +2415,20 @@ def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
 def _destroi_settings(comando: str, ctx: tuple[str, str, str]) -> bool:
     """U-07, bandeira DESLIGADA: o comando destroi ou esvazia settings.json / settings.local.json real.
     Analisa cada variante normalizada (cru, desescapado, base64, chaves expandidas) e cada linha e
-    segmento separado por ; && || | & ( ) ` e quebra de linha. Linear: uma passada regex por segmento."""
+    segmento separado por ; && || | & ( ) ` e quebra de linha. Corpo de heredoc `cat` sem expansao e dado
+    (nao e varrido como comando). Linear: uma passada por variante para os heredocs e uma por segmento."""
     for texto in _textos_bash(comando):
         if "settings" not in texto:
             continue
         linhas = texto.split("\n")
+        corpos, dados = _mapa_de_heredocs(linhas)
         for i, linha in enumerate(linhas):
+            if i in dados:
+                continue
+            corpo = corpos.get(i)
             # `>|` (noclobber) e um redirecionamento, nao um pipe: sem isto o `|` corta o alvo do `>`
             for segmento in RE_SEPARADOR_DE_LINHA.split(linha.replace(">|", "> ")):
-                if (_redireciona_truncando_settings(segmento, linhas, i, ctx)
+                if (_redireciona_truncando_settings(segmento, corpo, ctx)
                         or _verbo_destroi_settings(segmento, ctx)):
                     return True
     return False
