@@ -588,9 +588,17 @@ PROGRAMAS_AWK = frozenset({"awk", "gawk", "mawk", "nawk"})
 RE_AWK_ESCREVE = re.compile(r"print|system|getline")
 
 
+EXECUTORES_DE_COMANDO = frozenset({
+    "xargs", "watch", "script", "flock", "su", "ssh", "parallel", "tmux", "screen", "nohup", "timeout",
+    "setsid", "nice", "time", "command", "builtin", "exec"})
+RE_FIND_EXECUTA = re.compile(r"\s-(?:exec|execdir|ok|okdir)\b")
+RE_ENV_COM_S = re.compile(r"\s-S\b")
+
+
 def _executa_codigo(texto: str) -> bool:
     """G2: o texto citado pode virar comando (substituicao, shell, eval, source). Conservador: qualquer
-    palavra que seja um shell ou eval conta, em qualquer posicao (xargs sh -c, find -exec sh -c).
+    palavra que seja um shell ou eval conta, em qualquer posicao (xargs sh -c, find -exec sh -c), e os
+    executores de comando (xargs, find -exec, env -S, timeout...) e o codigo de interpretador inline.
     Programa awk com print, system ou getline escreve pelo proprio programa (print > "arq"): o texto
     citado e codigo."""
     if "$(" in texto or "`" in texto:
@@ -598,13 +606,28 @@ def _executa_codigo(texto: str) -> bool:
     palavras = [p.strip("\"'\\").rsplit("/", 1)[-1] for p in SEPARADOR_TOKEN.split(texto)]
     if any(p in EXECUTORES_DE_SHELL for p in palavras):
         return True
+    if any(p in EXECUTORES_DE_COMANDO for p in palavras):
+        return True
+    if "find" in palavras and RE_FIND_EXECUTA.search(texto) is not None:
+        return True
+    if "env" in palavras and RE_ENV_COM_S.search(texto) is not None:
+        return True
+    if RE_INTERPRETE_CODIGO.search(texto) is not None:
+        return True
     return any(p in PROGRAMAS_AWK for p in palavras) and RE_AWK_ESCREVE.search(texto) is not None
+
+
+RE_TEXTO_AMBIGUO = re.compile(r"[\n\r]|<<|\$['\"]|\\['\"]|\$\(|`|(?:^|\s)#")
 
 
 def _mascara_citas(texto: str) -> str:
     """G2: troca o conteudo de aspas simples e duplas por espacos, mantendo as aspas, em uma passada.
     Fora de aspas, `\\` escapa o proximo caractere; dentro de aspas duplas e de `$'...'`, tambem.
-    Aspas desbalanceadas devolvem o texto inteiro sem mascara (falha fechada)."""
+    Aspas desbalanceadas devolvem o texto inteiro sem mascara (falha fechada). Texto ambiguo tambem:
+    mais de uma linha, `<<`, `$'`/`$"` (ANSI-C ou locale), barra antes de aspas, `$(`, crase, ou `#` no
+    inicio de palavra (comentario: a aspas que segue nao fecha nada). Sem mascara, o `>` e lido."""
+    if RE_TEXTO_AMBIGUO.search(texto) is not None:
+        return texto
     saida: list[str] = []
     i, n = 0, len(texto)
     while i < n:

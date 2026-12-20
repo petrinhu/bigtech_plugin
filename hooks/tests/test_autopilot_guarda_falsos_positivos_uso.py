@@ -187,3 +187,33 @@ def test_g3_nome_em_dado_com_cd_nao_modelado_e_livre(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G3_GEMEOS)
 def test_g3_gemeo_com_caminho_protegido_continua_negado(bandeira_ligada, comando):
     assert _nega(comando)
+
+
+# ---------------------------------------------------------------------------
+# G2 (revisao) - mascara de aspas falha fechada: texto ambiguo nunca e mascarado
+# ---------------------------------------------------------------------------
+
+G2_FECHADO_GEMEOS = [
+    f'echo "a" \'b>c\' # \' > {PROTEGIDO}',
+    f"echo $'a\\'' > {PROTEGIDO}",
+    f'echo "x\\n" > {PROTEGIDO}',
+    f'echo "abc\n" > {PROTEGIDO}',
+    f"cd {PROJ} && xargs -I{{}} sh -c 'echo > {PROTEGIDO}'",
+    f"find . -exec sh -c 'echo > {PROTEGIDO}' \\;",
+]
+
+G2_FECHADO_BENIGNOS = [
+    f"awk 'NR>2' {PROJ}/f",
+    f'grep "a>b" {PROJ}/f',
+    "echo 'a>b'",
+]
+
+
+@pytest.mark.parametrize("comando", G2_FECHADO_GEMEOS)
+def test_g2_mascara_falha_fechada_gemeo_negado(bandeira_ligada, comando):
+    assert _nega(comando)
+
+
+@pytest.mark.parametrize("comando", G2_FECHADO_BENIGNOS)
+def test_g2_mascara_falha_fechada_benigno_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None
