@@ -245,3 +245,28 @@ def test_g6_radical_em_texto_de_escritor_e_livre(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G6_GEMEOS)
 def test_g6_construcao_real_com_radical_continua_negada(bandeira_ligada, comando):
     assert _nega(comando)
+
+
+# ---------------------------------------------------------------------------
+# G6 (revisao) - remocao de aspas simples por maquina de estados: em duvida, texto cru
+# ---------------------------------------------------------------------------
+
+G6_ESTADO_GEMEOS = [
+    'echo "it\'s" $(autonom) \'x\' > /var/tmp/o',
+    "echo 'a' \"b'\" $(autonom) > /var/tmp/o",
+]
+
+G6_ESTADO_BENIGNOS = [
+    "echo 'nota: $(autonom)' > /var/tmp/o.md",
+    'printf \'%s\' "\\`autonom\\`"',
+]
+
+
+@pytest.mark.parametrize("comando", G6_ESTADO_GEMEOS)
+def test_g6_estado_aspas_gemeo_negado(bandeira_ligada, comando):
+    assert _nega(comando)
+
+
+@pytest.mark.parametrize("comando", G6_ESTADO_BENIGNOS)
+def test_g6_estado_aspas_benigno_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None

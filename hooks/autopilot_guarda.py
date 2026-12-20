@@ -2298,20 +2298,54 @@ def _motivo_construcao_de_escrita(comando: str, variantes: list[str]) -> str | N
     return None
 
 
-RE_CITA_SIMPLES = re.compile(r"'[^']*'")
 RE_ESCAPE_EM_TEXTO = re.compile(r"\\(.)")
 RE_AMBIGUO_DE_CITA = re.compile(r"[\n\r]|<<|\$['\"]|\\['\"]|(?:^|\s)#")
 
 
+def _sem_aspas_simples_literais(comando: str) -> str:
+    """G6: maquina de estados de aspas. Remove o conteudo de aspas simples abertas no estado sem aspas;
+    dentro de aspas duplas `'` e literal, e `\\` escapa o proximo caractere fora de aspas simples.
+    Em duvida (aspas simples impares, aspas duplas sem fecho, `"` ou barra junto com `'`, ambiguidade
+    de pareamento) devolve o comando cru: a regra de construcao ve tudo."""
+    if RE_AMBIGUO_DE_CITA.search(comando) is not None or comando.count("'") % 2:
+        return comando
+    if '"' in comando and "'" in comando:
+        return comando  # mistura de aspas: falha fechada
+    saida: list[str] = []
+    i, n = 0, len(comando)
+    while i < n:
+        c = comando[i]
+        if c == "\\":
+            saida.append(comando[i:i + 2])
+            i += 2
+            continue
+        if c == "'":
+            j = comando.find("'", i + 1)
+            if j < 0:
+                return comando
+            saida.append("''")
+            i = j + 1
+            continue
+        if c == '"':
+            j = i + 1
+            while j < n and comando[j] != '"':
+                j += 2 if comando[j] == "\\" else 1
+            if j >= n:
+                return comando
+            saida.append(comando[i:j + 1])
+            i = j + 1
+            continue
+        saida.append(c)
+        i += 1
+    return "".join(saida)
+
+
 def _tem_construcao_real(comando: str) -> bool:
-    """G6: `$(`, crase, `${` ou `$'` que o shell de fato executa. Conteudo de aspas simples e `\\$`, `` \\` ``
-    sao literais (texto de echo, printf, git commit -m). A remocao so vale quando o texto nao e ambiguo
-    no pareamento de aspas (falha fechada): com quebra de linha, `<<`, ANSI-C, barra antes de aspas ou
-    comentario, a construcao conta como real."""
-    texto = comando
-    if RE_AMBIGUO_DE_CITA.search(comando) is None:
-        texto = RE_CITA_SIMPLES.sub("''", comando)
-        texto = RE_ESCAPE_EM_TEXTO.sub(lambda m: "" if m.group(1) in "`$" else m.group(0), texto)
+    """G6: `$(`, crase, `${` ou `$'` que o shell de fato executa. Conteudo de aspas simples e `\\$`, `\\``
+    sao literais (texto de echo, printf, git commit -m). Qualquer duvida de estado de aspas devolve o
+    texto cru e a construcao conta como real (falha fechada)."""
+    texto = RE_ESCAPE_EM_TEXTO.sub(lambda m: "" if m.group(1) in "`$" else m.group(0),
+                                   _sem_aspas_simples_literais(comando))
     return any(c in texto for c in ("$(", "`", "${", "$'"))
 
 
