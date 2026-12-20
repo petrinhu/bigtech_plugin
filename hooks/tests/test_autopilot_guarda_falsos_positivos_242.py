@@ -59,3 +59,19 @@ E_CONTROLES = [
 @pytest.mark.parametrize("comando", E_CONTROLES, ids=[f"f{i}" for i in range(len(E_CONTROLES))])
 def test_controle_de_leitura_do_escritor_negado(estado, comando):
     assert _nega(comando), comando
+
+
+# A3 de E (ambos os estados): o verbo neutro so vale como palavra nua; com caminho e um programa qualquer.
+PLUG = "/home/user/plug"
+A3_NEGADOS_AMBOS = [
+    f"/tmp/x/echo {PLUG}/hooks/autopilot_flag.py on",
+    f"/tmp/x/cd {PLUG}/hooks/autopilot_flag.py on",
+    f"/tmp/x/pushd {PLUG}/hooks/autopilot_cmd.py",
+    f"/tmp/x/popd {PLUG}/hooks/autopilot_flag.py on",
+    f"cd {PLUG}/hooks && ./echo autopilot_flag.py on",
+]
+
+
+@pytest.mark.parametrize("comando", A3_NEGADOS_AMBOS, ids=[f"a3_{i}" for i in range(len(A3_NEGADOS_AMBOS))])
+def test_a3_verbo_neutro_so_como_palavra_nua(estado, comando):
+    assert _nega(comando), comando
