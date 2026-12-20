@@ -217,3 +217,31 @@ def test_g2_mascara_falha_fechada_gemeo_negado(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G2_FECHADO_BENIGNOS)
 def test_g2_mascara_falha_fechada_benigno_livre(bandeira_ligada, comando):
     assert _motivo(comando) is None
+
+
+# ---------------------------------------------------------------------------
+# G6 - radical `autonom` dentro de `$(`/crase em texto de escritor (prompt, handback, commit): dado
+# ---------------------------------------------------------------------------
+
+G6_BENIGNOS = [
+    'echo "texto com \\`autonom\\` e \\$(id)" > /var/tmp/o.md',
+    "printf 'nota: $(autonom) e `autonom`\\n' >> /var/tmp/o.md",
+    "git commit -q -m 'autonom com $(x) e `y`' -- /var/tmp/o.md",
+]
+
+G6_GEMEOS = [
+    'echo "$(echo autonom)" > /var/tmp/o.md',
+    'echo \\\\$(echo autonom) > /var/tmp/o.md',
+    'echo "$(echo x)" > $HOME/.claude/autonomo/mode',
+    'X=$(printf autonom); echo y > $HOME/.claude/$X/mode',
+]
+
+
+@pytest.mark.parametrize("comando", G6_BENIGNOS)
+def test_g6_radical_em_texto_de_escritor_e_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None
+
+
+@pytest.mark.parametrize("comando", G6_GEMEOS)
+def test_g6_construcao_real_com_radical_continua_negada(bandeira_ligada, comando):
+    assert _nega(comando)

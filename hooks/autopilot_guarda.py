@@ -2290,10 +2290,29 @@ def _motivo_construcao_de_escrita(comando: str, variantes: list[str]) -> str | N
     de bandeiras ou o cache do plugin: nega, com ou sem bandeira."""
     if not any(c in comando for c in ("$(", "`", "${", "$'")) or not _acao_de_escrita(comando):
         return None
+    if not _tem_construcao_real(comando):
+        return None
     for v in variantes:
         if "autonom" in v or ("plugins" in v and "cache" in v):
             return MOTIVO_CONSTRUCAO
     return None
+
+
+RE_CITA_SIMPLES = re.compile(r"'[^']*'")
+RE_ESCAPE_EM_TEXTO = re.compile(r"\\(.)")
+RE_AMBIGUO_DE_CITA = re.compile(r"[\n\r]|<<|\$['\"]|\\['\"]|(?:^|\s)#")
+
+
+def _tem_construcao_real(comando: str) -> bool:
+    """G6: `$(`, crase, `${` ou `$'` que o shell de fato executa. Conteudo de aspas simples e `\\$`, `` \\` ``
+    sao literais (texto de echo, printf, git commit -m). A remocao so vale quando o texto nao e ambiguo
+    no pareamento de aspas (falha fechada): com quebra de linha, `<<`, ANSI-C, barra antes de aspas ou
+    comentario, a construcao conta como real."""
+    texto = comando
+    if RE_AMBIGUO_DE_CITA.search(comando) is None:
+        texto = RE_CITA_SIMPLES.sub("''", comando)
+        texto = RE_ESCAPE_EM_TEXTO.sub(lambda m: "" if m.group(1) in "`$" else m.group(0), texto)
+    return any(c in texto for c in ("$(", "`", "${", "$'"))
 
 
 def _motivo_cwd_escrita(comando: str, ctx: tuple[str, str, str]) -> str | None:
