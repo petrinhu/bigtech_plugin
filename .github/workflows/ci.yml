@@ -131,9 +131,22 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       # Marker `slow` (matriz de sabotagem) fica fora do PR: roda no job sabotagem.
+      # Evidencia de travamento (AP-9): PYTEST_ADDOPTS vai antes do -q da linha de
+      # comando, entao -vv liquido = -v (uma linha por teste). faulthandler_timeout=120
+      # despeja o traceback de todas as threads se um teste passar de 120 s.
       - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
         if: runner.os == 'Windows'
+        timeout-minutes: 14
+        env:
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120"
         run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
+
+      - name: processos restantes apos pytest (Windows, sempre)
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Date -Format o
+          Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 | Format-Table -AutoSize
 
       - name: validate_plugin (ZERO-ORFAOS)
         if: runner.os == 'Windows'
@@ -192,9 +205,21 @@ jobs:
       # Ubuntu: roda so o preci.sh, que tem os mesmos gates dos passos acima
       # (esses passos rodam so no Windows). Seu pytest usa -m "not slow": a matriz
       # de sabotagem roda no job `sabotagem` (push em main e tags). Local: python3 -m pytest -m slow.
+      # AP-9: o preci.sh chama pytest com -q; o -vv do ambiente liquida em -v. Ver o
+      # passo Windows acima para o porque do -vv e do faulthandler_timeout.
       - name: preci.sh (Ubuntu only)
         if: runner.os == 'Linux'
+        timeout-minutes: 14
+        env:
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120"
         run: bash scripts/preci.sh
+
+      - name: processos restantes apos preci.sh (Ubuntu, sempre)
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          date -u
+          ps -eo pid,etime,stat,cmd --sort=-etime | head -25
 
       # Suite shell do watchcode (harness proprio, fora do preci.sh). So Linux:
       # o teste usa bash, jq e python3 do runner ubuntu; nao roda no Windows.
