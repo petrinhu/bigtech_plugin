@@ -616,18 +616,25 @@ def _motivo_campo_caminho(valor: str, ctx: tuple[str, str, str], cwd: str,
     return None
 
 
-def _textos_bash(comando: str) -> list[str]:
-    """Textos do comando para casar regras. Tres fontes, nenhuma remove candidato (AP-6):
-    as formas cruas; a expansao de chaves do texto NAO mascarado (com teto: se passar do teto, os
-    candidatos ate ali entram e o casamento de alvo protegido ve esses); e a expansao do texto mascarado
-    (chaves que o bash nao expande fora). So o mascarado decide o erro de limite: se ele tambem passa do
-    teto, existe bomba real e a analise nega."""
-    saida: list[str] = list(_formas_do_texto(comando))
-    for variante in _formas_do_texto(comando):
+def _textos_de_chaves(texto: str) -> list[str]:
+    """Textos de um texto proprio para casar regras. Tres fontes, nenhuma remove candidato (AP-6): as formas
+    cruas; a expansao do texto NAO mascarado (com teto: os candidatos ate o teto entram); e a expansao do
+    texto mascarado (chaves que o bash nao expande fora). So o mascarado decide o erro de limite."""
+    saida: list[str] = list(_formas_do_texto(texto))
+    for variante in _formas_do_texto(texto):
         candidatos, _excedeu = _expande_chaves_parcial(variante)
         saida.extend(candidatos)
-    for variante in _formas_do_texto(_mascara_chaves_nao_expandem(comando)):
+    for variante in _formas_do_texto(_mascara_chaves_nao_expandem(texto)):
         saida.extend(_expande_chaves(variante))
+    return saida
+
+
+def _textos_bash(comando: str) -> list[str]:
+    """Textos do comando para casar regras: o comando como texto proprio e cada corpo executado aninhado
+    como texto proprio (suas aspas sao reais dentro dele)."""
+    saida = _textos_de_chaves(comando)
+    for corpo in _colhe_corpos(comando):
+        saida.extend(_textos_de_chaves(corpo))
     return saida
 
 
@@ -2412,6 +2419,16 @@ def _corpos_executados(texto: str, profundidade: int = 0, orcamento: list[int] |
     if profundidade >= PROFUNDIDADE_CORPO_EXECUTADO or orcamento[0] <= 0 or marcas > LIMITE_SUBSTITUICOES:
         raise _ProfundidadeExcedida()  # cd presente e aninhamento alem do que se analisa: nega
     orcamento[0] -= 1
+    corpos = _corpos_diretos(texto)
+    saida = list(corpos)
+    for corpo in corpos:
+        saida.extend(_corpos_executados(corpo, profundidade + 1, orcamento))
+    return saida
+
+
+def _corpos_diretos(texto: str) -> list[str]:
+    """Corpos executados de um nivel: $( ), crase, <( ), >( ), heredoc de consumidor de codigo, -c de shell ou
+    interprete e argumento de eval."""
     corpos = _conteudo_de_substituicao(texto) + _corpos_de_heredoc_de_codigo(texto)
     for palavras in _invocacoes(texto, True) or []:
         limpa = _sem_prefixos(_sem_palavras_de_estrutura(palavras))
@@ -2424,9 +2441,28 @@ def _corpos_executados(texto: str, profundidade: int = 0, orcamento: list[int] |
             inline, corpo, _restante = _opcoes_de_codigo(limpa[1:])
             if inline:
                 corpos.append(corpo)
+    return corpos
+
+
+def _colhe_corpos(texto: str, profundidade: int = 0, orcamento: list[int] | None = None) -> list[str]:
+    """AP-6: todos os corpos executados aninhados, em qualquer profundidade, sem o filtro de cd. Cada corpo tem
+    as proprias aspas: as chaves dele sao expandidas como texto proprio (`bash -c 'echo > {a,...}'`). Passou
+    do limite com chave no texto: nega (falha fechada); sem chave, o resto nao muda a analise de chaves."""
+    if not any(m in texto for m in ("$(", "`", "<(", ">(", "<<", "-", "eval")):
+        return []
+    if orcamento is None:
+        orcamento = [ORCAMENTO_NOS_ANINHADOS]
+    # marcas contadas antes de extrair: `eval` repetido geraria um corpo por palavra (custo quadratico)
+    marcas = sum(texto.count(m) for m in ("$(", "`", "<(", ">(", "eval"))
+    if profundidade >= PROFUNDIDADE_CORPO_EXECUTADO or orcamento[0] <= 0 or marcas > LIMITE_SUBSTITUICOES:
+        if "{" in texto:
+            raise _ProfundidadeExcedida()
+        return []
+    orcamento[0] -= 1
+    corpos = _corpos_diretos(texto)
     saida = list(corpos)
     for corpo in corpos:
-        saida.extend(_corpos_executados(corpo, profundidade + 1, orcamento))
+        saida.extend(_colhe_corpos(corpo, profundidade + 1, orcamento))
     return saida
 
 
@@ -2466,7 +2502,7 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
-        if _cd_encadeado_relativo([*textos[1:], *nested_de_formas]):
+        if (len(textos) > 1 and _cd_encadeado_relativo(textos)):
             return MOTIVO_CD_DESTINO
         motivo = _motivo_cd_aninhado(_destinos_de_cd_em([*textos[1:], *nested_de_formas]), cfg, home, [cwd0])
         if motivo:
@@ -2481,7 +2517,7 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
     # C: o simulador so modela o comando de fora; o cd nos textos aninhados nao e simulado na posicao
-    if _cd_encadeado_relativo([*textos[1:], *nested_de_formas]):
+    if (len(textos) > 1 and _cd_encadeado_relativo(textos)):
         return MOTIVO_CD_DESTINO
     aninhados = _destinos_de_cd_em([*textos[1:], *nested_de_formas])
     motivo = _motivo_cd_aninhado(aninhados, cfg, home, [cwd0, *trilha])
@@ -2492,15 +2528,21 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
 
 
 def _cd_encadeado_relativo(textos: list[str]) -> bool:
-    """AP-6 (fail closed): num mesmo corpo aninhado, dois ou mais cd/pushd/popd com argumento relativo (nao
-    absoluto nem `~`) fazem o cwd depender da cadeia, que o simulador nao compoe na posicao do corpo."""
-    for t in textos:
-        cds = [_args_de_cd(p) for p in _invocacoes_sem_estrutura(t)
-               if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD]
-        cds = [[a for a in args if a not in OPCOES_CD_IGNORADAS] for args in cds]
-        if len(cds) > 1 and any(a and not a.startswith(("/", "~")) for args in cds for a in args):
-            return True
-    return False
+    """AP-6 (fail closed): os cd/pushd/popd do comando externo e de todos os corpos aninhados (qualquer
+    profundidade) contam juntos, cada um uma vez: o texto de cada nivel conta sem os corpos mais fundos que
+    ele contem. Dois ou mais com argumento relativo (nao absoluto nem `~`) fazem o cwd depender da cadeia,
+    que o simulador nao compoe na posicao do corpo. Fecha a familia de aninhamento; variante alem disso e
+    residual R-06 (docs/autopilot/achados_scanner_residuais.md), nao codificada aqui."""
+    unicos = list(dict.fromkeys(textos))
+    cds: list[list[str]] = []
+    for t in unicos:
+        resto = t
+        for u in sorted((u for u in unicos if u != t and u in t), key=len, reverse=True):
+            resto = resto.replace(u, " ")
+        for p in _invocacoes_sem_estrutura(resto):
+            if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD:
+                cds.append([a for a in _args_de_cd(p) if a not in OPCOES_CD_IGNORADAS])
+    return len(cds) > 1 and any(a and not a.startswith(("/", "~")) for args in cds for a in args)
 
 
 def _motivo_cd_aninhado(args: list[str], cfg: str, home: str, bases: list[str]) -> str | None:

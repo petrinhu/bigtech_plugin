@@ -138,7 +138,7 @@ def test_aninhamento_alem_do_limite_com_cd_nega(bandeira_on):
 @pytest.mark.parametrize("comando", [
     'echo "$(echo "$(cd proj ; echo y > out.txt)")"',          # D: profundidade 2 benigna
     "bash -c 'eval \"cd proj && echo y > out.txt\"'",          # eval dentro de -c, destino livre
-    "cd proj && echo \"$(cd /tmp ; echo y > f)\"",             # C: cd aninhado para fora da configuracao
+    "cd /home/user/proj && echo \"$(cd /tmp ; echo y > f)\"",  # C: cd aninhado para fora da configuracao
     "eval 'echo hi'",
 ])
 def test_gemea_benigna_de_aninhamento_continua_livre(bandeira_on, comando):
@@ -246,3 +246,47 @@ def test_cd_encadeado_absoluto_fora_ou_cd_unico_segue_livre(bandeira_on, comando
 ])
 def test_alvo_escondido_por_chave_continua_negado(bandeira_on, comando):
     assert _bash(comando), comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 7: cd encadeados contados juntos entre o comando externo e todos os corpos aninhados, em
+# qualquer profundidade. Fora da cadeia, a regra nao muda.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    "bash -c 'cd a; bash -c \"cd ..; cd .claude; echo x > f\"'",
+    'echo "$(cd a; echo "$(cd .claude; echo x > f)")"',
+    "cd a; bash -c 'cd .claude; echo x > f'",
+    "bash -c 'cd a; bash -c \"cd ..; echo x > f\"'",
+    "cd proj && echo \"$(cd /tmp ; echo y > f)\"",   # outer relativo + nested absoluto: dois cd, um relativo
+])
+def test_cd_encadeado_entre_niveis_aninhados_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    "bash -c 'cd src && echo ok > f'",
+    "bash -c 'cd /tmp/p && cd /tmp/q && echo x > f'",
+    'echo "$(cd /tmp/p && ls)"',
+])
+def test_cd_encadeado_contado_entre_niveis_segue_livre_quando_seguro(bandeira_on, comando):
+    assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 8: lista de chaves simples acima do teto com o alvo protegido por ultimo nao pode escapar pelo
+# corte parcial, com redirecionamento direto ou dentro de bash -c (aspas simples viram dado no texto mascarado).
+# ---------------------------------------------------------------------------
+
+def _lista_com_alvo_no_fim(n: int) -> str:
+    return "{" + ",".join(["a"] * n + ["/home/user/.claude/f"]) + "}"
+
+
+@pytest.mark.parametrize("comando", [
+    "echo x > " + _lista_com_alvo_no_fim(31999),
+    "echo x > " + _lista_com_alvo_no_fim(64),
+    "bash -c 'echo x > " + _lista_com_alvo_no_fim(31999) + "'",
+    "bash -c 'echo x > " + _lista_com_alvo_no_fim(64) + "'",
+])
+def test_lista_de_chaves_acima_do_teto_com_alvo_no_fim_nega(bandeira_on, comando):
+    assert _bash(comando), comando[:60]
