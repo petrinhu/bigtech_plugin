@@ -344,8 +344,7 @@ avisa, no início da sessão, quais dependências recomendadas não estão
 habilitadas. O plugin também chama ferramentas do sistema: `python3` (hooks),
 `git` (pendências, `vigia.sh status` e o leitor da bandeira do autopilot, que
 os hooks e o vigia da `eficacia` consultam e que roda `git rev-parse` na pasta
-da sessão), `systemd` e `journalctl` (`watchcode` e `manter_ligado`), `bash` e
-`flock` (hooks da `eficacia`), `systemctl` (timer da `eficacia`),
+da sessão), `systemd` e `journalctl` (`watchcode` e `manter_ligado`), `bash` (hooks da `eficacia`), `systemctl` (timer da `eficacia`),
 `kdeconnect-cli` e `notify-send` (avisos do `manter_ligado` e da `eficacia`) e
 `claude` (`manter_ligado` com `MEMO_HEADLESS=1`).
 
