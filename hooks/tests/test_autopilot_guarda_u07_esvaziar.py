@@ -56,6 +56,11 @@ def _formas_de_destruicao(f: str) -> list[str]:
         f"tee {f} </dev/null",
         f"dd if=/dev/null of={f}",
         f"install /dev/null {f}",
+        f"cp /dev/stdin {f}",  # AP-6: origem vazia ou nao resolvivel em /dev, /proc ou substituicao
+        f"cp /proc/self/fd/0 {f}",
+        f"cp <(true) {f}",
+        f"cp $SRC {f}",
+        f"install /dev/zero {f}",
         f"sed -i 'd' {f}",
         f"echo -n > {f}",
         f"echo -n >| {f}",

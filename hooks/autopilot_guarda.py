@@ -2253,6 +2253,19 @@ def _tokens_de_alvo(texto: str) -> list[str]:
 VERBOS_DESTROEM_SETTINGS = frozenset({"truncate", "unlink", "shred", "rm", "mv"})
 VERBOS_COPIAM_SETTINGS = frozenset({"cp", "install"})
 ORIGENS_VAZIAS = frozenset({"/dev/null", "/dev/zero"})  # AP-6: fonte vazia de cp/install
+CARACTERES_NAO_RESOLVIVEIS = frozenset("$`*?[")  # AP-6: origem que o guarda nao consegue nomear
+RE_SUBSTITUICAO_DE_PROCESSO = re.compile(r"[<>]\([^()]*\)")  # AP-6: <(cmd) e >(cmd), sem parenteses aninhados
+
+
+def _origem_vazia_ou_opaca(origem: str) -> bool:
+    """AP-6: origem de cp/install que pode ser vazia ou que o guarda nao resolve: /dev/* e /proc/* (stdin,
+    fd, zero), substituicao de processo <(...) e >(...), e nome com $, crase ou glob. Caminho comum
+    (/tmp/x, caminho do projeto) fica livre (decisao do lider, 19/12)."""
+    if origem in ORIGENS_VAZIAS or origem.startswith(("/dev/", "/proc/")):
+        return True
+    if "<(" in origem or ">(" in origem:
+        return True
+    return any(c in CARACTERES_NAO_RESOLVIVEIS for c in origem)
 
 
 def _e_settings_real(token: str, ctx: tuple[str, str, str]) -> bool:
@@ -2453,7 +2466,7 @@ def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
         destinos = _destinos_de_copia(args)
         origens = [a for a in args if not a.startswith("-") and a not in destinos]
         return (any(_e_settings_real(a, ctx) for a in destinos)
-                and any(a in ORIGENS_VAZIAS for a in origens))
+                and any(_origem_vazia_ou_opaca(a) for a in origens))
     if verbo == "dd":
         return any(a.startswith("of=") and _e_settings_real(a[3:], ctx) for a in args)
     if verbo == "tee":
@@ -2485,7 +2498,10 @@ def _destroi_settings(comando: str, ctx: tuple[str, str, str]) -> bool:
                 continue
             corpo = corpos.get(i)
             # `>|` (noclobber) e um redirecionamento, nao um pipe: sem isto o `|` corta o alvo do `>`
-            for segmento in RE_SEPARADOR_DE_LINHA.split(linha.replace(">|", "> ")):
+            # AP-6: substituicao de processo <(...) vira um token opaco ($PSUB): um unico segmento, nao corta
+            # o alvo; cp/install com origem opaca e negado (_origem_vazia_ou_opaca)
+            sem_substituicao = RE_SUBSTITUICAO_DE_PROCESSO.sub("$PSUB", linha.replace(">|", "> "))
+            for segmento in RE_SEPARADOR_DE_LINHA.split(sem_substituicao):
                 if (_redireciona_truncando_settings(segmento, corpo, ctx)
                         or _verbo_destroi_settings(segmento, ctx)):
                     return True
