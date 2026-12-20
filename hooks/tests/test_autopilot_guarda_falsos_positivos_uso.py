@@ -158,3 +158,32 @@ def test_g2_maior_que_citado_e_livre(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G2_GEMEOS)
 def test_g2_gemeo_de_escrita_continua_negado(bandeira_ligada, comando):
     assert _nega(comando)
+
+
+# ---------------------------------------------------------------------------
+# G3 - fallback por nome so olha tokens com cara de caminho (cd nao modelado)
+# ---------------------------------------------------------------------------
+
+G3_BENIGNOS = [
+    'cd "$W" && echo ok > /var/tmp/o.txt && grep -n plugins notes.md',
+    'cd $W && echo ok > /var/tmp/o.txt && grep -n autonomo notes.md',
+    'cd $W && echo ok > /var/tmp/o.txt && printf "%s\\n" "ver .claude e plugins"',
+    'cd "$W" && echo ok >/var/tmp/o.txt && printf "%s\\n" "ver .claude e plugins"',
+]
+
+G3_GEMEOS = [
+    "cd $W && echo y > $HOME/.claude/autonomo/mode",
+    "cd $X && echo y > /var/tmp/o; cd $HOME/.claude/autonomo && echo z > mode",
+    'cd "$W" && echo y > /var/tmp/o; echo y > "$HOME/.claude/plugins/bigtech/x"',
+    "cd $W && echo ok > /var/tmp/o.txt && cat ~/.claude/plugins/bigtech/README.md",
+]
+
+
+@pytest.mark.parametrize("comando", G3_BENIGNOS)
+def test_g3_nome_em_dado_com_cd_nao_modelado_e_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None
+
+
+@pytest.mark.parametrize("comando", G3_GEMEOS)
+def test_g3_gemeo_com_caminho_protegido_continua_negado(bandeira_ligada, comando):
+    assert _nega(comando)

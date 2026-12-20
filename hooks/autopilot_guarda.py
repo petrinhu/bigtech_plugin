@@ -2157,6 +2157,13 @@ RE_CD_NO_TEXTO = re.compile(r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:cd|pushd|popd)\b"
 RE_CD_COM_GLOB = re.compile(r"(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:cd|pushd|popd)\b[^;&|\n]*[*?\[{]")
 
 
+def _tokens_de_caminho(comando: str) -> list[str]:
+    """G3: tokens com cara de caminho (com barra, ou iniciados por ~ ou $). Aspas saem do token; palavra
+    sem barra (`.claude` num eco, `plugins` num grep, texto de commit -m) e dado, nao caminho."""
+    limpo = comando.replace("'", " ").replace('"', " ")
+    return [t for t in SEPARADOR_TOKEN.split(limpo) if "/" in t or t[:1] in ("~", "$")]
+
+
 def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str | None:
     """U-04 (rev. 6): cd/pushd/popd para a configuracao real (ou para dentro dela: pasta de bandeiras e
     cache), no mesmo comando que escreve. R9 (O2-06): compara o destino resolvido, nao a substring.
@@ -2178,9 +2185,13 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
     # ou cd que o parser nao entrega como invocacao (prefixo de atribuicao, chaves): fallback por nome.
     modelavel = (not RE_CD_COM_GLOB.search(comando) and "CDPATH" not in comando and tem_cd_invocado)
     simulado = _simula_cwd(invocacoes, home, cwd0) if modelavel else None
-    if simulado is None:  # nao resolvido: checagem por nome sobre o comando inteiro, sem caixa
+    if simulado is None:  # nao resolvido: checagem por nome, sem caixa
+        nomes = (".claude", "plugins", "autonomo")
+        if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
+            return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
+        destinos = [a for p in invocacoes if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for a in p[1:]]
         return MOTIVO_CD_DESTINO if any(
-            s in comando.casefold() for s in (".claude", "plugins", "autonomo")) else None
+            s in t.casefold() for t in _tokens_de_caminho(comando) + destinos for s in nomes) else None
     trilha, execucoes = simulado
     if any(_dentro_da_configuracao(d, cfg) for d in trilha):
         return MOTIVO_CD_DESTINO
