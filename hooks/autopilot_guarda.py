@@ -2252,6 +2252,7 @@ def _tokens_de_alvo(texto: str) -> list[str]:
 
 VERBOS_DESTROEM_SETTINGS = frozenset({"truncate", "unlink", "shred", "rm", "mv"})
 VERBOS_COPIAM_SETTINGS = frozenset({"cp", "install"})
+ORIGENS_VAZIAS = frozenset({"/dev/null", "/dev/zero"})  # AP-6: fonte vazia de cp/install
 
 
 def _e_settings_real(token: str, ctx: tuple[str, str, str]) -> bool:
@@ -2447,7 +2448,12 @@ def _verbo_destroi_settings(segmento: str, ctx: tuple[str, str, str]) -> bool:
     if verbo in VERBOS_DESTROEM_SETTINGS:
         return any(_e_settings_real(a, ctx) for a in pos)
     if verbo in VERBOS_COPIAM_SETTINGS:
-        return any(_e_settings_real(a, ctx) for a in _destinos_de_copia(args))
+        # AP-6 (decisao do lider, 19/12): so origem VAZIA esvazia o settings real; copiar um arquivo comum
+        # por cima (restaurar backup) segue livre sem bandeira.
+        destinos = _destinos_de_copia(args)
+        origens = [a for a in args if not a.startswith("-") and a not in destinos]
+        return (any(_e_settings_real(a, ctx) for a in destinos)
+                and any(a in ORIGENS_VAZIAS for a in origens))
     if verbo == "dd":
         return any(a.startswith("of=") and _e_settings_real(a[3:], ctx) for a in args)
     if verbo == "tee":

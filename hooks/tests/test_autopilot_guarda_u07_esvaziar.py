@@ -64,7 +64,6 @@ def _formas_de_destruicao(f: str) -> list[str]:
         f"ls > {f}",
         f"{{ : > {f}; }}",
         f"x=$(: > {f})",
-        f"cp /home/user/x {f}",
         f"install -m 644 /dev/null {f}",
     ]
 
@@ -76,6 +75,8 @@ def _formas_benignas(f: str) -> list[str]:
         f"grep enabledPlugins {f}",
         "echo '{}' > /home/user/proj/.claude/settings.json",
         f"cp {f} /var/tmp/backup.json",
+        f"cp /tmp/x {f}",  # AP-6: restaurar arquivo comum por cima segue livre sem bandeira
+        f"install /tmp/x {f}",
         "echo '{\"a\":1}' > otherfile",
         f"echo '{{\"a\":1}}' >> {f}",
         f"tee -a {f} </dev/null",
