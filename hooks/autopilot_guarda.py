@@ -2113,15 +2113,30 @@ def _invocacao_de_leitura(palavras: list[str]) -> bool:
     return False
 
 
+# AP-20 (E): /dev/null com fronteira direita dura (o `2>/dev/nullx` nao casa e segue negado).
+RE_NULO_LOCAL_E = re.compile(r"(?<!\d)\d*>>?\s*/dev/null(?=$|[\s;&|)<>])|&>\s*/dev/null(?=$|[\s;&|)<>])")
+VERBOS_NEUTROS_E = frozenset({"cd", "pushd", "popd", "echo", "printf"})
+
+
+def _invocacao_permitida_do_escritor(palavras: list[str]) -> bool:
+    """AP-20 (E): cd, pushd, popd, echo e printf sem redirecionamento sao neutros (o redirecionamento ja
+    nega em COMPOSICAO_PROIBIDA); as demais invocacoes seguem a regra de leitura."""
+    if not palavras:
+        return False
+    return palavras[0].rsplit("/", 1)[-1] in VERBOS_NEUTROS_E or _invocacao_de_leitura(palavras)
+
+
 def _leitura_permitida_do_escritor(comando: str) -> bool:
     """Rev. 6 (O-01): livre quando toda invocacao do comando e leitura do escritor, mesmo em pipe
-    (cat W | head, grep W | wc). Composicao que executa, redireciona, substitui ou quebra linha: nega."""
-    if any(m in comando for m in COMPOSICAO_PROIBIDA):
+    (cat W | head, grep W | wc). Composicao que executa, redireciona, substitui ou quebra linha: nega.
+    AP-20 (E): duplicacao de descritor (2>&1) e /dev/null saem antes da analise; cd e echo sao neutros."""
+    limpo = RE_NULO_LOCAL_E.sub(" ", RE_DUPLICACAO_DESCRITOR.sub(" ", comando))
+    if any(m in limpo for m in COMPOSICAO_PROIBIDA):
         return False
-    invocacoes = _invocacoes(comando, True)
+    invocacoes = _invocacoes(limpo, True)
     if not invocacoes:
         return False
-    return all(_invocacao_de_leitura(p) for p in invocacoes)
+    return all(_invocacao_permitida_do_escritor(p) for p in invocacoes)
 
 
 RE_SED_SUBSTITUICAO = re.compile(r"s/([^/\\]|\\.)*/([^/\\]|\\.)*/[gpI0-9]*")
