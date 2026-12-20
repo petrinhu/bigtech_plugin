@@ -2352,12 +2352,16 @@ def _consome_codigo(nome: str) -> bool:
 def _conteudo_de_substituicao(texto: str) -> list[str]:
     """Conteudo de $( ... ) (com parenteses aninhados) e de crase. Sem fechamento: o resto do texto."""
     saida = []
+    fim_span = -1  # AP-6: marcas dentro de um span ja extraido sao do filho (a recursao as acha): sem repetir
     for m in re.finditer(r"(?:\$|<|>)\(", texto):
+        if m.start() < fim_span:
+            continue
         profundidade, i = 1, m.end()
         while i < len(texto) and profundidade:
             profundidade += {"(": 1, ")": -1}.get(texto[i], 0)
             i += 1
         saida.append(texto[m.end():i - 1] if profundidade == 0 else texto[m.end():])
+        fim_span = i if profundidade == 0 else len(texto)
     saida.extend(m.group(1) for m in re.finditer(r"`([^`]*)`", texto))
     return saida
 
@@ -2502,7 +2506,8 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
-        if (len(textos) > 1 and _cd_encadeado_relativo(textos)):
+        if (bool([*textos[1:], *nested_de_formas]) and _cd_encadeado_relativo(
+            textos, [*formas_com_cd, *nested_de_formas])):
             return MOTIVO_CD_DESTINO
         motivo = _motivo_cd_aninhado(_destinos_de_cd_em([*textos[1:], *nested_de_formas]), cfg, home, [cwd0])
         if motivo:
@@ -2517,7 +2522,8 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
     # C: o simulador so modela o comando de fora; o cd nos textos aninhados nao e simulado na posicao
-    if (len(textos) > 1 and _cd_encadeado_relativo(textos)):
+    if (bool([*textos[1:], *nested_de_formas]) and _cd_encadeado_relativo(
+            textos, [*formas_com_cd, *nested_de_formas])):
         return MOTIVO_CD_DESTINO
     aninhados = _destinos_de_cd_em([*textos[1:], *nested_de_formas])
     motivo = _motivo_cd_aninhado(aninhados, cfg, home, [cwd0, *trilha])
@@ -2527,22 +2533,52 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         s in a.casefold() for a in aninhados for s in (".claude", "plugins", "autonomo")) else None
 
 
-def _cd_encadeado_relativo(textos: list[str]) -> bool:
-    """AP-6 (fail closed): os cd/pushd/popd do comando externo e de todos os corpos aninhados (qualquer
-    profundidade) contam juntos, cada um uma vez: o texto de cada nivel conta sem os corpos mais fundos que
-    ele contem. Dois ou mais com argumento relativo (nao absoluto nem `~`) fazem o cwd depender da cadeia,
-    que o simulador nao compoe na posicao do corpo. Fecha a familia de aninhamento; variante alem disso e
-    residual R-06 (docs/autopilot/achados_scanner_residuais.md), nao codificada aqui."""
-    unicos = list(dict.fromkeys(textos))
+def _sem_substituicoes(texto: str) -> str:
+    """O texto sem o conteudo de $( ) e de crase (cada span vira espaco): o corpo filho conta na propria
+    entrada, nao no pai. Mesma varredura de parenteses de _conteudo_de_substituicao."""
+    saida: list[str] = []
+    i, n = 0, len(texto)
+    while i < n:
+        m = re.compile(r"\$\(|`").match(texto, i)
+        if m is None:
+            saida.append(texto[i])
+            i += 1
+            continue
+        if m.group(0) == "`":
+            fim = texto.find("`", m.end())
+            i = n if fim < 0 else fim + 1
+        else:
+            profundidade, j = 1, m.end()
+            while j < n and profundidade:
+                profundidade += {"(": 1, ")": -1}.get(texto[j], 0)
+                j += 1
+            i = j
+        saida.append(" ")
+    return "".join(saida)
+
+
+def _cds_por_ocorrencia(textos: list[str]) -> list[list[str]]:
+    """Argumentos de cada cd/pushd/popd de cada texto, uma entrada por ocorrencia. O pai conta sem os
+    spans de substituicao (cada um e um texto proprio); sem dedupe, para um corpo repetido contar de novo."""
     cds: list[list[str]] = []
-    for t in unicos:
-        resto = t
-        for u in sorted((u for u in unicos if u != t and u in t), key=len, reverse=True):
-            resto = resto.replace(u, " ")
-        for p in _invocacoes_sem_estrutura(resto):
+    for t in textos:
+        for p in _invocacoes_sem_estrutura(_sem_substituicoes(t)):
             if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD:
                 cds.append([a for a in _args_de_cd(p) if a not in OPCOES_CD_IGNORADAS])
-    return len(cds) > 1 and any(a and not a.startswith(("/", "~")) for args in cds for a in args)
+    return cds
+
+
+def _cd_encadeado_relativo(brutos: list[str], formas: list[str]) -> bool:
+    """AP-6 (fail closed): cd/pushd/popd do comando externo e de todos os corpos aninhados (qualquer
+    profundidade) contam por ocorrencia; os textos das formas desembrulhadas (escape, `$'...'`) contam
+    tambem. O maximo entre as duas fontes vale, para nao contar a mesma ocorrencia duas vezes. Dois ou mais,
+    com argumento relativo (nao absoluto nem `~`), fazem o cwd depender da cadeia, que o simulador nao compoe
+    na posicao do corpo. Fecha a familia de aninhamento; variante alem disso e residual R-06
+    (docs/autopilot/achados_scanner_residuais.md), nao codificada aqui."""
+    cr = _cds_por_ocorrencia(brutos)
+    cf = _cds_por_ocorrencia(formas)
+    relativo = any(a and not a.startswith(("/", "~")) for args in (*cr, *cf) for a in args)
+    return max(len(cr), len(cf)) > 1 and relativo
 
 
 def _motivo_cd_aninhado(args: list[str], cfg: str, home: str, bases: list[str]) -> str | None:

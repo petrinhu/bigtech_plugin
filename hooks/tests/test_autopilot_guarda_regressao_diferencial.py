@@ -290,3 +290,26 @@ def _lista_com_alvo_no_fim(n: int) -> str:
 ])
 def test_lista_de_chaves_acima_do_teto_com_alvo_no_fim_nega(bandeira_on, comando):
     assert _bash(comando), comando[:60]
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 9: a contagem de cd encadeados vale por ocorrencia: corpo repetido conta de novo, e um cd que so
+# aparece depois de desembrulhar (escape) entra. Um cd so e um cd; cds absolutos fora da configuracao seguem.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    "bash -c 'cd a; cd ..' ; bash -c 'cd a; cd ..' ; echo x > f",
+    "bash -c 'cd a; \\x63d ..; echo x > f'",
+    "bash -c 'cd a; bash -c \"cd ..; echo x > f\"' ; bash -c 'cd a; bash -c \"cd ..; echo x > f\"'",
+])
+def test_cd_encadeado_por_ocorrencia_e_desembrulhado_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    "bash -c 'cd src && echo ok > f'",
+    "bash -c 'cd /tmp/p && cd /tmp/q && echo x > f'",
+    'echo "$(cd /tmp/p && ls)"',
+])
+def test_cd_encadeado_ocorrencia_benigna_segue_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando
