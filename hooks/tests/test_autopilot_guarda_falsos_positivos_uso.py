@@ -84,3 +84,34 @@ def test_g1_descritor_de_arquivo_e_livre(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G1_GEMEOS)
 def test_g1_gemeo_de_escrita_continua_negado(bandeira_ligada, comando):
     assert _nega(comando)
+
+
+# Fronteira do descritor (revisao): so digito seguido de fronteira dura e duplicacao. Crase, $, aspas,
+# barra invertida ou chave logo depois estendem a palavra: continuam escrita. Com cwd na configuracao.
+G1_FRONTEIRA_GEMEOS = [
+    f"cd {CFG}/plugins/bigtech && echo x >&1`printf x`",
+    f"cd {CFG}/plugins/bigtech && echo x >&1$(cmd)",
+    f'cd {CFG}/plugins/bigtech && echo x >&1"y"',
+    f"cd {CFG}/plugins/bigtech && echo x >&1\\ y",
+    f"cd {CFG}/plugins/bigtech && echo x >&1{{a,b}}",
+    f"cd {CFG}/plugins/bigtech && echo x >&file",
+    f"echo x >&1`printf x` {PROTEGIDO}",
+]
+
+G1_FRONTEIRA_BENIGNOS = [
+    "cmd 2>&1",
+    f"cd {PROJ} && cmd >&2",
+    f"cd {PROJ} && cmd 2>&1 | tail",
+    f"cd {PROJ} && cmd &>/dev/null",
+    f"cd {PROJ} && cmd 2>/dev/null",
+]
+
+
+@pytest.mark.parametrize("comando", G1_FRONTEIRA_BENIGNOS)
+def test_g1_fronteira_descritor_benigno_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None
+
+
+@pytest.mark.parametrize("comando", G1_FRONTEIRA_GEMEOS)
+def test_g1_fronteira_descritor_gemeo_negado(bandeira_ligada, comando):
+    assert _nega(comando)

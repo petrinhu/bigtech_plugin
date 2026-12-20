@@ -191,10 +191,11 @@ RE_EVAL_INICIO = re.compile(r"(?:^|[\s(])eval\s")
 RE_SEPARADOR_EXEC = re.compile(r"[;&|]")
 RE_CANAL_SHELL = re.compile(r"\|\s*(?:sh|bash|zsh|dash)\b")
 RE_REDIRECAO_NULA = re.compile(r"(?<!\d)\d*>>?\s*/dev/null|>&\s*\d|&>\s*/dev/null")
-# G1: duplicacao de descritor para descritor numerico ou fechamento (2>&1, >&2, >&-); o alvo tem de
-# acabar na fronteira de token, senao `>&1x` seria arquivo. `>&palavra` e `&>arquivo` nao casam.
+# G1: duplicacao de descritor para descritor numerico ou fechamento (2>&1, >&2, >&-); o digito tem de
+# acabar em fronteira dura (espaco, ; | & < > ) ou fim): crase, $, aspas, \ ou { logo depois estendem a
+# palavra por expansao e nao sao duplicacao. `>&palavra` e `&>arquivo` nao casam.
 # Sem prefixo de digitos (`\d*` quadratico em sequencia longa de digitos); o digito do fd fica como token.
-RE_DUPLICACAO_DESCRITOR = re.compile(r">&(?:\d+|-)(?=$|[\s;&|)<>`])")
+RE_DUPLICACAO_DESCRITOR = re.compile(r">&(?:\d+|-)(?=$|[\s;&|)<>])")
 _ZERO_LARGURA = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 _NEGA_TEMPLATE = ("Autopilot: {motivo}. Esta regra nega; nao concede. "
                   "Peca ao lider pelo comando digitado, nao por agenda ou ferramenta.")
