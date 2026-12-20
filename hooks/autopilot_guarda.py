@@ -1157,6 +1157,16 @@ def _linha_so_consumidores(linha: str) -> bool:
 
 EXTENSOES_DE_DADO = frozenset({"md", "txt", "json", "yml", "yaml", "toml", "csv", "tsv", "log", "html", "htm",
                                "css", "rst", "ini", "cfg", "xml", "svg", "tex", "adoc"})
+# R15: fonte TypeScript escrita por cat/tee/sed: o corpo citado e dado. Nao roda no mesmo comando (ver
+# _resto_nao_executa). Sh, py e demais programas seguem analisados (R13).
+EXTENSOES_DE_FONTE_TS = frozenset({"ts", "tsx", "mts", "cts"})
+RE_SEP_DE_STDIN = re.compile(r"\|&|\|\||&&|[|&;]")  # R15: separador que pode ligar stdin (| e |&)
+RE_CONTEXTO_DE_SUBSHELL = re.compile(r"[()`]|\$\(")  # R15: contexto que muda quem recebe o corpo: conservador
+RE_SED_INSERE = re.compile(r"(?:\d+|\$)?i\s[^\n]+")  # R15: sed 'N i texto' de uma linha: so texto, sem e/w/r
+RE_MENSAGEM_GIT = re.compile(r"(?<![\w-])git\b[^\n]*?\b(?:commit|tag|notes|merge|stash|revert)\b")
+# R15: valor de -m/--message de git: entre aspas simples, ou duplas sem $ nem crase (nao expande). Dado de git.
+RE_VALOR_DE_MENSAGEM = re.compile(
+    r"""(?<![\w-])(?:-m\s*|--message(?:=|\s+))(?:'[^']*'|"(?:[^"\\$`]|\\.)*")""", re.DOTALL)
 RE_REDIRECAO_ESCRITA = re.compile(r"(?<![<>])(?:&|\d)?(?:<>|>{1,2})\|?[ \t]*([^\s;&|<>()`]+)")  # R14: <> tambem
 
 
@@ -1215,7 +1225,8 @@ def _alvos_de_escrita(linha: str) -> list[str]:
             continue
         verbo, args = efetivo[0].lstrip("\\"), efetivo[1]
         if verbo == "tee":
-            alvos += [a for a in args if not a.startswith("-")]
+            # R15: <<'EOF' (operador de heredoc) nao e alvo de escrita do tee
+            alvos += [a for a in args if not a.startswith(("-", "<"))]
         elif verbo == "sort":
             alvos += _alvos_de_sort(args)
     return alvos
@@ -1226,7 +1237,86 @@ def _nome_do_alvo(alvo: str) -> str:
 
 
 def _extensao_de_dado(nome: str) -> bool:
-    return "." in nome and nome.rsplit(".", 1)[-1].casefold() in EXTENSOES_DE_DADO
+    """Alvo cujo conteudo e texto para o corpo citado: documento de dado ou fonte TypeScript (R15)."""
+    if "." not in nome:
+        return False
+    ext = nome.rsplit(".", 1)[-1].casefold()
+    return ext in EXTENSOES_DE_DADO or ext in EXTENSOES_DE_FONTE_TS
+
+
+def _consumidor_recebe_o_corpo(linha: str, pos: int) -> bool:
+    """R15: o comando do operador << e os que o seguem por | ou |& recebem o corpo; cada um tem de ser
+    consumidor de texto. Comandos depois de && || ; & nao recebem o corpo e nao contam. Com ( ) ` ou $( na
+    linha, quem recebe pode mudar: vale a regra conservadora da linha inteira (_linha_so_consumidores)."""
+    if RE_CONTEXTO_DE_SUBSHELL.search(linha):
+        return _linha_so_consumidores(linha)
+    trechos: list[tuple[int, int]] = []
+    seps: list[str] = []
+    inicio = 0
+    for corte in RE_SEP_DE_STDIN.finditer(linha):
+        trechos.append((inicio, corte.start()))
+        seps.append(corte.group())
+        inicio = corte.end()
+    trechos.append((inicio, len(linha)))
+    k = next((idx for idx, (a, b) in enumerate(trechos) if a <= pos < b), None)
+    if k is None:
+        return False
+    membros = {k}
+    j = k
+    while j > 0 and seps[j - 1] in ("|", "|&"):
+        j -= 1
+        membros.add(j)
+    j = k
+    while j < len(seps) and seps[j] in ("|", "|&"):
+        membros.add(j + 1)
+        j += 1
+    for idx in membros:
+        efetivo = _comando_efetivo(linha[trechos[idx][0]:trechos[idx][1]].split())
+        if efetivo is None or not _consumidor_de_texto(efetivo[0].lstrip("\\"), efetivo[1]):
+            return False
+    return True
+
+
+def _edicao_de_texto_sed(palavras: list[str]) -> bool:
+    """R15: sed -i com um so script de texto (substituicao s/// ou insercao 'N i texto' de uma linha) e um
+    arquivo. Nao executa, nao le comando e nao escreve fora do arquivo (sem e, w, r)."""
+    args = palavras[1:]
+    opcoes = [a for a in args if a.startswith("-")]
+    if "-i" not in opcoes or any(a not in SED_OPCOES_EDICAO for a in opcoes):
+        return False
+    posicionais = [a for a in args if not a.startswith("-")]
+    return len(posicionais) == 2 and (RE_SED_SUBSTITUICAO.fullmatch(posicionais[0]) is not None
+                                      or RE_SED_INSERE.fullmatch(posicionais[0]) is not None)
+
+
+def _uso_seguro_do_alvo(palavras: list[str]) -> bool:
+    efetivo = _comando_efetivo(palavras)
+    if efetivo is None:
+        return True  # so atribuicoes: nada e executado
+    cmd, args = efetivo[0].rsplit("/", 1)[-1], efetivo[1]
+    if cmd == "sed":
+        return _edicao_de_texto_sed([cmd, *args])
+    if cmd == "git" and args[:1] == ["add"]:
+        return True  # git add so indexa: nao dispara hook nem executa o arquivo
+    return _consumidor_seguro(" ".join([cmd, *args]))
+
+
+def _resto_nao_executa(linhas: list[str], nome: str) -> bool:
+    """R15: no resto do comando, o nome do alvo so aparece em uso de texto (consumidor seguro ou sed -i de
+    texto). Qualquer outro uso (sh x.ts, npx x.ts, eval, bash -c) executa o arquivo: mantem a analise.
+    Fonte TypeScript e rodada por um executor sem nomear o arquivo (npx vitest, tsx por glob): nesse caso
+    todo o resto tem de ser uso de texto, senao o corpo nao e dado e volta para a analise."""
+    fonte_ts = nome.rsplit(".", 1)[-1].casefold() in EXTENSOES_DE_FONTE_TS
+    for lin in linhas:
+        if not fonte_ts and nome not in lin:
+            continue
+        invocacoes = _invocacoes(lin, True)
+        if invocacoes is None:
+            return False
+        for palavras in invocacoes:
+            if (fonte_ts or any(nome in p for p in palavras)) and not _uso_seguro_do_alvo(palavras):
+                return False
+    return True
 
 
 def _alvo_protegido_de_escrita(alvo: str, cfg: str | None, cwd: str | None) -> bool:
@@ -1242,10 +1332,11 @@ def _alvo_protegido_de_escrita(alvo: str, cfg: str | None, cwd: str | None) -> b
 
 
 def _sem_corpo_citado(comando: str, cfg: str | None = None, cwd: str | None = None) -> str:
-    """R13 (B-1, corrigido): corpo de heredoc citado (<<'EOF', <<"EOF", <<-'EOF') sai da analise SO quando:
-    o operador esta fora de aspas e de comentario (_prefixo_seguro); a linha e so de consumidores de texto;
-    o comando tem UM operador <<; o delimitador fecha; e a linha (a) nao tem alvo de escrita, ou (b) tem um
-    unico alvo, sem protecao, com extensao de dado, cujo nome nao reaparece no resto do comando.
+    """R13 (B-1, corrigido) + R15: corpo de heredoc citado (<<'EOF', <<"EOF", <<-'EOF') sai da analise SO quando:
+    o operador esta fora de aspas e de comentario (_prefixo_seguro); quem recebe o corpo (o comando do <<
+    e os ligados por |) e consumidor de texto (_consumidor_recebe_o_corpo); o comando tem UM operador <<;
+    o delimitador fecha; e a linha (a) nao tem alvo de escrita, ou (b) tem um unico alvo, sem protecao, de
+    extensao de dado ou fonte TypeScript, cujo nome no resto do comando so aparece em uso de texto.
     Qualquer outro caso mantem o comando inteiro analisado (falha fechada)."""
     if len(RE_OPERADOR_HEREDOC.findall(comando)) != 1:
         return comando
@@ -1255,7 +1346,7 @@ def _sem_corpo_citado(comando: str, cfg: str | None = None, cwd: str | None = No
         return comando
     linha = linhas[i]
     m = RE_HEREDOC_CITADO.search(linha)
-    if m is None or not _prefixo_seguro(linha[:m.start()]) or not _linha_so_consumidores(linha):
+    if m is None or not _prefixo_seguro(linha[:m.start()]) or not _consumidor_recebe_o_corpo(linha, m.start()):
         return comando
     delimitador = m.group(3)
     tira_tab = m.group(1) == "-"
@@ -1268,8 +1359,9 @@ def _sem_corpo_citado(comando: str, cfg: str | None = None, cwd: str | None = No
         if len(alvos) != 1 or _alvo_protegido_de_escrita(alvos[0], cfg, cwd):
             return comando
         nome = _nome_do_alvo(alvos[0])
-        resto = "\n".join(linhas[:i] + linhas[fim + 1:])
-        if not _extensao_de_dado(nome) or nome in resto or linha.count(nome) != 1:
+        if not _extensao_de_dado(nome) or linha.count(nome) != 1:
+            return comando
+        if not _resto_nao_executa(linhas[:i] + linhas[fim + 1:], nome):
             return comando
     return "\n".join(linhas[:i + 1] + linhas[fim + 1:])
 
@@ -1921,6 +2013,15 @@ def _motivo_execucao_bandeira(texto: str, cru: bool = False, profundidade: int =
     return None
 
 
+def _sem_valor_de_mensagem_git(comando: str) -> str:
+    """R15: valor de -m/--message em comando git de mensagem e dado (git nao executa mensagem). Sai do texto
+    da regra de terminal (quebra de linha dentro das aspas virava comando falso). Aspas duplas com $ ou
+    crase nao saem: expandem no shell."""
+    if RE_MENSAGEM_GIT.search(comando) is None:
+        return comando
+    return RE_VALOR_DE_MENSAGEM.sub("-m ''", comando)
+
+
 def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None:
     """Bash: execucao de script de bandeira, alvo protegido (inversao), terminal, interpretador.
 
@@ -1944,11 +2045,13 @@ def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None
             motivo = _motivo_execucao_bandeira(texto)
             if motivo:
                 return motivo
+    sem_mensagem = _sem_valor_de_mensagem_git(comando)
+    variantes_terminal = variantes_base if sem_mensagem == comando else _formas_do_texto(sem_mensagem)
     return ((None if leitor else _motivo_alvo_protegido(comando, variantes_base, ctx))
             or _motivo_cd_para_config(comando, ctx)
             or _motivo_flag_script(comando, ctx)
             or _motivo_tmux_cadeia(comando)
-            or _motivo_terminal([comando, *variantes_base])
+            or _motivo_terminal([sem_mensagem, *variantes_terminal])
             or _motivo_construcao_interprete([comando, *variantes_base])
             or _motivo_hook_de_comando(comando)
             or _motivo_corpo_escritor(comando)
@@ -2253,8 +2356,8 @@ def _tokens_de_alvo(texto: str) -> list[str]:
 VERBOS_DESTROEM_SETTINGS = frozenset({"truncate", "unlink", "shred", "rm", "mv"})
 VERBOS_COPIAM_SETTINGS = frozenset({"cp", "install"})
 ORIGENS_VAZIAS = frozenset({"/dev/null", "/dev/zero"})  # AP-6: fonte vazia de cp/install
-CARACTERES_NAO_RESOLVIVEIS = frozenset("$`*?[")  # AP-6: origem que o guarda nao consegue nomear
 RE_SUBSTITUICAO_DE_PROCESSO = re.compile(r"[<>]\([^()]*\)")  # AP-6: <(cmd) e >(cmd), sem parenteses aninhados
+CARACTERES_NAO_RESOLVIVEIS = frozenset("$`*?[")  # AP-6: origem que o guarda nao consegue nomear
 
 
 def _origem_vazia_ou_opaca(origem: str) -> bool:
