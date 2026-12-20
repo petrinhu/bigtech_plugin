@@ -341,10 +341,17 @@ def _rotulo_status(banner: str | None) -> str:
     return banner if banner else "Autopilot desligado neste repositório."
 
 
-def _nota_desfecho(acao: str, motivo: str) -> str:
+RE_SLUG_NOTA = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def _nota_desfecho(acao: str, motivo: str, arquivo: str = "") -> str:
     if acao == "GRAVADO":
         return "Resultado: aplicada."
     if acao == "SEM_ESCRITA":
+        # AP-20 (F): a nota nomeia o projeto pelo slug do arquivo da bandeira (sem .json); sem slug valido, curta
+        slug = os.path.basename(arquivo)[:-len(".json")] if arquivo.endswith(".json") else ""
+        if RE_SLUG_NOTA.fullmatch(slug):
+            return f"Resultado: sem mudança ({slug})."
         return "Resultado: sem mudança."
     if acao == "RECUSADO":
         return f"Resultado: recusada ({motivo}). Nada foi gravado."
@@ -393,6 +400,7 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
     escrever = escritor if escritor is not None else flag.aplicar_ordem
     registro: dict[str, Any] = {}
     fila_devida = False
+    arquivo = ""
     try:
         resultado = escrever(cwd, prompt, prompt_id=str(payload.get("prompt_id") or ""),
                              session_id=str(payload.get("session_id") or ""),
@@ -403,10 +411,11 @@ def processa(payload: dict[str, Any], *, escritor=None, agora: int | None = None
         motivo = str(resultado.motivo or "")
         registro = dict(getattr(resultado, "registro", None) or {})
         fila_devida = getattr(resultado, "fila_devida", False) is True
+        arquivo = str(getattr(resultado, "arquivo", "") or "")
     except Exception as erro:  # o hook nunca quebra; o tipo do erro basta para o diagnostico
         acao, motivo = "FALHOU", f"erro interno {type(erro).__name__}"
     banner, _ativa = _estado(cwd, cfg, relogio)
-    linhas = [f"Ordem: {_eco(res.ordem_verbatim)}. {_nota_desfecho(acao, motivo)}"]
+    linhas = [f"Ordem: {_eco(res.ordem_verbatim)}. {_nota_desfecho(acao, motivo, arquivo)}"]
     fim = registro.get("yolo_expira_epoch")
     if acao == "GRAVADO" and "yolo" in res.acoes and isinstance(fim, int):
         # F-02 (AP-8): as tres frases da SKILL, secao 4, bullet --yolo (teste le o SKILL.md). So o horario
