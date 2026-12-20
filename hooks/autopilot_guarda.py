@@ -2250,13 +2250,60 @@ def _motivo_execucao_bandeira(texto: str, cru: bool = False, profundidade: int =
     return None
 
 
+RE_SEPARADOR_DE_SEGMENTO = re.compile(r"[;&|\n]")
+SUBCOMANDOS_GIT_DE_MENSAGEM = frozenset({"commit", "tag", "notes", "merge", "stash", "revert"})
+
+
+def _limites_do_segmento(comando: str, ini: int, fim: int) -> tuple[int, int]:
+    """Segmento (separado por ; & | e quebra de linha) que contem o intervalo [ini, fim)."""
+    antes = max(comando.rfind(c, 0, ini) for c in ";&|\n")
+    m = RE_SEPARADOR_DE_SEGMENTO.search(comando, fim)
+    return antes + 1, (m.start() if m else len(comando))
+
+
+def _subcomando_de_git(segmento: str) -> str | None:
+    """Subcomando de git do primeiro comando do segmento (pula opcoes globais como -C dir), ou None."""
+    invocacoes = _invocacoes(segmento, True)
+    if not invocacoes:
+        return None
+    palavras = _sem_prefixos(_sem_palavras_de_estrutura(invocacoes[0]))
+    if not palavras or palavras[0].rsplit("/", 1)[-1] != "git":
+        return None
+    i = 1
+    while i < len(palavras):
+        palavra = palavras[i]
+        if palavra in ("-C", "-c", "--git-dir", "--work-tree", "--namespace"):
+            i += 2
+            continue
+        if palavra.startswith("-"):
+            i += 1
+            continue
+        return palavra
+    return None
+
+
 def _sem_valor_de_mensagem_git(comando: str) -> str:
     """R15: valor de -m/--message em comando git de mensagem e dado (git nao executa mensagem). Sai do texto
     da regra de terminal (quebra de linha dentro das aspas virava comando falso). Aspas duplas com $ ou
-    crase nao saem: expandem no shell."""
+    crase nao saem: expandem no shell.
+    AP-6: so sai o valor do argv de um git de mensagem (commit, tag, notes, merge, stash, revert). O valor
+    de outro comando na mesma linha fica no texto. Se algum segmento executa codigo, nada sai (falha
+    fechada): o texto cru e analisado como antes."""
     if RE_MENSAGEM_GIT.search(comando) is None:
         return comando
-    return RE_VALOR_DE_MENSAGEM.sub("-m ''", comando)
+    spans_git: list[tuple[int, int]] = []
+    for m in RE_VALOR_DE_MENSAGEM.finditer(comando):
+        ini, fim = _limites_do_segmento(comando, m.start(), m.end())
+        if _subcomando_de_git(comando[ini:fim]) in SUBCOMANDOS_GIT_DE_MENSAGEM:
+            spans_git.append(m.span())
+    if not spans_git:
+        return comando
+    sem = comando
+    for ini, fim in reversed(spans_git):
+        sem = sem[:ini] + "-m ''" + sem[fim:]
+    if any(_executa_codigo(seg) for seg in RE_SEPARADOR_DE_SEGMENTO.split(sem) if seg.strip()):
+        return comando
+    return sem
 
 
 def _motivo_bash_estatico(comando: str, ctx: tuple[str, str, str]) -> str | None:

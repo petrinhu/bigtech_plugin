@@ -336,3 +336,31 @@ def test_cd_encadeado_com_substituicao_desbalanceada_nega(bandeira_on, comando):
 ])
 def test_cd_encadeado_contagem_do_pai_benigna_segue_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 11: o valor de -m/--message sai do texto da regra de terminal so no argv de um git de mensagem
+# (commit, tag, notes, merge, stash, revert). Mensagem de outro comando, na mesma linha, continua analisada.
+# ---------------------------------------------------------------------------
+
+SENSIVEL = "/dev/pts/0"
+
+
+@pytest.mark.parametrize("comando", [
+    f"git commit -m x; python3 -c \"print(1)\" -m '{SENSIVEL}'",
+    f"git log -m '{SENSIVEL}'",
+    f"othertool -m '{SENSIVEL}' && git commit -m ok",
+    f"git commit -m x; othertool -m '{SENSIVEL}'",
+])
+def test_mensagem_de_outro_comando_na_mesma_linha_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    'git commit -m "fix autonomo_mode handling"',
+    "git tag -a v1 -m 'text'",
+    f"git commit -m \"$(cat <<'EOF'\nfix: {SENSIVEL}\nEOF\n)\"",
+    f"git commit -m 'feat: {SENSIVEL}'",
+])
+def test_mensagem_de_git_segue_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando
