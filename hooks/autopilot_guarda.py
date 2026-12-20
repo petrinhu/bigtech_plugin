@@ -2250,29 +2250,18 @@ def _motivo_execucao_bandeira(texto: str, cru: bool = False, profundidade: int =
     return None
 
 
-RE_SEPARADOR_DE_SEGMENTO = re.compile(r"[;&|\n]")
 SUBCOMANDOS_GIT_DE_MENSAGEM = frozenset({"commit", "tag", "notes", "merge", "stash", "revert"})
+# AP-6: fora dos valores de mensagem, qualquer um destes faz o comando inteiro seguir o texto cru (falha fechada)
+CARACTERES_DE_FALHA_FECHADA = ("<(", ">(", "(", ")", "{", "}", "`", ">&", "&>", "<&", "\\;", "$(")
+GLOBAIS_DE_GIT_COM_VALOR = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 
 
-def _limites_do_segmento(comando: str, ini: int, fim: int) -> tuple[int, int]:
-    """Segmento (separado por ; & | e quebra de linha) que contem o intervalo [ini, fim)."""
-    antes = max(comando.rfind(c, 0, ini) for c in ";&|\n")
-    m = RE_SEPARADOR_DE_SEGMENTO.search(comando, fim)
-    return antes + 1, (m.start() if m else len(comando))
-
-
-def _subcomando_de_git(segmento: str) -> str | None:
-    """Subcomando de git do primeiro comando do segmento (pula opcoes globais como -C dir), ou None."""
-    invocacoes = _invocacoes(segmento, True)
-    if not invocacoes:
-        return None
-    palavras = _sem_prefixos(_sem_palavras_de_estrutura(invocacoes[0]))
-    if not palavras or palavras[0].rsplit("/", 1)[-1] != "git":
-        return None
+def _subcomando_de_git_argv(palavras: list[str]) -> str | None:
+    """Subcomando de um argv de git (pula opcoes globais com valor, como -C dir), ou None."""
     i = 1
     while i < len(palavras):
         palavra = palavras[i]
-        if palavra in ("-C", "-c", "--git-dir", "--work-tree", "--namespace"):
+        if palavra in GLOBAIS_DE_GIT_COM_VALOR:
             i += 2
             continue
         if palavra.startswith("-"):
@@ -2286,23 +2275,50 @@ def _sem_valor_de_mensagem_git(comando: str) -> str:
     """R15: valor de -m/--message em comando git de mensagem e dado (git nao executa mensagem). Sai do texto
     da regra de terminal (quebra de linha dentro das aspas virava comando falso). Aspas duplas com $ ou
     crase nao saem: expandem no shell.
-    AP-6: so sai o valor do argv de um git de mensagem (commit, tag, notes, merge, stash, revert). O valor
-    de outro comando na mesma linha fica no texto. Se algum segmento executa codigo, nada sai (falha
-    fechada): o texto cru e analisado como antes."""
+    AP-6 (falha fechada): so sai o valor quando a linha inteira e simples: fora dos valores nao ha subshell,
+    substituicao de processo, chaves, crase, redirecao com & nem \\; (CARACTERES_DE_FALHA_FECHADA); todo
+    comando com -m/--message e git de mensagem (commit, tag, notes, merge, stash, revert); nenhum outro
+    segmento executa codigo. Qualquer outra forma devolve o texto cru, analisado como antes."""
     if RE_MENSAGEM_GIT.search(comando) is None:
         return comando
-    spans_git: list[tuple[int, int]] = []
-    for m in RE_VALOR_DE_MENSAGEM.finditer(comando):
-        ini, fim = _limites_do_segmento(comando, m.start(), m.end())
-        if _subcomando_de_git(comando[ini:fim]) in SUBCOMANDOS_GIT_DE_MENSAGEM:
-            spans_git.append(m.span())
-    if not spans_git:
+    valores = list(RE_VALOR_DE_MENSAGEM.finditer(comando))
+    if not valores:
         return comando
+    fora = comando
+    for m in reversed(valores):
+        fora = fora[:m.start()] + " " + fora[m.end():]
+    if any(c in fora for c in CARACTERES_DE_FALHA_FECHADA):
+        return comando
+    invocacoes = _invocacoes(comando.replace("\n", " ; "), False)
+    if invocacoes is None:
+        return comando
+    for palavras in invocacoes:
+        if not palavras:
+            continue
+        nome = palavras[0].rsplit("/", 1)[-1]
+        eh_mensagem = nome == "git" and _subcomando_de_git_argv(palavras) in SUBCOMANDOS_GIT_DE_MENSAGEM
+        if eh_mensagem:
+            restantes: list[str] = []
+            pular = False
+            for palavra in palavras:
+                if pular:
+                    pular = False
+                    continue
+                if palavra in ("-m", "--message"):
+                    pular = True
+                    continue
+                if not palavra.startswith("--message="):
+                    restantes.append(palavra)
+            if _executa_codigo(" ".join(restantes)):
+                return comando
+        else:
+            if any(palavra.startswith(("-m", "--message")) for palavra in palavras):
+                return comando  # -m de comando que nao e git de mensagem: fica no texto
+            if _executa_codigo(" ".join(palavras)):
+                return comando
     sem = comando
-    for ini, fim in reversed(spans_git):
-        sem = sem[:ini] + "-m ''" + sem[fim:]
-    if any(_executa_codigo(seg) for seg in RE_SEPARADOR_DE_SEGMENTO.split(sem) if seg.strip()):
-        return comando
+    for m in reversed(valores):
+        sem = sem[:m.start()] + "-m ''" + sem[m.end():]
     return sem
 
 
