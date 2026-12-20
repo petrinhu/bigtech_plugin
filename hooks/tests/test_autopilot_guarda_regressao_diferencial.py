@@ -92,3 +92,54 @@ def test_heredoc_python_com_cd_e_redirect_nega(bandeira_on):
         "commit-mensagem-dado"])
 def test_gemea_benigna_continua_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 2: eval, cd que so existe depois de desembrulhar, cd aninhado com comando externo modelavel,
+# e limite de aninhamento (fail closed).
+# ---------------------------------------------------------------------------
+
+SUFIXOS_DE_EVAL = ["", " 2>&1", " | tee /dev/null", " 2>/dev/null", " &>/dev/null"]
+
+
+@pytest.mark.parametrize("sufixo", SUFIXOS_DE_EVAL)
+@pytest.mark.parametrize("corpo", [
+    "cd ~ && cd .claude && echo x > f",
+    "cd .. ; cd .claude ; echo x > f",
+])
+def test_eval_de_cd_para_configuracao_nega(bandeira_on, corpo, sufixo):
+    comando = f"eval '{corpo}'{sufixo}"
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    "cd proj && echo \"$(cd ~ ; pushd .claude ; echo x > f ; popd)\"",
+    "cd proj ; echo \"$(cd .. ; cd .claude ; echo x > f)\"",
+    "cd proj && bash -c 'cd ~ && cd .claude && echo x > f'",
+])
+def test_cd_aninhado_com_comando_externo_modelavel_nega(bandeira_on, comando):
+    """C: o simulador so ve o cd de fora; o cd aninhado para a configuracao ainda nega."""
+    assert _bash(comando), comando
+
+
+def test_cd_que_so_existe_depois_de_desembrulhar_nao_e_pulado(bandeira_on):
+    """B: `c""d` desembrulha para cd; o atalho por substring nao pode pular a regra."""
+    assert _bash("eval 'c\"\"d .claude' && echo x > f") or _bash("eval 'c\"\"d .claude ; echo x > f'")
+
+
+def test_aninhamento_alem_do_limite_com_cd_nega(bandeira_on):
+    """D: profundidade acima do limite com cd no texto: nega (sentinela, nao lista vazia)."""
+    texto = "cd .claude ; echo x > f"
+    for _ in range(guarda.PROFUNDIDADE_CORPO_EXECUTADO + 2):
+        texto = f'echo "$({texto})"'
+    assert _bash(texto)
+
+
+@pytest.mark.parametrize("comando", [
+    'echo "$(echo "$(cd proj ; echo y > out.txt)")"',          # D: profundidade 2 benigna
+    "bash -c 'eval \"cd proj && echo y > out.txt\"'",          # eval dentro de -c, destino livre
+    "cd proj && echo \"$(cd /tmp ; echo y > f)\"",             # C: cd aninhado para fora da configuracao
+    "eval 'echo hi'",
+])
+def test_gemea_benigna_de_aninhamento_continua_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando

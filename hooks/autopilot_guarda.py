@@ -2253,7 +2253,7 @@ def _consome_codigo(nome: str) -> bool:
 def _conteudo_de_substituicao(texto: str) -> list[str]:
     """Conteudo de $( ... ) (com parenteses aninhados) e de crase. Sem fechamento: o resto do texto."""
     saida = []
-    for m in re.finditer(r"\$\(", texto):
+    for m in re.finditer(r"(?:\$|<|>)\(", texto):
         profundidade, i = 1, m.end()
         while i < len(texto) and profundidade:
             profundidade += {"(": 1, ")": -1}.get(texto[i], 0)
@@ -2281,32 +2281,60 @@ def _corpos_de_heredoc_de_codigo(texto: str) -> list[str]:
     return saida
 
 
+def _sem_palavras_de_estrutura(palavras: list[str]) -> list[str]:
+    """Tira palavras de estrutura de shell no inicio (`then cd ~`, `do cd x`, `if eval ...`)."""
+    i = 0
+    while i < len(palavras) and palavras[i] in PALAVRAS_DE_ESTRUTURA:
+        i += 1
+    return palavras[i:]
+
+
+def _destinos_de_cd_em(textos: list[str]) -> list[str]:
+    """Argumentos de cd/pushd/popd em cada texto, sem palavras de estrutura no inicio."""
+    return [a for t in textos for p in _invocacoes_sem_estrutura(t)
+            if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for a in p[1:]]
+
+
 def _invocacoes_sem_estrutura(texto: str) -> list[list[str]]:
-    """Invocacoes de texto, sem palavras de estrutura de shell no inicio (`then cd ~`, `do cd x`)."""
-    saida = []
-    for palavras in _invocacoes(texto, True) or []:
-        i = 0
-        while i < len(palavras) and palavras[i] in PALAVRAS_DE_ESTRUTURA:
-            i += 1
-        saida.append(palavras[i:])
-    return saida
+    """Invocacoes de texto, sem palavras de estrutura de shell no inicio."""
+    return [_sem_palavras_de_estrutura(p) for p in _invocacoes(texto, True) or []]
 
 
-def _corpos_executados(texto: str, profundidade: int = 0) -> list[str]:
-    """Textos executados aninhados no comando: $( ), crase, corpo -c de shell ou interprete e corpo de
-    heredoc de consumidor de codigo, recursivamente (limite de profundidade: fail closed no resto)."""
-    if profundidade >= PROFUNDIDADE_CORPO_EXECUTADO:
-        return []
+class _ProfundidadeExcedida(Exception):
+    """AP-6 (D): corpo executado aninhado alem do limite com cd no texto: a regra nega (fail closed)."""
+
+
+ORCAMENTO_NOS_ANINHADOS = 64
+LIMITE_SUBSTITUICOES = 32  # cd presente com mais marcas de substituicao que isto: nega (custo quadratico)
+
+
+def _corpos_executados(texto: str, profundidade: int = 0, orcamento: list[int] | None = None) -> list[str]:
+    """Textos executados aninhados no comando: $( ), crase, <( ) e >( ), corpo -c de shell ou interprete,
+    argumento de eval e corpo de heredoc de consumidor de codigo, recursivamente. Alem do limite de
+    profundidade, texto com cd levanta _ProfundidadeExcedida (negacao); sem cd, o resto nao interessa."""
+    if not any(v in texto for v in VERBOS_CD):
+        return []  # sem cd literal, corpo aninhado nao muda a regra: nao escaneia (custo linear)
+    if orcamento is None:
+        orcamento = [ORCAMENTO_NOS_ANINHADOS]
+    marcas = sum(texto.count(m) for m in ("$(", "`", "<(", ">("))
+    if profundidade >= PROFUNDIDADE_CORPO_EXECUTADO or orcamento[0] <= 0 or marcas > LIMITE_SUBSTITUICOES:
+        raise _ProfundidadeExcedida()  # cd presente e aninhamento alem do que se analisa: nega
+    orcamento[0] -= 1
     corpos = _conteudo_de_substituicao(texto) + _corpos_de_heredoc_de_codigo(texto)
     for palavras in _invocacoes(texto, True) or []:
-        limpa = _sem_prefixos(palavras)
-        if limpa and _consome_codigo(limpa[0].rsplit("/", 1)[-1]):
+        limpa = _sem_prefixos(_sem_palavras_de_estrutura(palavras))
+        if not limpa:
+            continue
+        nome = limpa[0].rsplit("/", 1)[-1]
+        if nome == "eval" and len(limpa) > 1:
+            corpos.append(" ".join(limpa[1:]))
+        elif _consome_codigo(nome):
             inline, corpo, _restante = _opcoes_de_codigo(limpa[1:])
             if inline:
                 corpos.append(corpo)
     saida = list(corpos)
     for corpo in corpos:
-        saida.extend(_corpos_executados(corpo, profundidade + 1))
+        saida.extend(_corpos_executados(corpo, profundidade + 1, orcamento))
     return saida
 
 
@@ -2318,13 +2346,20 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
     passo. Argumento que nao resolve (`cd -`, expansao, popd sem pilha) cai na checagem por nome no
     comando inteiro. Pipe para shell nao entra aqui."""
     invocacoes = _invocacoes(comando, True) or []
-    if not any(v in comando for v in VERBOS_CD):
+    # AP-6: textos executados aninhados do comando (escrita, simulador e nome) e das formas desembrulhadas
+    # que tem cd (so o cd: forma desembrulhada nao decide escrita, `NR>2` entre aspas e dado).
+    try:
+        textos = [comando, *_corpos_executados(comando)]
+        formas_com_cd = [f for f in _formas_do_texto(comando) if any(v in f for v in VERBOS_CD)]
+        nested_de_formas = [x for f in formas_com_cd for x in _corpos_executados(f)]
+    except _ProfundidadeExcedida:
+        return MOTIVO_CD_DESTINO
+    nested_formas = [*formas_com_cd, *nested_de_formas]
+    if not any(v in t for t in textos for v in VERBOS_CD) and not formas_com_cd:
         return None
-    # AP-6: o comando e os textos executados aninhados (substituicao, -c, heredoc de interprete)
-    textos = [comando, *_corpos_executados(comando)]
     tem_cd_no_texto = any(RE_CD_NO_TEXTO.search(t) for t in textos)
     tem_cd_invocado = any(p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for p in invocacoes)
-    if not tem_cd_no_texto and not tem_cd_invocado:
+    if not tem_cd_no_texto and not tem_cd_invocado and not formas_com_cd:
         return None
     escreve = any(_acao_de_escrita(t) for t in textos) or any(
         p and p[0].rsplit("/", 1)[-1] in VERBOS_ESCRITA_CD for p in invocacoes)
@@ -2339,8 +2374,7 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
-        destinos = [a for t in textos for p in _invocacoes_sem_estrutura(t)
-                    if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for a in p[1:]]
+        destinos = _destinos_de_cd_em([*textos, *nested_formas])
         return MOTIVO_CD_DESTINO if any(
             s in t.casefold() for t in _tokens_de_caminho(comando) + destinos for s in nomes) else None
     trilha, execucoes = simulado
@@ -2349,7 +2383,10 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
     for atual, p in execucoes:
         if any(_dentro_da_configuracao(_caminho_real(t, home, atual), cfg) for t in p[1:]):
             return MOTIVO_CD_DESTINO
-    return None
+    # C: o simulador so modela o comando de fora; o cd nos textos aninhados cai na checagem por nome
+    aninhados = _destinos_de_cd_em([*textos[1:], *nested_de_formas])
+    return MOTIVO_CD_DESTINO if any(
+        s in a.casefold() for a in aninhados for s in (".claude", "plugins", "autonomo")) else None
 
 
 def _dentro_da_configuracao(caminho: str, cfg: str) -> bool:
