@@ -56,11 +56,10 @@ def test_nome_de_risco_escondido_no_meio_de_entrada_grande_e_negado():
 def test_campo_profundo_em_ferramenta_com_nome_protegido_e_negado():
     # R3-14: a varredura recursiva de ferramenta desconhecida estoura; cai na contingencia, que
     # agora nega por nome de risco no texto cru (a contingencia antiga so olhava caminho e forma).
+    # Montado a mao como texto: json.dumps recursa sobre objeto aninhado a esta profundidade no
+    # Python 3.11 (RecursionError), e o teste precisa rodar em 3.11 (AP-9).
     profundidade = 1500
-    profundo = 0
-    for _ in range(profundidade):
-        profundo = [profundo]  # lista aninhada de verdade (nao string)
-    payload = json.dumps({"tool_name": "mcp__x__y",
-                          "tool_input": {"nota": "sudo ls", "fundo": profundo},
-                          "cwd": "/proj"})
+    fundo = '{"a":' * profundidade + "1" + "}" * profundidade
+    payload = ('{"tool_name": "mcp__x__y", "tool_input": {"nota": "sudo ls", "fundo": ' + fundo +
+               '}, "cwd": "/proj"}')
     assert _nega(payload)
