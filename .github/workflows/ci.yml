@@ -230,7 +230,7 @@ jobs:
         run: bash skills/watchcode/tests/test_watchcode.sh
 
       # Suites shell da skill eficacia (fila, vigia, hooks, autopilot gate). Linux only:
-      # dependem de bash/flock/jq do host POSIX; o job Windows nao roda estes arquivos.
+      # dependem de bash, python3 e git do host POSIX; o job Windows nao roda estes arquivos.
       # Os testes Python do autopilot (hooks/tests/test_autopilot_*) ja rodam no
       # passo pytest do Windows e no preci.sh do Linux (sem o marker slow), sem duplicar aqui.
       # A matriz de sabotagem (slow) esta no job sabotagem, abaixo.
