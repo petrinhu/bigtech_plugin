@@ -2871,7 +2871,19 @@ def _motivo_estatico(ferramenta: str, entrada: dict[str, Any], cfg: str, cwd: st
         # AP-6 (caso 6): o corpo da mensagem e texto entregue a outra sessao, nao executa nada aqui;
         # a sessao de destino julga o que faz. Destinatario e demais campos seguem varridos.
         return _motivo_generico(entrada, ctx, cwd, ignorar=CHAVES_CORPO_MENSAGEM)
+    # AP-20 (D, G, I): texto de prompt de subagente e de relatorio e dado, nao shell. A forma do
+    # autopilot no inicio do prompt segue negada por _motivo_forma, acima.
+    if ferramenta in FERRAMENTAS_TEXTO_AGENTE:
+        return _motivo_generico(entrada, ctx, cwd, ignorar=CHAVES_CORPO | CHAVES_TEXTO_AGENTE)
+    if ferramenta == FERRAMENTA_RELATORIO:
+        return _motivo_generico(entrada, ctx, cwd, ignorar=CHAVES_CORPO | CHAVES_TEXTO_RELATORIO)
     return _motivo_generico(entrada, ctx, cwd)
+
+
+FERRAMENTAS_TEXTO_AGENTE = frozenset({"Agent", "Task"})
+CHAVES_TEXTO_AGENTE = frozenset({"prompt", "description"})
+FERRAMENTA_RELATORIO = "SubagentHandback"
+CHAVES_TEXTO_RELATORIO = frozenset({"message"})
 
 
 def _alvos_escrita_settings(ferramenta: str, entrada: dict[str, Any], cwd: str,
