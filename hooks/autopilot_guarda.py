@@ -2497,6 +2497,9 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         p and p[0].rsplit("/", 1)[-1] in VERBOS_ESCRITA_CD for p in invocacoes)
     if not escreve:
         return None
+    if any(v in t for t in [*textos, *formas_com_cd] for v in VERBOS_CD) and any(
+            _substituicao_desbalanceada(t) for t in [*textos, *formas_com_cd]):
+        return MOTIVO_CD_DESTINO  # AP-6: cd com substituicao sem fechamento: nao se analisa com seguranca
     cfg, home, cwd0 = ctx
     # R10: o simulador so roda quando o comando e modelavel. Glob ou chaves num cd, CDPATH no comando,
     # ou cd que o parser nao entrega como invocacao (prefixo de atribuicao, chaves): fallback por nome.
@@ -2562,10 +2565,34 @@ def _cds_por_ocorrencia(textos: list[str]) -> list[list[str]]:
     spans de substituicao (cada um e um texto proprio); sem dedupe, para um corpo repetido contar de novo."""
     cds: list[list[str]] = []
     for t in textos:
-        for p in _invocacoes_sem_estrutura(_sem_substituicoes(t)):
-            if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD:
-                cds.append([a for a in _args_de_cd(p) if a not in OPCOES_CD_IGNORADAS])
+        semsub = _args_dos_cds(_invocacoes_sem_estrutura(_sem_substituicoes(t)))
+        if _substituicao_desbalanceada(t):  # AP-6: sem fechamento, o cru pode ter o cd que o semsub apagou
+            semsub = max(semsub, _args_dos_cds(_invocacoes_sem_estrutura(t)), key=len)
+        cds.extend(semsub)
     return cds
+
+
+def _args_dos_cds(invocacoes: list[list[str]]) -> list[list[str]]:
+    return [[a for a in _args_de_cd(p) if a not in OPCOES_CD_IGNORADAS]
+            for p in invocacoes if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD]
+
+
+def _substituicao_desbalanceada(texto: str) -> bool:
+    """AP-6: crase sem par, ou $( / <( / >( sem fechamento. Texto com essa marca e com cd nao se analisa
+    com seguranca (a extracao de corpos perde o trecho): a regra de cd nega."""
+    if texto.count("`") % 2:
+        return True
+    marcas = list(re.finditer(r"(?:\$|<|>)\(", texto))
+    if len(marcas) > LIMITE_SUBSTITUICOES:
+        return True
+    for m in marcas:
+        profundidade, i = 1, m.end()
+        while i < len(texto) and profundidade:
+            profundidade += {"(": 1, ")": -1}.get(texto[i], 0)
+            i += 1
+        if profundidade:
+            return True
+    return False
 
 
 def _cd_encadeado_relativo(brutos: list[str], formas: list[str]) -> bool:

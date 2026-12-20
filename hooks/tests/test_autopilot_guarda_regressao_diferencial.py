@@ -313,3 +313,26 @@ def test_cd_encadeado_por_ocorrencia_e_desembrulhado_nega(bandeira_on, comando):
 ])
 def test_cd_encadeado_ocorrencia_benigna_segue_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 10: a contagem do pai nunca fica abaixo da contagem crua; substituicao desbalanceada com cd nega.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("comando", [
+    "echo `; cd a; cd ..; echo x > f",
+    "bash -c 'x=$(; cd a; cd ..; echo x > f'",
+    "bash -c 'cd a; echo \"`\"; cd ..; echo x > f'",
+    "bash -c 'x=`; cd a; cd ..; echo x > f' ; bash -c 'cd a; cd ..; echo y > g'",
+])
+def test_cd_encadeado_com_substituicao_desbalanceada_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("comando", [
+    "bash -c 'cd src && echo ok > f'",
+    "bash -c 'cd /tmp/p && cd /tmp/q && echo x > f'",
+    'echo "$(cd /tmp/p && ls)"',
+])
+def test_cd_encadeado_contagem_do_pai_benigna_segue_livre(bandeira_on, comando):
+    assert _bash(comando) is None, comando
