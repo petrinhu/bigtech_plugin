@@ -196,6 +196,7 @@ RE_REDIRECAO_NULA = re.compile(r"(?<!\d)\d*>>?\s*/dev/null|>&\s*\d|&>\s*/dev/nul
 # palavra por expansao e nao sao duplicacao. `>&palavra` e `&>arquivo` nao casam.
 # Sem prefixo de digitos (`\d*` quadratico em sequencia longa de digitos); o digito do fd fica como token.
 RE_DUPLICACAO_DESCRITOR = re.compile(r">&(?:\d+|-)(?=$|[\s;&|)<>])")
+RE_NULO_ARQUIVO = re.compile(r"(?<!\d)\d*>>?\s*/dev/null|&>\s*/dev/null")  # G1: so /dev/null, sem `>&digito`
 _ZERO_LARGURA = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 _NEGA_TEMPLATE = ("Autopilot: {motivo}. Esta regra nega; nao concede. "
                   "Peca ao lider pelo comando digitado, nao por agenda ou ferramenta.")
@@ -580,16 +581,67 @@ def _comandos(comando: str, profundidade: int = 0) -> Iterator[tuple[str, list[s
             yield from _comandos(" ".join(args), profundidade + 1)
 
 
-def _acao_de_escrita(comando: str) -> bool:
+EXECUTORES_DE_SHELL = SHELLS | frozenset({"eval", "source", "."})
+
+
+PROGRAMAS_AWK = frozenset({"awk", "gawk", "mawk", "nawk"})
+RE_AWK_ESCREVE = re.compile(r"print|system|getline")
+
+
+def _executa_codigo(texto: str) -> bool:
+    """G2: o texto citado pode virar comando (substituicao, shell, eval, source). Conservador: qualquer
+    palavra que seja um shell ou eval conta, em qualquer posicao (xargs sh -c, find -exec sh -c).
+    Programa awk com print, system ou getline escreve pelo proprio programa (print > "arq"): o texto
+    citado e codigo."""
+    if "$(" in texto or "`" in texto:
+        return True
+    palavras = [p.strip("\"'\\").rsplit("/", 1)[-1] for p in SEPARADOR_TOKEN.split(texto)]
+    if any(p in EXECUTORES_DE_SHELL for p in palavras):
+        return True
+    return any(p in PROGRAMAS_AWK for p in palavras) and RE_AWK_ESCREVE.search(texto) is not None
+
+
+def _mascara_citas(texto: str) -> str:
+    """G2: troca o conteudo de aspas simples e duplas por espacos, mantendo as aspas, em uma passada.
+    Fora de aspas, `\\` escapa o proximo caractere; dentro de aspas duplas e de `$'...'`, tambem.
+    Aspas desbalanceadas devolvem o texto inteiro sem mascara (falha fechada)."""
+    saida: list[str] = []
+    i, n = 0, len(texto)
+    while i < n:
+        c = texto[i]
+        if c == "\\" and i + 1 < n:
+            saida.append(texto[i:i + 2])
+            i += 2
+            continue
+        if c not in "'\"":
+            saida.append(c)
+            i += 1
+            continue
+        escapa = c == '"' or (c == "'" and i > 0 and texto[i - 1] == "$")
+        j = i + 1
+        while j < n and texto[j] != c:
+            j += 2 if escapa and texto[j] == "\\" else 1
+        if j >= n:
+            return texto
+        saida.append(c + " " * (j - i - 1) + c)
+        i = j + 1
+    return "".join(saida)
+
+
+def _acao_de_escrita(comando: str, cru: bool = False, redir: bool = True) -> bool:
     """Escrita: redirecao, verbo que escreve, sed -i, find -delete, eval, ou interpretador -c/-e
     cujo corpo escreve (open(...,'w'), os.rename, shutil...).
 
     G1: duplicacao de descritor (2>&1, >&2, 2>&-) nao escreve em arquivo: sai antes de separar
     comandos (o `&` do `>&` quebraria o segmento e o `>` sozinho pareceria redirecao). `>&palavra` e
-    `&>arquivo` continuam escrita."""
-    for cmd, args, segmento in _comandos(RE_DUPLICACAO_DESCRITOR.sub(" ", comando)):
-        if ">" in RE_REDIRECAO_NULA.sub("", segmento):
-            return True
+    `&>arquivo` continuam escrita. `redir=False` pula so o teste de `>`: as variantes sem aspas
+    (_formas_do_texto) nao servem para ele, porque tiram as aspas que tornavam o `>` dado."""
+    alvo = RE_DUPLICACAO_DESCRITOR.sub(" ", comando)
+    # G2: `>` citado e dado, salvo quando o comando executa codigo (o texto citado vira comando).
+    visivel = alvo if cru or _executa_codigo(alvo) else _mascara_citas(alvo)
+    if redir and ">" in RE_NULO_ARQUIVO.sub("", visivel):
+        return True
+    for cmd, args, segmento in _comandos(alvo):
         if cmd in VERBOS_ESCRITA or cmd == "eval":
             return True
         if cmd == "sed" and any(a.startswith("-i") or a == "--in-place" for a in args):
@@ -699,7 +751,10 @@ def _motivo_alvo_protegido(comando: str, variantes: list[str],
     """Inversao: alvo protegido referenciado so passa com leitura explicita e nada mais."""
     if not _referencia_protegida(variantes, comando, ctx):
         return None
-    for v in variantes:
+    # G2: o `>` do texto cru e lido com as aspas mascaradas; as variantes (sem aspas) so pelas decodificadas.
+    redireciona_cru = ">" in RE_NULO_ARQUIVO.sub(
+        "", comando if _executa_codigo(comando) else _mascara_citas(comando))
+    for i, v in enumerate(variantes):
         # Variante decodificada sem alvo (lixo de base64, por exemplo) nao e comando executado aqui.
         if not _referencia_protegida([v], v, ctx):
             continue
@@ -707,7 +762,7 @@ def _motivo_alvo_protegido(comando: str, variantes: list[str],
             return MOTIVO_CONFIG
         if "$(" in v or "`" in v:  # caminho protegido montado por substituicao de comando nega
             return MOTIVO_CONFIG
-        if ">" in RE_REDIRECAO_NULA.sub("", v):
+        if redireciona_cru if i == 0 else ">" in RE_NULO_ARQUIVO.sub("", v):
             return MOTIVO_CONFIG
         for cmd, args, _seg in _comandos(v):
             if cmd in VERBOS_MUDANCA_DIR:
@@ -2344,7 +2399,8 @@ def _alvos_escrita_settings(ferramenta: str, entrada: dict[str, Any], cwd: str,
     elif ferramenta == "Bash" and isinstance(entrada.get("command"), str):
         comando = entrada["command"]
         variantes = _formas_do_texto(comando)
-        if any(_acao_de_escrita(v) for v in variantes):
+        if _acao_de_escrita(comando) or any(
+                _acao_de_escrita(v, redir=i > 0) for i, v in enumerate(variantes)):
             for texto in _textos_bash(comando):
                 for token in _tokens_de_alvo(texto):
                     alvos.add(_resolve_protegido(token, ctx))
@@ -2738,7 +2794,7 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             if _eval_com_substituicao(v):
                 return "eval de substituicao de comando nao e permitido com a bandeira ativa"
         # rev. 6 (O-04): cru e primeira variante (sem aspas) contam; decodificadas so com alvo protegido.
-        escreve = _acao_de_escrita(comando) or _acao_de_escrita(variantes[0]) or any(
+        escreve = _acao_de_escrita(comando) or _acao_de_escrita(variantes[0], redir=False) or any(
             _acao_de_escrita(v) and _tem_alvo_protegido(v, ctx) for v in variantes[1:])
         # Listagem inerte (ls, cat, grep...) sem redirecionamento: o glob e livre.
         for texto in ([] if _so_inerte(comando) else _textos_bash(comando)):
@@ -2820,7 +2876,7 @@ def _sem_ferramenta_reconhecida(payload: Any) -> dict[str, Any] | None:
     """rev. 6 (U-09): payload sem ferramenta reconhecida nega se traz forma/alvo protegido ou escrita;
     sem nada disso segue o comportamento antigo (silencio)."""
     texto = _texto_bruto(payload)
-    if _acao_de_escrita(texto):
+    if _acao_de_escrita(texto, cru=True):  # JSON: as aspas sao envoltorio, nao citacao de shell
         return _nega_motivo(MOTIVO_ENTRADA_INVALIDA)
     return _negacao_de_seguranca(texto)
 

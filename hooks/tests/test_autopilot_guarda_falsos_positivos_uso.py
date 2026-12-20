@@ -115,3 +115,46 @@ def test_g1_fronteira_descritor_benigno_livre(bandeira_ligada, comando):
 @pytest.mark.parametrize("comando", G1_FRONTEIRA_GEMEOS)
 def test_g1_fronteira_descritor_gemeo_negado(bandeira_ligada, comando):
     assert _nega(comando)
+
+
+# ---------------------------------------------------------------------------
+# G2 - `>` dentro de aspas nao e redirecionamento (quando nao ha execucao de codigo)
+# ---------------------------------------------------------------------------
+
+G2_BENIGNOS = [
+    f"cat {PROJ}/data.txt | awk 'NR>2' | head -3",
+    f'grep "a>b" {PROJ}/x.txt',
+    f"sed -n '1,3p' {PROJ}/x.txt | awk '$1>2' | head",
+    f'echo "x>y" && ls {PROJ}',
+    f"grep -n 'a>b' {PROJ}/x.txt | head -3",
+    # leitura de configuracao e de arquivo protegido com `>` citado: nao escreve
+    f"grep -n 'a>b' {CFG}/settings.json | head -3",
+    f"cd {CFG}/plugins/bigtech && awk 'NR>2' README.md | head -3",
+    f'grep -n "a>b" {CFG}/autonomo/notes.md | head -3',
+    f"sed -n '1,3p' {CFG}/plugins/bigtech/x.txt | awk '$1>2' | head -3",
+    f"cd {PROJ} && awk 'NR>2' x.txt; ls {CFG} 2>&1",
+]
+
+G2_GEMEOS = [
+    f"awk 'NR>2' x; echo y > {PROTEGIDO}",
+    f'echo "$(cat x > {PROTEGIDO})"',
+    f"echo 'a' > {PROTEGIDO}",
+    f'grep "a>b" x > {PROTEGIDO}',
+    f'echo "unbalanced > {PROTEGIDO}',
+    f"cd {CFG}/plugins/bigtech && awk 'NR>2' README.md > x",
+    f"cd {CFG}/plugins/bigtech && echo 'a>b' > y",
+    f"bash -c 'echo x > {PROTEGIDO}'",
+    f"awk '{{print > \"{PROTEGIDO}\"}}' x",
+    f'bash -c "echo x > {PROTEGIDO}"',
+    f'eval "echo x > {PROTEGIDO}"',
+]
+
+
+@pytest.mark.parametrize("comando", G2_BENIGNOS)
+def test_g2_maior_que_citado_e_livre(bandeira_ligada, comando):
+    assert _motivo(comando) is None
+
+
+@pytest.mark.parametrize("comando", G2_GEMEOS)
+def test_g2_gemeo_de_escrita_continua_negado(bandeira_ligada, comando):
+    assert _nega(comando)
