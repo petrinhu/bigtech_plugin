@@ -2238,6 +2238,78 @@ def _tokens_de_caminho(comando: str) -> list[str]:
     return [t for t in SEPARADOR_TOKEN.split(limpo) if "/" in t or t[:1] in ("~", "$")]
 
 
+# AP-6 (regressao diferencial): codigo executado que o parser de invocacoes nao ve, porque vem entre
+# aspas (`echo "$(cd ..)"`, `bash -c 'cd ..'`) ou num corpo de heredoc para interpretador. Vira texto
+# extra a analisar por cd; o corpo de heredoc de consumidor de dado (cat, tee...) nao entra.
+RE_HEREDOC_ABERTURA = re.compile(r"(?<!<)<<(-?)[ \t]*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+PALAVRAS_DE_ESTRUTURA = frozenset({"if", "then", "do", "else", "elif", "while", "until", "!", "{", "}", "time"})
+PROFUNDIDADE_CORPO_EXECUTADO = 4
+
+
+def _consome_codigo(nome: str) -> bool:
+    return nome in SHELLS or nome == "awk" or nome.startswith(INTERPRETES_CODIGO)
+
+
+def _conteudo_de_substituicao(texto: str) -> list[str]:
+    """Conteudo de $( ... ) (com parenteses aninhados) e de crase. Sem fechamento: o resto do texto."""
+    saida = []
+    for m in re.finditer(r"\$\(", texto):
+        profundidade, i = 1, m.end()
+        while i < len(texto) and profundidade:
+            profundidade += {"(": 1, ")": -1}.get(texto[i], 0)
+            i += 1
+        saida.append(texto[m.end():i - 1] if profundidade == 0 else texto[m.end():])
+    saida.extend(m.group(1) for m in re.finditer(r"`([^`]*)`", texto))
+    return saida
+
+
+def _corpos_de_heredoc_de_codigo(texto: str) -> list[str]:
+    """Corpo de heredoc cujo consumidor interpreta codigo (shell, interprete, awk). Sem fechamento: resto."""
+    linhas = texto.split("\n")
+    saida = []
+    for i, linha in enumerate(linhas):
+        m = RE_HEREDOC_ABERTURA.search(linha)
+        if m is None:
+            continue
+        palavras = _sem_prefixos(re.split(r"[;&|(){}`$\n]", linha[:m.start()])[-1].split())
+        if not palavras or not _consome_codigo(palavras[0].rsplit("/", 1)[-1]):
+            continue
+        tira_tab = m.group(1) == "-"
+        fim = next((j for j in range(i + 1, len(linhas))
+                    if (linhas[j].lstrip("\t") if tira_tab else linhas[j]) == m.group(2)), len(linhas))
+        saida.append("\n".join(linhas[i + 1:fim]))
+    return saida
+
+
+def _invocacoes_sem_estrutura(texto: str) -> list[list[str]]:
+    """Invocacoes de texto, sem palavras de estrutura de shell no inicio (`then cd ~`, `do cd x`)."""
+    saida = []
+    for palavras in _invocacoes(texto, True) or []:
+        i = 0
+        while i < len(palavras) and palavras[i] in PALAVRAS_DE_ESTRUTURA:
+            i += 1
+        saida.append(palavras[i:])
+    return saida
+
+
+def _corpos_executados(texto: str, profundidade: int = 0) -> list[str]:
+    """Textos executados aninhados no comando: $( ), crase, corpo -c de shell ou interprete e corpo de
+    heredoc de consumidor de codigo, recursivamente (limite de profundidade: fail closed no resto)."""
+    if profundidade >= PROFUNDIDADE_CORPO_EXECUTADO:
+        return []
+    corpos = _conteudo_de_substituicao(texto) + _corpos_de_heredoc_de_codigo(texto)
+    for palavras in _invocacoes(texto, True) or []:
+        limpa = _sem_prefixos(palavras)
+        if limpa and _consome_codigo(limpa[0].rsplit("/", 1)[-1]):
+            inline, corpo, _restante = _opcoes_de_codigo(limpa[1:])
+            if inline:
+                corpos.append(corpo)
+    saida = list(corpos)
+    for corpo in corpos:
+        saida.extend(_corpos_executados(corpo, profundidade + 1))
+    return saida
+
+
 def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str | None:
     """U-04 (rev. 6): cd/pushd/popd para a configuracao real (ou para dentro dela: pasta de bandeiras e
     cache), no mesmo comando que escreve. R9 (O2-06): compara o destino resolvido, nao a substring.
@@ -2246,11 +2318,15 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
     passo. Argumento que nao resolve (`cd -`, expansao, popd sem pilha) cai na checagem por nome no
     comando inteiro. Pipe para shell nao entra aqui."""
     invocacoes = _invocacoes(comando, True) or []
-    tem_cd_no_texto = RE_CD_NO_TEXTO.search(comando) is not None
+    if not any(v in comando for v in VERBOS_CD):
+        return None
+    # AP-6: o comando e os textos executados aninhados (substituicao, -c, heredoc de interprete)
+    textos = [comando, *_corpos_executados(comando)]
+    tem_cd_no_texto = any(RE_CD_NO_TEXTO.search(t) for t in textos)
     tem_cd_invocado = any(p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for p in invocacoes)
     if not tem_cd_no_texto and not tem_cd_invocado:
         return None
-    escreve = _acao_de_escrita(comando) or any(
+    escreve = any(_acao_de_escrita(t) for t in textos) or any(
         p and p[0].rsplit("/", 1)[-1] in VERBOS_ESCRITA_CD for p in invocacoes)
     if not escreve:
         return None
@@ -2263,7 +2339,8 @@ def _motivo_cd_escrita_destino(comando: str, ctx: tuple[str, str, str]) -> str |
         nomes = (".claude", "plugins", "autonomo")
         if "CDPATH" in comando:  # CDPATH faz qualquer nome relativo virar destino: texto inteiro
             return MOTIVO_CD_DESTINO if any(s in comando.casefold() for s in nomes) else None
-        destinos = [a for p in invocacoes if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for a in p[1:]]
+        destinos = [a for t in textos for p in _invocacoes_sem_estrutura(t)
+                    if p and p[0].rsplit("/", 1)[-1] in VERBOS_CD for a in p[1:]]
         return MOTIVO_CD_DESTINO if any(
             s in t.casefold() for t in _tokens_de_caminho(comando) + destinos for s in nomes) else None
     trilha, execucoes = simulado
