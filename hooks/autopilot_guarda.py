@@ -100,6 +100,11 @@ SINAIS_ENTRADA_GRANDE = ("autonom", "autopilot", ".claude", "plugins", "cache", 
                          "claude -", "claude\"", "'claude'", "claude'", "\"claude")
 PLATAFORMAS_SUPORTADAS = ("linux", "darwin")
 FERRAMENTAS_AGENDA = frozenset({"ScheduleWakeup", "CronCreate", "SendMessage", "RemoteTrigger"})
+# AP-6 (caso 6): mensagem entre sessoes. O corpo e dado: a varredura de caminho e de shell nao le a
+# entrada. A forma do comando de autopilot continua negada antes (_motivo_forma, O2-03).
+FERRAMENTAS_MENSAGEM_SESSAO = frozenset({"SendMessage", "CrossSessionMessage"})
+# So o corpo da mensagem e dado; destinatario e demais campos seguem varridos como sempre.
+CHAVES_CORPO_MENSAGEM = frozenset({"message", "text", "body", "summary"})
 # R6 (pior caso): teto barato antes da analise por folha, para agenda e mensageria. Acima do cap, ou com
 # mais nos que o limite, a entrada nega sem ser analisada; 1 MiB de texto e no maximo ~10 ms de varredura.
 CAP_AGENDA_CARACTERES = 1 << 20
@@ -1605,11 +1610,12 @@ def _toca_escritor_ou_hook(texto: str) -> bool:
     return "autopilot_cmd" in baixo or "autopilot_flag" in baixo
 
 
-def _motivo_generico(entrada: dict[str, Any], ctx: tuple[str, str, str], cwd: str) -> str | None:
+def _motivo_generico(entrada: dict[str, Any], ctx: tuple[str, str, str], cwd: str,
+                     ignorar: frozenset[str] = CHAVES_CORPO) -> str | None:
     """Ferramenta fora do conjunto conhecido (mcp__ inclusive): toda folha, exceto corpo."""
     for chave, valor in _folhas_com_chave(entrada):
         _checa_orcamento()
-        if chave in CHAVES_CORPO:
+        if chave in ignorar:
             continue
         motivo = _motivo_campo_caminho(valor, ctx, cwd, com_glob=True)
         if motivo:
@@ -2516,6 +2522,10 @@ def _motivo_estatico(ferramenta: str, entrada: dict[str, Any], cfg: str, cwd: st
         return None
     if ferramenta in FERRAMENTAS_ARQUIVO:
         return _motivo_arquivo(ferramenta, entrada, ctx, cwd)
+    if ferramenta in FERRAMENTAS_MENSAGEM_SESSAO:
+        # AP-6 (caso 6): o corpo da mensagem e texto entregue a outra sessao, nao executa nada aqui;
+        # a sessao de destino julga o que faz. Destinatario e demais campos seguem varridos.
+        return _motivo_generico(entrada, ctx, cwd, ignorar=CHAVES_CORPO_MENSAGEM)
     return _motivo_generico(entrada, ctx, cwd)
 
 
