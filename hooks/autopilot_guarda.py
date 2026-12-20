@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import bisect
 import contextvars
 import fnmatch
 import itertools
@@ -378,6 +379,66 @@ def _expande_chaves(texto: str, limite: int = 64) -> list[str]:
     return saida
 
 
+MARCA_CHAVE_INERTE = "\ue000"  # AP-6: chave que o bash nao expande; nao casa com RE_MARCA_CHAVES
+
+
+def _mascara_chaves_nao_expandem(texto: str) -> str:
+    """AP-6: troca por marca inerte as chaves que o bash nao expande: `{` dentro de aspas simples (literal),
+    `${` (parametro), `{` seguido de espaco (grupo ou corpo de funcao) e `{` com espaco sem aspas ate o
+    proximo `}`. Espaco entre aspas duplas ainda conta (bash expande `{"a b",c}`). Mesma guarda de
+    ambiguidade: aspas simples impares, `$'` (ANSI-C, escapes proprios) ou aspas abertas no fim devolvem o
+    texto cru e contam tudo (falha fechada). Quebra de linha e mistura de aspas sao validas aqui (corpo de
+    heredoc e awk com `"` dentro de `'`). Texto sem chave devolve sem custo."""
+    if "{" not in texto:
+        return texto
+    if texto.count("'") % 2 or "$'" in texto:
+        return texto
+    n = len(texto)
+    em_simples = bytearray(n)
+    espacos_fora: list[int] = []  # espaco em branco sem aspas: quebra a palavra da expansao
+    estado: str | None = None
+    i = 0
+    while i < n:
+        c = texto[i]
+        if estado == "'":
+            em_simples[i] = 1
+            if c == "'":
+                estado = None
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if estado == '"':
+            if c == '"':
+                estado = None
+        elif c == "'":
+            estado = "'"
+            em_simples[i] = 1
+        elif c == '"':
+            estado = '"'
+        elif c.isspace():
+            espacos_fora.append(i)
+        i += 1
+    if estado is not None:
+        return texto  # aspas abertas no fim: falha fechada
+    fechos = [k for k, ch in enumerate(texto) if ch == "}"]
+    saida = list(texto)
+    for k, ch in enumerate(texto):
+        if ch != "{":
+            continue
+        if em_simples[k] or (k > 0 and texto[k - 1] == "$") or (k + 1 < n and texto[k + 1].isspace()):
+            saida[k] = MARCA_CHAVE_INERTE
+            continue
+        j = bisect.bisect_right(fechos, k)
+        if j == len(fechos):
+            continue
+        q = bisect.bisect_right(espacos_fora, k)
+        if q < len(espacos_fora) and espacos_fora[q] < fechos[j]:
+            saida[k] = MARCA_CHAVE_INERTE
+    return "".join(saida)
+
+
 def _tokens(texto: str) -> list[str]:
     return [t for t in SEPARADOR_TOKEN.split(texto) if t]
 
@@ -533,8 +594,10 @@ def _motivo_campo_caminho(valor: str, ctx: tuple[str, str, str], cwd: str,
 
 
 def _textos_bash(comando: str) -> list[str]:
-    saida: list[str] = []
-    for variante in _formas_do_texto(comando):
+    """Textos do comando para casar regras. As formas cruas entram como estao (`${HOME}` continua visivel);
+    a expansao de chaves roda so sobre a versao mascarada, sem chaves que o bash nao expande (AP-6)."""
+    saida: list[str] = list(_formas_do_texto(comando))
+    for variante in _formas_do_texto(_mascara_chaves_nao_expandem(comando)):
         saida.extend(_expande_chaves(variante))
     return saida
 

@@ -143,3 +143,44 @@ def test_aninhamento_alem_do_limite_com_cd_nega(bandeira_on):
 ])
 def test_gemea_benigna_de_aninhamento_continua_livre(bandeira_on, comando):
     assert _bash(comando) is None, comando
+
+
+# ---------------------------------------------------------------------------
+# AP-6 rodada 3: chaves que o bash nao expande (aspas simples, ${...}, grupo/funcao com espaco) nao contam
+# como expansao. Bomba real de chaves continua negada.
+# ---------------------------------------------------------------------------
+
+CORPO_DE_FUNCOES = r"""helper_a() { awk '{ printf "%s,%s,%s\n", a, b, c } END { print "fim" }' "$1"; }
+helper_b() { x="${x:-padrao}"; printf '%s,%s,%s\n' "$x" "$y" "$z"; }
+helper_c() {
+  awk 'BEGIN { printf "%d,%d,%d,%d\n", 1, 2, 3, 4 } { print $1, $2, $3 }' "$1"
+}
+helper_d() { awk '{ printf "%s,%s,%s\n", $1, $2, $3 }' "$1"; }
+"""
+
+
+def test_heredoc_de_funcoes_com_awk_e_defaults_nao_conta_chaves(bandeira_on):
+    """(1) caso 7: corpo com funcoes, awk entre aspas simples com virgulas e ${x:-d}; alvo temporario."""
+    comando = (f"cat > /tmp/ap6_helper.sh <<'EOF'\n{CORPO_DE_FUNCOES}EOF\n"
+               "source /tmp/ap6_helper.sh\nhelper_a arquivo\n")
+    assert _bash(comando) is None, comando
+
+
+@pytest.mark.parametrize("comando", [
+    "echo {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}",
+    "echo {a,b}x{a,b}x{a,b}x{a,b}x{a,b}x{a,b}x{a,b}x",
+    "bash <<'EOF'\necho {a,b}x{a,b}x{a,b}x{a,b}x{a,b}x{a,b}x{a,b}x\nEOF",
+])
+def test_bomba_de_chaves_real_nega(bandeira_on, comando):
+    assert _bash(comando), comando
+
+
+@pytest.mark.parametrize("alvo", [
+    "/home/user/.claude/x.sh",
+    "/home/user/.claude/settings.json",
+])
+def test_mesmo_formato_de_heredoc_na_configuracao_nega(bandeira_on, alvo):
+    comando = (f"cat > {alvo} <<'EOF'\n{CORPO_DE_FUNCOES}EOF\n"
+               f"source {alvo}\n")
+    assert _bash(comando), comando
+
