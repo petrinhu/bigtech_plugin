@@ -191,6 +191,10 @@ RE_EVAL_INICIO = re.compile(r"(?:^|[\s(])eval\s")
 RE_SEPARADOR_EXEC = re.compile(r"[;&|]")
 RE_CANAL_SHELL = re.compile(r"\|\s*(?:sh|bash|zsh|dash)\b")
 RE_REDIRECAO_NULA = re.compile(r"(?<!\d)\d*>>?\s*/dev/null|>&\s*\d|&>\s*/dev/null")
+# G1: duplicacao de descritor para descritor numerico ou fechamento (2>&1, >&2, >&-); o alvo tem de
+# acabar na fronteira de token, senao `>&1x` seria arquivo. `>&palavra` e `&>arquivo` nao casam.
+# Sem prefixo de digitos (`\d*` quadratico em sequencia longa de digitos); o digito do fd fica como token.
+RE_DUPLICACAO_DESCRITOR = re.compile(r">&(?:\d+|-)(?=$|[\s;&|)<>`])")
 _ZERO_LARGURA = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 _NEGA_TEMPLATE = ("Autopilot: {motivo}. Esta regra nega; nao concede. "
                   "Peca ao lider pelo comando digitado, nao por agenda ou ferramenta.")
@@ -577,8 +581,12 @@ def _comandos(comando: str, profundidade: int = 0) -> Iterator[tuple[str, list[s
 
 def _acao_de_escrita(comando: str) -> bool:
     """Escrita: redirecao, verbo que escreve, sed -i, find -delete, eval, ou interpretador -c/-e
-    cujo corpo escreve (open(...,'w'), os.rename, shutil...)."""
-    for cmd, args, segmento in _comandos(comando):
+    cujo corpo escreve (open(...,'w'), os.rename, shutil...).
+
+    G1: duplicacao de descritor (2>&1, >&2, 2>&-) nao escreve em arquivo: sai antes de separar
+    comandos (o `&` do `>&` quebraria o segmento e o `>` sozinho pareceria redirecao). `>&palavra` e
+    `&>arquivo` continuam escrita."""
+    for cmd, args, segmento in _comandos(RE_DUPLICACAO_DESCRITOR.sub(" ", comando)):
         if ">" in RE_REDIRECAO_NULA.sub("", segmento):
             return True
         if cmd in VERBOS_ESCRITA or cmd == "eval":
