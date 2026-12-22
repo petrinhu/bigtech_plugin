@@ -31,6 +31,7 @@ AUTOPILOT_POSIX_ONLY_WIN: frozenset[str] = frozenset({
     "test_autopilot_guarda_flag_estado_r4.py",
     "test_autopilot_guarda_glob.py",
     "test_autopilot_guarda_leitura_r5b.py",
+    "test_autopilot_guarda_mensagem_cd_243.py",
     "test_autopilot_guarda_perigo.py",
     "test_autopilot_guarda_pre240_r12.py",
     "test_autopilot_guarda_pre240_r12b.py",
