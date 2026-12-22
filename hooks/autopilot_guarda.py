@@ -229,7 +229,10 @@ MOTIVO_ERRO_INTERNO = "erro interno na analise da entrada; nada foi permitido"
 MOTIVO_HOOK_DE_COMANDO = ("invocar o hook de comando (autopilot_cmd.py) por fora do Claude Code "
                           "nao e permitido")
 MOTIVO_CD_DESTINO = ("escrita no mesmo comando que faz cd para a configuracao, o cache ou o plugin "
-                     "nao e permitida")
+                     "nao e permitida. Se o destino do cd e uma variavel (cd $VAR), use no cd um "
+                     "caminho literal absoluto, ou tire o cd e use caminhos absolutos no comando; "
+                     "a dica vale para destino que nao seja essas pastas, pois a escrita nelas "
+                     "segue negada")
 MOTIVO_CONSTRUCAO = ("escrita com construcao de comando ($(), crase, ${, $') cujo texto decodificado "
                      "mira a pasta de bandeiras ou o cache do plugin nao e permitida")
 MOTIVO_CORPO_ESCRITOR = ("codigo de interpretador que monta o escritor de bandeiras (aplicar_ordem, "
