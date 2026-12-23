@@ -3273,6 +3273,21 @@ def _tem_alvo_protegido(texto: str, ctx: tuple[str, str, str]) -> bool:
             or any(_mencao_config_token(t, ctx) for t in _tokens(texto)))
 
 
+def _busca_sobre_config_ou_bandeiras(entrada: dict[str, Any], ctx: tuple[str, str, str],
+                                     cwd: str) -> str | None:
+    """Grep com filtro `glob`: a pasta da busca (path, ou cwd sem path) e a configuracao ou a
+    pasta de bandeiras? Devolve o motivo; None deixa o filtro livre (busca no projeto)."""
+    alvo = entrada.get("path")
+    if not isinstance(alvo, str) or not alvo:
+        alvo = cwd
+    for candidato in _candidatos_caminho(alvo, cwd):
+        if _mencao_config_token(candidato, ctx):
+            if _pasta_bandeiras_em(candidato.split("/"), True):
+                return MOTIVO_GLOB_BANDEIRA
+            return MOTIVO_GLOB_CONFIG
+    return None
+
+
 def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: str,
                                cfg: str) -> str | None:
     """Regras que valem so com bandeira ativa. Devolve o motivo barato; quem chama consulta o estado."""
@@ -3326,6 +3341,13 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             if ferramenta == "Glob" and valor == entrada.get("pattern") and valor != entrada.get("path"):
                 # R9 (O2-07): so `path` conta em Glob. Padrao de leitura (inclusive com componente
                 # literal autonomo) e leitura livre; o que lista a configuracao e o path.
+                continue
+            if ferramenta == "Grep" and valor == entrada.get("glob") and valor != entrada.get("path"):
+                # Fatia 1 (busca): o filtro de arquivos da Grep so conta quando a pasta da busca
+                # (path, ou cwd sem path) e a configuracao ou a pasta de bandeiras (espelho de O-03).
+                motivo_busca = _busca_sobre_config_ou_bandeiras(entrada, ctx, cwd)
+                if motivo_busca:
+                    return motivo_busca
                 continue
             for candidato in _candidatos_caminho(valor, cwd):
                 if _tem_glob(candidato) and _pasta_bandeiras_em(candidato.split("/"), True):
