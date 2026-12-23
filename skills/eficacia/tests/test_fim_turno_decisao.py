@@ -206,7 +206,7 @@ class CLI(unittest.TestCase):
         self.assertEqual(len(linhas), 2)
         self.assertIn("declarar sess-01", linhas[1])
         self.assertIn("lider|pausa|sem_trabalho", linhas[1])
-        self.assertIn("apague os seus proprios builds", linhas[0])
+        self.assertIn("apague SO os builds e temporarios que ESTA sessao criou", linhas[0])
 
     def test_depois_de_declarar_nao_bloqueia(self):
         self.config('{"fim_de_turno": true}')
@@ -229,19 +229,19 @@ class CLI(unittest.TestCase):
     def test_limpeza_so_na_primeira_vez_dentro_da_hora(self):
         self.config('{"fim_de_turno": true}')
         primeira = json.loads(self.stop().stdout)["reason"]
-        self.assertIn("apague os seus proprios builds", primeira)
+        self.assertIn("apague SO os builds e temporarios que ESTA sessao criou", primeira)
         segunda = json.loads(self.stop().stdout)["reason"]
-        self.assertNotIn("apague os seus proprios builds", segunda)
+        self.assertNotIn("apague SO os builds e temporarios que ESTA sessao criou", segunda)
 
     def test_limpeza_e_por_sessao(self):
         # A marca de limpeza de uma sessao nao zera o relogio da outra.
         self.config('{"fim_de_turno": true}')
         a = json.loads(self.stop(session_id="sess-A").stdout)["reason"]
-        self.assertIn("apague os seus proprios builds", a)
+        self.assertIn("apague SO os builds e temporarios que ESTA sessao criou", a)
         b = json.loads(self.stop(session_id="sess-B").stdout)["reason"]
-        self.assertIn("apague os seus proprios builds", b)
+        self.assertIn("apague SO os builds e temporarios que ESTA sessao criou", b)
         a2 = json.loads(self.stop(session_id="sess-A").stdout)["reason"]
-        self.assertNotIn("apague os seus proprios builds", a2)
+        self.assertNotIn("apague SO os builds e temporarios que ESTA sessao criou", a2)
         self.assertTrue(os.path.exists(os.path.join(self.sb, "state", "bigtech-eficacia", "fim_turno",
                                                     "sess-B.limpeza.json")))
 

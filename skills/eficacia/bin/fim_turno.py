@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 # Prazo literal, com fuso explicito (BRT = UTC-3, sem horario de verao desde 2019).
 PRAZO = datetime(2026, 12, 25, 4, 59, 0, tzinfo=timezone(timedelta(hours=-3)))
@@ -146,7 +146,7 @@ def _gravar_json(path, dado):
 def _agora():
     if TESTE and os.environ.get("FIM_TURNO_AGORA"):
         return datetime.fromisoformat(os.environ["FIM_TURNO_AGORA"])
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)  # noqa: UP017 (py < 3.11 suportado)
 
 
 def _num_teste(nome, real):
@@ -198,7 +198,7 @@ def cmd_stop(stdin_txt):
         _gravar_json(arq_limpeza, {"ultima": amb["agora_epoch"]})
     linha1 = ("Fim de turno com trabalho aberto: a sessao ainda tem o que fazer. Siga para o proximo item do "
               "TODO.md sem dependencia aberta."
-              + (" Antes de parar, apague os seus proprios builds e arquivos temporarios (passou 1 h desde a ultima limpeza)."
+              + (" Antes de parar, apague SO os builds e temporarios que ESTA sessao criou (no scratchpad desta sessao); na duvida, nao apague (passou 1 h desde a ultima limpeza)."
                  if dec["limpeza"] else ""))
     caminho = os.path.abspath(__file__)
     linha2 = (f'Para parar de verdade, declare o motivo antes: python3 -I "{caminho}" declarar {sid} '
