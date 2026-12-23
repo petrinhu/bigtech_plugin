@@ -34,7 +34,26 @@ BUSCA_LIVRE = [
     ({"path": "/proj", "glob": "autonomo*"}, "/proj"),
     ({"path": "/proj/src", "glob": "**/*.ts"}, "/proj"),
     ({"glob": "**/dante*"}, "/proj"),
+    # pasta ancestral da configuracao (HOME, aqui "/"): o nome comum segue livre
+    ({"path": "/", "glob": "**/dante*"}, "/proj"),
+    ({"glob": "**/dante*"}, "/"),
 ]
+
+GEMEOS_ANCESTRAIS = [
+    ({"path": "/", "glob": ".claude/**"}, "/proj"),
+    ({"path": "/", "glob": "**/autonomo/**"}, "/proj"),
+    ({"path": "/", "glob": ".c*/**"}, "/proj"),
+    ({"path": "/", "glob": "**/cache/*"}, "/proj"),
+    ({"glob": "**/autonomo/**"}, "/"),
+    ({"path": "/proj", "glob": "../cfg/autonomo/*"}, "/proj"),
+    ({"path": "/proj", "glob": "/cfg/autonomo/*"}, "/proj"),
+    ({"path": "/proj", "glob": "../cfg/*"}, "/proj"),
+]
+
+
+@pytest.mark.parametrize("campos,cwd", GEMEOS_ANCESTRAIS)
+def test_grep_com_glob_que_alcanca_configuracao_por_ancestral_e_negado(com_bandeira, campos, cwd):
+    assert _negou(_grep(campos, cwd)), (campos, cwd)
 
 
 @pytest.mark.parametrize("campos,cwd", BUSCA_LIVRE)

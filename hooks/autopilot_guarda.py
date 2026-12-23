@@ -3273,10 +3273,32 @@ def _tem_alvo_protegido(texto: str, ctx: tuple[str, str, str]) -> bool:
             or any(_mencao_config_token(t, ctx) for t in _tokens(texto)))
 
 
+NOMES_PROTEGIDOS_BUSCA = (".claude", "autonomo", "cache")
+
+
+def _glob_alcanca_protegido(glob: str, alvo_abs: str, ctx: tuple[str, str, str]) -> bool:
+    """Grep com glob a partir de uma pasta ancestral da configuracao (HOME): o glob nomeia
+    .claude, autonomo ou cache, ou o prefixo literal dele resolve para dentro da configuracao
+    (`../x/.claude/*`, `/abs/cfg/*`). Fora de ancestral, so o caminho resolvido conta."""
+    partes = glob.split("/")
+    ancestral = ctx[0].startswith(alvo_abs.rstrip("/") + "/")
+    if ancestral and any(p not in ("", "**") and any(_casa(p, n, True) for n in NOMES_PROTEGIDOS_BUSCA)
+                         for p in partes):
+        return True
+    prefixo: list[str] = []
+    for p in partes:
+        if _tem_glob(p):
+            break
+        prefixo.append(p)
+    caminho = _resolve("/".join(prefixo) or ".", alvo_abs)
+    return _mencao_config_token(os.path.normpath(caminho), ctx)
+
+
 def _busca_sobre_config_ou_bandeiras(entrada: dict[str, Any], ctx: tuple[str, str, str],
-                                     cwd: str) -> str | None:
+                                     cwd: str, glob: str) -> str | None:
     """Grep com filtro `glob`: a pasta da busca (path, ou cwd sem path) e a configuracao ou a
-    pasta de bandeiras? Devolve o motivo; None deixa o filtro livre (busca no projeto)."""
+    pasta de bandeiras, ou o glob alcanca a configuracao a partir dela? Devolve o motivo; None
+    deixa o filtro livre (busca no projeto)."""
     alvo = entrada.get("path")
     if not isinstance(alvo, str) or not alvo:
         alvo = cwd
@@ -3285,6 +3307,9 @@ def _busca_sobre_config_ou_bandeiras(entrada: dict[str, Any], ctx: tuple[str, st
             if _pasta_bandeiras_em(candidato.split("/"), True):
                 return MOTIVO_GLOB_BANDEIRA
             return MOTIVO_GLOB_CONFIG
+    alvo_abs = os.path.normpath(_resolve(alvo, cwd))
+    if _glob_alcanca_protegido(glob, alvo_abs, ctx):
+        return MOTIVO_GLOB_CONFIG
     return None
 
 
@@ -3345,7 +3370,7 @@ def _motivo_dinamico_candidato(ferramenta: str, entrada: dict[str, Any], cwd: st
             if ferramenta == "Grep" and valor == entrada.get("glob") and valor != entrada.get("path"):
                 # Fatia 1 (busca): o filtro de arquivos da Grep so conta quando a pasta da busca
                 # (path, ou cwd sem path) e a configuracao ou a pasta de bandeiras (espelho de O-03).
-                motivo_busca = _busca_sobre_config_ou_bandeiras(entrada, ctx, cwd)
+                motivo_busca = _busca_sobre_config_ou_bandeiras(entrada, ctx, cwd, valor)
                 if motivo_busca:
                     return motivo_busca
                 continue
