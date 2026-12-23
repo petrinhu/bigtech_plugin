@@ -99,6 +99,15 @@ Session loops die with `/compact`, restart and closing; the system timer survive
 
 **Optional config** at `${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json`. The `esperadas` key lists the session names (the `name` field of the session JSON, as `check --dry-run` shows them). Without the file, the defaults apply and no session counts as expected, and the dead-session detector stays off.
 
+**Opt-in keys** in the same file (all off by default; a wrong type counts as off):
+
+| Key | Type | Effect |
+|---|---|---|
+| `fim_de_turno` | `true` | The `Stop` hook blocks **once** when there is open work and the machine has slack. It only blocks when **all** hold: fewer than 4 live agents in `background_tasks` (`subagent` or `teammate` not in a terminal status); load below cores minus 2; more than 4 GiB of available RAM; no valid declared stop; `stop_hook_active` false; before 2026-12-25 04:59 BRT (UTC-03:00). The block message asks the model to declare the stop: `python3 -I "<plugin>/skills/eficacia/bin/fim_turno.py" declarar <session> <lider\|pausa\|sem_trabalho>`. A declaration lasts 30 min, stored per session under `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/fim_turno/`. If one hour has passed since the last cleanup, the message also asks the model to delete its own builds and temporary files. Any error in the hook: it does not block. |
+| `vigia_so_log` | `true` | `vigia.sh check` writes its notices only to `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/avisos.log`. It calls neither `notify-send` nor KDE Connect. |
+
+The autopilot gate of `hook_fim_turno.sh` (AP-4b) runs before the `fim_de_turno` rule and is unchanged.
+
 ```json
 {
   "esperadas": ["projeto-a", "projeto-b"],

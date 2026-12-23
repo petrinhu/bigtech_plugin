@@ -50,6 +50,11 @@ fixnum() { case "${!1:-}" in ''|*[!0-9]*) printf -v "$1" '%s' 0 ;; esac; }
 # EFICACIA_NOTIFY_CMD existe so para teste (stub). Falha de aviso nunca derruba a passada.
 vigia_notify() {
   local msg="$1" dev=""
+  # Chave "vigia_so_log": true em eficacia.json (padrao: desligada). Grava so no log; sem celular, sem notify-send.
+  if [ "${SO_LOG:-0}" = 1 ]; then
+    mkdir -p "$STATE_DIR" && printf '%s\t%s\n' "$(date +%s)" "$msg" >> "$STATE_DIR/avisos.log" 2>/dev/null || true
+    return 0
+  fi
   if [ -n "${EFICACIA_NOTIFY_CMD:-}" ]; then $EFICACIA_NOTIFY_CMD "$msg" 2>/dev/null || true; return 0; fi
   dev="$(kdeconnect-cli -a --id-only 2>/dev/null | head -n1 || true)"
   if [ -n "$dev" ]; then
@@ -88,7 +93,8 @@ except (OSError, ValueError, TypeError) as e:
     sys.stderr.write("vigia: config invalida em %s (%s)\n" % (cfg_path, e))
     sys.exit(2)
 
-print("C\t%d\t%d\t%d\t%d" % (esp, trav, ocio, shel))
+so_log = 1 if cfg.get("vigia_so_log") is True else 0
+print("C\t%d\t%d\t%d\t%d\t%d" % (esp, trav, ocio, shel, so_log))
 for n in nomes:
     print("E\t%s" % clean(n))
 
@@ -209,7 +215,7 @@ cmd_check() {
 
   while IFS=$'\t' read -r kind a b c d e f g h; do
     case "$kind" in
-      C) esp="$a"; trav="$b"; ocio="$c"; shel="$d"; fixnum esp; fixnum trav; fixnum ocio; fixnum shel ;;
+      C) esp="$a"; trav="$b"; ocio="$c"; shel="$d"; SO_LOG="$e"; fixnum esp; fixnum trav; fixnum ocio; fixnum shel; fixnum SO_LOG ;;
       E) E_NAMES+=("$a") ;;
       S)
         fixnum a; fixnum d; fixnum e; fixnum f; fixnum g
