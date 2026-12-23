@@ -668,6 +668,10 @@ for _nome in (
 ):
     _AUDITADOS[_nome] = _T_HOOK
 # Testes do autopilot na eficacia (AP-4e): escritor de fila e leitor de estado por argv fixo.
+# Teste do fim de turno (eficacia): roda o script bin/fim_turno.py por subprocess com
+# sys.executable -I e argv fixo (stop | declarar), sem shell; o stdin e o JSON fixo do
+# teste e o estado vai para fixture temporaria (FIM_TURNO_TEST=1, XDG_*). Nao roda sobre o repo.
+_AUDITADOS["skills/eficacia/tests/test_fim_turno_decisao.py"] = _T_FIX
 for _nome in (
     "skills/eficacia/tests/test_ap4e_escreve_fila.py",
     "skills/eficacia/tests/test_ap4e_estado_gate.py",

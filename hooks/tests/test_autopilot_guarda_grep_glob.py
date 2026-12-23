@@ -8,8 +8,13 @@ ferramentas de leitura e escrita com curinga na configuracao (ja negadas; contin
 """
 from __future__ import annotations
 
+import sys
+
 import autopilot_guarda as guarda
 import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason=(
+    "bandeira ativa exige plataforma suportada (secao 16): so POSIX"))
 
 CFG = "/cfg"
 FLAGS = "/cfg/autonomo"

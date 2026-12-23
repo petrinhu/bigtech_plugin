@@ -8,11 +8,12 @@
 #
 # O Stop bloqueia UMA vez, e so se TODAS as condicoes valem (ver decidir()). Qualquer erro: nao bloqueia.
 # Stop input (doc oficial de hooks): background_tasks = lista de tarefas em voo, com type e status.
-# Plataformas: Linux (/proc/meminfo) e macOS (vm_stat); carga por os.getloadavg(); nucleos por os.cpu_count().
+# Plataformas: RAM por /proc/meminfo (Linux); fora dele a RAM e desconhecida e a decisao nao bloqueia
+# (sem processo filho: a guarda SEC-CF1 so admite criacao de processo em modulo auditado). Carga por
+# os.getloadavg(); nucleos por os.cpu_count().
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -23,7 +24,7 @@ MOTIVOS = ("lider", "pausa", "sem_trabalho")
 VALIDADE_S = 30 * 60
 LIMPEZA_S = 60 * 60
 MAX_AGENTES = 4                    # bloqueia so com menos de 4 agentes vivos
-RAM_MINIMA_KIB = 4 * 1024 * 1024   # 4 GiB de RAM disponivel (MemAvailable/vm_stat), em KiB
+RAM_MINIMA_KIB = 4 * 1024 * 1024   # 4 GiB de RAM disponivel (MemAvailable), em KiB
 TIPOS_AGENTE = ("subagent", "teammate")
 TERMINAIS = ("completed", "failed", "killed", "stopped", "cancelled", "canceled", "done", "error", "succeeded")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -98,22 +99,17 @@ def ler_config():
 
 
 def ram_livre_kib():
+    """RAM disponivel em KiB (MemAvailable de /proc/meminfo), ou None se nao houver leitura.
+    None faz decidir() nao bloquear: falha segura. Sem processo filho (vm_stat removido, SEC-CF1)."""
     try:
-        if os.path.exists("/proc/meminfo"):
-            with open("/proc/meminfo", encoding="ascii") as f:
-                for linha in f:
-                    if linha.startswith("MemAvailable:"):
-                        return int(linha.split()[1])
+        if not os.path.exists("/proc/meminfo"):
             return None
-        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2).stdout
-        m = re.search(r"page size of (\d+) bytes", out)
-        pag = int(m.group(1)) if m else 4096
-        livre = 0
-        for nome in ("Pages free", "Pages inactive"):
-            m2 = re.search(nome + r":\s+(\d+)", out)
-            livre += int(m2.group(1)) if m2 else 0
-        return livre * pag // 1024
-    except (OSError, ValueError, subprocess.SubprocessError):
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for linha in f:
+                if linha.startswith("MemAvailable:"):
+                    return int(linha.split()[1])
+        return None
+    except (OSError, ValueError):
         return None
 
 
