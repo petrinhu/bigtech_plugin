@@ -233,6 +233,18 @@ class CLI(unittest.TestCase):
         segunda = json.loads(self.stop().stdout)["reason"]
         self.assertNotIn("apague os seus proprios builds", segunda)
 
+    def test_limpeza_e_por_sessao(self):
+        # A marca de limpeza de uma sessao nao zera o relogio da outra.
+        self.config('{"fim_de_turno": true}')
+        a = json.loads(self.stop(session_id="sess-A").stdout)["reason"]
+        self.assertIn("apague os seus proprios builds", a)
+        b = json.loads(self.stop(session_id="sess-B").stdout)["reason"]
+        self.assertIn("apague os seus proprios builds", b)
+        a2 = json.loads(self.stop(session_id="sess-A").stdout)["reason"]
+        self.assertNotIn("apague os seus proprios builds", a2)
+        self.assertTrue(os.path.exists(os.path.join(self.sb, "state", "bigtech-eficacia", "fim_turno",
+                                                    "sess-B.limpeza.json")))
+
     def test_stop_hook_active_fica_calado(self):
         self.config('{"fim_de_turno": true}')
         self.assertEqual(self.stop(stop_hook_active=True).stdout, "")

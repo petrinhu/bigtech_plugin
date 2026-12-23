@@ -171,7 +171,8 @@ def cmd_stop(stdin_txt):
     sd = estado_dir()
     agora = _agora()
     decl = _ler_json(os.path.join(sd, sid + ".json"))
-    lim = _ler_json(os.path.join(sd, "limpeza.json"))
+    arq_limpeza = os.path.join(sd, sid + ".limpeza.json")   # marca de limpeza por sessao
+    lim = _ler_json(arq_limpeza)
     ult = lim.get("ultima") if lim else None
     nucleos = _num_teste("FIM_TURNO_NUCLEOS", None) or os.cpu_count()
     carga = _num_teste("FIM_TURNO_CARGA", None)
@@ -194,7 +195,7 @@ def cmd_stop(stdin_txt):
     if dec is None:
         return None
     if dec["limpeza"]:
-        _gravar_json(os.path.join(sd, "limpeza.json"), {"ultima": amb["agora_epoch"]})
+        _gravar_json(arq_limpeza, {"ultima": amb["agora_epoch"]})
     linha1 = ("Fim de turno com trabalho aberto: a sessao ainda tem o que fazer. Siga para o proximo item do "
               "TODO.md sem dependencia aberta."
               + (" Antes de parar, apague os seus proprios builds e arquivos temporarios (passou 1 h desde a ultima limpeza)."

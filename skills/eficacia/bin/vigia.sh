@@ -25,6 +25,7 @@ case "$XSH" in
   *) printf 'vigia: XDG_STATE_HOME nao e absoluto; uso %s/.local/state\n' "$HOME" >&2; XSH="$HOME/.local/state" ;;
 esac
 STATE_DIR="$XSH/bigtech-eficacia"
+SO_LOG=0   # vigia_so_log (eficacia.json): 1 grava avisos so no log; a linha C do python o define
 CONF_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/bigtech/eficacia.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="bigtech-eficacia"
