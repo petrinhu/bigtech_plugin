@@ -87,7 +87,9 @@ def test_passa_o_que_nao_e_uma_das_tres_negacoes(obj):
     assert not negada(obj)
 
 
-@pytest.mark.parametrize("texto", ["{nao e json", "", "[1, 2]", "null", "\u0000\u0001", "x" * 2_000_000])
+# ids curtos: o id padrao do pytest seria a propria entrada (2 MB numa linha do -v, que trava o runner).
+@pytest.mark.parametrize("texto", ["{nao e json", "", "[1, 2]", "null", "\u0000\u0001", "x" * 2_000_000],
+                         ids=["json-quebrado", "vazio", "lista", "null", "controle", "2mb"])
 def test_entrada_que_nao_analisa_passa_em_silencio(texto):
     proc = subprocess.run([sys.executable, "-I", GUARDA], input=texto.encode("utf-8"),
                           capture_output=True, timeout=60, check=False,
@@ -217,7 +219,7 @@ def test_continuacao_de_linha_junta_sem_espaco_como_o_bash():  # "-\np" vira "-p
 
 @pytest.mark.parametrize("cmd", [  # entrada de ~1 MB sem retrocesso: a guarda nao pode travar a sessao
     "a=" * 500_000, "/autonomo" * 100_000, "claude " * 150_000, "open(" * 150_000, "/a" * 500_000,
-])
+], ids=["a-igual", "autonomo", "claude", "open", "barra-a"])
 def test_entrada_grande_responde_rapido(cmd):
     import time
 
