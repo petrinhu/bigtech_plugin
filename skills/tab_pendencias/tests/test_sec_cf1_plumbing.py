@@ -661,12 +661,7 @@ for _nome in (
 ):
     _AUDITADOS[_nome] = _T_AF_TESTE
 # Testes de guarda do autopilot: rodam o hook por subprocess com argv fixo (sem shell).
-for _nome in (
-    "hooks/tests/test_autopilot_guarda_pior_caso_r6.py",
-    "hooks/tests/test_autopilot_guarda_r5b.py",
-    "hooks/tests/test_autopilot_guarda_tamanho.py",
-):
-    _AUDITADOS[_nome] = _T_HOOK
+_AUDITADOS["hooks/tests/test_autopilot_guarda.py"] = _T_HOOK
 # Testes do autopilot na eficacia (AP-4e): escritor de fila e leitor de estado por argv fixo.
 # Teste do fim de turno (eficacia): roda o script bin/fim_turno.py por subprocess com
 # sys.executable -I e argv fixo (stop | declarar), sem shell; o stdin e o JSON fixo do

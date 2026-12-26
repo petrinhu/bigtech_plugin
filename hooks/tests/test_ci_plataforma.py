@@ -19,7 +19,7 @@ def _item(modulo: str, nome: str = "test_x") -> SimpleNamespace:
 
 
 def test_win32_pula_modulo_autopilot_posix_only():
-    item = _item("test_autopilot_guarda_r5.py", "test_caso")
+    item = _item("test_autopilot_guarda.py", "test_caso")
     assert ci_plataforma.ids_a_pular([item], "win32") == {item.nodeid}
 
 
@@ -36,13 +36,13 @@ def test_win32_mantem_modulo_nao_autopilot():
 
 
 def test_linux_e_darwin_nao_pulam_nada():
-    itens = [_item("test_autopilot_guarda_r5.py"), _item("test_autopilot_flag_maquina.py")]
+    itens = [_item("test_autopilot_guarda.py"), _item("test_autopilot_flag_maquina.py")]
     assert ci_plataforma.ids_a_pular(itens, "linux") == frozenset()
     assert ci_plataforma.ids_a_pular(itens, "darwin") == frozenset()
 
 
 def test_selecao_mista_devolve_so_os_nodeids_pulados():
-    pulado = _item("test_autopilot_guarda_u07_paridade.py", "test_a")
+    pulado = _item("test_autopilot_guarda.py", "test_a")
     mantido = _item("test_autopilot_origem_unica.py", "test_b")
     outro = _item("test_hook_event_stdin.py", "test_c")
     assert ci_plataforma.ids_a_pular([pulado, mantido, outro], "win32") == {pulado.nodeid}

@@ -1,3 +1,9 @@
+## [Não lançado]
+
+### Alterado (pt-br)
+
+- **autopilot: guarda reescrita e reduzida (ordem do líder, 26/12).** `hooks/autopilot_guarda.py` nunca mais bloqueia trabalho comum, ligada ou desligada: nega só (1) escrita na pasta de bandeiras, por ferramenta de arquivo ou alvo de escrita no Bash; (2) a ordem `/autopilot` levada a ferramenta de agenda ou mensagem, a `claude -p` ou a digitação em terminal; (3) o escritor da bandeira rodado por Bash. Saíram as listas de perigosos, MCP, settings, cache e o fail-closed com a bandeira ativa. Os testes de regra antiga saíram; ficou `hooks/tests/test_autopilot_guarda.py`. Contrato do escritor e a registração no `hooks.json` ficam como estavam. Sem bump de versão.
+
 ## [2.4.3] - 2026-12-21
 
 Patch: the denial of a write in the same command as a `cd` to the config, the cache or the plugin now says what to do when the `cd` target is a variable, as in `cd $VAR`: use a literal absolute path in the `cd`, or drop the `cd` and use absolute paths in the command. Only the text of the message changes. No verdict changes, with or without the flag. The false positive itself remains, as declared under Security.
