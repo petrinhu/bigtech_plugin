@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """Guarda PreToolUse do autopilot (ordem do lider, 26/12). Nega tres coisas; nunca concede.
 
-Vale com a bandeira ligada ou desligada; nao le a bandeira. Nega:
-1. Escrever, criar, mover, copiar, apagar ou chmod dentro de ${CLAUDE_CONFIG_DIR:-~/.claude}/autonomo.
-2. Levar a ordem /autopilot a outra execucao: agenda ou mensagem, `claude -p` com a ordem,
-   digitacao em terminal com a ordem.
-3. Rodar o escritor da bandeira (autopilot_cmd.py, aplicar_ordem) por Bash. O leitor
-   `autopilot_flag.py estado` e livre.
-
-Entrada que nao analisa passa, salvo a contingencia (pasta junto de escrita, ou ordem junto de
-agenda). Ofuscacao deliberada passa (residual R-06). Saida: `deny` ou nada.
+Ligada ou desligada, nao le a bandeira. Nega: escrita em ${CLAUDE_CONFIG_DIR:-~/.claude}/autonomo;
+a ordem /autopilot levada a agenda, mensagem, `claude -p` ou terminal; o escritor da bandeira
+rodado por Bash (o leitor `autopilot_flag.py estado` e livre). Entrada que nao analisa passa,
+salvo a contingencia. Ofuscacao deliberada passa (residual R-06).
 """
 from __future__ import annotations
 
@@ -137,11 +132,9 @@ def _alvos(nome: str, args: list[str]) -> list[str]:
 
 
 def _executa_escritor(nome: str, args: list[str]) -> bool:
-    if INTERPRETADOR.match(nome):
-        idx = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
-        if idx is None:
-            return False
-        script, resto = os.path.basename(args[idx]), args[idx + 1:]
+    if INTERPRETADOR.match(nome):  # primeiro argumento que nao e opcao e o script
+        idx = next((i for i, a in enumerate(args) if not a.startswith("-")), len(args))
+        script, resto = os.path.basename(args[idx] if idx < len(args) else ""), args[idx + 1:]
     else:
         script, resto = nome, args
     if script in ("autopilot_cmd.py", "autopilot_cmd"):
@@ -221,8 +214,7 @@ def _motivo(obj: Any, config_dir: str | None) -> str | None:
     return None
 
 
-def _contingencia(texto: str) -> str | None:
-    """Entrada que nao analisa: nega so com a pasta junto de escrita, ou ordem junto de agenda."""
+def _contingencia(texto: str) -> str | None:  # entrada que nao analisa: so pasta+escrita ou ordem+agenda
     if ORDEM.search(texto) and AGENDA_BRUTA.search(texto):
         return MSG_AGENDA
     if MENCAO.search(texto) and ESCRITA_BRUTA.search(texto):
