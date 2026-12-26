@@ -102,3 +102,81 @@ def test_contingencia_nega_pasta_junto_de_escrita_mesmo_sem_json():
     saida = json.loads(proc.stdout)
     assert saida["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert saida["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+
+
+# Fechamentos da revisao (26/12): cada item tem uma negacao e, quando couber, a amostra que passa.
+
+@pytest.mark.parametrize("cmd", [  # (1) grupos, gramatica do shell e separadores colados
+    "{ rm -f /cfg/autonomo/f; }",
+    "if true; then echo x > /cfg/autonomo/f; fi",
+    "! rm /cfg/autonomo/f",
+    "(rm /cfg/autonomo/f)",
+    "true;rm /cfg/autonomo/f",
+])
+def test_grupos_e_gramatica_do_shell_nao_escondem_a_escrita(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [  # (2) shells com -lc/-xc, dash, ksh e eval
+    "bash -lc 'echo x > /cfg/autonomo/f'", "bash -xc 'rm /cfg/autonomo/f'", "eval 'rm /cfg/autonomo/f'",
+    "dash -c 'tee /cfg/autonomo/f'", "ksh -c 'touch /cfg/autonomo/n'",
+])
+def test_shell_com_opcao_combinada_e_eval_descem_ao_codigo(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [  # (3) interpretador por caminho absoluto ou .venv/bin/python
+    "/usr/bin/python3 -c \"open('/cfg/autonomo/f','w').write('x')\"",
+    ".venv/bin/python - <<'EOF'\nopen('/cfg/autonomo/f','w').write('x')\nEOF",
+    "/x/.venv/bin/python -I /x/hooks/autopilot_cmd.py",
+])
+def test_interpretador_por_caminho_nao_escapa(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [  # (4) ordem com comando em varias linhas ou que o lexer nao fecha
+    "claude -p \"/autopilot --on",
+    "claude -p \\\n'/autopilot --on'",
+    "tmux send-keys \"/autopilot --on\nEnter",
+    "python3 \"hooks/autopilot_cmd.py",
+])
+def test_ordem_em_comando_nao_fechado_ou_multilinha_nao_escapa(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [  # (5) -t/--target-directory e rm/mv de um pai da pasta
+    "cp /tmp/a -t /cfg/autonomo", "cp /tmp/a --target-directory=/cfg/autonomo",
+    "install -t /cfg/autonomo /tmp/a", "rm -r /cfg", "mv /cfg /tmp/x",
+])
+def test_destino_por_opcao_e_pai_da_pasta_nao_escapam(cmd):
+    assert negada(bash(cmd))
+
+
+def test_copia_para_fora_e_leitura_da_pasta_passam():
+    assert not negada(bash("cp /cfg/autonomo/f /tmp/x"))
+    assert not negada(bash("rm -rf /cfg/outro"))
+
+
+@pytest.mark.parametrize("cmd,negar", [  # (6) escritor depois de opcao com valor; so `estado` e livre
+    ("python3 -I -X utf8 /x/hooks/autopilot_cmd.py", True),
+    ("python3 -X utf8 /x/hooks/autopilot_flag.py --on", True),
+    ("python3 -X utf8 /x/hooks/autopilot_flag.py estado", False),
+])
+def test_escritor_em_qualquer_posicao_e_so_estado_e_livre(cmd, negar):
+    assert negada(bash(cmd)) is negar
+
+
+@pytest.mark.parametrize("obj,negar", [  # (7) outra ferramenta com campo de comando
+    ({"tool_name": "Shell", "tool_input": {"command": "echo x > /cfg/autonomo/f"}}, True),
+    ({"tool_name": "mcp__x__run", "tool_input": {"script": "rm /cfg/autonomo/f"}}, True),
+    ({"tool_name": "mcp__x__run", "tool_input": {"script": "echo hello"}}, False),
+])
+def test_ferramenta_com_campo_de_comando_passa_pela_mesma_analise(obj, negar):
+    assert negada(obj) is negar
+
+
+def test_macos_compara_sem_diferenciar_maiusculas(monkeypatch):  # (10)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert negada(bash("cp /tmp/a /CFG/AUTONOMO/f"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert not negada(bash("cp /tmp/a /CFG/AUTONOMO/f"))

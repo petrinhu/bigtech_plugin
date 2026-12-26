@@ -3,6 +3,9 @@
 ### Alterado (pt-br)
 
 - **autopilot: guarda reescrita e reduzida (ordem do líder, 26/12).** `hooks/autopilot_guarda.py` nunca mais bloqueia trabalho comum, ligada ou desligada: nega só (1) escrita na pasta de bandeiras, por ferramenta de arquivo ou alvo de escrita no Bash; (2) a ordem `/autopilot` levada a ferramenta de agenda ou mensagem, a `claude -p` ou a digitação em terminal; (3) o escritor da bandeira rodado por Bash. Saíram as listas de perigosos, MCP, settings, cache e o fail-closed com a bandeira ativa. Os testes de regra antiga saíram; ficou `hooks/tests/test_autopilot_guarda.py`. Contrato do escritor e a registração no `hooks.json` ficam como estavam. Sem bump de versão.
+A análise de Bash ficou em `hooks/autopilot_guarda_bash.py`, ao lado da guarda.
+
+**Riscos aceitos (ordem do líder, 26/12):** (a) a autoproteção do plugin e das settings não é bloqueada; um agente que edite o plugin ou o `settings.json` por Bash não é negado pela guarda; (b) variáveis, globs e caminhos montados em vários comandos não são rastreados (resíduo R-06); a ofuscação deliberada passa.
 
 ## [2.4.3] - 2026-12-21
 
