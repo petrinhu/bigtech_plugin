@@ -13,8 +13,10 @@ from collections.abc import Iterator
 
 PASTA = "autonomo"
 ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?autopilot(?![\w-])")
-MENCAO = re.compile(r"(?<![\w.-])autonomo(?![\w.-])")
-TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b|\bclaude\b.*?(?:-p|--print)\b", re.DOTALL)
+# caminho da pasta de bandeiras no texto bruto (`/autonomo` como componente), nao a palavra solta
+MENCAO = re.compile(r"""(?:^|[\s'"=(,])[^\s'"()]*/autonomo(?=$|[/\s'"),;])""", re.MULTILINE)
+TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b|\bclaude\b.*?(?:\s-[a-zA-Z]*p|--print)\b",
+                            re.DOTALL)
 _LINGUAGENS = r"python\d*(?:\.\d+)?|perl|ruby|node|php\d*|sh|bash|zsh|dash|ksh|deno|lua"
 INTERPRETADOR = re.compile(rf"^(?:{_LINGUAGENS})$")
 INTERPRETADOR_TEXTO = re.compile(rf"(?<![\w.-])(?:{_LINGUAGENS})(?![\w.-])")
@@ -163,7 +165,7 @@ def _executa_escritor(nome: str, args: list[str]) -> bool:
 def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
     if nivel > 3:
         return None
-    cmd = cmd.replace("\\\n", " ")  # continuacao de linha: um comando so
+    cmd = cmd.replace("\\\n", "")  # continuacao de linha, como o bash: junta sem espaco
     cur = cwd
     falhou = False
     for linha in cmd.split("\n"):
@@ -178,7 +180,8 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
             if nome == "cd":
                 cur = abs_de(args[0], cur) if args else os.path.expanduser("~")
                 continue
-            ligado = any(a in ("-p", "--print") or a.startswith("--print=") for a in args)
+            ligado = any(a == "--print" or a.startswith("--print=") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a)
+                         for a in args)  # -p, -cp, -pc: opcoes curtas combinadas
             if (nome in TERMINAL or (nome == "claude" and ligado)) and ORDEM.search(cmd):
                 return MSG_AGENDA
             cod = _codigo_shell(nome, args)

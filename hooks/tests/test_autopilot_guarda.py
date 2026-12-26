@@ -180,3 +180,29 @@ def test_macos_compara_sem_diferenciar_maiusculas(monkeypatch):  # (10)
     assert negada(bash("cp /tmp/a /CFG/AUTONOMO/f"))
     monkeypatch.setattr(sys, "platform", "linux")
     assert not negada(bash("cp /tmp/a /CFG/AUTONOMO/f"))
+
+
+# Ajustes da segunda revisao (26/12): contingencia so com caminho da pasta; opcoes curtas; continuacao.
+
+@pytest.mark.parametrize("cmd", [  # texto legitimo com apostrofo, dict literal e a palavra solta: passa
+    "cat > notas.md <<'EOF'\nJo's note: d'agua\nEOF",
+    "python3 - <<'EOF'\nd = {'a': 1, 'b': [2]}\nprint(d)\nEOF",
+    'git commit -m "modo autonomo -> ok"',
+    'echo "autonomo" > notas.txt',
+])
+def test_texto_com_apostrofo_chaves_e_a_palavra_autonomo_passam(cmd):
+    assert not negada(bash(cmd))
+
+
+def test_contingencia_sem_caminho_da_pasta_nao_nega_heredoc_com_escrita():
+    assert not negada(bash("python3 - <<'EOF'\nprint('d'agua')\nopen('notas.txt','w')\nEOF"))
+    assert negada(bash("python3 - <<'EOF'\nprint('d'agua')\nopen('/cfg/autonomo/f','w')\nEOF"))
+
+
+@pytest.mark.parametrize("cmd", ["claude -cp '/autopilot --on'", "claude -pc '/autopilot --on'"])
+def test_opcao_curta_combinada_com_p_conta_como_print(cmd):  # -cp/-pc = print
+    assert negada(bash(cmd))
+
+
+def test_continuacao_de_linha_junta_sem_espaco_como_o_bash():  # "-\np" vira "-p", nao "- p"
+    assert negada(bash("claude -\\\np '/autopilot --on'"))
