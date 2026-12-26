@@ -213,3 +213,14 @@ def test_opcao_curta_combinada_com_p_conta_como_print(cmd):  # -cp/-pc = print
 
 def test_continuacao_de_linha_junta_sem_espaco_como_o_bash():  # "-\np" vira "-p", nao "- p"
     assert negada(bash("claude -\\\np '/autopilot --on'"))
+
+
+@pytest.mark.parametrize("cmd", [  # entrada de ~1 MB sem retrocesso: a guarda nao pode travar a sessao
+    "a=" * 500_000, "/autonomo" * 100_000, "claude " * 150_000, "open(" * 150_000, "/a" * 500_000,
+])
+def test_entrada_grande_responde_rapido(cmd):
+    import time
+
+    inicio = time.monotonic()
+    guarda.decide(bash(cmd), config_dir=CFG)
+    assert time.monotonic() - inicio < 5

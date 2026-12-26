@@ -14,13 +14,15 @@ from collections.abc import Iterator
 PASTA = "autonomo"
 ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?autopilot(?![\w-])")
 # caminho da pasta de bandeiras no texto bruto (`/autonomo` como componente), nao a palavra solta
-MENCAO = re.compile(r"""(?:^|[\s'"=(,])[^\s'"()]*/autonomo(?=$|[/\s'"),;])""", re.MULTILINE)
-TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b|\bclaude\b.*?(?:\s-[a-zA-Z]*p|--print)\b",
-                            re.DOTALL)
+# linear: sem prefixo com classe repetida (backtracking quadratico em entrada grande)
+MENCAO = re.compile(r"/autonomo(?=$|[/\s'\"),;])", re.MULTILINE)
+TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b")
+CLAUDE_TEXTO = re.compile(r"\bclaude\b")
+OPCAO_PRINT = re.compile(r"\s-[a-zA-Z]*p|--print")
 _LINGUAGENS = r"python\d*(?:\.\d+)?|perl|ruby|node|php\d*|sh|bash|zsh|dash|ksh|deno|lua"
 INTERPRETADOR = re.compile(rf"^(?:{_LINGUAGENS})$")
 INTERPRETADOR_TEXTO = re.compile(rf"(?<![\w.-])(?:{_LINGUAGENS})(?![\w.-])")
-ESCRITA_CODIGO = re.compile(r"open\([^\n]*,\s*['\"][wax+]|\.write\(|write_text|write_bytes|unlink|"
+ESCRITA_CODIGO = re.compile(r"open\((?:[^\n]{0,200}?),\s*['\"][wax+]|\.write\(|write_text|write_bytes|unlink|"
                             r"remove\(|rmtree|rename|replace\(|copy|move\(|makedirs|mkdir|chmod|"
                             r"touch|symlink|truncate|os\.system|subprocess")
 ESCRITOR_CODIGO = re.compile(r"aplicar_ordem|(?:import|from)\s+autopilot_cmd")
@@ -76,7 +78,12 @@ def _ancestral(caminho: str, pasta: str) -> bool:
     return _caixa(pasta).startswith(_caixa(caminho).rstrip(os.sep) + os.sep)
 
 
+LIMITE_LINHA = 65536  # shlex e quadratico em linha longa; acima disso so a contingencia olha
+
+
 def _lexa(linha: str) -> list[str]:
+    if len(linha) > LIMITE_LINHA:
+        raise ValueError("linha grande demais para analisar")
     lex = shlex.shlex(linha, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     lex.commenters = ""
@@ -162,6 +169,14 @@ def _executa_escritor(nome: str, args: list[str]) -> bool:
     return nome in LEITOR_NOMES and (not args or args[0] != "estado")
 
 
+def _agenda_textual(cmd: str) -> bool:
+    """Terminal ou `claude` com -p/--print em algum ponto do texto (uma passada, sem retrocesso)."""
+    if TERMINAL_TEXTO.search(cmd):
+        return True
+    primeiro = CLAUDE_TEXTO.search(cmd)
+    return primeiro is not None and OPCAO_PRINT.search(cmd, primeiro.end()) is not None
+
+
 def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
     if nivel > 3:
         return None
@@ -202,7 +217,7 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
         if ESCRITOR_CODIGO.search(cmd):
             return MSG_ESCRITOR
     if falhou:  # sem analise: so os sinais brutos decidem
-        if ORDEM.search(cmd) and TERMINAL_TEXTO.search(cmd):
+        if ORDEM.search(cmd) and _agenda_textual(cmd):
             return MSG_AGENDA
         if INTERPRETADOR_TEXTO.search(cmd) and "autopilot_cmd" in cmd:
             return MSG_ESCRITOR
