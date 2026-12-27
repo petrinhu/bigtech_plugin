@@ -1,11 +1,34 @@
 ## [Não lançado]
 
-### Alterado (pt-br)
+## [2.5.0] - 2026-12-27
 
-- **autopilot: guarda reescrita e reduzida (ordem do líder, 26/12).** `hooks/autopilot_guarda.py` nunca mais bloqueia trabalho comum, ligada ou desligada: nega só (1) escrita na pasta de bandeiras, por ferramenta de arquivo ou alvo de escrita no Bash; (2) a ordem `/autopilot` levada a ferramenta de agenda ou mensagem, a `claude -p` ou a digitação em terminal; (3) o escritor da bandeira rodado por Bash. Saíram as listas de perigosos, MCP, settings, cache e o fail-closed com a bandeira ativa. Os testes de regra antiga saíram; ficou `hooks/tests/test_autopilot_guarda.py`. Contrato do escritor e a registração no `hooks.json` ficam como estavam. Sem bump de versão.
-A análise de Bash ficou em `hooks/autopilot_guarda_bash.py`, ao lado da guarda.
+Minor: há recurso novo. A fim de turno da eficácia entra opt-in (desligada por padrão), e a guarda do autopilot é reduzida por ordem do líder de 26/12: ela deixa de bloquear trabalho comum, ligada ou desligada. A release também fecha a CI do main e as correções de glob da Grep. Riscos aceitos pelo líder estão declarados abaixo. Sem mudança de contrato de instalação.
 
-**Riscos aceitos (ordem do líder, 26/12):** (a) a autoproteção do plugin e das settings não é bloqueada; um agente que edite o plugin ou o `settings.json` por Bash não é negado pela guarda; (b) variáveis, globs e caminhos montados em vários comandos não são rastreados (resíduo R-06); a ofuscação deliberada passa.
+### Added
+
+- **eficacia: fim de turno e vigia só-log por chave (opt-in).** `hook_fim_turno.sh` ganha uma regra de fim de turno depois do portão do autopilot. Ela bloqueia uma vez só, e só com todas as condições: menos de 4 agentes vivos em `background_tasks`, carga e RAM com folga, sem parada declarada válida, `stop_hook_active` falso, e antes de 2026-12-25 04:59 BRT (prazo já vencido na data desta release). Vem desligada por padrão, pela chave `fim_de_turno`. `fim_turno.py` traz a tabela de decisão pura, a declaração de parada por sessão (`lider`, `pausa` ou `sem_trabalho`, 30 min) e a limpeza a cada 1 h; erro não bloqueia. `vigia.sh` ganha a chave `vigia_so_log`, que grava avisos em `avisos.log`, sem `notify-send` nem KDE Connect. A sentinela `asyncRewake` não entrou (a sonda de sessão não rodou).
+
+### Changed
+
+- **autopilot: guarda reescrita e reduzida (ordem do líder, 26/12).** `hooks/autopilot_guarda.py` nunca mais bloqueia trabalho comum, ligada ou desligada. Ela nega só: (1) escrita na pasta de bandeiras, por ferramenta de arquivo ou alvo de escrita no Bash; (2) a ordem `/autopilot` levada a ferramenta de agenda ou mensagem, a `claude -p` ou a digitação em terminal; (3) o escritor da bandeira rodado por Bash. Saíram as listas de perigosos, MCP, settings, cache e o fail-closed com a bandeira ativa. A análise de Bash ficou em `hooks/autopilot_guarda_bash.py`, para a guarda ficar abaixo de 250 linhas, sem mudança de veredito nessa parte. Os testes de regra antiga saíram; ficou `hooks/tests/test_autopilot_guarda.py`. O contrato do escritor (PROVA_INCOMPLETA, nome do arquivo, matcher sem filtro no `hooks.json`) fica como estava.
+- **autopilot: glob da Grep só conta sobre a configuração.** O campo `glob` da Grep só nega quando a pasta da busca é a configuração do Claude ou a pasta de bandeiras, como já valia para a Glob. Busca comum no projeto com curinga como `**/dante*` volta a ser livre. Continuam negados os gêmeos de ataque: Grep com glob sobre a configuração ou a pasta de bandeiras, Glob com `path` na configuração, e Read/Write/Edit com curinga. A negação também vale quando o glob nomeia `.claude`, `autonomo` ou `cache` a partir de uma pasta ancestral, ou quando um caminho relativo ou absoluto cai dentro da configuração.
+- **autopilot: frase de trava do líder na negação.** A negação traz a frase de trava do líder.
+- **autopilot: contingência só com caminho da pasta.** A contingência só nega com `/autonomo` como caminho, não com a palavra solta. Heredoc com apóstrofo, dict literal e "modo autônomo" passam; `claude -cp`/`-pc` conta como print; continuação de linha junta sem espaço, como o bash.
+- **autopilot: guarda sem retrocesso quadrático.** A regex MENCAO é linear, `open(` tem limite de 200 caracteres, `claude -p` usa uma passada, e linha acima de 64 KB vai só para a contingência. Teste de regressão com limite de 5 s por entrada de 1 MB.
+- **autopilot: furos da revisão da guarda fechados.** Separadores colados (`");"`, `"|&"`) e gramática do shell (`{ ! if then ...`) não escondem a escrita; `bash -lc`, `-xc`, `dash`, `ksh` e `eval` descem ao código; interpretador por caminho absoluto ou `.venv/bin/python` conta; a ordem `/autopilot` em comando de várias linhas ou que o lexer não fecha nega em `claude -p`, terminal ou escritor; `cp`/`install` com `-t`/`--target-directory` e `rm`/`mv` de um pai da pasta de bandeiras são negados; escritor depois de opções com valor; só `autopilot_flag.py estado` é livre; outra ferramenta com campo `command`/`cmd`/`script` passa pela mesma análise do Bash; no macOS a comparação não diferencia maiúsculas.
+- **autopilot: prova de origem do merge na branch padrão.** O protocolo do autopilot alinha a L-15: o merge na branch padrão é autorizado pela ordem digitada na sessão, ou pela resposta do líder a uma pergunta que nomeie o merge e a branch. A bandeira só concede esse merge no nível yolo.
+- **CI.** Testes da CI no main voltam a passar (auditoria de processo, `grep`/`glob` no Windows, testes de bandeira em POSIX), e os casos grandes usam ids curtos.
+
+### Security
+
+- **autopilot: riscos aceitos pelo líder (ordem de 26/12).** (a) a autoproteção do plugin e das settings não é bloqueada: um agente que edite o plugin ou o `settings.json` por Bash não é negado pela guarda; (b) variáveis, globs e caminhos montados em vários comandos não são rastreados (resíduo R-06), e a ofuscação deliberada passa. Os resíduos aceitos estão registrados no `SECURITY.md`.
+- **eficacia: limpeza do fim de turno por sessão.** A marca de limpeza de 1 h passa a ser por sessão (`<sessao>.limpeza.json`); antes, uma sessão bloqueada zerava o relógio das outras. A ordem de limpeza vale só para builds e temporários que a própria sessão criou; na dúvida, não apaga. `SO_LOG=0` no topo do `vigia.sh`, para o aviso nunca herdar valor do ambiente.
+
+---
+
+### Resumo (pt-br)
+
+Versão minor 2.5.0. Recurso novo: fim de turno da eficácia opt-in, desligado por padrão, com o prazo de 2026-12-25 já vencido. Mudança de guarda: a guarda do autopilot deixa de bloquear trabalho comum, por ordem do líder de 26/12, e os riscos aceitos estão listados em Security. As correções de glob da Grep, de contingência e de quadrática estão em Changed, e a CI do main voltou a passar.
 
 ## [2.4.3] - 2026-12-21
 
