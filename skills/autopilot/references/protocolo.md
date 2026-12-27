@@ -67,7 +67,7 @@ When the topic fits one row, dispatch that C-level; when it fits none or several
 
 Before each class R decision, and under yolo before each irreversible one, the C-level researches on the web and cites what it read:
 
-1. how two or three mature frameworks or projects solve the same problem;
+1. how at least five mature frameworks or projects solve the same problem;
 2. what the community asks for, in issues, discussions and forums;
 3. the official documentation of each tool involved.
 
