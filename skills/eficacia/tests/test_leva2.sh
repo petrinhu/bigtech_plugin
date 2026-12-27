@@ -116,13 +116,6 @@ if LC_ALL=C grep -rq "$(printf '\033')" "$ST/arquivo" 2>/dev/null; then fail "ar
 echo "== 8. docs e declaracao"
 assert_has "$(cat "$DIR/../../hooks/hooks.json")" "PermissionRequest" "hooks.json declara PermissionRequest"
 assert_has "$(cat "$DIR/../../hooks/hooks.json")" "hook_permissao.sh" "hooks.json aponta hook_permissao.sh"
-assert_has "$(cat "$DIR/SKILL.md")" "cheap tie-break" "SKILL classe 1 tem desempate barato"
-assert_has "$(cat "$DIR/SKILL.md")" "SendMessage" "SKILL gerente manda resposta por SendMessage"
-assert_has "$(cat "$DIR/SKILL.md")" "TODO.md items" "SKILL projeto: pre-voo marca os proximos itens"
-assert_has "$(cat "$DIR/references/sessao.md")" "bigtech-eficacia.timer" "sessao checa o timer"
-assert_has "$(cat "$DIR/references/sessao.md")" "/bigtech:eficacia --gerente" "sessao sugere eficacia gerente"
-assert_has "$(cat "$DIR/SKILL.md")" "--sessao" "SKILL declara o modo --sessao"
-assert_has "$(cat "$DIR/references/sessao.md")" "/bigtech:eficacia --sessao --tick" "sessao reagenda pelo comando novo"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi

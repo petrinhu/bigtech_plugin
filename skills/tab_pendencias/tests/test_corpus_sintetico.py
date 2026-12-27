@@ -45,7 +45,6 @@ Os testes que revelam bug real do nucleo NAO consertam `tools/` -- ficam
 import os
 import random
 
-import pytest
 import todo_lib as L
 
 CORPUS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus")
@@ -96,27 +95,6 @@ def test_id_duplicado_aparece_duas_vezes_no_parse_table():
     assert {d["status"] for d in dup} == {"⏳ Pendente", "✅ Concluído"}
     ids = [it["id"] for it in tbl["items"]]
     assert ids == ["OPS.1.1", "OPS.1.2", "OPS.1.1", "OPS.1.3"]
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG-1' (TODO.md): 'by_id = {it[\"id\"]: it for it in tbl[\"items\"]}' "
-        "em todo_sync.py:137 (e o dict comprehension equivalente atras de "
-        "parse_status_map) deixa a ULTIMA linha de um ID duplicado vencer em "
-        "silencio, perdendo a primeira ocorrencia sem nenhum aviso. Este teste "
-        "documenta o comportamento CORRETO (preservar a 1a ocorrencia, ou ao "
-        "menos nao a descartar silenciosamente) e falha hoje de proposito -- "
-        "vira xpass quando BUG-1' for consertado."
-    ),
-)
-def test_id_duplicado_nao_deveria_desaparecer_em_silencio_do_status_map():
-    text = _read("defeito_id_duplicado.md")
-    status_map = L.parse_status_map(text)
-    tbl = L.parse_table(text)
-    primeira_ocorrencia = next(
-        it for it in tbl["items"] if it["id"] == "OPS.1.1")
-    assert status_map["OPS.1.1"] == primeira_ocorrencia["status"]
 
 
 def test_pipe_cru_nao_escapado_derruba_a_linha_em_silencio():

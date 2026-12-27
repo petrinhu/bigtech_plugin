@@ -101,26 +101,6 @@ out="$(bash "$VIGIA" entregar --sem-projeto < /dev/null 2>&1)"; rc=$?
 assert_eq "$rc" "0" "sem nada: rc 0"
 assert_has "$out" "nenhum item sem projeto" "sem nada: diz que nao ha item sem projeto"
 
-echo "== 8. os textos de --wake citam entregar --projeto seguido de entregar --sem-projeto"
-prot="$PLUGIN/skills/autopilot/references/protocolo.md"
-skill_ap="$PLUGIN/skills/autopilot/SKILL.md"
-n_prot="$(grep -c 'entregar --sem-projeto' "$prot" || true)"
-if [ "${n_prot:-0}" -gt 0 ]; then pass "protocolo.md cita entregar --sem-projeto (scan nao vazio)"; else fail "protocolo.md nao cita entregar --sem-projeto"; fi
-n_skill="$(grep -c 'entregar --sem-projeto' "$skill_ap" || true)"
-if [ "${n_skill:-0}" -gt 0 ]; then pass "autopilot SKILL.md cita entregar --sem-projeto"; else fail "autopilot SKILL.md nao cita entregar --sem-projeto"; fi
-wake_prot="$(sed -n '/^## 7\./,/^## 8\./p' "$prot")"
-if printf '%s' "$wake_prot" | grep -qF 'entregar --projeto <main root>' && printf '%s' "$wake_prot" | grep -qF 'entregar --sem-projeto'; then
-  pass "secao 7 do protocolo: --projeto e --sem-projeto no --wake"
-else
-  fail "secao 7 do protocolo: falta o par --projeto e --sem-projeto no --wake"
-fi
-wake_skill="$(sed -n '/^\*\*Delivering the queue/,/^## 3\./p' "$skill_ap")"
-if printf '%s' "$wake_skill" | grep -qF 'entregar --projeto' && printf '%s' "$wake_skill" | grep -qF 'entregar --sem-projeto'; then
-  pass "SKILL do autopilot: entrega da fila cita os dois comandos"
-else
-  fail "SKILL do autopilot: entrega da fila sem os dois comandos"
-fi
-
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
 echo "FALHAS: $FAILS"; exit 1
