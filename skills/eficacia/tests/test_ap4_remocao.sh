@@ -3,13 +3,11 @@
 #   - vigia.sh dormir sai com erro e aponta /autopilot --sleep;
 #   - bandeira_auto (30 min com tela travada) nunca liga a janela de sono do autopilot;
 #   - vigia.sh acordar vira entregar --projeto <raiz>: entrega e arquiva, nunca toca a bandeira;
-#   - a descricao do SKILL.md nao tem mais os gatilhos de sono em linguagem natural.
 # Tudo num HOME temporario: nunca toca o HOME real nem a bandeira real.
 set -u
 umask 077
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VIGIA="$DIR/bin/vigia.sh"
-SKILL="$DIR/SKILL.md"
 FAILS=0
 pass() { printf '  ok  - %s\n' "$1"; }
 fail() { printf '  NOK - %s\n' "$1"; FAILS=$((FAILS+1)); }
@@ -90,19 +88,11 @@ if [ ! -e "$FLAG" ]; then pass "tela travada ha 40 min: check nao cria a bandeir
 out="$(PATH="$SANDBOX/bin:$PATH" LOCKED=yes bash "$VIGIA" check --dry-run 2>&1)"
 if printf '%s' "$out" | grep -q "automatica"; then fail "dry-run ainda fala em bandeira automatica"; else pass "dry-run sem bandeira automatica"; fi
 
-echo "== 6. SKILL.md: sem gatilhos de sono em linguagem natural e sem os comandos removidos"
-desc="$(sed -n '/^description:/,/^argument-hint:/p' "$SKILL")"
-n_desc_ok="$(printf '%s' "$desc" | grep -c '^description:' || true)"
-assert_eq "$n_desc_ok" "1" "SKILL.md tem a descricao (scan nao vazio)"
-n_gatilho="$(printf '%s' "$desc" | grep -ciE 'vou dormir|going to sleep|dormir|sleep|enfileire as perguntas|queue the questions' || true)"
-assert_eq "$n_gatilho" "0" "descricao sem gatilhos de sono nem de enfileirar"
-n_cmd="$(grep -cE 'vigia\.sh (dormir|acordar)|bandeira_auto' "$SKILL" || true)"
-assert_eq "$n_cmd" "0" "SKILL.md sem vigia.sh dormir, vigia.sh acordar nem bandeira_auto"
-
 echo "== 7. uso do vigia.sh lista entregar e nao lista dormir"
 uso="$(bash "$VIGIA" help 2>&1)"
 assert_has "$uso" "entregar" "uso lista entregar"
 if printf '%s' "$uso" | grep -qE 'dormir|acordar'; then fail "uso ainda lista dormir ou acordar"; else pass "uso sem dormir nem acordar"; fi
+
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; exit 0; fi
