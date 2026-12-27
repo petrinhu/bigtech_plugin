@@ -127,7 +127,7 @@ Yolo never coexists with sleep. Each irreversible action follows this order:
 
 - **Valve.** Start each publishing command (push, merge, tag, release) with the literal `CLAUDE_PUBLISH_OK=1`, for example `CLAUDE_PUBLISH_OK=1 git push origin <branch>`. Write it as is, never assembled from variables: the leader's gates require it on top of the flag.
 - **Green gate.** The flag allows a push to the default branch, but it does not lift the green gate. Push a work branch at any time, since that is what runs CI. Push to the default branch, merge or tag only when the gate is green for the wave as a whole: the project's CI, or its selective pre-CI where there is no cloud CI. Red blocks, with no "almost green".
-- **Merge targets.** Merge only into a branch that is not the default branch; merge into the default branch only under yolo, as `merge-main`.
+- **Merge targets.** Merge only into a branch that is not the default branch. A merge into the default branch, as `merge-main`, is authorized in two ways: by the flag, which grants it only at the yolo level, or by the leader's own word, either an order typed in the session or his answer to a question that names both the merge and the branch. The leader's word authorizes that one merge; the flag does not grant it outside yolo.
 - **Tags.** Name and publish them as the project's contract says. Move, re-point or delete a published tag only under yolo, where it needs `history-rewrite` besides the scope `tag`.
 
 ## 10. What the eficacia gate reads from the reader
