@@ -93,6 +93,26 @@ jobs:
           BASE: ${{ steps.diff.outputs.base }}
         run: python3 scripts/ci_selecao.py --base "$BASE" --saida "$GITHUB_OUTPUT"
 
+      # Testes do proprio reuso, so em modo completo e antes de decidir. Se um deles falhar, este
+      # job falha; o job final reprova um job de mudanca que nao terminou em success, entao nenhuma
+      # camada fica pulada como aprovada.
+      - name: Setup Python (testes do reuso)
+        if: steps.decide.outputs.modo == 'completo'
+        # actions/setup-python v7.0.0
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias de teste (reuso)
+        if: steps.decide.outputs.modo == 'completo'
+        run: pip install -r requirements-dev.txt
+
+      - name: Testes do reuso (scripts/tests/test_ci_reuso.py, test_ci_final.py)
+        if: steps.decide.outputs.modo == 'completo'
+        run: python3 -m pytest scripts/tests/test_ci_reuso.py scripts/tests/test_ci_final.py -q
+
       # Reuso da rodada verde (scripts/ci_reuso.py), so em modo completo. Uma camada e reusada
       # so com a marca (artefato) de uma rodada que terminou em success neste repositorio, para
       # esta chave (arvore sem o TODO.md da raiz). Falha ou duvida: a camada roda inteira e o
@@ -529,27 +549,39 @@ jobs:
           CHAVE: ${{ needs.mudanca.outputs.chave }}
         run: python3 scripts/ci_reuso.py marcar --saida "$GITHUB_OUTPUT" --pasta "$RUNNER_TEMP/marcas"
 
+      # Upload das marcas. continue-on-error: uma falha aqui nao reprova a rodada; custa so o reuso
+      # da proxima vez, que volta a rodar a camada inteira. overwrite: uma nova tentativa do job
+      # troca a marca de mesmo nome. retention-days 14: marca vale menos que o padrao de 90 dias.
       # actions/upload-artifact v7.0.2
       - name: Subir marca verde-test
         if: steps.marcar.outputs.marca_test == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verde-test-${{ needs.mudanca.outputs.chave }}
           path: ${{ runner.temp }}/marcas/test
           if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       - name: Subir marca verde-sabotagem
         if: steps.marcar.outputs.marca_sabotagem == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verde-sabotagem-${{ needs.mudanca.outputs.chave }}
           path: ${{ runner.temp }}/marcas/sabotagem
           if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       - name: Subir marca verde-distros
         if: steps.marcar.outputs.marca_distros == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verde-distros-${{ needs.mudanca.outputs.chave }}
           path: ${{ runner.temp }}/marcas/distros
           if-no-files-found: error
+          overwrite: true
+          retention-days: 14
