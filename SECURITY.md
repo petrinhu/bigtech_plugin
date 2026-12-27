@@ -38,7 +38,7 @@ executados localmente, com o seu usuário.
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
 
 Os 14 registros se distribuem assim: quatro em SessionStart, quatro em
 UserPromptSubmit, três em PreToolUse, um em PermissionRequest, um em Stop e um
@@ -205,7 +205,9 @@ depende de um recurso que você liga ou de um comando que você roda:
   sessão viva dorme pelo autopilot, ele não manda nada e grava os desvios
   novos, de qualquer sessão, na fila local, sem raiz de projeto. Uma falha na
   leitura da bandeira conta como acordado, e uma gravação recusada pela fila
-  também manda o aviso ao celular.
+  também manda o aviso ao celular. Com `"vigia_so_log": true` no
+  `eficacia.json`, nenhum aviso sai: todos vão só para o `avisos.log`, na pasta
+  de estado da skill.
 - **`tab_pendencias`, comando `--audit`:** até a versão 2.3.13, consultava o
   remoto git do projeto com `git ls-remote` para conferir afirmações como "não
   pushado" ou "na branch X". Desde a 2.3.14, não consulta mais: o endereço do
@@ -290,9 +292,9 @@ sim, instala um timer permanente do `systemd --user`.
   contagem de tokens dos transcritos das últimas 24 horas.
 - **Estado** em `${XDG_STATE_HOME:-$HOME/.local/state}/bigtech-eficacia/`,
   pasta criada com permissão `0700`: `log.tsv`, `desvios.txt`,
-  `parada/<nome>`, `fila.md` e `arquivo/<data-hora>/`. As decisões de `vigia.sh registrar` não ficam aqui: vão para o log de decisões do próprio projeto (o arquivo de decisões que já existir em `docs/` ou na raiz; sem ele, `docs/decisoes_autopilot.md`; dois candidatos são recusados). O `decisoes_clevel.md` antigo não é mais gravado por nenhum código do plugin; o `vigia.sh` só o lê se ele existir.
-  A skill nunca poda o `log.tsv` nem o `arquivo/`: apague-os à mão quando não
-  os quiser mais.
+  `parada/<nome>`, `fila.md`, `avisos.log` (só com `vigia_so_log`) e `arquivo/<data-hora>/`. As decisões de `vigia.sh registrar` não ficam aqui: vão para o log de decisões do próprio projeto (o arquivo de decisões que já existir em `docs/` ou na raiz; sem ele, `docs/decisoes_autopilot.md`; dois candidatos são recusados). O `decisoes_clevel.md` antigo não é mais gravado por nenhum código do plugin; o `vigia.sh` só o lê se ele existir.
+  A skill nunca poda o `log.tsv`, o `avisos.log` nem o `arquivo/`: apague-os à
+  mão quando não os quiser mais.
 - **Journal.** A passada do timer não imprime a fila, as decisões nem os
   desvios. No journal do seu usuário
   (`journalctl --user -u bigtech-eficacia.service`), o vigia só deixa

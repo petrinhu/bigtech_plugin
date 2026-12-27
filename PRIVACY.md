@@ -119,7 +119,9 @@ you run:
   at least one live session sleeps under the autopilot, the watcher sends
   nothing and adds the new deviations, of any session, to the local queue
   instead, with no project root. A failure to read the flag counts as awake,
-  and a write the queue refuses also sends the notice to your phone.
+  and a write the queue refuses also sends the notice to your phone. With
+  `"vigia_so_log": true` in `eficacia.json`, no notice is sent: they all go only
+  to `avisos.log`, in the skill's state folder.
 - **`tab_pendencias` skill, `--audit` command.** Up to version 2.3.13, it
   queried the git remote of your project with `git ls-remote` to check claims
   in the table such as "not pushed yet" or "on branch X". Since 2.3.14 it no
@@ -175,16 +177,17 @@ is hard-coded; each is resolved at run time from your environment:
   name, and state); the current deviations, `desvios.txt`; the orderly stops,
   `parada/<name>`; the queue, `fila.md`, with the blocked questions and
   permission requests, each with its project root, and the deviations noted
-  while a project slept; the decisions recorded with
+  while a project slept; the notices, `avisos.log` (time and text), only with
+  `vigia_so_log`; the decisions recorded with
   `vigia.sh registrar` go to the project's own decision log, not to this folder
   (`decisoes_clevel.md` is a legacy file, delivered only if it exists); and `arquivo/<date-time>/`,
   where each `vigia.sh entregar` moves what it delivers. `/autopilot --wake`
   runs `vigia.sh entregar --projeto <root>`, which delivers only that
   repository's items; the deviations and the decisions wait for the plain
-  `vigia.sh entregar`. The skill never prunes `log.tsv` or `arquivo/`; remove
-  them by hand when you no longer want them. The timer's pass does not print
-  the queue, the decisions, or the deviations: the watcher leaves only short
-  error messages in your user journal
+  `vigia.sh entregar`. The skill never prunes `log.tsv`, `avisos.log` or
+  `arquivo/`; remove them by hand when you no longer want them. The timer's
+  pass does not print the queue, the decisions, or the deviations: the watcher
+  leaves only short error messages in your user journal
   (`journalctl --user -u bigtech-eficacia.service`). `vigia.sh instalar`
   writes the units `bigtech-eficacia.service` and `bigtech-eficacia.timer` in
   `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`, and `vigia.sh remover`
@@ -343,7 +346,9 @@ comando que você roda:
   dorme pelo autopilot, o vigia não manda nada e acrescenta os desvios novos,
   de qualquer sessão, à fila local, sem raiz de projeto. Uma falha na leitura
   da bandeira conta como acordado, e uma gravação recusada pela fila também
-  manda o aviso ao celular.
+  manda o aviso ao celular. Com `"vigia_so_log": true` no `eficacia.json`,
+  nenhum aviso sai: todos vão só para o `avisos.log`, na pasta de estado da
+  skill.
 - **Skill `tab_pendencias`, comando `--audit`.** Até a versão 2.3.13, ela
   consultava o remoto git do seu projeto com `git ls-remote` para conferir
   afirmações da tabela como "não pushado" ou "na branch X". Desde a 2.3.14,
@@ -400,15 +405,16 @@ do seu ambiente:
   sessão e estado); os desvios atuais, `desvios.txt`; as paradas ordenadas,
   `parada/<nome>`; a fila, `fila.md`, com as perguntas e os pedidos de
   permissão barrados, cada um com a raiz do projeto, e os desvios anotados
-  enquanto um projeto dormia; as decisões anotadas com
+  enquanto um projeto dormia; os avisos, `avisos.log` (hora e texto), só com o
+  `vigia_so_log`; as decisões anotadas com
   `vigia.sh registrar` vão para o log de decisões do próprio projeto, não para
   esta pasta (`decisoes_clevel.md` é um arquivo legado, entregue só se existir); e `arquivo/<data-hora>/`, para
   onde cada `vigia.sh entregar` move o que entrega. O `/autopilot --wake` roda
   o `vigia.sh entregar --projeto <raiz>`, que entrega só os itens daquele
   repositório; os desvios e as decisões esperam o `vigia.sh entregar` sem
-  `--projeto`. A skill nunca poda o `log.tsv` nem o `arquivo/`; apague-os à
-  mão quando não os quiser mais. A passada do timer não imprime a fila, as
-  decisões nem os desvios: o vigia só deixa mensagens curtas de erro no
+  `--projeto`. A skill nunca poda o `log.tsv`, o `avisos.log` nem o `arquivo/`;
+  apague-os à mão quando não os quiser mais. A passada do timer não imprime a
+  fila, as decisões nem os desvios: o vigia só deixa mensagens curtas de erro no
   journal do seu usuário (`journalctl --user -u bigtech-eficacia.service`). O
   `vigia.sh instalar` grava as unidades `bigtech-eficacia.service` e
   `bigtech-eficacia.timer` em `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/`,
