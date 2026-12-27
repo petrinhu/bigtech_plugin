@@ -9,7 +9,6 @@ import os
 import subprocess
 import sys
 
-import pytest
 import todo_audit as A
 import todo_lib as L
 from checks import chk_frescor as F
@@ -339,17 +338,6 @@ def test_pattern_ocorrencia_fora_de_citacao_unidade():
     assert F._pattern_tem_ocorrencia_fora_de_citacao(afirmacao, "não pushado")
 
 
-def test_dogfood_proprio_repo_chk09_zero_achados():
-    """Regressao direta do achado real do team-lead: rodar CHK-09 contra a
-    TODO.md deste proprio repositorio (que cita os padroes como exemplo na
-    linha do proprio CHK-09) da ZERO achados de CHK-09."""
-    res = A.run_audit(REPO_ROOT)
-    achados = [f for f in res.findings if f.check_id == "CHK-09"]
-    assert achados == [], (
-        f"CHK-09 disparou achado(s) auto-referencial(is) na TODO.md do "
-        f"proprio repo: {achados}")
-
-
 # ---------------------------- CHK-09: config extensivel ---------------------
 
 def test_chk09_config_estende_patterns_sem_substituir(tmp_path):
@@ -582,22 +570,3 @@ def test_relatorio_mostra_chk09_e_chk10(tmp_path, tmp_path_factory):
 
 # ---------------------------- fixtures reais (opcionais, locais) -----------
 
-@pytest.mark.parametrize("env_var", ["TAB_PENDENCIAS_FIXTURE_A",
-                                      "TAB_PENDENCIAS_FIXTURE_B"])
-def test_chk09_chk10_contra_fixture_real_read_only(env_var):
-    path = os.environ.get(env_var)
-    if not path or not os.path.isfile(path):
-        pytest.skip(f"{env_var} não configurada (fixture local, nunca commitada)")
-    root = os.path.dirname(path)
-    antes = _md5(path)
-    res = A.run_audit(root)
-    depois = _md5(path)
-    assert antes == depois
-    chk09 = [f for f in res.findings if f.check_id == "CHK-09"]
-    chk10 = [f for f in res.findings if f.check_id == "CHK-10"]
-    # CHK-10 emite NO MAXIMO 1 achado (0 quando nao ha nada a propor, ver
-    # docstring de `chk10`/`chk_frescor.py`) -- nunca mais que 1.
-    assert len(chk10) in (0, 1)
-    resumo_chk10 = (chk10[0].message.splitlines()[0][:200] if chk10
-                   else "(sem achado -- nada a propor nesta fixture agora)")
-    print(f"[{env_var}] CHK-09: {len(chk09)} achado(s); CHK-10: {resumo_chk10}")

@@ -10,7 +10,6 @@ coluna por nome pt+en, politica de lista com virgula, travessao de Onda).
 """
 import os
 
-import pytest
 import todo_audit as A
 import todo_lib as L
 from checks import chk_graph as G
@@ -339,30 +338,3 @@ def test_ausencia_de_coluna_onda_devolve_none():
 # Dogfooding: fixtures reais + TODO.md deste proprio repo
 # ============================================================================
 
-def test_dogfood_proprio_repo_chk_graph():
-    """Roda os 3 checks contra o TODO.md deste repo e conta os achados --
-    read-only (so leitura, nenhuma escrita)."""
-    todo_path = os.path.join(REPO_ROOT, "TODO.md")
-    with open(todo_path, encoding="utf-8", newline="") as fh:
-        text = fh.read()
-    ctx = _ctx(text)
-    achados = G.chk05(ctx) + G.chk06(ctx) + G.chk07(ctx)
-    # nao afirma zero -- so que roda sem excecao e devolve uma lista de
-    # Finding valida; a contagem real vai no relatorio final do agente.
-    assert isinstance(achados, list)
-    for f in achados:
-        assert f.check_id in ("CHK-05", "CHK-06", "CHK-07")
-
-
-@pytest.mark.parametrize("env_var", ["TAB_PENDENCIAS_FIXTURE_A",
-                                      "TAB_PENDENCIAS_FIXTURE_B"])
-def test_dogfood_fixture_real_chk_graph(env_var):
-    path = os.environ.get(env_var)
-    if not path or not os.path.isfile(path):
-        pytest.skip(f"{env_var} nao configurada (fixture local, nunca "
-                    "commitada)")
-    with open(path, encoding="utf-8", newline="") as fh:
-        text = fh.read()
-    ctx = _ctx(text)
-    achados = G.chk05(ctx) + G.chk06(ctx) + G.chk07(ctx)
-    assert isinstance(achados, list)

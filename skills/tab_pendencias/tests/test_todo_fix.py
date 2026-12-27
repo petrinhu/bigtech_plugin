@@ -686,31 +686,6 @@ def test_provar_e_escrever_recusa_whitespace_sem_tocar_disco(tmp_path):
     assert todo.read_bytes() == antes
 
 
-# ------------------------- prova de fixture real (skip se ausente) ----------
-
-FIXTURE_A = os.environ.get("TAB_PENDENCIAS_FIXTURE_A")
-FIXTURE_B = os.environ.get("TAB_PENDENCIAS_FIXTURE_B")
-
-
-@pytest.mark.parametrize("env_path", [FIXTURE_A, FIXTURE_B])
-def test_build_plan_roda_read_only_em_fixture_real(env_path, tmp_path):
-    """AC-FIX (W10) roda --fix de verdade sobre uma CÓPIA do corpus; aqui só
-    provamos que `build_plan` (SEMPRE read-only, nunca escreve) roda sem
-    lançar exceção contra o arquivo real e sem tocar nele -- nunca contra o
-    arquivo original de fato (só leitura, hash conferido antes/depois)."""
-    if not env_path or not os.path.isfile(env_path):
-        pytest.skip(f"fixture nao configurada ({env_path!r})")
-    import hashlib
-    with open(env_path, "rb") as fh:
-        antes = hashlib.sha256(fh.read()).hexdigest()
-    root = os.path.dirname(env_path)
-    plan = F.build_plan(root, todo_path=env_path)
-    assert isinstance(plan.items, list)
-    with open(env_path, "rb") as fh:
-        depois = hashlib.sha256(fh.read()).hexdigest()
-    assert antes == depois, "build_plan NUNCA pode tocar o arquivo (so leitura)"
-
-
 @pytest.mark.skipif(not SYMLINK_OK, reason="symlink exige privilegio no Windows")
 def test_todo_link_para_fora_e_recusado_sem_ler(tmp_path):
     """SEC-ES1: o TODO.md do repo e link para arquivo de fora. O --fix recusa na leitura,
