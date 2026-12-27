@@ -516,6 +516,9 @@ _AUDITADOS = {
         "gate de CI: roda checagens do plugin com argv fixo",
     "scripts/smoke_offline.py":
         "smoke de CI: roda o plugin e cria repo git de fixture com argv fixo",
+    # P1 (decisao da CI): git diff com argv fixo e sem shell; a base vem do CI, validada por regex de SHA
+    "scripts/ci_selecao.py":
+        "decisao da CI: roda git diff com argv fixo, sem shell; a base e um SHA validado por regex",
     # Testes (fixtures e harness; nunca repo do usuario)
     "skills/tab_pendencias/tests/tab_helpers.py": _T_FIX,
     # SEC-ES1 (M3, proposta da propria fatia): git real para fixture com argv fixo.
