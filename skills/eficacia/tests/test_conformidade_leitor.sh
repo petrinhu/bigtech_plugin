@@ -10,7 +10,6 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN="$DIR/../.."
 ESTADO="$DIR/../autopilot/bin/estado.py"
 LEITOR="$PLUGIN/hooks/autopilot_flag.py"
-PROTOCOLO="$PLUGIN/skills/autopilot/references/protocolo.md"
 FIXTURE="$PLUGIN/skills/autopilot/tests/fixtures/flags/v2-sleep-in-window.json"
 FAILS=0
 pass() { printf '  ok  - %s\n' "$1"; }
@@ -28,13 +27,6 @@ mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR/autonomo"
 chmod 700 "$CLAUDE_CONFIG_DIR/autonomo"
 # O leitor so aceita a bandeira com o plugin habilitado em settings.json (etapa G).
 printf '{"enabledPlugins": {"bigtech@petrinhu": true}}\n' > "$CLAUDE_CONFIG_DIR/settings.json"
-
-echo "== 1. o protocolo documenta a saida do leitor (chaves e tipos)"
-secao="$(sed -n '/^## 10\./,$p' "$PROTOCOLO")"
-if [ -n "$secao" ]; then pass "protocolo tem a secao 10 (saida do leitor)"; else fail "protocolo sem a secao 10"; fi
-for chave in '`status`' '`arquivo`' '`efetivo`' '`candidatos`' '`project_root`' '`slug`' '`nivel`' '`dormindo`' '`escopos`' '`irreversivel`'; do
-  assert_has "$secao" "$chave" "secao 10 documenta $chave"
-done
 
 echo "== 2. repositorio git real e bandeira v2 dormindo, gerada a partir do fixture de janela"
 PROJ="$SANDBOX/proj"

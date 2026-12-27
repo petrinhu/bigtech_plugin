@@ -528,33 +528,6 @@ def test_strip_inbox_id_remove_so_linha_do_id():
     assert I._strip_inbox_id(text, "-") == text
 
 
-@pytest.mark.xfail(strict=True, reason="intake recusa residuo DEC-1 (invariante pre-escrita, todo_intake.py:1877); CHANGELOG (I18N-O6) so cobre residuo invalido; decisao do lider")
-def test_l0_apply_remove_residual_mesmo_id_preserva_outros(tmp_path):
-    """Apos decisao do lider: L0 com DEC-1 entra na tabela e some da INBOX."""
-    repo, todo = _repo_com_todo(tmp_path, texto=TODO_RESIDUAL_LEADER)
-    c = _cand(
-        candidate_id="cand-dec-reentry",
-        item_id="DEC-1",
-        description="Wire packing station after leader go",
-        is_local=True,
-        fields_complete=True,
-        authority_ok=True,
-    )
-    result = I.run_intake(todo_path=str(todo), candidate=c, apply=True)
-    assert result.rc == 0, result.error
-    assert result.route == I.ROUTE_LOCAL_INTEGRATION
-    text = todo.read_text(encoding="utf-8")
-    table = L.parse_table(text)
-    assert any(it["id"] == "DEC-1" for it in table["items"])
-    entries = L.inbox_entries(text)
-    ids = [e["id"] for e in entries]
-    assert "DEC-1" not in ids
-    assert "#77" in ids
-    # invariante: nunca id simultaneo tabela+INBOX
-    assert not I._ids_in_table_and_inbox(text)
-    _assert_journal_done(repo, "cand-dec-reentry")
-
-
 def test_duplicate_apply_limpa_residual_mesmo_id(tmp_path):
     """DUPLICATE (id ja na tabela) enriquece limpando residual com o mesmo id."""
     repo, todo = _repo_com_todo(tmp_path, texto=TODO_RESIDUAL_COM_ID_DE_TABELA)

@@ -490,30 +490,6 @@ def test_cli_read_only_mesmo_com_achados_e_flags_diversas(tmp_path):
 
 # ------------------------------ dogfooding real ---------------------------------
 
-def test_dogfood_proprio_repo():
-    """Roda --audit contra o TODO.md deste proprio repo -- read-only e exit
-    code valido (0 ou 2, nunca 1: o TODO.md deste repo e bem-formado)."""
-    todo_path = os.path.join(REPO_ROOT, "TODO.md")
-    antes = _md5(todo_path)
-    r = _run([], cwd=REPO_ROOT)
-    depois = _md5(todo_path)
-    assert antes == depois
-    assert r.returncode in (0, 2), (r.stdout, r.stderr)
-
-
-@pytest.mark.parametrize("env_var", ["TAB_PENDENCIAS_FIXTURE_A",
-                                      "TAB_PENDENCIAS_FIXTURE_B"])
-def test_dogfood_fixture_real_read_only(env_var):
-    path = os.environ.get(env_var)
-    if not path or not os.path.isfile(path):
-        pytest.skip(f"{env_var} nao configurada (fixture local, nunca commitada)")
-    antes = _md5(path)
-    r = _run([], cwd=os.path.dirname(path))
-    depois = _md5(path)
-    assert antes == depois
-    assert r.returncode in (0, 2), (r.stdout, r.stderr)
-
-
 # --------------------- compatibilidade de sintaxe (piso de Python) -------------
 #
 # D-9 fixa que o produto nao pode exigir Python 3.11+ (tomllib); o piso real

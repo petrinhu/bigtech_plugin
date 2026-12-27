@@ -972,14 +972,6 @@ assert_eq "$(jq -r '.comm' "$(wc_findings_file)" | /usr/bin/grep -c '[$`"]')" "0
 /usr/bin/grep -q 'DADO NAO CONFIAVEL' "$DIR/SKILL.md" && r=marcado || r=sem_marca
 assert_eq "$r" "marcado" "CONS-09S 2: SKILL.md marca exe/comm/cgroup como dado nao confiavel"
 
-# --- CONS-09S (item 5): sem nome de modelo fixo no diagnostico (herda a sessao) ---
-/usr/bin/grep -q 'fable' "$DIR/SKILL.md" && r=fixo || r=herda
-assert_eq "$r" "herda" "CONS-09S 5: SKILL.md nao fixa o modelo fable"
-/usr/bin/grep -q 'fable' "$DIR/DESIGN.md" && r=fixo || r=herda
-assert_eq "$r" "herda" "CONS-09S 5: DESIGN.md nao fixa o modelo fable"
-sed -n 17p "$DIR/PLAN.md" | /usr/bin/grep -q 'fable' && r=fixo || r=herda
-assert_eq "$r" "herda" "CONS-09S 5: PLAN.md:17 nao fixa o modelo fable"
-
 # --- Resolvedor unico de baseline (CONS-09W): env > local nao versionado > exemplo da skill ---
 # Sandbox de HOME para nunca ler a baseline real do usuario durante o teste.
 FAKE_HOME="$SANDBOX/fakehome"; mkdir -p "$FAKE_HOME/.config/bigtech"

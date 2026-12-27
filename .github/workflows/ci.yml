@@ -21,31 +21,32 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------
-  # Push so de docs pula os testes; segredos e privacidade rodam sempre.
-  # Docs aqui: so o que nenhum teste nem portao le (TODO.md, .claude/**,
-  # .md de evals/, docs/campanha, docs/auditoria, docs/submission e
-  # docs/superpowers). docs/house e os .md da raiz que o drift e o sync
-  # leem rodam o CI normal, como agents/ e skills/.
-  # Base (L-35, "O seletivo"): o ultimo commit verde do proprio ramo; sem verde,
-  # o ramo principal (push de outro ramo, ou PR); no principal sem verde, roda tudo.
-  # Tag, workflow_dispatch ou base ilegivel: roda tudo.
+  # Decisao do modo (scripts/ci_selecao.py). Lista de pulo, a mesma do main: TODO.md, .claude/**,
+  # evals/**/*.md, docs/(campanha|auditoria|submission|superpowers)/** (nao geram teste). `md` (leve):
+  # so .md e arquivos da lista de pulo; roda os testes que citam o texto mudado e os gates que leem
+  # agents/, SKILL.md, docs/house e a raiz. `completo`: tudo o mais, inclusive .md sob .github,
+  # .claude-plugin, bin e hooks, e qualquer duvida ou erro (fail closed).
+  # Base (L-35, "O seletivo"): o ultimo commit verde do proprio ramo; sem verde, o ramo
+  # principal (PR, ou push de outro ramo); no principal sem verde, roda tudo. Tag, workflow_dispatch
+  # ou base ilegivel: roda tudo.
   # ---------------------------------------------------------------------
   mudanca:
-    name: mudanca so de docs?
+    name: decide o modo (so .md ou completo)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     outputs:
-      testes: ${{ steps.diff.outputs.testes }}
+      modo: ${{ steps.decide.outputs.modo }}
+      base: ${{ steps.diff.outputs.base }}
     steps:
       - name: Checkout (historico completo)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
 
-      - name: Arquivos mudados contra a base
+      - name: Base da comparacao
         id: diff
         shell: bash
         env:
@@ -56,8 +57,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          DOCS='^(TODO\.md|\.claude/.*|evals/.+\.md|docs/(campanha|auditoria|submission|superpowers)/.*)$'
-          testes=true
           base=""
           origem="roda tudo"
           # Ultimo SHA com run deste workflow fechado em success no ramo. Sem API ou
@@ -79,19 +78,15 @@ jobs:
               origem="ramo principal"
             fi
           fi
-          arquivos=""
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
-             && arquivos="$(git diff --name-only "$base" HEAD)"; then
-            if [ -n "$arquivos" ] && ! printf '%s\n' "$arquivos" | grep -vE "$DOCS" >/dev/null; then
-              testes=false
-            fi
-          else
-            base=""
-          fi
           printf 'base: %s (%s)\n' "${base:-nenhuma}" "$origem"
-          printf 'arquivos mudados:\n%s\n' "$arquivos"
-          echo "roda os testes: $testes"
-          echo "testes=$testes" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Decidir o modo (scripts/ci_selecao.py)
+        id: decide
+        shell: bash
+        env:
+          BASE: ${{ steps.diff.outputs.base }}
+        run: python3 scripts/ci_selecao.py --base "$BASE" --saida "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------
   # Job nativo: ubuntu + windows x Python 3.11 / 3.12
@@ -99,7 +94,7 @@ jobs:
   test:
     name: validate (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: mudanca
-    if: needs.mudanca.outputs.testes == 'true'
+    if: needs.mudanca.outputs.modo != 'md'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -234,27 +229,98 @@ jobs:
       # Os testes Python do autopilot (hooks/tests/test_autopilot_*) ja rodam no
       # passo pytest do Windows e no preci.sh do Linux (sem o marker slow), sem duplicar aqui.
       # A matriz de sabotagem (slow) esta no job sabotagem, abaixo.
-      - name: suites shell eficacia (Linux only)
+      # Uma passada das suites da eficacia, com foto do repositorio antes e depois (AP-4f): nenhuma
+      # suite pode gravar log de decisao nem arquivo novo nao rastreado no repositorio.
+      - name: suites shell eficacia (Linux only, uma passada com foto antes e depois)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -u
+          . skills/eficacia/tests/lib_instantanea.sh
+          foto="$(mktemp -d)"
+          instantanea "$PWD" > "$foto/antes"
           falhou=0
           for suite in skills/eficacia/tests/test_*.sh; do
             echo "== $suite"
             bash "$suite" || { echo "FALHOU: $suite" >&2; falhou=1; }
           done
+          instantanea "$PWD" > "$foto/depois"
+          if ! cmp -s "$foto/antes" "$foto/depois"; then
+            echo "FALHOU: uma suite da eficacia gravou no repositorio (AP-4f)" >&2
+            diff "$foto/antes" "$foto/depois" >&2
+            falhou=1
+          fi
+          exit "$falhou"
+
+      # Orfaos da eficacia que nao rodavam no CI (flock e regra do nome da trava), e o manter_ligado.
+      # So Linux: usam resource e fcntl.
+      - name: pytest da eficacia, orfaos (Linux only)
+        if: runner.os == 'Linux'
+        run: python3 -m pytest skills/eficacia/tests/test_ap4e_escreve_fila.py skills/eficacia/tests/test_ap4e_estado_gate.py skills/eficacia/tests/test_escreve_fila_dfd.py skills/eficacia/tests/test_escreve_fila_regular.py -q
+
+      - name: test_manter_ligado.sh (Linux only)
+        if: runner.os == 'Linux'
+        run: bash skills/manter_ligado/tests/test_manter_ligado.sh
+
+  # ---------------------------------------------------------------------
+  # Modo md (leve): o plano de scripts/ci_selecao.py (os testes que citam o texto mudado e os
+  # gates que leem agents/, SKILL.md, docs/house ou a raiz). Plano vazio: o job so passa. Linux, Python 3.12.
+  # ---------------------------------------------------------------------
+  md:
+    name: validate (so .md, ubuntu py3.12)
+    needs: mudanca
+    if: needs.mudanca.outputs.modo == 'md'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (historico completo)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias de teste
+        run: pip install -r requirements-dev.txt
+
+      - name: Plano do modo md
+        env:
+          BASE: ${{ needs.mudanca.outputs.base }}
+        run: python3 scripts/ci_selecao.py --base "$BASE" --listar > "$RUNNER_TEMP/plano.txt"
+
+      - name: Rodar o plano (pytest, shell e gates)
+        shell: bash
+        env:
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
+        run: |
+          set -u
+          falhou=0
+          while IFS= read -r linha; do
+            [ -n "$linha" ] || continue
+            echo "== $linha"
+            case "$linha" in
+              "pytest "*) python3 -m pytest ${linha#pytest } -q -m "not slow" || falhou=1 ;;
+              "shell "*) bash "${linha#shell }" || falhou=1 ;;
+              "script "*) python3 ${linha#script } || falhou=1 ;;
+              *) echo "FALHOU: linha de plano desconhecida: $linha" >&2; falhou=1 ;;
+            esac
+          done < "$RUNNER_TEMP/plano.txt"
           exit "$falhou"
 
   # ---------------------------------------------------------------------
   # Matriz de sabotagem (marker `slow`): ~245 s, so Linux/Python 3.12. Fora do PR
-  # e do preci.sh (-m "not slow"); roda em push para main e em tags, com o mesmo
-  # filtro de docs-only do job test. Local: python3 -m pytest -m slow.
+  # e do preci.sh (-m "not slow"); roda em push para main e em tags, fora do modo md.
+  # Local: python3 -m pytest -m slow.
   # ---------------------------------------------------------------------
   sabotagem:
     name: sabotagem (matriz slow, ubuntu py3.12)
     needs: mudanca
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.testes == 'true'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.modo != 'md'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -410,3 +476,25 @@ jobs:
           # Fixado na mesma versao do gitleaks local (8.30.1): o padrao do action
           # (8.24.3) nao conhece [[allowlists]] e ignora a allowlist estreita.
           GITLEAKS_VERSION: "8.30.1"
+
+  # ---------------------------------------------------------------------
+  # Job final (sempre): reprova se algum job terminou em failure ou cancelled, ou se um job
+  # esperado para o modo decidido nao terminou em success (pulado por condicao errada conta).
+  # ---------------------------------------------------------------------
+  final:
+    name: CI final (confere o modo decidido)
+    needs: [mudanca, test, md, sabotagem, test-distros, privacidade, secrets-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Conferir os resultados contra o modo
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          MODO: ${{ needs.mudanca.outputs.modo }}
+          EVENTO: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: python3 scripts/ci_final.py
