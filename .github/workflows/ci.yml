@@ -40,6 +40,10 @@ jobs:
     outputs:
       modo: ${{ steps.decide.outputs.modo }}
       base: ${{ steps.diff.outputs.base }}
+      chave: ${{ steps.reuso.outputs.chave }}
+      reuso_test: ${{ steps.reuso.outputs.reuso_test }}
+      reuso_sabotagem: ${{ steps.reuso.outputs.reuso_sabotagem }}
+      reuso_distros: ${{ steps.reuso.outputs.reuso_distros }}
     steps:
       - name: Checkout (historico completo)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -88,13 +92,25 @@ jobs:
           BASE: ${{ steps.diff.outputs.base }}
         run: python3 scripts/ci_selecao.py --base "$BASE" --saida "$GITHUB_OUTPUT"
 
+      # Reuso da rodada verde (scripts/ci_reuso.py), so em modo completo. Uma camada e reusada
+      # so com a marca (artefato) de uma rodada que terminou em success neste repositorio, para
+      # esta chave (arvore sem o TODO.md da raiz). Falha ou duvida: a camada roda inteira e o
+      # motivo sai impresso. Sem saida, as condicoes dos jobs leem vazio como "roda".
+      - name: Reuso da rodada verde (scripts/ci_reuso.py)
+        id: reuso
+        if: steps.decide.outputs.modo == 'completo'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_reuso.py decidir --saida "$GITHUB_OUTPUT"
+
   # ---------------------------------------------------------------------
   # Job nativo: ubuntu + windows x Python 3.11 / 3.12
   # ---------------------------------------------------------------------
   test:
     name: validate (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: mudanca
-    if: needs.mudanca.outputs.modo != 'md'
+    if: needs.mudanca.outputs.modo != 'md' && needs.mudanca.outputs.reuso_test != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -320,7 +336,7 @@ jobs:
   sabotagem:
     name: sabotagem (matriz slow, ubuntu py3.12)
     needs: mudanca
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.modo != 'md'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.modo != 'md' && needs.mudanca.outputs.reuso_sabotagem != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -348,7 +364,8 @@ jobs:
   # ---------------------------------------------------------------------
   test-distros:
     name: validate (${{ matrix.distro }} via container)
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: mudanca
+    if: startsWith(github.ref, 'refs/tags/') && needs.mudanca.outputs.reuso_distros != 'true'
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.image }}
@@ -497,4 +514,41 @@ jobs:
           MODO: ${{ needs.mudanca.outputs.modo }}
           EVENTO: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          REUSO_TEST: ${{ needs.mudanca.outputs.reuso_test }}
+          REUSO_SABOTAGEM: ${{ needs.mudanca.outputs.reuso_sabotagem }}
+          REUSO_DISTROS: ${{ needs.mudanca.outputs.reuso_distros }}
         run: python3 scripts/ci_final.py
+
+      # Marcas (scripts/ci_reuso.py): so depois da aprovacao acima, so para a camada cujo job
+      # terminou em success nesta rodada. Um arquivo por camada; o upload usa o nome da chave.
+      - name: Preparar as marcas das camadas que passaram
+        id: marcar
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CHAVE: ${{ needs.mudanca.outputs.chave }}
+        run: python3 scripts/ci_reuso.py marcar --saida "$GITHUB_OUTPUT" --pasta "$RUNNER_TEMP/marcas"
+
+      # actions/upload-artifact v7.0.2
+      - name: Subir marca verde-test
+        if: steps.marcar.outputs.marca_test == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verde-test-${{ needs.mudanca.outputs.chave }}
+          path: ${{ runner.temp }}/marcas/test
+          if-no-files-found: error
+
+      - name: Subir marca verde-sabotagem
+        if: steps.marcar.outputs.marca_sabotagem == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verde-sabotagem-${{ needs.mudanca.outputs.chave }}
+          path: ${{ runner.temp }}/marcas/sabotagem
+          if-no-files-found: error
+
+      - name: Subir marca verde-distros
+        if: steps.marcar.outputs.marca_distros == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verde-distros-${{ needs.mudanca.outputs.chave }}
+          path: ${{ runner.temp }}/marcas/distros
+          if-no-files-found: error
