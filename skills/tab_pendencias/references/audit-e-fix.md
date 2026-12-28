@@ -10,8 +10,8 @@
 
 Structural audit engine for the `TODO.md` itself (`tools/todo_audit.py`, generic core layer, decision in
 `docs/adr/0001-fronteira-nucleo-generico-e-convencoes-da-casa.md` (ADR of the standalone repository, outside this package)):
-runs offline, with no LLM or network, and orchestrates no agent. It runs on demand; **it is not** part of the automatic
-injection of tests and audits above (that one covers the *planning* of the project that uses the skill; `--audit` covers the
+runs offline, with no LLM or network, and orchestrates no agent. It runs on demand; **it is not** part of the
+`CI-ENXUTO` item or of `--add_tests_audit` (those cover the *planning* of the project that uses the skill; `--audit` covers the
 *integrity of the table itself*).
 
 - **Always read-only.** No code path opens the `TODO.md` in write mode, nor changes git state. The only
