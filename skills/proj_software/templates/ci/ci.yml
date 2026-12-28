@@ -110,7 +110,7 @@ jobs:
         run: |
           lista=()
           if [ "${TESTES:-tudo}" != tudo ]; then mapfile -t lista <<< "$TESTES"; fi
-          python -m pytest -q -rs "${lista[@]}" # -rs lists every skipped test
+          python -m pytest -q -rs "${lista[@]}"
 
   # A second system that the project delivers. None? Delete this job, take it out of `needs` in
   # `final` and set TEM_FECHAMENTO = False in ci_modo.py. Runs on main, tags and modo=completo.

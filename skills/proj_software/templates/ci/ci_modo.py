@@ -182,7 +182,12 @@ def quer_cve(evento: str, ref: str, base: str) -> bool:
     if ref.startswith("refs/tags/") or evento != "push" and (evento != "pull_request" or not base):
         return True
     try:
-        if evento == "push":  # since the last green push: a text after a red one must not look green
+        if evento == "push":
+            diaria = rodar("gh", "run", "list", "--workflow", "ci.yml", "--event", "schedule",
+                           "--limit", "1", "--json", "conclusion")
+            if any(r["conclusion"] != "success" for r in json.loads(diaria)):
+                return True  # a flaw published after the last green push
+            # Since the last green push: a text after a red one must not look green.
             bons = {r["headSha"] for r in verdes() if r["event"] != "pull_request"}
             base = next(filter(bons.__contains__,
                                rodar("git", "rev-list", "--first-parent", "HEAD^").split()))

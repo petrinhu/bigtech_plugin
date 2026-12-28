@@ -54,8 +54,8 @@ file, so declare the linked files in `TUDO`.
 - **Always:** on a tag, on a manual run and once a day. In doubt, it runs. Its result is never reused.
 - The daily run fires only on the default branch, and does no tests, so it proves none. In a public
   repository GitHub turns it off after 60 days without activity.
-- **On main, the comparison is with the last green push**, not with the previous one: a text pushed
-  after a red run runs the check again.
+- **On main, the comparison is with the last green push**, not with the previous one, and the check
+  also runs while the last daily run is not green: a text pushed after a red run never skips it.
 - In a private repository each job is billed rounded up to 1 min, so the daily run costs about
   120 min a month; if that is too much, make the `cron` weekly.
 - With `uv.lock`, the lock is audited: it is what gets installed. A `requirements*.txt` is audited as
@@ -73,7 +73,7 @@ if [ "$(date -u +%F)" \< 2030-01-31 ]; then aceitas+=(--ignore-vuln GHSA-xxxx-xx
 pipx run pip-audit==2.10.1 -r "./$f" "${aceitas[@]}" # and in the other two calls
 ```
 
-With `osv-scanner` 2.8 or newer, in the `osv-scanner.toml` beside the lock (before 2.8 the key is
+With `osv-scanner` 2.7.1 or newer, in the `osv-scanner.toml` beside the lock (before, the key is
 `ignoreUntil`). It takes an empty answer of the service as "no known flaw": scan a package with a
 known flaw in the same run, and fail when it is not found.
 
@@ -102,7 +102,7 @@ IgnoredVulns = [ # one line per flaw
   `npx vitest run ${BASE:+--changed "$BASE"}`; empty runs everything. It follows imports only: data
   that a test reads from disk goes in `TUDO`. Screenshot tests stay out of this model.
 - **Book with `node --test`:** `TESTES = ("tests/**/*.test.mjs",)`, and in the script replace
-  `python -m pytest -q "${lista[@]}"` with `node --test "${lista[@]}"`. Keep the quotes.
+  `python -m pytest -q -rs "${lista[@]}"` with `node --test "${lista[@]}"`. Keep the quotes.
 
 ## Rules that the profile does not change
 
@@ -113,9 +113,8 @@ IgnoredVulns = [ # one line per flaw
 - Every checkout keeps the `ref:` line. Without it, the run proves a tree that nobody committed.
 - **Limit:** whoever can write to the repository can still forge a proof, for example with a weaker
   `ci.yml` in another branch. The CI protects against mistakes, not against a hostile collaborator.
-- `protecao` (secrets and privacy) runs once on every push of any branch or tag, and on a PR only when
-  it comes from a fork. `final` does not wait for it: that is why it is a required check too, and why
-  a tag is created only on a commit where it is green.
+- `final` does not wait for `protecao`: create a tag only on a commit where both are green. A private
+  repository on a free plan has no branch protection: check both before a merge too.
 - A new job goes into `needs` of `final`, and there it has to pass.
 - **Repository with an encrypted part:** in the cloud run only secrets, the proof that the part is
   encrypted and CVE. Never give the cloud the key.

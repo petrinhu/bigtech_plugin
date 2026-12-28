@@ -58,6 +58,7 @@ class Projeto:
         self.pasta = pasta
         self.rodadas: list[dict] = []
         self.jobs: dict[int, list[dict]] = {}
+        self.agenda: list[dict] = []  # the last daily run
         self.git("init", "-q", "-b", "main")
         self.base = self.commit(BASE)
 
@@ -88,6 +89,8 @@ class Projeto:
         ]
 
     def gh(self, *args: str):
+        if "schedule" in args:
+            return self.agenda
         if args[:2] == ("run", "list"):
             return self.rodadas[: int(args[args.index("--limit") + 1])]
         return {"jobs": self.jobs[int(args[2])]}
@@ -433,6 +436,21 @@ def test_text_pushed_after_a_red_run_on_main_does_not_skip_the_cve_check(projeto
     assert projeto.decidir(*MAIN, antes=ruim)["cve"] == "true"
 
 
+@pytest.mark.parametrize("agenda, esperado", [
+    ([{"conclusion": "failure"}], "true"),
+    ([{"conclusion": ""}], "true"),
+    (None, "true"),
+    ([{"conclusion": "success"}], "false"),
+], ids=["red", "unfinished", "unreadable", "green"])
+def test_text_pushed_to_main_after_a_red_daily_run_does_not_skip_the_cve_check(
+        projeto, agenda, esperado):
+    """A flaw published after the last green push shows up first in the daily run."""
+    projeto.provar(projeto.base)
+    projeto.commit({"README.md": "b"})
+    projeto.agenda = agenda
+    assert projeto.decidir(*MAIN)["cve"] == esperado
+
+
 def test_cve_check_of_a_pr_sees_the_whole_pr_and_not_what_main_gained(projeto):
     projeto.git("checkout", "-qb", "pr")
     projeto.commit({"requirements.txt": "x==2"})
@@ -520,8 +538,8 @@ def test_secret_scan_runs_once_on_every_push_and_on_a_pr_only_from_a_fork():
     de_fora = "github.event.pull_request.head.repo.full_name != github.repository"
     assert re.findall(r"(?m)^    if: (.+)$", fluxo) == [de_fora]
     # GitHub counts a skipped job as passed: skipped, it cannot have the name of the required check.
-    assert f"    name: ${{{{ {de_fora} && 'protecao' || " in fluxo
-    assert "gitleaks" not in _ci()
+    assert re.findall(r"(?m)^    name: (.+)$", fluxo) == [
+        f"${{{{ {de_fora} && 'protecao' || 'protecao (done on push)' }}}}"]
 
 
 def test_workflow_final_waits_for_every_job():
@@ -602,6 +620,34 @@ def test_workflow_passes_the_list_as_plain_arguments(tmp_path, lista, argumentos
     ("echo '12 commits scanned.' >&2", False, False),
 ], ids=["clean", "zero commits", "no count", "secret found", "wrong checksum"])
 def test_secret_step_fails_when_it_scanned_nothing(tmp_path, gitleaks, sha_certo, passa):
+    fim = _segredos(tmp_path, gitleaks, sha_certo)
+    assert (fim.returncode == 0) is passa, fim.stderr
+
+
+# What gitleaks does: it reads `git log -p` with the options received, or with its default ones.
+LE_O_GIT = """for a in "$@"; do case "$a" in --log-opts=*) opcoes=${a#*=};; esac; done
+if git log -p -U0 ${opcoes:---full-history --all} | grep '^+.*SEGREDO'; then exit 1; fi
+echo '3 commits scanned.'"""
+
+
+@so_linux
+@pytest.mark.parametrize("no_merge, passa", [
+    ({"README.md": "SEGREDO\n"}, False), ({"novo.txt": "SEGREDO\n"}, False), ({}, True),
+], ids=["conflict resolution", "file added in the merge", "clean merge"])
+def test_secret_step_sees_what_only_the_merge_commit_has(projeto, no_merge, passa):
+    projeto.git("checkout", "-qb", "pr")
+    projeto.commit({"README.md": "pr\n"})
+    projeto.git("checkout", "-q", "main")
+    projeto.commit({"README.md" if "README.md" in no_merge else "TODO.md": "main\n"})
+    projeto.git("merge", "-q", "--no-commit", "--no-ff", "-s", "ours", "pr")
+    projeto.git("checkout", "pr", "--", "README.md")
+    projeto.commit(no_merge)
+    assert len(projeto.git("rev-list", "--merges", "HEAD").split()) == 1
+    fim = _segredos(projeto.pasta, LE_O_GIT)
+    assert (fim.returncode == 0) is passa, fim.stdout + fim.stderr
+
+
+def _segredos(tmp_path: Path, gitleaks: str, sha_certo=True) -> subprocess.CompletedProcess:
     pacote = tmp_path / "pacote.tgz"
     with tarfile.open(pacote, "w:gz") as tar:
         corpo = f"#!/bin/bash\n{gitleaks}\n".encode()
@@ -610,8 +656,7 @@ def test_secret_step_fails_when_it_scanned_nothing(tmp_path, gitleaks, sha_certo
         tar.addfile(item, io.BytesIO(corpo))
     sha = hashlib.sha256(pacote.read_bytes()).hexdigest() if sha_certo else "0" * 64
     curl = f'while [ "$1" != -o ]; do shift; done; cp "{pacote}" "$2"'
-    fim = _passo("Secrets in the whole history", tmp_path, {"curl": curl}, VERSAO="1", SHA256=sha)
-    assert (fim.returncode == 0) is passa, fim.stderr
+    return _passo("Secrets in the whole history", tmp_path, {"curl": curl}, VERSAO="1", SHA256=sha)
 
 
 EXPORTA = ("export -q --frozen --project {} --all-packages --all-extras --all-groups "
