@@ -380,6 +380,8 @@ The game grows. Recognize the signals and migrate incrementally.
 
 Follow section T15 of `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`): run only what the change touches, text never compiles, and any doubt runs everything. Secret scan, privacy and dependency CVE are never skipped. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
+Anti-cheat, save, in-app purchase and personal data tests run on every change that is not text only, even when the selection does not pick them.
+
 ### Cloud CI
 
 - **New CI is copied from the template:** take `../proj_software/templates/ci/` and adjust it following [`perfis.md`](../proj_software/templates/ci/perfis.md), instead of writing a workflow from scratch.
