@@ -4,6 +4,7 @@
 
 - **proj_software: the CI template has a third file, `secrets.yml`.** The secret scan left `ci.yml` and now runs on pushes of any branch or tag; before, a branch without a pull request and a tag outside `v*` were not scanned. GitHub itself starts nothing for a push of more than three tags, nor for a commit with `[skip ci]`. A pull request is scanned again only when it comes from a fork. If you already copied the template, copy the three files together and, in the branch protection, require `protecao` besides `final`: `final` no longer waits for the secret scan.
 - **proj_software: the CI template lists the tests that were skipped, with the reason.** The guide (`perfis.md`) also shows how to accept a known vulnerability only until a date.
+- **release-manager: what still runs on a tag.** The agent already said that a tree that passed is not tested again at the merge or on the tag. It now also says that the secret scan, the privacy gate and the dependency CVE check still run on the tag, and points to section T15 of `docs/house/TESTES.md`.
 
 ### Fixed
 
@@ -19,6 +20,7 @@
 
 - **proj_software: o modelo de CI tem um terceiro arquivo, `secrets.yml`.** A busca de segredos saiu do `ci.yml` e agora roda nos envios de qualquer ramo ou etiqueta; antes, um ramo sem pull request e uma etiqueta fora de `v*` ficavam sem busca. O próprio GitHub não inicia nada num envio de mais de três etiquetas nem num commit com `[skip ci]`. Um pull request só é examinado de novo quando vem de um fork. Se você já copiou o modelo, copie os três arquivos juntos e, na proteção do ramo, exija `protecao` além de `final`: o `final` não espera mais a busca de segredos.
 - **proj_software: o modelo de CI lista os testes pulados, com o motivo.** O guia (`perfis.md`) também mostra como aceitar uma vulnerabilidade conhecida só até uma data.
+- **release-manager: o que ainda roda na tag.** O agente já dizia que uma árvore que passou não é testada de novo no merge nem na tag. Agora diz também que a busca de segredos, o gate de privacidade e a conferência de CVE das dependências ainda rodam na tag, e aponta para a seção T15 de `docs/house/TESTES.md`.
 
 ### Fixed (pt-br)
 
