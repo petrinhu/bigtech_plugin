@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / TESTES.md
   sync_date: 2026-12-28
-  hmac_vault_sha256: 8bd013c9568f3c52ef4cc8f8e3a881bd33c2533e6f0b9f99393308a4ec2fad48
+  hmac_vault_sha256: a31477b5e23121b3a0ce782834d36aa13b72751fae93a7966ad849419f726cc7
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -100,6 +100,7 @@
 - **Concurrency.** A new push cancels the old run of the same pull request or working branch, never a run on the main branch, a tag or a deploy.
 - **Cache.** Dependencies and `ccache` are kept between runs, keyed by the lock file.
 - **Never skipped.** The secret scan and the privacy gate run every time, text included. The product's security and privacy tests run on every change that is not text only, even when the selection does not pick them. A final job fails if an expected job failed, was cancelled or was skipped.
+- **Secret scan.** Read merge commits too: `LC_ALL=C gitleaks git --log-opts="--full-history --all --diff-merges=remerge"`. Without `--diff-merges=remerge`, what is written inside a merge commit (a solved conflict) is not read, and the result is "no leaks found". gitleaks 8.30.1 exits 0 when git breaks halfway, so make the step fail when the log has `stderr is not empty` or when zero commits were scanned. `LC_ALL=C` is needed because gitleaks tells a harmless git warning from an error by its English text. Remerge writes objects, so the repository cannot be mounted read-only. Known limit: a merge of three or more parents is not covered.
 - **Dependency CVE check.** It runs on a branch only when a dependency, an image or the check itself changes; always on a tag and on every push to the main branch that is not text only; and once a day. Its result is never reused, because the vulnerability database changes without the code changing.
 - **No waste.** No redundant test and no test of document wording. The self-test of a CI tool runs when that tool changes.
 - **Without cloud CI.** The local pre-CI does this job, once, before publishing, under the same rules. It writes the SHA of its last green commit to a file outside git (`.git/preci-ultimo-verde`) and uses it as the base; without the file, everything runs. With cloud CI, it is optional.
