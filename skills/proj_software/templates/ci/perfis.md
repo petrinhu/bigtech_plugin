@@ -84,6 +84,8 @@ file, so declare the linked files in `TUDO`.
 ## Rules that the profile does not change
 
 - The job is called `testes`. The proof is looked up by that name; a matrix `testes (x)` also works.
+- `ci.yml` and `ci_modo.py` go together: copy both when you update. The output `testes` is `false`
+  when no test is needed, and never empty. If it is missing, everything runs and `final` fails.
 - Never write `${{ }}` inside `run:`. The list has file names chosen by whoever opens the PR.
 - Every checkout keeps the `ref:` line. Without it, the run proves a tree that nobody committed.
 - **Limit:** whoever can write to the repository can still forge a proof, for example with a weaker

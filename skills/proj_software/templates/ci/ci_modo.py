@@ -1,7 +1,7 @@
 """Decides what this CI run has to test and, at the end, checks that it was tested.
 
 Copy to `.github/ci_modo.py`. Standard library only, Python 3.11 or newer. Commands:
-  decidir   writes `testes` (empty, `tudo` or one file per line), `fechamento`, `cve`, `motivo` and
+  decidir   writes `testes` (`false`, `tudo` or one file per line), `fechamento`, `cve`, `motivo` and
             `base` (the proven commit; empty when something forces everything)
   conferir  final job: fails when a job failed, or was expected and did not pass
 
@@ -192,7 +192,7 @@ def decidir(env) -> dict[str, str]:
     if evento == "push":  # ci.yml limits it to the main branch and tags
         pedidos, porque, _ = avaliar("fechamento")
         fecha, motivo = bool(pedidos), f"{motivo}; fechamento: {porque}"
-    return {"testes": testes, "fechamento": "true" if fecha and TEM_FECHAMENTO else "false",
+    return {"testes": testes or "false", "fechamento": "true" if fecha and TEM_FECHAMENTO else "false",
             "cve": "true" if quer_cve(evento, ref, env.get("BASE", "")) else "false",
             # A file name must not become a runner command: `##[add-mask]` could erase `testes`.
             "base": base, "motivo": " ".join(motivo.split()).replace("##[", "# #[")}
@@ -201,11 +201,11 @@ def decidir(env) -> dict[str, str]:
 def conferir(needs: dict) -> list[str]:
     """Problems found in the results of the jobs (empty: approved)."""
     fins = {nome: dados["result"] for nome, dados in needs.items()}
-    saidas = needs.get("modo", {}).get("outputs", {})  # GitHub omits an empty output
-    dispensados = {n for n in TRABALHOS[2:] if saidas.get(n, "") in ("", "false")}
+    saidas = needs.get("modo", {}).get("outputs", {})  # GitHub omits an empty or masked output
+    dispensados = {n for n in TRABALHOS[2:] if saidas.get(n) == "false"}
     problemas = [f"{n}: {fins.get(n, 'absent')}" for n in sorted({*fins, *TRABALHOS})
                  if fins.get(n) not in ("success", "skipped", None)[:3 if n in dispensados else 1]]
-    if not (saidas.get("fechamento") and saidas.get("cve")):
+    if not all(map(saidas.get, ("testes", "fechamento", "cve"))):
         problemas.append("modo: wrote no decision")
     if TEM_FECHAMENTO != ("fechamento" in needs):
         problemas.append("TEM_FECHAMENTO in ci_modo.py disagrees with the `needs` of `final`")

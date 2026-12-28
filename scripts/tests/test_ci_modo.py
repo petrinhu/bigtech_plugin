@@ -131,9 +131,9 @@ def projeto(tmp_path, monkeypatch):
 
 # (case, files changed after the proven commit, answer without selection, answer with selection)
 MUDANCAS = [
-    ("only the ignored TODO.md", {"TODO.md": "b"}, "", ""),
+    ("only the ignored TODO.md", {"TODO.md": "b"}, "false", "false"),
     ("TODO.md of another folder is ordinary text", {"livro/TODO.md": "b"}, "tudo", LIVRO),
-    ("text nobody cites", {"notas/ideia.md": "b"}, "", ""),
+    ("text nobody cites", {"notas/ideia.md": "b"}, "false", "false"),
     ("text cited by a test", {"docs/guia.md": "b"}, "tudo", GUIA),
     ("text read by product code", {"prompts/resumo.md": "b"}, "tudo", "tudo"),
     ("chapter cited by name, and by folder", {"livro/cap 01 ação.md": "b"}, "tudo",
@@ -174,14 +174,14 @@ T, CODIGO = "tests/test_raiz.py", "src/carrega.py"
     (T, 'x = [p for p in RAIZ.rglob("*") if p.suffix == ".md"]\n', "README.md", "tudo"),
     (T, "sh(r\"git ls-files | grep '\\.md$'\")\n", "README.md", "tudo"),
     ("tests/apoio/ler.py", "EXTENSOES = {'.md'}\n", "README.md", "tudo"),
-    (CODIGO, "EXTENSOES = {'.md'}\n", "README.md", ""),
-    (CODIGO, "PASTA.glob('*.md')\n", "README.md", ""),
+    (CODIGO, "EXTENSOES = {'.md'}\n", "README.md", "false"),
+    (CODIGO, "PASTA.glob('*.md')\n", "README.md", "false"),
     (CODIGO, "AJUDA = 'README.md'\n", "README.md", "tudo"),
     (CODIGO, "PASTA = 'notas'\n", "notas/ideia.md", "tudo"),
     ("config.yaml", "source: notas\n", "notas/ideia.md", "tudo"),
     ("gera.sh", "cd notas\n", "notas/ideia.md", "tudo"),
     (T, "from docs.gerar import f\n", "docs/gerar.py", "tudo"),
-    (T, "PASTA = RAIZ / 'docs/content'\n", "docs/outro.md", ""),
+    (T, "PASTA = RAIZ / 'docs/content'\n", "docs/outro.md", "false"),
     (T, "PASTA = RAIZ / 'docs/content'\n", "docs/content/a/b.md", "tudo"),
     (T, "(RAIZ / 'docs').rglob('*')\n", "docs/content/a/b.md", "tudo"),
     (T, "open('docs/cap' + n)\n", "docs/cap01.md", "tudo"),
@@ -265,7 +265,7 @@ def test_skipped_run_does_not_hide_the_older_proof(projeto):
     projeto.provar(projeto.base)
     projeto.provar(projeto.commit({"README.md": "b"}), {"testes": "skipped"})
     projeto.commit({"README.md": "c"})
-    assert projeto.decidir()["testes"] == ""
+    assert projeto.decidir()["testes"] == "false"
 
 
 def _quebra(erro):
@@ -324,8 +324,8 @@ def test_workflow_changed_and_reverted_on_main_voids_the_pr_proof(projeto):
 # --- main, tag and manual run ------------------------------------------------------------------
 
 @pytest.mark.parametrize("adiante, forma, esperado", [
-    ({}, "merge", ""),
-    ({"notas/ideia.md": "z"}, "merge", ""),
+    ({}, "merge", "false"),
+    ({"notas/ideia.md": "z"}, "merge", "false"),
     ({"src/solto.py": "z"}, "merge", "tudo"),
     ({}, "squash", "tudo"),
 ], ids=["main still", "main ahead with text", "main ahead with code", "squash"])
@@ -349,12 +349,12 @@ MANUAL = ("workflow_dispatch", "refs/heads/main")
 
 
 @pytest.mark.parametrize("evento, modo, jobs, esperado", [
-    (TAG, "", {"testes": "success", "fechamento (a)": "success"}, ("", "false")),
+    (TAG, "", {"testes": "success", "fechamento (a)": "success"}, ("false", "false")),
     (TAG, "", {"testes": "success", "fechamento (a)": "success", "fechamento (b)": "skipped"},
-     ("", "true")),
-    (TAG, "", VERDE, ("", "true")),
-    (("pull_request", "refs/pull/1/merge"), "", VERDE, ("", "false")),
-    (("push", "refs/heads/main"), "", VERDE, ("", "true")),
+     ("false", "true")),
+    (TAG, "", VERDE, ("false", "true")),
+    (("pull_request", "refs/pull/1/merge"), "", VERDE, ("false", "false")),
+    (("push", "refs/heads/main"), "", VERDE, ("false", "true")),
     (MANUAL, "testes", {"testes": "success", "fechamento (a)": "success"}, ("tudo", "false")),
     (MANUAL, "completo", {"testes": "success", "fechamento (a)": "success"}, ("tudo", "true")),
 ], ids=["tag proven", "tag half proven", "tag without closing", "pr", "main", "manual", "full"])
@@ -417,7 +417,7 @@ def test_cve_check_of_a_pr_sees_the_whole_pr_and_not_what_main_gained(projeto):
 
 def test_scheduled_run_tests_nothing_and_proves_nothing(projeto):
     saida = projeto.decidir(*AGENDA)
-    assert (saida["testes"], saida["fechamento"], saida["cve"]) == ("", "false", "true")
+    assert (saida["testes"], saida["fechamento"], saida["cve"]) == ("false", "false", "true")
     projeto.provar(projeto.base, {"cve": "success", "protecao": "success", "testes": "skipped",
                                   "fechamento (${{ matrix.alvo }})": "skipped"}, "schedule")
     projeto.provar(projeto.base, {"testes": "success", "fechamento (a)": "success"}, "schedule")
@@ -427,11 +427,11 @@ def test_scheduled_run_tests_nothing_and_proves_nothing(projeto):
 
 # --- final job ---------------------------------------------------------------------------------
 
-def _needs(lista="", fecha="false", cve="false", /, **resultados):
+def _needs(lista="false", fecha="false", cve="false", /, **resultados):
     trabalhos = {"modo": "success", "protecao": "success", "testes": "skipped",
                  "fechamento": "skipped", "cve": "skipped", **resultados}
     needs = {n: {"result": r, "outputs": {}} for n, r in trabalhos.items() if r}
-    # GitHub drops an empty job output instead of sending it as "".
+    # GitHub drops an empty job output, or one it takes for a secret, instead of sending it as "".
     if "modo" in needs:
         needs["modo"]["outputs"] = {
             k: v for k, v in {"testes": lista, "fechamento": fecha, "cve": cve}.items() if v}
@@ -450,11 +450,15 @@ def _needs(lista="", fecha="false", cve="false", /, **resultados):
     (_needs(protecao=""), False),
     (_needs("tudo", testes=""), False),
     (_needs("", ""), False),
-    (_needs("", "false", "true"), False),
-    (_needs("", "false", ""), False),
+    (_needs(""), False),
+    (_needs("", testes="success"), False),
+    (_needs("false", ""), False),
+    (_needs("false", "false", "true"), False),
+    (_needs("false", "false", ""), False),
 ], ids=["text path", "unknown result", "both green", "tests expected, skipped",
         "closing expected, skipped", "tests failed", "decision failed", "protection failed",
         "protection absent", "tests expected, absent", "decision wrote no output",
+        "tests undecided, skipped", "tests undecided, green", "closing undecided",
         "cve expected, skipped", "cve undecided"])
 def test_final_check(monkeypatch, needs, aprova):
     monkeypatch.setenv("NEEDS", json.dumps(needs))
@@ -486,6 +490,13 @@ def test_workflow_final_waits_for_every_job():
     do_ramo = "ref: \"${{ github.event.pull_request.head.sha || github.sha }}\""
     assert ("\n    if: always()\n" in _ci().split("\n  final:\n")[1]
             and _ci().count(do_ramo) == _ci().count("uses: actions/checkout@"))
+
+
+def test_workflow_skips_the_tests_only_on_an_explicit_false():
+    """A lost output reads as empty, and empty must never mean "nothing to test"."""
+    trabalho = _ci().split("\n  testes:\n")[1]
+    assert re.search(r"(?m)^    if: ([^#\n]+)", trabalho).group(1).strip() == (
+        "needs.modo.outputs.testes != 'false'")
 
 
 def test_workflow_never_expands_an_expression_inside_a_script():
@@ -527,6 +538,7 @@ so_linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the 
 @so_linux
 @pytest.mark.parametrize("lista, argumentos", [
     ("tudo", []),
+    ("", []),  # output lost on the way
     ("./tests/test_a b.py\n./tests/$(touch furo);é.py",
      ["./tests/test_a b.py", "./tests/$(touch furo);é.py"]),
 ])
