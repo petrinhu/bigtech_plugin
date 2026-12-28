@@ -189,7 +189,7 @@ Use the **minimum viable**. Each agent adds communication and process overhead.
 - `bigtech:product-manager`: post-launch metrics, next cycle
 
 **Gates:**
-- CI/CD pipeline operating (on the project's CI provider)
+- CI/CD pipeline operating, from the CI template (on the project's CI provider)
 - Observability (structured logs + metrics + traces)
 - Backup + restore drill tested
 - Runbook per critical alert
@@ -260,7 +260,7 @@ Projects grow. Recognize the **signals** and migrate **incrementally**, not big-
 - It needs regular updates / deploys
 - The cost of a bug has become non-trivial
 
-**Actions:** introduce basic CI, tests for the critical parts, a proper README, minimal monitoring.
+**Actions:** copy the CI template (section 8); introduce tests for the critical parts, a proper README, minimal monitoring.
 
 **S1 → S2:**
 - 3+ people coding
@@ -365,19 +365,12 @@ Status: Accepted | Date: YYYY-MM-DD
 
 ### Selective verification (pre-CI and CI)
 
-Rule: a verification must not cost more than the change it checks.
-
-- **Run what the change touches** since the last published version: the tests tied to the files changed through the import graph **and** through the file paths that the tests, and their helpers, cite in text. A test that opens a file and reads its text does not appear in the import graph; one that reads a file without citing the path runs whenever code or test changes.
-- **Security and privacy always run**, whatever the change.
-- **Everything runs** when the build, test or release tool changes, configuration or dependencies change, or when there is no previous version to compare against.
-- **Stop at the first error and show the time of each step**, to find the step that weighs the most and cut only the waste.
-- **With cloud CI, the CI is selective and pre-CI is optional.** Without cloud CI, pre-CI plays that role, under the same rules.
+Follow section T15 of `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`): run only what the change touches, text never compiles, and any doubt runs everything. The secret scan and the privacy gate always run; the dependency CVE check runs when T15 says so, and its result is never reused. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
 ### Cloud CI
 
-- **Concurrency with cancel-in-progress on the same branch:** a new push cancels the old run of the same branch. Never on deploy or release: the deploy workflow and the release tag run do not cancel each other.
-- **Dependency cache keyed by the lock file** (`actions/setup-python` with `cache: pip` and `cache-dependency-path` pointing to the dependency file, or `actions/cache` keyed by the lock hash).
-- **Docs-only push skips the tests, but the secret scan and the privacy gate always run.** The test job is skipped when the change touches only docs that no test reads as text; the secret and privacy jobs have no such filter. `paths-ignore` on the whole workflow would also skip security.
+- **New CI is copied from the template:** take `templates/ci/` and adjust it following [`perfis.md`](templates/ci/perfis.md), instead of writing a workflow from scratch.
+- **A new push cancels the old run of the same pull request**, never a run on the main branch, a tag or a deploy.
 
 ### Release: one part at a time
 
