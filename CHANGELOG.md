@@ -1,8 +1,28 @@
 ## [Não lançado]
 
+### Changed
+
+- **proj_software: the CI template has a third file, `secrets.yml`.** The secret scan left `ci.yml` and now runs on every push of any branch or tag; before, a branch without a pull request and a tag outside `v*` were not scanned. A pull request is scanned again only when it comes from a fork. If you already copied the template, copy the three files together and, in the branch protection, require `protecao` besides `final`: `final` no longer waits for the secret scan.
+- **proj_software: the CI template lists the tests that were skipped, with the reason.** The guide (`perfis.md`) also shows how to accept a known vulnerability only until a date.
+
+### Fixed
+
+- **proj_software: a text push no longer turns a red main branch green.** In the CI template, the vulnerability check on the main branch looked only at the last push: a text pushed after a dependency that failed skipped the check. It now looks at everything since the last green push.
+- **proj_software: a pull request opened after a merge finds the commit already tested.** In the CI template, a merge that reused a green run left the next pull request without a commit to compare with, and it could run every test. In doubt, everything still runs.
+
 ### Tests
 
 - **CI, for maintainers only.** A draft pull request now runs one Linux entry. Marking it "Ready for review" runs Linux and Windows on both Python versions, and only that run has a job called `CI final`: wait for it to be green, then merge. The slow tests that check the autopilot guard run when the guard changes and on every tag, and the test dependencies are checked for known vulnerabilities every day.
+
+### Changed (pt-br)
+
+- **proj_software: o modelo de CI tem um terceiro arquivo, `secrets.yml`.** A busca de segredos saiu do `ci.yml` e agora roda em todo envio de qualquer ramo ou etiqueta; antes, um ramo sem pull request e uma etiqueta fora de `v*` ficavam sem busca. Um pull request só é examinado de novo quando vem de um fork. Se você já copiou o modelo, copie os três arquivos juntos e, na proteção do ramo, exija `protecao` além de `final`: o `final` não espera mais a busca de segredos.
+- **proj_software: o modelo de CI lista os testes pulados, com o motivo.** O guia (`perfis.md`) também mostra como aceitar uma vulnerabilidade conhecida só até uma data.
+
+### Fixed (pt-br)
+
+- **proj_software: um envio de texto não deixa mais verde um ramo principal vermelho.** No modelo de CI, a conferência de vulnerabilidades no ramo principal olhava só o último envio: um texto enviado depois de uma dependência reprovada dispensava a conferência. Agora ela olha tudo desde o último envio verde.
+- **proj_software: um pull request aberto depois de um merge encontra o commit já testado.** No modelo de CI, um merge que reaproveitava uma rodada verde deixava o pull request seguinte sem commit para comparar, e ele podia rodar todos os testes. Na dúvida, tudo continua rodando.
 
 ### Tests (pt-br)
 
