@@ -170,8 +170,12 @@ def test_a_green_push_does_not_excuse_the_rest_of_the_pr(projeto, muda, saida):
     ("skills/eficacia/bin/vigia.sh", {"eficacia"}),
     ("skills/autopilot/bin/estado.py", {"eficacia"}),
     ("hooks/autopilot_flag.py", {"eficacia"}),
+    (".claude-plugin/plugin.json", {"eficacia"}),
     ("scripts/x.py", set()),
     ("scripts/ci_selecao.py", set(cs.SUITES)),
+    ("scripts/ci_reuso.py", set(cs.SUITES)),
+    ("pytest.ini", set(cs.SUITES)),
+    ("requirements-dev.txt", set(cs.SUITES)),
     (".github/workflows/ci.yml", set(cs.SUITES)),
 ])
 def test_when_the_suite_of_a_skill_runs(projeto, muda, esperadas):
