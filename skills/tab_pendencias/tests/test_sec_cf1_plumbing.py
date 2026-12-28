@@ -598,7 +598,6 @@ for _nome in (
     "skills/tab_pendencias/tests/test_fase10_corpus.py",
     "skills/tab_pendencias/tests/test_fase10_e2e_install.py",
     "skills/tab_pendencias/tests/test_fase10_properties.py",
-    "skills/tab_pendencias/tests/test_guard_no_real_fixtures.py",
     "skills/tab_pendencias/tests/test_hub_guard.py",
     "skills/tab_pendencias/tests/test_install_recipe_e2e.py",
     "skills/tab_pendencias/tests/test_intake_agent_bridge.py",
