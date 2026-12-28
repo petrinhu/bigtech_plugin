@@ -164,6 +164,23 @@ def test_a_green_push_does_not_excuse_the_rest_of_the_pr(projeto, muda, saida):
     assert projeto.decidir(rascunho="false")[saida] == "true"
 
 
+@pytest.mark.parametrize("muda, esperadas", [
+    ("skills/watchcode/bin/lib.sh", {"watchcode"}),
+    ("skills/manter_ligado/bin/lib.sh", {"manter_ligado"}),
+    ("skills/eficacia/bin/vigia.sh", {"eficacia"}),
+    ("skills/autopilot/bin/estado.py", {"eficacia"}),
+    ("hooks/autopilot_flag.py", {"eficacia"}),
+    ("scripts/x.py", set()),
+    ("scripts/ci_selecao.py", set(cs.SUITES)),
+    (".github/workflows/ci.yml", set(cs.SUITES)),
+])
+def test_when_the_suite_of_a_skill_runs(projeto, muda, esperadas):
+    projeto.commit({muda: "b\n"})
+    rascunho, fechamento = projeto.decidir(), projeto.decidir(rascunho="false")
+    assert {n for n in cs.SUITES if rascunho[n] == "true"} == esperadas
+    assert all(fechamento[n] == "true" for n in cs.SUITES)
+
+
 def test_daily_run_is_only_the_cve_check(projeto):
     saida = projeto.decidir("schedule", MAIN)
     assert [saida[n] for n in ("modo", "fechamento", "sabotagem", "cve")] == [

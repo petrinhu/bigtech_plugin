@@ -10,6 +10,8 @@
   request, or it is a tag.
 - `cve`: dependency, image or the check itself changed in the pull request; always on a tag, a manual
   run, the daily run and a push to main that is not text only.
+- `watchcode`, `eficacia`, `manter_ligado`: the shell suite of the skill. In a run that does not close, only when
+  its files changed since the base (SUITES).
 - `modo`: `cve` in the daily run (no tests); otherwise `md` or `completo`, by the rules below.
 
 `md` (leve: so texto, roda os testes que citam o texto mudado) ou `completo`. Regras (fail closed; todo motivo sai impresso):
@@ -60,6 +62,13 @@ GUARDA = re.compile(
     r"|skills/autopilot/(references/flag-v2\.md|tests/.+)|pytest\.ini", re.DOTALL)
 # Dependencies, images (the digests are in ci.yml) and the CVE check itself.
 DEPENDENCIA = re.compile(r"(.*/)?requirements[^/]*\.txt|\.github/.+|scripts/ci_selecao\.py", re.DOTALL)
+
+# Suites of one skill, and what each one reads outside its folder. A change to the CI itself runs them all.
+SUITES = {nome: re.compile(rf"({pastas}|\.github|scripts/ci_selecao\.py)(/.+)?", re.DOTALL) for nome, pastas in {
+    "watchcode": "skills/watchcode",
+    "eficacia": r"skills/eficacia|skills/autopilot|hooks|\.claude-plugin",
+    "manter_ligado": "skills/manter_ligado",
+}.items()}
 
 # Lista de pulo: a mesma que o CI ja pulava no main. Esses arquivos nao geram teste.
 LISTA_DE_PULO = re.compile(
@@ -228,7 +237,7 @@ def decisao(env) -> dict[str, str]:
     evento, ref = env.get("EVENTO", ""), env.get("REF", "")
     if evento == "schedule":
         return {"modo": "cve", "fechamento": "false", "sabotagem": "false", "cve": "true",
-                "base": "", "motivo": "daily run: only the CVE check"}
+                **dict.fromkeys(SUITES, "false"), "base": "", "motivo": "daily run: only the CVE check"}
     fecha = not (evento == "pull_request" and env.get("RASCUNHO") == "true"
                  or evento == "workflow_dispatch" and env.get("MODO_MANUAL") == "testes")
     base = achar_base(env.get("GITHUB_REPOSITORY", ""), evento, ref, env.get("RAMO", ""), fecha)
@@ -240,7 +249,8 @@ def decisao(env) -> dict[str, str]:
         sabotagem = sabotagem or tocou(GUARDA, pr_base)
     else:
         cve = not (evento == "push" and ref == "refs/heads/main" and modo == "md")
-    logico = {"fechamento": fecha, "cve": cve, "sabotagem": sabotagem}
+    logico = {"fechamento": fecha, "cve": cve, "sabotagem": sabotagem,
+              **{nome: fecha or tocou(padrao, base) for nome, padrao in SUITES.items()}}
     return {"modo": modo, **{n: str(v).lower() for n, v in logico.items()}, "base": base, "motivo": motivo}
 
 

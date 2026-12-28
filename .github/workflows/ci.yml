@@ -52,6 +52,9 @@ jobs:
       fechamento: ${{ steps.decide.outputs.fechamento }}
       sabotagem: ${{ steps.decide.outputs.sabotagem }}
       cve: ${{ steps.decide.outputs.cve }}
+      watchcode: ${{ steps.decide.outputs.watchcode }}
+      eficacia: ${{ steps.decide.outputs.eficacia }}
+      manter_ligado: ${{ steps.decide.outputs.manter_ligado }}
       chave: ${{ steps.reuso.outputs.chave }}
       reuso_test: ${{ steps.reuso.outputs.reuso_test }}
       reuso_sabotagem: ${{ steps.reuso.outputs.reuso_sabotagem }}
@@ -240,8 +243,9 @@ jobs:
 
       # Suite shell do watchcode (harness proprio, fora do preci.sh). So Linux:
       # o teste usa bash, jq e python3 do runner ubuntu; nao roda no Windows.
+      # The suites of one skill below: a draft runs them only when the skill changes; an empty answer runs them.
       - name: test_watchcode.sh (Ubuntu only)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.mudanca.outputs.watchcode != 'false'
         run: bash skills/watchcode/tests/test_watchcode.sh
 
       # Suites shell da skill eficacia (fila, vigia, hooks, autopilot gate). Linux only:
@@ -252,7 +256,7 @@ jobs:
       # Uma passada das suites da eficacia, com foto do repositorio antes e depois (AP-4f): nenhuma
       # suite pode gravar log de decisao nem arquivo novo nao rastreado no repositorio.
       - name: suites shell eficacia (Linux only, uma passada com foto antes e depois)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.mudanca.outputs.eficacia != 'false'
         shell: bash
         run: |
           set -u
@@ -275,11 +279,11 @@ jobs:
       # Orfaos da eficacia que nao rodavam no CI (flock e regra do nome da trava), e o manter_ligado.
       # So Linux: usam resource e fcntl.
       - name: pytest da eficacia, orfaos (Linux only)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.mudanca.outputs.eficacia != 'false'
         run: python3 -m pytest skills/eficacia/tests/test_ap4e_escreve_fila.py skills/eficacia/tests/test_ap4e_estado_gate.py skills/eficacia/tests/test_escreve_fila_dfd.py skills/eficacia/tests/test_escreve_fila_regular.py -q
 
       - name: test_manter_ligado.sh (Linux only)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.mudanca.outputs.manter_ligado != 'false'
         run: bash skills/manter_ligado/tests/test_manter_ligado.sh
 
   # ---------------------------------------------------------------------
