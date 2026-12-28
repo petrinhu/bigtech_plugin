@@ -376,8 +376,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # The JSON report lists every resolved version, not only the vulnerable ones.
       - name: pip-audit
-        run: pipx run pip-audit==2.10.1 -r requirements-dev.txt
+        run: pipx run pip-audit==2.10.1 -r requirements-dev.txt -f json --desc off
 
   # ---------------------------------------------------------------------
   # Containers: Debian 12, Fedora 41, Arch (sobre ubuntu-latest), so na tag.
@@ -388,6 +389,7 @@ jobs:
     needs: mudanca
     if: startsWith(github.ref, 'refs/tags/') && needs.mudanca.outputs.reuso_distros != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: ${{ matrix.image }}
     strategy:
@@ -430,6 +432,8 @@ jobs:
 
       # Sem marker slow: a matriz de sabotagem roda uma vez no job sabotagem (tag).
       - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
+        env:
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: validate_plugin (ZERO-ORFAOS)

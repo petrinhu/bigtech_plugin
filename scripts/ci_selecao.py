@@ -6,7 +6,8 @@
   state is what closes a pull request.
 - `base`: newest green run of the branch, then of main, whose commit is an ancestor of HEAD. A closing
   run only trusts closing runs, told apart by the name of their final job (CI_FINAL). None: everything runs.
-- `sabotagem`: the files of the autopilot guard (GUARDA) changed since the base, or it is a tag.
+- `sabotagem`: the files of the autopilot guard (GUARDA) changed since the base or anywhere in the pull
+  request, or it is a tag.
 - `cve`: dependency, image or the check itself changed in the pull request; always on a tag, a manual
   run, the daily run and a push to main that is not text only.
 - `modo`: `cve` in the daily run (no tests); otherwise `md` or `completo`, by the rules below.
@@ -232,12 +233,14 @@ def decisao(env) -> dict[str, str]:
                  or evento == "workflow_dispatch" and env.get("MODO_MANUAL") == "testes")
     base = achar_base(env.get("GITHUB_REPOSITORY", ""), evento, ref, env.get("RAMO", ""), fecha)
     modo, motivo, _ = decidir(base)
+    sabotagem = ref.startswith("refs/tags/") or tocou(GUARDA, base)
     if evento == "pull_request":  # the whole pull request, not only what changed since the last green
-        cve = tocou(DEPENDENCIA, env.get("PR_BASE", ""))
+        pr_base = env.get("PR_BASE", "")
+        cve = tocou(DEPENDENCIA, pr_base)
+        sabotagem = sabotagem or tocou(GUARDA, pr_base)
     else:
         cve = not (evento == "push" and ref == "refs/heads/main" and modo == "md")
-    logico = {"fechamento": fecha, "cve": cve,
-              "sabotagem": ref.startswith("refs/tags/") or tocou(GUARDA, base)}
+    logico = {"fechamento": fecha, "cve": cve, "sabotagem": sabotagem}
     return {"modo": modo, **{n: str(v).lower() for n, v in logico.items()}, "base": base, "motivo": motivo}
 
 

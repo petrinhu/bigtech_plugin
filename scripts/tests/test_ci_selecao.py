@@ -155,10 +155,13 @@ def test_when_the_cve_check_runs(projeto, evento, ref, muda, esperado):
     assert projeto.decidir(evento, ref)["cve"] == esperado
 
 
-def test_cve_check_of_a_pr_does_not_stop_after_the_first_green_push(projeto):
-    projeto.verde(projeto.commit({"requirements-dev.txt": "b\n"}), "pull_request", PARCIAL)
+@pytest.mark.parametrize("muda, saida", [
+    ("requirements-dev.txt", "cve"), ("hooks/autopilot_flag.py", "sabotagem")])
+def test_a_green_push_does_not_excuse_the_rest_of_the_pr(projeto, muda, saida):
+    """That push may have gone green with a broken selector, which the next one only repairs."""
+    projeto.verde(projeto.commit({muda: "b\n"}), "pull_request", FINAL)
     projeto.commit({"scripts/x.py": "b\n"})
-    assert projeto.decidir()["cve"] == "true"
+    assert projeto.decidir(rascunho="false")[saida] == "true"
 
 
 def test_daily_run_is_only_the_cve_check(projeto):
