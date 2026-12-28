@@ -57,8 +57,8 @@ Vault path for the local `--check`: `--vault`, then the `BIGTECH_VAULT` variable
 | File | hmac_vault_sha256 (local key) | sha256_transformed_body | Transformations applied |
 |---|---|---|---|
 | CONTRACT.md | `67b8e8fdd1ad6c0e9917ff46c18b2e986a53ee5a915872e9247aba1334bdb8e7` | `e9e113b8dd7f70987f61dd1788354c6541ce3ded5ccb6d21b4a6a3fa9410e79e` | T1, T6 |
-| TESTES.md | `8bd013c9568f3c52ef4cc8f8e3a881bd33c2533e6f0b9f99393308a4ec2fad48` | `16267631a54c9ecfcea4eadffe2145ea7a4685e5a20930f15c457c52d9152da4` | T1, T6 |
-| TOOLING.md | `ee84b5e5db329d8d65adad5bb83f65cc25e61863c9868a65033464ed4b5c90d6` | `dea0f8dd549de6965552e64f13028b68804e37c5ae81b6ccd1d581ac2285d465` | T6 |
+| TESTES.md | `a31477b5e23121b3a0ce782834d36aa13b72751fae93a7966ad849419f726cc7` | `9eef23024dc6b986458c813c00f0d86b31ff58b6760e65943aa87a5e39505c34` | T1, T6 |
+| TOOLING.md | `2921bd8f193fce90bde52a5f135895882ffba07b4e967d74c211ab49e9313547` | `7f874d26d307ed74b033ced14b853a9e0795587e48ba85ba0fdc1a57ed4dd716` | T6 |
 | pipeline_release_1.0.md | `dfdf346ca6de0665e42add5273edda2d58787486cbcf607dd8582199c4614e8c` | `7f984b6d5bf26db7246d687de010c55d357f78ad75f10106a5272bb7b7d1629c` | T6 |
 | DEPLOY_CHECKLIST.md | `5c0f3c3311c99d6f8187fdb331a1f0c412307e9eb61c954c51e508edaed6334b` | `0619b2a639af60214783466d4571df91da7088f161252559168f3811b09828ca` | T1, T6 |
 | lideranca_pipeline_release.md | `5cc0c2094619f93ca840129448c63d45f229ad3c6d9b56398cd28c8ceaff021f` | `7ac3fe6bcf8dcf4d47b089ec00a1195e9f846d1d194860da74da39b70bc1f393` | T6 |

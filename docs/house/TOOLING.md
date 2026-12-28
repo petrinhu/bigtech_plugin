@@ -2,14 +2,14 @@
   docs/house sync
   origem: vault claudebrain / TOOLING.md
   sync_date: 2026-12-28
-  hmac_vault_sha256: ee84b5e5db329d8d65adad5bb83f65cc25e61863c9868a65033464ed4b5c90d6
+  hmac_vault_sha256: 2921bd8f193fce90bde52a5f135895882ffba07b4e967d74c211ab49e9313547
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=4 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
 -->
 # TOOLING.md — Automatable FOSS Tools for the Agents
 
-> 6th canonical manual of the vault. Catalog of the best free (FOSS) Linux tools, automatable via CLI/headless, mapped to the agents that must ALWAYS use them when the task calls for it. Status audited on the system (Fedora 44) on 2026-05-28.
+> 6th canonical manual of the vault. Catalog of the best free (FOSS) Linux tools, automatable via CLI/headless, mapped to the agents that must ALWAYS use them when the task calls for it. Status audited on the system (Fedora 44) on 2026-05-28; that of the vulnerability checkers in section 4, on 2026-12-28 (Fedora 45).
 
 Hub: [[Standards]]. Siblings: [[CONTRACT]], [[TESTES]], [[AGILE]], [[DEPLOY_CHECKLIST]], [[AUDITORIAS]]. Organization: [[ORG]].
 
@@ -101,13 +101,18 @@ Use without waste:
 | Tool | Status | Purpose | Agents | Install |
 |---|---|---|---|---|
 | semgrep | ⬇ | multi-language SAST | security, internal-auditor | `pipx install semgrep` |
-| gitleaks | ✓ | secret scan in git | security, internal-auditor | `sudo dnf install gitleaks` |
+| gitleaks | ✓ | secret scan in git; a bare `gitleaks git` skips merge commits, so use the command in [[TESTES]], section T15 | security, internal-auditor | `sudo dnf install gitleaks` |
 | trufflehog | ⬇ | secret scan (verified) | security | `go install github.com/trufflesecurity/trufflehog/v3@latest` |
-| trivy | ⬇ | container/IaC/deps scan | security, devops, auditor | aquasecurity repo (dnf) |
-| grype | ⬇ | image vulnerability scan | security, devops | anchore script |
+| trivy | ✓ | container/IaC/deps scan | security, devops, auditor | aquasecurity repo (dnf) |
+| grype | ✓ | image vulnerability scan | security, devops | anchore script |
 | syft | ⬇ | generate SBOM | security, compliance-legal, auditor | anchore script |
 | bandit | ⬇ | Python SAST | security, backend | `pipx install bandit` |
-| osv-scanner | ⬇ | deps scan via OSV | security | `go install github.com/google/osv-scanner/cmd/osv-scanner@latest` |
+| osv-scanner | ✓ | CVE check of lock files in several languages at once, via OSV | security, devops | `go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest` |
+| pip-audit | ✓ | CVE check of Python dependencies: `pip-audit -r requirements.txt` | security, backend, devops | `pipx install pip-audit` |
+| npm audit | ✓ | CVE check of Node dependencies, from the lock: `npm audit --package-lock-only --audit-level=high` | security, frontend, devops | (ships with npm) |
+| composer audit | ✓ | CVE check of PHP dependencies, from the lock: `composer audit --locked` | security, backend, devops | (ships with Composer: `sudo dnf install composer`) |
+| govulncheck | ⬇ | CVE check of Go code and the standard library: `govulncheck ./...`; fails only for a flaw in a function the code calls | security, backend, devops | `go install golang.org/x/vuln/cmd/govulncheck@latest` (again after each new Go version) |
+| OSV API | ✓ | CVE check of C/C++ libraries that CMake pins by git commit, which pip-audit, grype and trivy do not read: one query per commit to `https://api.osv.dev/v1/query` | security, backend, devops | (no install: `curl` and `jq`) |
 | nuclei | ✓ | template-based DAST scan | security, network-security | `go install github.com/projectdiscovery/nuclei/v3@latest` |
 | OWASP ZAP | ⬇ | web DAST (headless) | security | flatpak `org.zaproxy.ZAP` |
 | nmap | ✓ | port/service scan (authorized) | network-security, network | `sudo dnf install nmap` |
@@ -117,6 +122,8 @@ Use without waste:
 | lynis | ✓ | host hardening audit - **(Linux/macOS; on Windows use WSL or a native baseline tool)** | internal-auditor, network-security | `sudo dnf install lynis` |
 | chkrootkit | ✓ | rootkit detection - **(Linux; on mac and Windows use the platform's antimalware or WSL/container)** | network-security | `sudo dnf install chkrootkit` |
 | OpenSCAP (`oscap`) | ⬇ | CIS compliance/benchmark - **(Linux; on mac and Windows use the platform's native SCAP or WSL/container)** | internal-auditor, security | `sudo dnf install openscap-scanner scap-security-guide` |
+
+**In CI.** [[TESTES]], section T15, says when the secret scan and the CVE check run. The ready-made jobs are in `skills/proj_software/templates/ci/` of the bigtech plugin, and its `perfis.md` says which checker goes with each kind of project. An empty answer from OSV proves nothing by itself: in the same run, check something with a known flaw, and fail if it is not found.
 
 ---
 
@@ -242,9 +249,9 @@ Use without waste:
 
 ## 12. Status summary
 
-- **We already have (✓):** git, gh, rg, fd, fzf, jq, ast-grep, cmake, ninja, make, gcc/clang, clang-format/tidy, cppcheck, ctest, playwright, gitleaks, nuclei, nmap, openssl, lynis, chkrootkit, sqlite3, graphviz, perf, valgrind, heaptrack, strace, ffmpeg, imagemagick, ollama, python3/pipx/uv, wget, tcpdump, tshark, dig, nft, httpie, ss, arp-scan, ipcalc, docker, podman, npm, cargo, go.
+- **We already have (✓):** git, gh, rg, fd, fzf, jq, ast-grep, cmake, ninja, make, gcc/clang, clang-format/tidy, cppcheck, ctest, playwright, gitleaks, trivy, grype, osv-scanner, pip-audit, nuclei, nmap, openssl, lynis, chkrootkit, sqlite3, graphviz, perf, valgrind, heaptrack, strace, ffmpeg, imagemagick, ollama, python3/pipx/uv, wget, tcpdump, tshark, dig, nft, httpie, ss, arp-scan, ipcalc, docker, podman, npm, composer, cargo, go.
 - **Prefer (↺):** rg over grep, fd over find, delta over diff, nft over iptables, uv/pipx over global pip, biome over eslint+prettier, ruff over flake8+black, tokei over cloc, tofu over terraform.
-- **Download (⬇):** on demand, command on each tool's line. Suggested tier 1 (most used): ruff, shellcheck, shfmt, yamllint, vale, semgrep, trivy, syft, pandoc, mermaid-cli, duckdb, yq, miller, hyperfine, delta, pa11y, lighthouse, restic, parallel, entr, tokei.
+- **Download (⬇):** on demand, command on each tool's line. Suggested tier 1 (most used): ruff, shellcheck, shfmt, yamllint, vale, semgrep, syft, pandoc, mermaid-cli, duckdb, yq, miller, hyperfine, delta, pa11y, lighthouse, restic, parallel, entr, tokei.
 
 ---
 
