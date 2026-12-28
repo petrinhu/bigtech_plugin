@@ -1,0 +1,130 @@
+# Minimal CI: tests what changed since the last proven commit; in doubt, tests everything.
+# Copy to .github/workflows/ci.yml, with ci_modo.py in .github/. What changes per kind of project
+# is in perfis.md. In the branch protection, require only the job `final`.
+name: CI
+
+on:
+  push: {branches: [main], tags: ["v*"]}
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *" # daily, UTC: only the CVE check, no tests
+  workflow_dispatch:
+    inputs:
+      modo: {type: choice, options: [testes, completo], default: testes}
+
+permissions: {contents: read}
+
+# A new push cancels the previous run of the same PR. Main, tags and manual runs are never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Every checkout uses the commit of the branch, not the merge that GitHub simulates: the commit
+# recorded in the run is then exactly the tree tested, which ci_modo.py relies on. The merge is
+# tested by the push to main. Never expand an expression inside `run:`; pass it through `env:`.
+jobs:
+  modo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, actions: read}
+    outputs:
+      testes: ${{ steps.decidir.outputs.testes }}
+      fechamento: ${{ steps.decidir.outputs.fechamento }}
+      cve: ${{ steps.decidir.outputs.cve }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0}
+      - id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MODO: ${{ inputs.modo }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/ci_modo.py decidir
+
+  # Secrets and privacy: in every run, whatever the change.
+  protecao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, pull-requests: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0}
+      # Personal account: no license needed. An organization needs GITLEAKS_LICENSE.
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_ENABLE_COMMENTS: "false"
+      # The project has a privacy check? It is one more step here.
+
+  # Known vulnerabilities in the dependencies. ci_modo.py says when; the result is never reused.
+  cve:
+    needs: modo
+    if: needs.modo.outputs.cve == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - run: |
+          for f in requirements*.txt; do if [ -f "$f" ]; then pipx run pip-audit==2.10.1 -r "$f"; fi; done
+          if grep -qs '^\[project\]' pyproject.toml; then pipx run pip-audit==2.10.1 .; fi
+
+  testes:
+    needs: modo
+    if: needs.modo.outputs.testes != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with: {python-version: "3.13"}
+      - run: |
+          pip install pytest
+          for f in requirements*.txt; do if [ -f "$f" ]; then pip install -r "$f"; fi; done
+      - env:
+          TESTES: ${{ needs.modo.outputs.testes }}
+        run: |
+          lista=()
+          if [ "$TESTES" != tudo ]; then mapfile -t lista <<< "$TESTES"; fi
+          python -m pytest -q "${lista[@]}"
+
+  # A second system that the project delivers. None? Delete this job, take it out of `needs` in
+  # `final` and set TEM_FECHAMENTO = False in ci_modo.py. Runs on main, tags and modo=completo.
+  fechamento:
+    name: fechamento (${{ matrix.alvo }})
+    needs: modo
+    if: needs.modo.outputs.fechamento == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        alvo: [windows-latest]
+    runs-on: ${{ matrix.alvo }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with: {python-version: "3.13"}
+      - run: |
+          pip install pytest
+          for f in requirements*.txt; do if [ -f "$f" ]; then pip install -r "$f"; fi; done
+          python -m pytest -q
+
+  final:
+    needs: [modo, protecao, cve, testes, fechamento]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/ci_modo.py conferir
