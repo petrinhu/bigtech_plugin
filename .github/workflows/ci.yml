@@ -9,7 +9,12 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "23 6 * * *" # daily, UTC: only the CVE check, no tests
   workflow_dispatch:
+    inputs:
+      modo: {type: choice, options: [testes, completo], default: testes}
 
 permissions:
   contents: read
@@ -20,19 +25,22 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.run_id || github.ref }}
   cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
 
+# Every `git commit` leaves a background `git maintenance` behind. In the throwaway repositories of the
+# tests it takes a lock while the test deletes the folder, and the test fails now and then.
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: maintenance.auto
+  GIT_CONFIG_VALUE_0: "false"
+
 jobs:
   # ---------------------------------------------------------------------
-  # Decisao do modo (scripts/ci_selecao.py). Lista de pulo, a mesma do main: TODO.md, .claude/**,
-  # evals/**/*.md, docs/(campanha|auditoria|submission|superpowers)/** (nao geram teste). `md` (leve):
-  # so .md e arquivos da lista de pulo; roda os testes que citam o texto mudado e os gates que leem
-  # agents/, SKILL.md, docs/house e a raiz. `completo`: tudo o mais, inclusive .md sob .github,
-  # .claude-plugin, bin e hooks, e qualquer duvida ou erro (fail closed).
-  # Base (L-35, "O seletivo"): o ultimo commit verde do proprio ramo; sem verde, o ramo
-  # principal (PR, ou push de outro ramo); no principal sem verde, roda tudo. Tag, workflow_dispatch
-  # ou base ilegivel: roda tudo.
+  # What this run has to prove (scripts/ci_selecao.py): only text or code, one Linux entry or the full
+  # matrix, sabotage matrix, CVE check. A draft pull request proves the smallest set and GitHub does
+  # not merge it; "Ready for review" closes it: full matrix, and only then the final job is called
+  # "CI final". An empty output is a lost decision: the jobs run and the final job fails.
   # ---------------------------------------------------------------------
   mudanca:
-    name: decide o modo (so .md ou completo)
+    name: decide o que rodar
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -40,7 +48,10 @@ jobs:
       actions: read
     outputs:
       modo: ${{ steps.decide.outputs.modo }}
-      base: ${{ steps.diff.outputs.base }}
+      base: ${{ steps.decide.outputs.base }}
+      fechamento: ${{ steps.decide.outputs.fechamento }}
+      sabotagem: ${{ steps.decide.outputs.sabotagem }}
+      cve: ${{ steps.decide.outputs.cve }}
       chave: ${{ steps.reuso.outputs.chave }}
       reuso_test: ${{ steps.reuso.outputs.reuso_test }}
       reuso_sabotagem: ${{ steps.reuso.outputs.reuso_sabotagem }}
@@ -51,47 +62,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Base da comparacao
-        id: diff
-        shell: bash
+      - name: Decidir (scripts/ci_selecao.py)
+        id: decide
         env:
           EVENTO: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          RAMO: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+          RAMO: ${{ github.head_ref || github.ref_name }}
+          RASCUNHO: ${{ github.event.pull_request.draft }}
+          MODO_MANUAL: ${{ inputs.modo }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          base=""
-          origem="roda tudo"
-          # Ultimo SHA com run deste workflow fechado em success no ramo. Sem API ou
-          # sem verde, sai vazio, e o pior caso e rodar tudo (nunca pular teste por falha).
-          ultimo_verde() {
-            local sha
-            if sha="$(gh run list --workflow ci.yml --branch "$1" --status success --limit 1 --json headSha --jq '.[0].headSha // ""' 2>/dev/null)" \
-               && [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
-              printf '%s' "$sha"
-            fi
-          }
-          if [ "$EVENTO" = "pull_request" ]; then
-            base="$(ultimo_verde "$RAMO")"; origem="verde do proprio ramo"
-            if [ -z "$base" ]; then base="$PR_BASE"; origem="ramo principal (PR)"; fi
-          elif [ "$EVENTO" = "push" ] && [ "${REF#refs/tags/}" = "$REF" ]; then
-            base="$(ultimo_verde "$RAMO")"; origem="verde do proprio ramo"
-            if [ -z "$base" ] && [ "$RAMO" != "main" ]; then
-              base="$(git rev-parse --verify -q origin/main)" || base=""
-              origem="ramo principal"
-            fi
-          fi
-          printf 'base: %s (%s)\n' "${base:-nenhuma}" "$origem"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-
-      - name: Decidir o modo (scripts/ci_selecao.py)
-        id: decide
-        shell: bash
-        env:
-          BASE: ${{ steps.diff.outputs.base }}
-        run: python3 scripts/ci_selecao.py --base "$BASE" --saida "$GITHUB_OUTPUT"
+        run: python3 scripts/ci_selecao.py --saida "$GITHUB_OUTPUT"
 
       # Testes do proprio reuso, so em modo completo e antes de decidir. Se um deles falhar, este
       # job falha; o job final reprova um job de mudanca que nao terminou em success, entao nenhuma
@@ -126,20 +108,20 @@ jobs:
         run: python3 scripts/ci_reuso.py decidir --saida "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------
-  # Job nativo: ubuntu + windows x Python 3.11 / 3.12
+  # Job nativo. Fechamento: ubuntu + windows x Python 3.11 / 3.12. Fora dele: ubuntu, 3.12.
   # ---------------------------------------------------------------------
   test:
     name: validate (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: mudanca
-    if: needs.mudanca.outputs.modo != 'md' && needs.mudanca.outputs.reuso_test != 'true'
+    if: needs.mudanca.outputs.modo != 'md' && needs.mudanca.outputs.modo != 'cve' && needs.mudanca.outputs.reuso_test != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
-      # fail-fast: false: uma falha em um SO nao cancela o resto da matriz; o Windows sempre roda.
-      fail-fast: false
+      # No fechamento uma falha em um SO nao cancela o resto da matriz.
+      fail-fast: ${{ needs.mudanca.outputs.fechamento == 'false' }}
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.12"]
+        os: ${{ fromJSON(needs.mudanca.outputs.fechamento == 'false' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        python-version: ${{ fromJSON(needs.mudanca.outputs.fechamento == 'false' && '["3.12"]' || '["3.11", "3.12"]') }}
     steps:
       - name: Checkout
         # actions/checkout v7.0.1
@@ -168,11 +150,12 @@ jobs:
       # despeja o traceback de todas as threads se um teste passar de 120 s. --timeout=120
       # (pytest-timeout, requirements-dev.txt) MATA o processo de teste no mesmo limite:
       # um teste travado nao segura o job ate o timeout-minutes. Sem slow, sabotagem fora.
+      # -n auto (pytest-xdist): um processo por nucleo. -x fora do fechamento: para no primeiro erro.
       - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
         if: runner.os == 'Windows'
         timeout-minutes: 12
         env:
-          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
+          PYTEST_ADDOPTS: "-vv -n auto -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: processos restantes apos pytest (Windows, sempre)
@@ -238,14 +221,14 @@ jobs:
 
       # Ubuntu: roda so o preci.sh, que tem os mesmos gates dos passos acima
       # (esses passos rodam so no Windows). Seu pytest usa -m "not slow": a matriz
-      # de sabotagem roda no job `sabotagem` (push em main e tags). Local: python3 -m pytest -m slow.
+      # de sabotagem roda no job `sabotagem`. Local: python3 -m pytest -m slow.
       # AP-9: o preci.sh chama pytest com -q; o -vv do ambiente liquida em -v. Ver o
       # passo Windows acima para o porque do -vv e do faulthandler_timeout.
       - name: preci.sh (Ubuntu only)
         if: runner.os == 'Linux'
         timeout-minutes: 12
         env:
-          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
+          PYTEST_ADDOPTS: "-vv -n auto ${{ needs.mudanca.outputs.fechamento == 'false' && '-x' || '' }} -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: bash scripts/preci.sh
 
       - name: processos restantes apos preci.sh (Ubuntu, sempre)
@@ -279,7 +262,7 @@ jobs:
           falhou=0
           for suite in skills/eficacia/tests/test_*.sh; do
             echo "== $suite"
-            bash "$suite" || { echo "FALHOU: $suite" >&2; falhou=1; }
+            bash "$suite" || { echo "FALHOU: $suite" >&2; falhou=1; break; }
           done
           instantanea "$PWD" > "$foto/depois"
           if ! cmp -s "$foto/antes" "$foto/depois"; then
@@ -346,18 +329,18 @@ jobs:
               "script "*) python3 ${linha#script } || falhou=1 ;;
               *) echo "FALHOU: linha de plano desconhecida: $linha" >&2; falhou=1 ;;
             esac
+            [ "$falhou" -eq 0 ] || break
           done < "$RUNNER_TEMP/plano.txt"
           exit "$falhou"
 
   # ---------------------------------------------------------------------
-  # Matriz de sabotagem (marker `slow`): ~245 s, so Linux/Python 3.12. Fora do PR
-  # e do preci.sh (-m "not slow"); roda em push para main e em tags, fora do modo md.
-  # Local: python3 -m pytest -m slow.
+  # Matriz de sabotagem (marker `slow`), so Linux/Python 3.12: roda quando muda um arquivo da guarda
+  # do autopilot (GUARDA em scripts/ci_selecao.py) e em toda tag. Local: python3 -m pytest -m slow.
   # ---------------------------------------------------------------------
   sabotagem:
     name: sabotagem (matriz slow, ubuntu py3.12)
     needs: mudanca
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.mudanca.outputs.modo != 'md' && needs.mudanca.outputs.reuso_sabotagem != 'true'
+    if: needs.mudanca.outputs.sabotagem != 'false' && needs.mudanca.outputs.reuso_sabotagem != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -377,7 +360,25 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Matriz de sabotagem (marker slow)
-        run: python3 -m pytest hooks/tests/test_autopilot_flag_sabotagem.py -m slow -q
+        run: python3 -m pytest hooks/tests/test_autopilot_flag_sabotagem.py -m slow -n auto -q
+
+  # ---------------------------------------------------------------------
+  # Known vulnerabilities in the test dependencies (the product itself has none). scripts/ci_selecao.py
+  # says when; the result is never reused, because the vulnerability database changes by itself.
+  # ---------------------------------------------------------------------
+  cve:
+    name: CVE (requirements-dev.txt)
+    needs: mudanca
+    if: needs.mudanca.outputs.cve != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      # The JSON report lists every resolved version, not only the vulnerable ones.
+      - name: pip-audit
+        run: pipx run pip-audit==2.10.1 -r requirements-dev.txt -f json --desc off
 
   # ---------------------------------------------------------------------
   # Containers: Debian 12, Fedora 41, Arch (sobre ubuntu-latest), so na tag.
@@ -388,6 +389,7 @@ jobs:
     needs: mudanca
     if: startsWith(github.ref, 'refs/tags/') && needs.mudanca.outputs.reuso_distros != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: ${{ matrix.image }}
     strategy:
@@ -430,6 +432,8 @@ jobs:
 
       # Sem marker slow: a matriz de sabotagem roda uma vez no job sabotagem (tag).
       - name: pytest hooks/tests scripts/tests skills/tab_pendencias/tests (sem slow)
+        env:
+          PYTEST_ADDOPTS: "-vv -o faulthandler_timeout=120 --timeout=120 --timeout-method=thread"
         run: /tmp/venv/bin/python -m pytest hooks/tests scripts/tests skills/tab_pendencias/tests -q -m "not slow"
 
       - name: validate_plugin (ZERO-ORFAOS)
@@ -530,12 +534,13 @@ jobs:
           echo "commits scanned: $count"
 
   # ---------------------------------------------------------------------
-  # Job final (sempre): reprova se algum job terminou em failure ou cancelled, ou se um job
-  # esperado para o modo decidido nao terminou em success (pulado por condicao errada conta).
+  # Job final (sempre): reprova se algum job terminou em failure ou cancelled, se um job esperado
+  # nao terminou em success ou se uma decisao se perdeu. The name says whether this run closes the
+  # pull request; ci_selecao.py reads it to choose the base, and the two texts have to match.
   # ---------------------------------------------------------------------
   final:
-    name: CI final (confere o modo decidido)
-    needs: [mudanca, test, md, sabotagem, test-distros, privacidade, secrets-scan]
+    name: ${{ needs.mudanca.outputs.fechamento == 'true' && 'CI final (confere o modo decidido)' || 'CI parcial (falta o fechamento)' }}
+    needs: [mudanca, test, md, sabotagem, cve, test-distros, privacidade, secrets-scan]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -543,15 +548,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Conferir os resultados contra o modo
+      - name: Conferir os resultados contra as decisoes
         env:
           NEEDS: ${{ toJSON(needs) }}
-          MODO: ${{ needs.mudanca.outputs.modo }}
-          EVENTO: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          REUSO_TEST: ${{ needs.mudanca.outputs.reuso_test }}
-          REUSO_SABOTAGEM: ${{ needs.mudanca.outputs.reuso_sabotagem }}
-          REUSO_DISTROS: ${{ needs.mudanca.outputs.reuso_distros }}
         run: python3 scripts/ci_final.py
 
       # Marcas (scripts/ci_reuso.py): so depois da aprovacao acima, so para a camada cujo job

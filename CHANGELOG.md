@@ -1,5 +1,13 @@
 ## [Não lançado]
 
+### Tests
+
+- **CI, for maintainers only.** A draft pull request now runs one Linux entry. Marking it "Ready for review" runs Linux and Windows on both Python versions, and only that run has a job called `CI final`: wait for it to be green, then merge. The slow tests that check the autopilot guard run when the guard changes and on every tag, and the test dependencies are checked for known vulnerabilities every day.
+
+### Tests (pt-br)
+
+- **CI, só para mantenedores.** Um pull request em rascunho agora roda uma entrada só, no Linux. Marcar "Ready for review" roda Linux e Windows nas duas versões do Python, e só essa rodada tem um job chamado `CI final`: espere ele ficar verde e então faça o merge. Os testes lentos que conferem a guarda do autopilot rodam quando a guarda muda e em toda tag, e as dependências de teste são conferidas todo dia contra vulnerabilidades conhecidas.
+
 ## [2.6.0] - 2026-12-28
 
 Minor: the plugin now ships a ready-made CI workflow for GitHub Actions that you can copy into your project. It looks for leaked secrets in every run, runs your tests when code changes, and skips them for a text change that no test or code refers to. A new backlog table made with `/bigtech:tab_pendencias --create` can now include one item to set this up, and the agents and skills follow a single CI rule. You do not need to do anything after updating: the update does not touch a CI you already have or an existing `TODO.md`. No hooks, slash commands or settings change.

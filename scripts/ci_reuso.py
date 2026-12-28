@@ -13,7 +13,8 @@ after a squash) is not reused either.
 
 Accepted limit: on pull_request the workflow comes from the merge with the base branch, so someone
 with write access to the repository can open a pull request against another branch that has a
-changed CI and publish a valid `test` mark. `sabotagem` and `distros` only accept a push run.
+changed CI and publish a valid `test` or `sabotagem` mark. `distros` only accepts a push run, and a
+tag never reuses `sabotagem`. A `test` mark means the full matrix: a partial run does not write one.
 
 Comandos:
   chave [--commit X]               imprime a chave do commit (padrao HEAD)
@@ -66,17 +67,11 @@ def chave(commit: str = "HEAD", cwd: Path | None = None) -> str:
     return h.hexdigest()
 
 
-def camadas_do_evento(evento: str, ref: str) -> tuple[str, ...]:
-    """Camadas que este evento roda (espelha os `if:` de ci.yml)."""
-    if evento == "pull_request" or evento == "workflow_dispatch":
-        return ("test",)
-    if evento == "push":
-        if ref == "refs/heads/main":
-            return ("test", "sabotagem")
-        if ref.startswith("refs/tags/"):
-            return CAMADAS
-        return ("test",)
-    return ()
+def camadas_reusaveis(evento: str, ref: str) -> tuple[str, ...]:
+    """Layers that this event may take from another run."""
+    if evento == "push" and ref.startswith("refs/tags/"):
+        return ("test", "distros")
+    return ("test", "sabotagem") if evento in ("push", "pull_request") else ()
 
 
 def nome_marca(camada: str, chave_: str) -> str:
@@ -120,7 +115,7 @@ def _validar_marca(marca, camada, nome, chave_, repo, repo_id, run_atual, api, c
         return False, f"rodada {run_id} nao terminou em success ({rodada.get('conclusion')})"
     if rodada.get("id") != run_id:
         return False, f"the API returned another run id ({rodada.get('id')!r})"
-    eventos = ("pull_request", "push") if camada == "test" else ("push",)
+    eventos = ("push",) if camada == "distros" else ("pull_request", "push")
     if rodada.get("event") not in eventos:
         return False, f"run {run_id} came from event {rodada.get('event')!r}"
     commit = rodada.get("head_sha")
@@ -139,8 +134,8 @@ def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual, c
     """(True, 'run N') se a camada pode ser reusada; senao (False, motivo)."""
     if evento == "workflow_dispatch":
         return False, "workflow_dispatch forca tudo"
-    if camada not in camadas_do_evento(evento, ref):
-        return False, "a camada nao roda neste evento"
+    if camada not in camadas_reusaveis(evento, ref):
+        return False, "a camada nao e reusada neste evento"
     nome = nome_marca(camada, chave_)
     try:
         resposta = api(f"repos/{repo}/actions/artifacts?name={nome}&per_page=100")
@@ -161,9 +156,11 @@ def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual, c
 
 
 def marcar(needs: dict) -> dict[str, bool]:
-    """Camada marcada = o job dela terminou em success nesta rodada."""
+    """Camada marcada = o job dela terminou em success nesta rodada (`test`: so com a matriz inteira)."""
+    fechou = ((needs.get("mudanca") or {}).get("outputs") or {}).get("fechamento") == "true"
     return {
         camada: (needs.get(JOB_DA_CAMADA[camada]) or {}).get("result") == "success"
+        and (fechou or camada != "test")
         for camada in CAMADAS
     }
 
