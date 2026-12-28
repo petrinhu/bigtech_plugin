@@ -30,14 +30,6 @@ collect_ignore = [
 # (trecho do nodeid, caminho relativo a skills/tab_pendencias que o teste exige, motivo).
 # O teste so roda se o caminho existir; sem ele, sai SKIPPED com o motivo visivel no -rs.
 _EXIGE = [
-    ("test_fase10_e2e_install.py::test_e2e_recovery_drill_smoke", "scripts/recovery_drill.py",
-     "scripts/recovery_drill.py nao esta no plugin (portar ou descartar: decisao do lider)"),
-    ("test_fase10_e2e_install.py::test_e2e_session_hook_adapter_smoke", "tools/session_hook_adapter.py",
-     "tools/session_hook_adapter.py nao esta no plugin (decisao do lider)"),
-    ("test_fase10_compat_sec.py::test_compat_guard_stdlib_imports_exit_0", "tools/ci/guard_stdlib_imports.py",
-     "tools/ci/guard_stdlib_imports.py nao esta no plugin (decisao do lider)"),
-    ("test_fase10_compat_sec.py::test_compat_guard_no_real_fixtures_still_runs", "tools/ci/guard_no_real_fixtures.py",
-     "tools/ci/guard_no_real_fixtures.py nao esta no plugin (decisao do lider)"),
     ("dogfood", "TODO.md",
      "depende do TODO.md do proprio repo antigo; a skill do plugin nao tem TODO.md na raiz da skill"),
 ]

@@ -2,7 +2,6 @@
 
 - offline imports (grep/ast: tools sem rede)
 - 8 e 9 colunas legiveis
-- guard_stdlib_imports e guard_no_real_fixtures ainda OK
 - INBOX antiga drenavel
 - core offline (audit/health/sync/parse sem rede)
 """
@@ -214,39 +213,6 @@ def test_compat_legacy_inbox_drainable(tmp_path):
     assert "OLD-1" in {
         it["id"] for it in L.parse_table(todo.read_text(encoding="utf-8"))["items"]
     }
-
-
-def test_compat_guard_stdlib_imports_exit_0():
-    guard = TOOLS / "ci" / "guard_stdlib_imports.py"
-    r = subprocess.run(
-        [sys.executable, str(guard), str(TOOLS)],
-        cwd=str(REPO),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    assert r.returncode == 0, r.stdout + r.stderr
-
-
-def test_compat_guard_no_real_fixtures_still_runs():
-    """Guard anti-leak executa; unico falso-positivo aceito e o TODO.md
-    canonico estourar LIMITE por crescimento organico (nao fixture em tests/)."""
-    guard = TOOLS / "ci" / "guard_no_real_fixtures.py"
-    r = subprocess.run(
-        [sys.executable, str(guard)],
-        cwd=str(REPO),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    out = r.stdout + r.stderr
-    if r.returncode == 0:
-        return
-    # falha so no proprio TODO.md por tamanho de tabela e aceitavel nesta
-    # fase (F10 acrescenta linhas); qualquer achado sob tests/ e vazamento
-    assert "TODO.md" in out and "limite" in out.lower()
-    assert "tests/test_" not in out
-    assert "tests/corpus/" not in out or "0 achado" in out
 
 
 def test_compat_core_scripts_import_offline():
