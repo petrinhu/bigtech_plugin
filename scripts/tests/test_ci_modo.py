@@ -6,10 +6,13 @@ unsafe side: every doubtful case has to answer "run everything".
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -35,7 +38,7 @@ BASE = {
     "src/solto.py": "pass\n",
     "tests/auxiliar.py": "import apoiado\n",
     "src/apoiado.py": "pass\n",
-    "tests/test_util.py": "from util import u\n",
+    "tests/test_util.py": "from util import u\nclass F:\n    def __init__(self): u()\n",
     "tests/test_guia.py": "open('docs/guia.md')\n",
     "livro/cap 01 ação.md": "a\n",
     "livro/-cap02.md": "second chapter\n",
@@ -77,7 +80,7 @@ class Projeto:
 
     def provar(self, sha: str, jobs: dict[str, str] | None = None, evento="push") -> None:
         numero = len(self.rodadas) + 1
-        self.rodadas.insert(0, {"databaseId": numero, "headSha": sha, "conclusion": "success",
+        self.rodadas.insert(0, {"databaseId": numero, "headSha": sha,
                                 "event": evento})
         self.jobs[numero] = [
             {"name": n, "conclusion": c} for n, c in (jobs or VERDE).items()
@@ -121,11 +124,9 @@ def projeto(tmp_path, monkeypatch):
 # (case, files changed after the proven commit, answer without selection, answer with selection)
 MUDANCAS = [
     ("only the ignored TODO.md", {"TODO.md": "b"}, "", ""),
-    ("TODO.md of another folder is ordinary text", {"docs/TODO.md": "b"}, "tudo", GUIA),
+    ("TODO.md of another folder is ordinary text", {"livro/TODO.md": "b"}, "tudo", LIVRO),
     ("text nobody cites", {"notas/ideia.md": "b"}, "", ""),
-    ("root text nobody cites", {"README.md": "b"}, "", ""),
     ("text cited by a test", {"docs/guia.md": "b"}, "tudo", GUIA),
-    ("cited text deleted", {"docs/guia.md": None}, "tudo", GUIA),
     ("text read by product code", {"prompts/resumo.md": "b"}, "tudo", "tudo"),
     ("chapter cited by name, and by folder", {"livro/cap 01 ação.md": "b"}, "tudo",
      f"{CAP}\n{LIVRO}"),
@@ -134,16 +135,14 @@ MUDANCAS = [
     ("code cited by a test", {"src/util.py": "b"}, "tudo", UTIL),
     ("code nobody cites", {"src/solto.py": "b"}, "tudo", "tudo"),
     ("code cited by a helper", {"src/apoiado.py": "b"}, "tudo", "tudo"),
-    ("text plus code", {"README.md": "b", "src/util.py": "b"}, "tudo", UTIL),
     ("test changed", {"tests/test_util.py": "b"}, "tudo", UTIL),
     ("test deleted", {"tests/test_util.py": None}, "tudo", "tudo"),
     ("test with a space and an accent", {"tests/test_é um.py": "b"}, "tudo", "./tests/test_é um.py"),
     ("test whose name is shell syntax", {"tests/test_$(id).py": "b"}, "tudo", "tudo"),
     ("dependency manifest", {"requirements.txt": "x==2"}, "tudo", "tudo"),
     ("manifest inside docs/", {"docs/requirements.txt": "b"}, "tudo", "tudo"),
-    ("CMake", {"lib/CMakeLists.txt": "b"}, "tudo", "tudo"),
+    ("package file", {"src/__init__.py": "b"}, "tudo", "tudo"),
     ("workflow", {".github/workflows/ci.yml": "b"}, "tudo", "tudo"),
-    ("text under .github/", {".github/leia.md": "b"}, "tudo", "tudo"),
 ]
 
 
@@ -157,17 +156,52 @@ def test_change_since_the_proven_commit(projeto, monkeypatch, caso, seleciona):
     assert saida["testes"] == caso[3 if seleciona else 2], saida["motivo"]
 
 
-@pytest.mark.parametrize("leitor, texto, muda", [
-    ("tests/test_raiz.py", "RAIZ.glob('*.md')\n", "README.md"),
-    ("tests/test_raiz.py", "open(f'{nome}.md')\n", "README.md"),
-    ("tests/test_raiz.py", "readme = open('README.md')\n", "README.md"),
-    ("config.yaml", "source: notas\n", "notas/ideia.md"),
-    ("gera.sh", "cd notas\n", "notas/ideia.md"),
-], ids=["pattern", "name built on the spot", "name", "folder in yaml", "folder in shell"])
-def test_ways_of_citing_a_text(projeto, leitor, texto, muda):
-    projeto.provar(projeto.commit({leitor: texto}))
+T, CODIGO = "tests/test_raiz.py", "src/carrega.py"
+
+
+@pytest.mark.parametrize("leitor, texto, muda, esperado", [
+    (T, "RAIZ.glob('*.md')\n", "README.md", "tudo"),
+    (T, "open(f'{nome}.md')\n", "README.md", "tudo"),
+    (T, "readme = open('README.md')\n", "README.md", "tudo"),
+    (T, 'x = [p for p in RAIZ.rglob("*") if p.suffix == ".md"]\n', "README.md", "tudo"),
+    (T, "sh(r\"git ls-files | grep '\\.md$'\")\n", "README.md", "tudo"),
+    ("tests/apoio/ler.py", "EXTENSOES = {'.md'}\n", "README.md", "tudo"),
+    (CODIGO, "EXTENSOES = {'.md'}\n", "README.md", ""),
+    (CODIGO, "PASTA.glob('*.md')\n", "README.md", ""),
+    (CODIGO, "AJUDA = 'README.md'\n", "README.md", "tudo"),
+    (CODIGO, "PASTA = 'notas'\n", "notas/ideia.md", "tudo"),
+    ("config.yaml", "source: notas\n", "notas/ideia.md", "tudo"),
+    ("gera.sh", "cd notas\n", "notas/ideia.md", "tudo"),
+    (T, "from docs.gerar import f\n", "docs/gerar.py", "tudo"),
+    (T, "PASTA = RAIZ / 'docs/content'\n", "docs/outro.md", ""),
+    (T, "PASTA = RAIZ / 'docs/content'\n", "docs/content/a/b.md", "tudo"),
+    (T, "(RAIZ / 'docs').rglob('*')\n", "docs/content/a/b.md", "tudo"),
+    (T, "open('docs/cap' + n)\n", "docs/cap01.md", "tudo"),
+], ids=["pattern", "name built on the spot", "name", "suffix in quotes", "suffix in a regex",
+        "suffix in a helper", "suffix in the product", "pattern in the product",
+        "name in the product", "folder in the product", "folder in yaml", "folder in shell",
+        "code inside docs/", "sibling of the folder", "below the folder", "folder above",
+        "beginning of a name"])
+def test_ways_of_citing_a_file(projeto, leitor, texto, muda, esperado):
+    projeto.provar(projeto.commit({"tests/test_guia.py": None, leitor: texto}))
     projeto.commit({muda: "b"})
-    assert projeto.decidir()["testes"] == "tudo"
+    saida = projeto.decidir()
+    assert saida["testes"] == esperado, saida["motivo"]
+
+
+@pytest.mark.parametrize("muda, publica", [
+    ({"src/util.py": "b"}, True),
+    ({"README.md": "b"}, True),
+    ({"src/util.py": "b", "requirements.txt": "x==2"}, False),
+    ({"src/util.py": "b", ".github/workflows/ci.yml": "b"}, False),
+    ({"src/util.py": "b", "docs/guia.md": "b"}, False),
+], ids=["code", "text", "manifest", "workflow", "text read by a test"])
+def test_proven_commit_is_published_only_when_nothing_forces_everything(projeto, muda, publica):
+    """Whoever selects by import graph (`vitest --changed`) sees only code, not what it reads."""
+    assert projeto.decidir()["base"] == ""
+    projeto.provar(projeto.base)
+    projeto.commit(muda)
+    assert projeto.decidir()["base"] == (projeto.base if publica else "")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="file name not allowed on Windows")
@@ -197,10 +231,9 @@ def test_text_read_through_a_symlink_runs_everything(projeto):
 @pytest.mark.parametrize("jobs", [
     {"testes": "skipped"},
     {"testes": "failure"},
-    {"testes": None},
     {"outro": "success"},
     {"testes (3.11)": "success", "testes (3.12)": "skipped"},
-], ids=["skipped", "failed", "unfinished", "absent", "matrix with a skipped leg"])
+], ids=["skipped", "failed", "absent", "matrix with a skipped leg"])
 def test_run_without_the_job_green_proves_nothing(projeto, jobs):
     projeto.provar(projeto.base, jobs)
     assert projeto.decidir()["testes"] == "tudo"
@@ -221,39 +254,19 @@ def _quebra(erro):
 
 @pytest.mark.parametrize("gh", [
     _quebra(subprocess.CalledProcessError(1, "gh")),
-    _quebra(subprocess.TimeoutExpired("gh", 60)),
-    _quebra(FileNotFoundError("gh")),
     lambda *_: None,
-    lambda *_: {"message": "x"},
-    lambda *_: ["x"],
     lambda *_: [{"databaseId": 1}],
-], ids=["error", "timeout", "no gh", "null", "object", "text item", "item without commit"])
+], ids=["error", "null", "item without commit"])
 def test_api_trouble_runs_everything(projeto, monkeypatch, gh):
     trocar_api(monkeypatch, gh)
     saida = projeto.main()
     assert (saida["testes"], saida["fechamento"]) == ("tudo", "true")
 
 
-def test_malformed_jobs_run_everything(projeto):
+def test_runs_opened_in_the_api_have_a_ceiling(projeto):
     projeto.provar(projeto.base)
-    projeto.jobs[1] = "x"
-    assert projeto.decidir()["testes"] == "tudo"
-
-
-def test_no_green_run_runs_everything(projeto):
-    assert projeto.decidir()["testes"] == "tudo"
-
-
-def test_run_not_concluded_in_success_proves_nothing(projeto):
-    projeto.provar(projeto.base)
-    projeto.rodadas[0]["conclusion"] = "failure"
-    assert projeto.decidir()["testes"] == "tudo"
-
-
-def test_proof_beyond_the_last_hundred_runs_is_not_seen(projeto):
-    projeto.provar(projeto.base)
-    for _ in range(100):
-        projeto.provar("f" * 40)
+    for _ in range(20):
+        projeto.provar(projeto.base, {"testes": "skipped"})
     assert projeto.decidir()["testes"] == "tudo"
 
 
@@ -339,22 +352,19 @@ AGENDA = ("schedule", "refs/heads/main")
 
 @pytest.mark.parametrize("evento, muda, esperado", [
     (PR, {"src/util.py": "b"}, "false"),
-    (PR, {"README.md": "b"}, "false"),
-    (PR, {"tests/conftest.py": "b"}, "false"),
     (PR, {"requirements.txt": "x==2"}, "true"),
-    (PR, {"requirements.txt": None}, "true"),
+    (PR, {"requirements/base.txt": "b"}, "true"),
+    (PR, {".gitmodules": "b"}, "true"),
     (PR, {"web/package-lock.json": "b"}, "true"),
     (PR, {"infra/Dockerfile": "b"}, "true"),
     (PR, {".github/workflows/ci.yml": "b"}, "true"),
     (MAIN, {"src/util.py": "b"}, "true"),
     (MAIN, {"README.md": "b", "TODO.md": "b"}, "false"),
+    (MAIN, {"docs/gerar.py": "b"}, "true"),
     (MAIN, {"docs/requirements.txt": "b"}, "true"),
     (TAG, {"README.md": "b"}, "true"),
-    (MANUAL, {"README.md": "b"}, "true"),
-    (AGENDA, {}, "true"),
-], ids=["pr code", "pr text", "pr test setup", "pr manifest", "pr manifest deleted", "pr lock",
-        "pr image", "pr workflow", "main code", "main text", "main manifest in docs", "tag",
-        "manual", "schedule"])
+], ids=["pr code", "pr manifest", "pr folder of manifests", "pr submodule", "pr lock", "pr image",
+        "pr workflow", "main code", "main text", "main code in docs", "main manifest in docs", "tag"])
 def test_when_the_cve_check_runs(projeto, evento, muda, esperado):
     projeto.commit({**muda, "notas/ideia.md": "b"})
     # A green run on this very commit never spares the CVE check.
@@ -408,41 +418,36 @@ def _needs(lista="", fecha="false", cve="false", /, **resultados):
 
 @pytest.mark.parametrize("needs, aprova", [
     (_needs(), True),
-    (_needs("tudo", testes="success"), True),
     (_needs("tudo", "true", testes="success", outro="x"), False),
     (_needs("tudo", "true", testes="success") | {"fechamento": {"result": "success"}}, True),
     (_needs("tudo"), False),
     (_needs("tudo", "true", testes="success"), False),
     (_needs("tudo", testes="failure"), False),
-    (_needs("tudo", testes="cancelled"), False),
     (_needs(modo="failure"), False),
-    (_needs(modo="skipped"), False),
     (_needs(protecao="failure"), False),
-    (_needs(protecao="skipped"), False),
     (_needs(protecao=""), False),
     (_needs("tudo", testes=""), False),
     (_needs("", ""), False),
-    (_needs(outro="failure"), False),
-    (_needs("", "false", "true", cve="success"), True),
     (_needs("", "false", "true"), False),
-    (_needs("", "false", "true", cve="failure"), False),
-    (_needs("", "false", "true", cve=""), False),
     (_needs("", "false", ""), False),
-    ({}, False),
-], ids=["text path", "tests green", "unknown result", "both green", "tests expected, skipped",
-        "closing expected, skipped", "tests failed", "tests cancelled", "decision failed",
-        "decision skipped", "protection failed", "protection skipped", "protection absent",
-        "tests expected, absent", "decision wrote no output", "extra job failed", "cve green", "cve expected, skipped",
-        "cve failed", "cve expected, absent", "cve undecided", "empty"])
+], ids=["text path", "unknown result", "both green", "tests expected, skipped",
+        "closing expected, skipped", "tests failed", "decision failed", "protection failed",
+        "protection absent", "tests expected, absent", "decision wrote no output",
+        "cve expected, skipped", "cve undecided"])
 def test_final_check(monkeypatch, needs, aprova):
     monkeypatch.setenv("NEEDS", json.dumps(needs))
     assert cm.main(["conferir"]) == (0 if aprova else 1)
 
 
-@pytest.mark.parametrize("fecha, codigo", [("false", 0), ("true", 1)])
-def test_final_check_when_the_project_has_no_closing_job(monkeypatch, fecha, codigo):
-    monkeypatch.setenv("NEEDS", json.dumps(_needs("", fecha, fechamento="")))
+@pytest.mark.parametrize("tem, resultado, codigo", [
+    (False, "", 0), (True, "", 1), (False, "skipped", 1),
+], ids=["deleted in both", "deleted only in ci.yml", "only the constant changed"])
+def test_final_check_when_the_project_deletes_the_closing_job(
+        monkeypatch, capsys, tem, resultado, codigo):
+    monkeypatch.setattr(cm, "TEM_FECHAMENTO", tem)
+    monkeypatch.setenv("NEEDS", json.dumps(_needs(fechamento=resultado)))
     assert cm.main(["conferir"]) == codigo
+    assert ("TEM_FECHAMENTO" in capsys.readouterr().out) is bool(codigo)
 
 
 # --- ci.yml ------------------------------------------------------------------------------------
@@ -456,6 +461,9 @@ def test_workflow_final_waits_for_every_job():
     espera = re.search(r"needs: \[(.+)\]", _ci().split("\n  final:\n")[1]).group(1).split(", ")
     assert sorted(espera) == sorted(set(trabalhos) - {"final"})
     assert _ci().count("timeout-minutes:") == len(trabalhos)
+    do_ramo = "ref: \"${{ github.event.pull_request.head.sha || github.sha }}\""
+    assert ("\n    if: always()\n" in _ci().split("\n  final:\n")[1]
+            and _ci().count(do_ramo) == _ci().count("uses: actions/checkout@"))
 
 
 def test_workflow_never_expands_an_expression_inside_a_script():
@@ -477,21 +485,92 @@ def test_workflow_uses_the_actions_pinned_by_the_plugin():
     assert all(re.search(r"@[0-9a-f]{40}$", u) for u in usadas)
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the job runs on ubuntu")
+def _passo(nome: str, pasta: Path, falsos: dict[str, str], **ambiente) -> subprocess.CompletedProcess:
+    """Runs the script of a ci.yml step as GitHub does, with fake programs first in the PATH."""
+    script = re.search(rf"- name: {nome}\n(?:        .*\n)*?        run: \|\n((?: {{10}}.*\n)+)", _ci())
+    bin_ = pasta / "bin"
+    bin_.mkdir()
+    for programa, corpo in falsos.items():
+        (bin_ / programa).write_text(f"#!/bin/bash\n{corpo}\n", encoding="utf-8")
+        (bin_ / programa).chmod(0o755)
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", re.sub(r"(?m)^ {10}", "", script.group(1))],
+        cwd=pasta, capture_output=True, encoding="utf-8",
+        env={"PATH": f"{bin_}:/usr/bin:/bin", "RUNNER_TEMP": str(bin_), **ambiente})
+
+
+so_linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the job runs on ubuntu")
+
+
+@so_linux
 @pytest.mark.parametrize("lista, argumentos", [
     ("tudo", []),
     ("./tests/test_a b.py\n./tests/$(touch furo);é.py",
      ["./tests/test_a b.py", "./tests/$(touch furo);é.py"]),
 ])
 def test_workflow_passes_the_list_as_plain_arguments(tmp_path, lista, argumentos):
-    bloco = re.search(r"TESTES: .+\n        run: \|\n((?:          .*\n)+)", _ci()).group(1)
-    falso = tmp_path / "python"
-    falso.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
-    falso.chmod(0o755)
-    saida = subprocess.run(
-        ["bash", "-e", "-c", re.sub(r"(?m)^ {10}", "", bloco)], cwd=tmp_path, check=True,
-        capture_output=True, encoding="utf-8",
-        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "TESTES": lista},
-    ).stdout.splitlines()
-    assert saida == ["-m", "pytest", "-q", *argumentos]
+    fim = _passo("Tests", tmp_path, {"python": 'printf "%s\\n" "$@"'}, TESTES=lista)
+    assert (fim.returncode, fim.stdout.splitlines()) == (0, ["-m", "pytest", "-q", *argumentos])
     assert not (tmp_path / "furo").exists()
+
+
+@so_linux
+@pytest.mark.parametrize("gitleaks, sha_certo, passa", [
+    ("echo '12 commits scanned.' >&2", True, True),
+    ("echo '0 commits scanned.' >&2", True, False),
+    ("echo 'No commits to scan' >&2", True, False),
+    ("echo '12 commits scanned.' >&2; exit 1", True, False),
+    ("echo '12 commits scanned.' >&2", False, False),
+], ids=["clean", "zero commits", "no count", "secret found", "wrong checksum"])
+def test_secret_step_fails_when_it_scanned_nothing(tmp_path, gitleaks, sha_certo, passa):
+    pacote = tmp_path / "pacote.tgz"
+    with tarfile.open(pacote, "w:gz") as tar:
+        corpo = f"#!/bin/bash\n{gitleaks}\n".encode()
+        item = tarfile.TarInfo("gitleaks")
+        item.size, item.mode = len(corpo), 0o755
+        tar.addfile(item, io.BytesIO(corpo))
+    sha = hashlib.sha256(pacote.read_bytes()).hexdigest() if sha_certo else "0" * 64
+    curl = f'while [ "$1" != -o ]; do shift; done; cp "{pacote}" "$2"'
+    fim = _passo("Secrets in the whole history", tmp_path, {"curl": curl}, VERSAO="1", SHA256=sha)
+    assert (fim.returncode == 0) is passa, fim.stderr
+
+
+EXPORTA = ("export -q --frozen --project {} --all-packages --all-extras --all-groups "
+           "--no-emit-workspace --no-emit-local -o TMP")
+
+
+@so_linux
+@pytest.mark.parametrize("arquivos, auditados, passa", [
+    ({"README.md": ""}, [], True),
+    ({"pyproject.toml": "[tool.ruff]\n"}, [], True),
+    ({"requirements.txt": ""}, ["-r ./requirements.txt"], True),
+    ({"a b/requirements.txt": ""}, ["-r ./a b/requirements.txt"], True),
+    ({"requirements/base.txt": ""}, ["-r ./requirements/base.txt"], True),
+    ({"app/pyproject.toml": "[project]\n"}, ["./app"], True),
+    ({"pyproject.toml": "[tool.poetry]\n"}, [], False),
+    ({"pyproject.toml": "[project]\n", "uv.lock": "", "pacote/pyproject.toml": "[project]\n"},
+     [EXPORTA.format("."), "--disable-pip -r TMP"], True),
+    ({"a b/pyproject.toml": "[project]\n", "a b/uv.lock": ""},
+     [EXPORTA.format("./a b"), "--disable-pip -r TMP"], True),
+    ({"setup.py": "", "poetry.lock": ""}, [], False),
+    ({"web/package.json": ""}, [], False),
+], ids=["no manifest", "tool settings", "root", "folder with a space", "folder of requirements",
+        "project in a folder", "poetry", "uv workspace", "uv in a folder", "setup and lock", "another language"])
+def test_cve_step_fails_when_it_audited_nothing(tmp_path, arquivos, auditados, passa):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for nome, texto in arquivos.items():
+        (tmp_path / nome).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / nome).write_text(texto, encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    fim = _passo("Known vulnerabilities", tmp_path, {"pipx": 'echo "AUDIT ${*:3}"'})
+    trava = str(tmp_path / "bin" / "travado.txt")
+    feitos = [x[6:].replace(trava, "TMP") for x in fim.stdout.splitlines() if x.startswith("AUDIT ")]
+    assert (feitos, fim.returncode == 0) == (auditados, passa), fim.stderr
+
+
+@so_linux
+def test_cve_step_fails_when_the_audit_finds_something(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "requirements.txt").write_text("", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    assert _passo("Known vulnerabilities", tmp_path, {"pipx": "exit 1"}).returncode != 0

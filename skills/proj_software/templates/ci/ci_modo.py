@@ -1,7 +1,8 @@
 """Decides what this CI run has to test and, at the end, checks that it was tested.
 
 Copy to `.github/ci_modo.py`. Standard library only, Python 3.11 or newer. Commands:
-  decidir   writes `testes` (empty, `tudo` or one file per line), `fechamento`, `cve`, `motivo`
+  decidir   writes `testes` (empty, `tudo` or one file per line), `fechamento`, `cve`, `motivo` and
+            `base` (the proven commit; empty when something forces everything)
   conferir  final job: fails when a job failed, or was expected and did not pass
 
 A commit is proven for a job when it is an ancestor of HEAD and that job, not only the run, ended
@@ -23,15 +24,18 @@ from pathlib import Path, PurePosixPath
 # `**/` is any depth. Without `**/` the pattern counts from the root.
 FORA = ("TODO.md",)  # no test reads it: changing it runs nothing
 CVE = (  # dependencies, images and the CI: in a PR, only these call for the CVE check
-    ".github/", "**/requirements*.txt", "**/pyproject.toml", "**/setup.*", "**/*.lock",
-    "**/package*.json", "**/pnpm-lock.yaml", "**/composer.json", "**/vcpkg*.json",
-    "**/conanfile.*", "**/Dockerfile*", "**/Containerfile*", "**/*compose*.y*ml",
+    ".github/", "**/requirements*.txt", "**/requirements/*.txt", "**/pyproject.toml",
+    "**/setup.*", "**/*.lock", "**/package*.json", "**/pnpm-lock.yaml", "**/composer.json",
+    "**/vcpkg*.json", "**/conanfile.*", "**/.gitmodules", "**/*compose*.y*ml", "**/*Dockerfile*",
+    "**/Containerfile*",
 )
 TUDO = CVE + (  # changing it runs every test
     "**/CMakeLists.txt", "**/*.cmake", "**/CMake*Presets.json", "**/conftest.py", "**/pytest.ini",
     "**/tox.ini", "**/phpunit*.xml*", "**/vite*.config.*", "**/tsconfig*.json",
+    "**/__init__.py", "**/__main__.py",  # imported by the name of the folder
 )
 TESTES = ("tests/**/test_*.py",)
+APOIO = ("**/test*/", "**/__tests__/", "**/conftest.py")  # helpers of the tests
 SELECIONA = False  # True: run only the test files that cite what changed
 TEM_FECHAMENTO = True  # False when the project deleted the `fechamento` job
 TRABALHOS = ("modo", "protecao", "cve", "testes", "fechamento")
@@ -56,7 +60,8 @@ def casa(nome: str, padroes: tuple[str, ...]) -> bool:
 
 
 def eh_texto(nome: str) -> bool:
-    return nome.lower().endswith(".md") or nome.startswith("docs/")
+    """Known kinds only: code, or an unknown file, is not text even inside docs/."""
+    return bool(re.search(r"\.md\Z|^docs/.*\.(txt|rst|png|jpe?g|gif|svg|webp|pdf)\Z", nome.lower()))
 
 
 def ler_leitores() -> dict[str, str]:
@@ -68,21 +73,25 @@ def ler_leitores() -> dict[str, str]:
         if os.path.islink(nome):
             leitores[nome] = os.readlink(nome)
         elif os.path.isfile(nome):
-            conteudo = Path(nome).read_text(encoding="utf-8", errors="replace")
-            leitores[nome] = unicodedata.normalize("NFC", conteudo)
+            leitores[nome] = unicodedata.normalize("NFC", Path(nome).read_text("utf-8", "replace"))
     return leitores
 
 
-def citacao(nome: str) -> re.Pattern[str]:
-    """How a reader cites the file: its name, one of its folders, or a pattern like `*.md`."""
+@functools.cache
+def citacao(nome: str, em_teste: bool) -> re.Pattern[str]:
+    """How a reader cites the file: its name, one of its folders or, in a test, its suffix."""
     caminho = PurePosixPath(unicodedata.normalize("NFC", nome))
-    termos = [rf"(?<!\w){re.escape(caminho.name)}(?!\w)",
-              rf"[*}}]{re.escape(caminho.suffix or caminho.name)}(?!\w)"]
+    termos = [rf"(?<!\w){re.escape(caminho.name)}(?!\w)"]
+    if em_teste:  # in the product, `.md` is a kind of file it handles, not this file
+        termos.append(rf"[*}}\"'\\]{re.escape(caminho.suffix or caminho.name)}(?!\w)")
     if not eh_texto(nome):  # code is cited by module name
         termos.append(rf"(?<!\w){re.escape(caminho.stem)}(?!\w)")
     # A folder counts in a path, in quotes or at the end of a line (`cd book`, `source: book`).
-    termos += [rf"[\"'`/\\]{pasta}(?!\w)|(?<!\w){pasta}(?:/|\s*$)"
-               for pasta in map(re.escape, caminho.parts[:-1])]
+    # `docs` cites all below it; `docs/content`, not the rest of docs/; `docs/cap` + n, cap01.md.
+    for pasta, abaixo in zip(map(re.escape, caminho.parts), caminho.parts[1:]):
+        inicio = "|".join(re.escape(abaixo[:n + 1]) for n in range(len(abaixo)))
+        termos.append(rf"(?:[\"'`/\\]{pasta}(?!\w)|(?<!\w){pasta}(?=/|\s*$))"
+                      rf"(?:(?!/\w)|/(?:{inicio})(?!\w))")
     return re.compile("|".join(termos), re.IGNORECASE | re.MULTILINE)
 
 
@@ -97,10 +106,12 @@ def testes_de(nome: str, leitores: dict[str, str]) -> set[str]:
     codigo = eh_teste or not eh_texto(nome)
     if casa(nome, FORA) and not casa(nome, TUDO):
         return set()
-    if casa(nome, TUDO) or (codigo and not SELECIONA):
+    if casa(nome, TUDO):
         raise RodaTudo(f"{nome!r} changed")
-    padrao = citacao(nome)
-    quem = {n for n, conteudo in leitores.items() if padrao.search(conteudo)} - {nome}
+    if codigo and not SELECIONA:
+        return {"tudo"}
+    quem = {n for n, conteudo in leitores.items()
+            if citacao(nome, casa(n, TESTES + APOIO)).search(conteudo)} - {nome}
     escolhidos = {n for n in quem if casa(n, TESTES)}
     if quem - escolhidos or (quem and not SELECIONA):
         raise RodaTudo(f"{nome!r} is cited by {min(quem - escolhidos or quem)!r}")
@@ -120,23 +131,23 @@ def pedidos_desde(base: str, leitores: dict[str, str]) -> set[str]:
     return set().union(*(testes_de(nome, leitores) for nome in mudados(f"{base}..HEAD")))
 
 
-def avaliar(trabalho: str) -> tuple[str, str]:
-    """(`testes` value, reason) for a job, using only the proofs of that same job."""
+def avaliar(trabalho: str) -> tuple[str, str, str]:
+    """(`testes` value, reason, proven commit) for a job, from the proofs of that same job."""
     rodadas: dict[str, list[int]] = {}
     @functools.cache
     def passou(rodada: int) -> bool:
+        if passou.cache_info().currsize == 20:
+            raise RodaTudo("too many runs without proof")
         # A matrix job appears as `name (leg)`; every leg has to be green, and skipped is not.
         trabalhos = json.loads(rodar("gh", "run", "view", str(rodada), "--json", "jobs"))["jobs"]
-        fins = {t["conclusion"] for t in trabalhos
-                if t["name"] == trabalho or t["name"].startswith(f"{trabalho} (")}
-        return fins == {"success"}
-
+        return {t["conclusion"] for t in trabalhos
+                if t["name"] == trabalho or t["name"].startswith(f"{trabalho} (")} == {"success"}
     try:
         if rodar("git", "rev-parse", "--is-shallow-repository").strip() != "false":
             raise RodaTudo("shallow clone")
-        for r in json.loads(rodar("gh", "run", "list", "--workflow", "ci.yml", "--status", "success",
-                                  "--limit", "100", "--json", "databaseId,headSha,conclusion,event")):
-            if r["conclusion"] == "success" and r["event"] != "schedule":
+        for r in json.loads(rodar("gh", "run", "list", "--workflow", "ci.yml", "--limit", "100",
+                                  "--status", "success", "--json", "databaseId,headSha,event")):
+            if r["event"] != "schedule":
                 rodadas.setdefault(r["headSha"], []).append(r["databaseId"])
         leitores = ler_leitores()
         for commit in filter(rodadas.get, rodar("git", "rev-list", "HEAD").split()):
@@ -145,17 +156,19 @@ def avaliar(trabalho: str) -> tuple[str, str]:
             except RodaTudo:
                 continue
             if not pedidos and any(map(passou, rodadas[commit])):
-                return "", f"already proven at {commit}"
-        for commit in filter(rodadas.get, rodar("git", "rev-list", "--first-parent", "HEAD").split()):
+                return "", f"already proven at {commit}", commit
+        for commit in filter(rodadas.get, rodar("git", "rev-list", "--first-parent", "@").split()):
             if any(map(passou, rodadas[commit])):
                 pedidos = pedidos_desde(commit, leitores)
+                if "tudo" in pedidos:
+                    return "tudo", f"code changed since {commit}", commit
                 lista = "\n".join(f"./{p}" for p in sorted(pedidos))
-                if len(lista) > 9999 or not re.fullmatch(r"[\w ./+\n-]+", lista):
-                    raise RodaTudo("list too long, or a name that is unusual in a shell")
-                return lista, f"changed since {commit}"
+                if not re.fullmatch(r"[\w ./+\n-]+", lista):
+                    raise RodaTudo("a name that is unusual in a shell")
+                return lista, f"changed since {commit}", commit
         raise RodaTudo("no proven commit")
     except Exception as erro:  # RodaTudo or any trouble: runs everything, never skips
-        return "tudo", f"{type(erro).__name__}: {erro}"
+        return "tudo", f"{type(erro).__name__}: {erro}", ""
 
 
 def quer_cve(evento: str, ref: str, base: str) -> bool:
@@ -171,19 +184,17 @@ def quer_cve(evento: str, ref: str, base: str) -> bool:
 
 def decidir(env) -> dict[str, str]:
     evento, ref = env.get("GITHUB_EVENT_NAME", ""), env.get("GITHUB_REF", "")
-    if evento == "schedule":  # only the daily CVE check
-        testes, motivo, fecha = "", "scheduled run", False
-    elif evento == "workflow_dispatch":
-        testes, motivo, fecha = "tudo", "manual run", env.get("MODO") == "completo"
+    fecha = env.get("MODO") == "completo"  # only a manual run has it
+    if evento in ("schedule", "workflow_dispatch"):  # the daily run is only for the CVE check
+        testes, motivo, base = "" if evento == "schedule" else "tudo", evento, ""
     else:
-        testes, motivo = avaliar("testes")
-        fecha = evento == "push" and (ref == "refs/heads/main" or ref.startswith("refs/tags/"))
-        if fecha and TEM_FECHAMENTO:
-            pedidos, porque = avaliar("fechamento")
-            fecha, motivo = bool(pedidos), f"{motivo}; fechamento: {porque}"
+        testes, motivo, base = avaliar("testes")
+    if evento == "push":  # ci.yml limits it to the main branch and tags
+        pedidos, porque, _ = avaliar("fechamento")
+        fecha, motivo = bool(pedidos), f"{motivo}; fechamento: {porque}"
     return {"testes": testes, "fechamento": "true" if fecha and TEM_FECHAMENTO else "false",
             "cve": "true" if quer_cve(evento, ref, env.get("BASE", "")) else "false",
-            "motivo": " ".join(motivo.split())}
+            "base": base, "motivo": " ".join(motivo.split())}
 
 
 def conferir(needs: dict) -> list[str]:
@@ -192,10 +203,12 @@ def conferir(needs: dict) -> list[str]:
     saidas = needs.get("modo", {}).get("outputs", {})  # GitHub omits an empty output
     dispensados = {n for n in TRABALHOS[2:] if saidas.get(n, "") in ("", "false")}
     problemas = [f"{n}: {fins.get(n, 'absent')}" for n in sorted({*fins, *TRABALHOS})
-                 if fins.get(n) != "success"
-                 and not (n in dispensados and fins.get(n, "skipped") == "skipped")]
-    decidiu = saidas.get("fechamento") and saidas.get("cve")
-    return problemas + ([] if decidiu else ["modo: wrote no decision"])
+                 if fins.get(n) not in ("success", "skipped", None)[:3 if n in dispensados else 1]]
+    if not (saidas.get("fechamento") and saidas.get("cve")):
+        problemas.append("modo: wrote no decision")
+    if TEM_FECHAMENTO != ("fechamento" in needs):
+        problemas.append("TEM_FECHAMENTO in ci_modo.py disagrees with the `needs` of `final`")
+    return problemas
 
 
 def main(argv: list[str]) -> int:

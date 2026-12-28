@@ -1,11 +1,11 @@
 # Minimal CI: tests what changed since the last proven commit; in doubt, tests everything.
-# Copy to .github/workflows/ci.yml, with ci_modo.py in .github/. What changes per kind of project
-# is in perfis.md. In the branch protection, require only the job `final`.
+# Goes in .github/workflows/ci.yml, with ci_modo.py in .github/. In the branch protection, require
+# only the job `final`.
 name: CI
 
 on:
   push: {branches: [main], tags: ["v*"]}
-  pull_request:
+  pull_request: {branches: [main]}
   schedule:
     - cron: "17 6 * * *" # daily, UTC: only the CVE check, no tests
   workflow_dispatch:
@@ -35,6 +35,7 @@ jobs:
       testes: ${{ steps.decidir.outputs.testes }}
       fechamento: ${{ steps.decidir.outputs.fechamento }}
       cve: ${{ steps.decidir.outputs.cve }}
+      base: ${{ steps.decidir.outputs.base }} # proven commit, for a tool that selects by itself
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0}
@@ -50,16 +51,23 @@ jobs:
   protecao:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {contents: read, pull-requests: read}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0}
-      # Personal account: no license needed. An organization needs GITLEAKS_LICENSE.
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+      # The binary, not the action: the action reads only part of a PR, and nothing on a tag.
+      - name: Secrets in the whole history
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_VERSION: "8.30.1"
-          GITLEAKS_ENABLE_COMMENTS: "false"
+          VERSAO: "8.30.1" # changes together with the checksum
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSAO}/gitleaks_${VERSAO}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tgz" | sha256sum -c
+          tar -xzf gitleaks.tgz gitleaks
+          cd "$OLDPWD"
+          "$RUNNER_TEMP/gitleaks" git --no-color --redact --exit-code 1 . 2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
+          grep -Eq '(^|[^0-9])[1-9][0-9]* commits scanned' "$RUNNER_TEMP/gitleaks.log" ||
+            { echo "gitleaks scanned no commit"; exit 1; }
       # The project has a privacy check? It is one more step here.
 
   # Known vulnerabilities in the dependencies. ci_modo.py says when; the result is never reused.
@@ -71,9 +79,40 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
-      - run: |
-          for f in requirements*.txt; do if [ -f "$f" ]; then pipx run pip-audit==2.10.1 -r "$f"; fi; done
-          if grep -qs '^\[project\]' pyproject.toml; then pipx run pip-audit==2.10.1 .; fi
+      - name: Known vulnerabilities
+        run: |
+          listar() { git ls-files -z -- "${@/#/:(glob)**/}" > "$RUNNER_TEMP/lista"; mapfile -d '' achados < "$RUNNER_TEMP/lista"; }
+          auditados=0
+          listar 'requirements*.txt' 'requirements/*.txt'
+          for f in "${achados[@]}"; do
+            pipx run pip-audit==2.10.1 -r "./$f"
+            auditados=$((auditados + 1))
+          done
+          # The lock is what gets installed; auditing the project would resolve newer versions.
+          listar uv.lock
+          for f in "${achados[@]}"; do
+            pasta=$(dirname "./$f")
+            pipx run uv==0.13.14 export -q --frozen --project "$pasta" --all-packages --all-extras \
+              --all-groups --no-emit-workspace --no-emit-local -o "$RUNNER_TEMP/travado.txt"
+            pipx run pip-audit==2.10.1 --disable-pip -r "$RUNNER_TEMP/travado.txt"
+            auditados=$((auditados + 1))
+          done
+          listar pyproject.toml
+          outros=()
+          for f in "${achados[@]}"; do
+            pasta=$(dirname "./$f")
+            if [ -f uv.lock ] || [ -f "$pasta/uv.lock" ]; then continue; fi
+            if grep -q '^\[project\]' "./$f"; then
+              pipx run pip-audit==2.10.1 "$pasta"
+              auditados=$((auditados + 1))
+            elif grep -q '^\[tool\.poetry' "./$f"; then outros+=("$f"); fi
+          done
+          listar 'setup.py' '*.lock' 'package*.json' pnpm-lock.yaml composer.json 'vcpkg*.json' 'conanfile.*' .gitmodules
+          outros+=("${achados[@]}")
+          if [ "$auditados" -eq 0 ] && [ "${#outros[@]}" -gt 0 ]; then
+            echo "Dependencies that nothing audited; adapt this step: ${outros[*]}"
+            exit 1
+          fi
 
   testes:
     needs: modo
@@ -88,7 +127,8 @@ jobs:
       - run: |
           pip install pytest
           for f in requirements*.txt; do if [ -f "$f" ]; then pip install -r "$f"; fi; done
-      - env:
+      - name: Tests
+        env:
           TESTES: ${{ needs.modo.outputs.testes }}
         run: |
           lista=()
