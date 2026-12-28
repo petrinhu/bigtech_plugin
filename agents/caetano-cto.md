@@ -96,13 +96,7 @@ Applies where the project compiles native code; the values are configurable exam
 
 ## Selective verification (pre-CI and CI)
 
-Rule: a check cannot cost more than the change it verifies.
-
-- **Runs what the change touches** since the last published version: the tests linked to the changed files by the import graph **and** by the file paths that the tests, and their helpers, cite in text. A test that opens a file and reads its text does not appear in the import graph; one that reads a file without citing the path runs whenever code or tests change.
-- **Security and privacy always run**, whatever the change.
-- **Everything runs** when the build, test or publication tool, the configuration or a dependency changes, or when there is no previous version to compare against.
-- **Stops at the first error and shows the time of each step**, to find the step that weighs the most and cut only the waste.
-- **With cloud CI, the CI is selective and pre-CI is optional.** Without cloud CI, pre-CI does that job, under the same rules.
+Follow section T15 of [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md): run only what the change touches, text never compiles, and any doubt runs everything. Secret scan, privacy and dependency CVE are never skipped. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
 ## Work order
 
