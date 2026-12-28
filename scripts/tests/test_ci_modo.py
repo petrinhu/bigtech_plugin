@@ -321,6 +321,25 @@ def test_workflow_changed_and_reverted_on_main_voids_the_pr_proof(projeto):
     assert projeto.decidir()["testes"] == "tudo"
 
 
+@pytest.mark.parametrize("muda, base", [
+    ({"src/util.py": "z"}, True),
+    ({"src/util.py": "z", ".github/workflows/ci.yml": "weak\n"}, False),
+], ids=["code", "workflow"])
+def test_pr_after_a_merge_that_reused_the_proof_starts_from_the_commit_tested(
+        projeto, monkeypatch, muda, base):
+    """The run of the merge skipped the tests; the PR commit is the tree that was really tested."""
+    monkeypatch.setattr(cm, "SELECIONA", True)
+    projeto.git("checkout", "-qb", "pr")
+    testado = projeto.commit({"src/util.py": "b"})
+    projeto.provar(testado)
+    projeto.git("checkout", "-q", "main")
+    projeto.git("merge", "-q", "--no-ff", "-m", "m", "pr")
+    projeto.provar(projeto.git("rev-parse", "HEAD"), {"testes": "skipped"})
+    projeto.commit(muda)
+    saida = projeto.decidir()
+    assert (saida["testes"], saida["base"]) == ((UTIL, testado) if base else ("tudo", ""))
+
+
 # --- main, tag and manual run ------------------------------------------------------------------
 
 @pytest.mark.parametrize("adiante, forma, esperado", [
@@ -379,6 +398,7 @@ AGENDA = ("schedule", "refs/heads/main")
     (PR, {".gitmodules": "b"}, "true"),
     (PR, {"web/package-lock.json": "b"}, "true"),
     (PR, {"infra/Dockerfile": "b"}, "true"),
+    (PR, {"web/osv-scanner.toml": "b"}, "true"),
     (PR, {".github/workflows/ci.yml": "b"}, "true"),
     (MAIN, {"src/util.py": "b"}, "true"),
     (MAIN, {"README.md": "b", "TODO.md": "b"}, "false"),
@@ -386,19 +406,31 @@ AGENDA = ("schedule", "refs/heads/main")
     (MAIN, {"docs/requirements.txt": "b"}, "true"),
     (TAG, {"README.md": "b"}, "true"),
 ], ids=["pr code", "pr manifest", "pr folder of manifests", "pr submodule", "pr lock", "pr image",
-        "pr workflow", "main code", "main text", "main code in docs", "main manifest in docs", "tag"])
+        "pr exceptions", "pr workflow", "main code", "main text", "main code in docs", "main manifest in docs", "tag"])
 def test_when_the_cve_check_runs(projeto, evento, muda, esperado):
+    projeto.provar(projeto.base)
     projeto.commit({**muda, "notas/ideia.md": "b"})
     # A green run on this very commit never spares the CVE check.
     projeto.provar(projeto.git("rev-parse", "HEAD"), {"testes": "success", "cve": "success"})
     assert projeto.decidir(*evento)["cve"] == esperado
 
 
-@pytest.mark.parametrize("evento", [MAIN, PR], ids=["main", "pr"])
-@pytest.mark.parametrize("antes", ["", "0" * 40, "f" * 40], ids=["empty", "new branch", "unknown"])
-def test_cve_check_runs_when_the_base_is_unreadable(projeto, evento, antes):
+@pytest.mark.parametrize("evento, antes", [(MAIN, ""), (PR, ""), (PR, "f" * 40)],
+                         ids=["main without a green run", "pr empty", "pr unknown"])
+def test_cve_check_runs_without_a_readable_base(projeto, evento, antes):
     projeto.commit({"README.md": "b"})
     assert projeto.decidir(*evento, antes=antes)["cve"] == "true"
+
+
+@pytest.mark.parametrize("vermelho", ["push", "pull_request"])
+def test_text_pushed_after_a_red_run_on_main_does_not_skip_the_cve_check(projeto, vermelho):
+    """The push of the manifest failed; only its PR, where the flaw was still unknown, was green."""
+    projeto.provar(projeto.base)
+    ruim = projeto.commit({"requirements.txt": "x==2"})
+    if vermelho == "pull_request":
+        projeto.provar(ruim, evento="pull_request")
+    projeto.commit({"README.md": "b"})
+    assert projeto.decidir(*MAIN, antes=ruim)["cve"] == "true"
 
 
 def test_cve_check_of_a_pr_sees_the_whole_pr_and_not_what_main_gained(projeto):
@@ -418,7 +450,7 @@ def test_cve_check_of_a_pr_sees_the_whole_pr_and_not_what_main_gained(projeto):
 def test_scheduled_run_tests_nothing_and_proves_nothing(projeto):
     saida = projeto.decidir(*AGENDA)
     assert (saida["testes"], saida["fechamento"], saida["cve"]) == ("false", "false", "true")
-    projeto.provar(projeto.base, {"cve": "success", "protecao": "success", "testes": "skipped",
+    projeto.provar(projeto.base, {"cve": "success", "testes": "skipped",
                                   "fechamento (${{ matrix.alvo }})": "skipped"}, "schedule")
     projeto.provar(projeto.base, {"testes": "success", "fechamento (a)": "success"}, "schedule")
     saida = projeto.main()
@@ -428,7 +460,7 @@ def test_scheduled_run_tests_nothing_and_proves_nothing(projeto):
 # --- final job ---------------------------------------------------------------------------------
 
 def _needs(lista="false", fecha="false", cve="false", /, **resultados):
-    trabalhos = {"modo": "success", "protecao": "success", "testes": "skipped",
+    trabalhos = {"modo": "success", "testes": "skipped",
                  "fechamento": "skipped", "cve": "skipped", **resultados}
     needs = {n: {"result": r, "outputs": {}} for n, r in trabalhos.items() if r}
     # GitHub drops an empty job output, or one it takes for a secret, instead of sending it as "".
@@ -446,8 +478,6 @@ def _needs(lista="false", fecha="false", cve="false", /, **resultados):
     (_needs("tudo", "true", testes="success"), False),
     (_needs("tudo", testes="failure"), False),
     (_needs(modo="failure"), False),
-    (_needs(protecao="failure"), False),
-    (_needs(protecao=""), False),
     (_needs("tudo", testes=""), False),
     (_needs("", ""), False),
     (_needs(""), False),
@@ -456,8 +486,8 @@ def _needs(lista="false", fecha="false", cve="false", /, **resultados):
     (_needs("false", "false", "true"), False),
     (_needs("false", "false", ""), False),
 ], ids=["text path", "unknown result", "both green", "tests expected, skipped",
-        "closing expected, skipped", "tests failed", "decision failed", "protection failed",
-        "protection absent", "tests expected, absent", "decision wrote no output",
+        "closing expected, skipped", "tests failed", "decision failed",
+        "tests expected, absent", "decision wrote no output",
         "tests undecided, skipped", "tests undecided, green", "closing undecided",
         "cve expected, skipped", "cve undecided"])
 def test_final_check(monkeypatch, needs, aprova):
@@ -478,8 +508,20 @@ def test_final_check_when_the_project_deletes_the_closing_job(
 
 # --- ci.yml ------------------------------------------------------------------------------------
 
-def _ci() -> str:
-    return (MODELO / "ci.yml").read_text(encoding="utf-8")
+def _ci(arquivo: str = "ci.yml") -> str:
+    return (MODELO / arquivo).read_text(encoding="utf-8")
+
+
+def test_secret_scan_runs_once_on_every_push_and_on_a_pr_only_from_a_fork():
+    """A filter, or a condition that a push does not meet, leaves commits that nobody scans."""
+    fluxo = _ci("secrets.yml")
+    assert "\non:\n  push:\n  pull_request:\n\n" in fluxo and "\nconcurrency:" not in fluxo
+    # On a push there is no pull request: empty differs from the repository name, and the job runs.
+    de_fora = "github.event.pull_request.head.repo.full_name != github.repository"
+    assert re.findall(r"(?m)^    if: (.+)$", fluxo) == [de_fora]
+    # GitHub counts a skipped job as passed: skipped, it cannot have the name of the required check.
+    assert f"    name: ${{{{ {de_fora} && 'protecao' || " in fluxo
+    assert "gitleaks" not in _ci()
 
 
 def test_workflow_final_waits_for_every_job():
@@ -499,9 +541,10 @@ def test_workflow_skips_the_tests_only_on_an_explicit_false():
         "needs.modo.outputs.testes != 'false'")
 
 
-def test_workflow_never_expands_an_expression_inside_a_script():
+@pytest.mark.parametrize("arquivo", ["ci.yml", "secrets.yml"])
+def test_workflow_never_expands_an_expression_inside_a_script(arquivo):
     dentro = False
-    for linha in _ci().splitlines():
+    for linha in _ci(arquivo).splitlines():
         recuo = len(linha) - len(linha.lstrip())
         if "run:" in linha:
             dentro, nivel = True, recuo
@@ -510,17 +553,19 @@ def test_workflow_never_expands_an_expression_inside_a_script():
         assert not (dentro and "${{" in linha), linha
 
 
-def test_workflow_uses_the_actions_pinned_by_the_plugin():
+@pytest.mark.parametrize("arquivo", ["ci.yml", "secrets.yml"])
+def test_workflow_uses_the_actions_pinned_by_the_plugin(arquivo):
     fixas = re.compile(r"uses: (\S+)")
     plugin = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    usadas = set(fixas.findall(_ci()))
+    usadas = set(fixas.findall(_ci(arquivo)))
     assert usadas and usadas <= set(fixas.findall(plugin))
     assert all(re.search(r"@[0-9a-f]{40}$", u) for u in usadas)
 
 
 def _passo(nome: str, pasta: Path, falsos: dict[str, str], **ambiente) -> subprocess.CompletedProcess:
-    """Runs the script of a ci.yml step as GitHub does, with fake programs first in the PATH."""
-    script = re.search(rf"- name: {nome}\n(?:        .*\n)*?        run: \|\n((?: {{10}}.*\n)+)", _ci())
+    """Runs the script of a step as GitHub does, with fake programs first in the PATH."""
+    script = re.search(rf"- name: {nome}\n(?:        .*\n)*?        run: \|\n((?: {{10}}.*\n)+)",
+                       _ci() + _ci("secrets.yml"))
     bin_ = pasta / "bin"
     bin_.mkdir()
     for programa, corpo in falsos.items():
@@ -544,7 +589,7 @@ so_linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the 
 ])
 def test_workflow_passes_the_list_as_plain_arguments(tmp_path, lista, argumentos):
     fim = _passo("Tests", tmp_path, {"python": 'printf "%s\\n" "$@"'}, TESTES=lista)
-    assert (fim.returncode, fim.stdout.splitlines()) == (0, ["-m", "pytest", "-q", *argumentos])
+    assert (fim.returncode, fim.stdout.splitlines()) == (0, ["-m", "pytest", "-q", "-rs", *argumentos])
     assert not (tmp_path / "furo").exists()
 
 

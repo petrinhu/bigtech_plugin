@@ -6,9 +6,10 @@ the testing manual (`TESTES.md`, section T15).
 
 ## Copy it in 3 steps
 
-1. Copy `ci.yml` to `.github/workflows/ci.yml` (keep the name) and `ci_modo.py` to `.github/`.
+1. Copy `ci.yml` and `secrets.yml` to `.github/workflows/` (keep the names) and `ci_modo.py` to
+   `.github/`.
 2. Adjust the values below and the steps of your profile.
-3. Open a PR, see `final` green, and make `final` the only required check of `main`.
+3. Open a PR, see `final` and `protecao` green, and make these two the required checks of `main`.
 
 Before the first run:
 
@@ -53,12 +54,34 @@ file, so declare the linked files in `TUDO`.
 - **Always:** on a tag, on a manual run and once a day. In doubt, it runs. Its result is never reused.
 - The daily run fires only on the default branch, and does no tests, so it proves none. In a public
   repository GitHub turns it off after 60 days without activity.
+- **On main, the comparison is with the last green push**, not with the previous one: a text pushed
+  after a red run runs the check again.
 - In a private repository each job is billed rounded up to 1 min, so the daily run costs about
   120 min a month; if that is too much, make the `cron` weekly.
 - With `uv.lock`, the lock is audited: it is what gets installed. A `requirements*.txt` is audited as
   it is. Only without them the step audits `pyproject.toml`, in the newest versions that satisfy it.
 - The step fails when there are dependencies and it audited none. It only knows Python: a project
   that mixes languages has to add the other audit, because the Python one alone makes it green.
+
+**Accepting a flaw for a while.** One entry per flaw, with the reason and an end date; after the date
+the check fails again. Never a wildcard, nor a whole package: that also accepts the flaws still to
+come. `pip-audit` has no end date of its own, so the step gives it one:
+
+```bash
+aceitas=()
+if [ "$(date -u +%F)" \< 2030-01-31 ]; then aceitas+=(--ignore-vuln GHSA-xxxx-xxxx-xxxx); fi # reason
+pipx run pip-audit==2.10.1 -r "./$f" "${aceitas[@]}" # and in the other two calls
+```
+
+With `osv-scanner` 2.8 or newer, in the `osv-scanner.toml` beside the lock (before 2.8 the key is
+`ignoreUntil`). It takes an empty answer of the service as "no known flaw": scan a package with a
+known flaw in the same run, and fail when it is not found.
+
+```toml
+IgnoredVulns = [ # one line per flaw
+  {id = "GHSA-xxxx-xxxx-xxxx", effectiveUntil = 2030-01-31, reason = "x 1.2, development only; no fix yet"},
+]
+```
 
 ## What changes per profile
 
@@ -84,13 +107,16 @@ file, so declare the linked files in `TUDO`.
 ## Rules that the profile does not change
 
 - The job is called `testes`. The proof is looked up by that name; a matrix `testes (x)` also works.
-- `ci.yml` and `ci_modo.py` go together: copy both when you update. The output `testes` is `false`
+- `ci.yml`, `secrets.yml` and `ci_modo.py` go together: copy the three when you update. The output `testes` is `false`
   when no test is needed, and never empty. If it is missing, everything runs and `final` fails.
 - Never write `${{ }}` inside `run:`. The list has file names chosen by whoever opens the PR.
 - Every checkout keeps the `ref:` line. Without it, the run proves a tree that nobody committed.
 - **Limit:** whoever can write to the repository can still forge a proof, for example with a weaker
   `ci.yml` in another branch. The CI protects against mistakes, not against a hostile collaborator.
-- `protecao` (secrets and privacy) runs in every run. A new job goes into `needs` of `final`, and there it has to pass.
+- `protecao` (secrets and privacy) runs once on every push of any branch or tag, and on a PR only when
+  it comes from a fork. `final` does not wait for it: that is why it is a required check too, and why
+  a tag is created only on a commit where it is green.
+- A new job goes into `needs` of `final`, and there it has to pass.
 - **Repository with an encrypted part:** in the cloud run only secrets, the proof that the part is
   encrypted and CVE. Never give the cloud the key.
 - **Repository with personal data gets no cloud CI.** Use a local check, under the same rules.

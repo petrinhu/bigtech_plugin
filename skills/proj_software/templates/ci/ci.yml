@@ -1,6 +1,6 @@
 # Minimal CI: tests what changed since the last proven commit; in doubt, tests everything.
-# Goes in .github/workflows/ci.yml, with ci_modo.py in .github/. In the branch protection, require
-# only the job `final`.
+# Goes in .github/workflows/ci.yml, with secrets.yml beside it and ci_modo.py in .github/. In the
+# branch protection, require the jobs `final` and `protecao` (secrets.yml), and no other.
 name: CI
 
 on:
@@ -44,31 +44,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MODO: ${{ inputs.modo }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 .github/ci_modo.py decidir
-
-  # Secrets and privacy: in every run, whatever the change.
-  protecao:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0}
-      # The binary, not the action: the action reads only part of a PR, and nothing on a tag.
-      - name: Secrets in the whole history
-        env:
-          VERSAO: "8.30.1" # changes together with the checksum
-          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSAO}/gitleaks_${VERSAO}_linux_x64.tar.gz"
-          echo "$SHA256  gitleaks.tgz" | sha256sum -c
-          tar -xzf gitleaks.tgz gitleaks
-          cd "$OLDPWD"
-          "$RUNNER_TEMP/gitleaks" git --no-color --redact --exit-code 1 . 2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
-          grep -Eq '(^|[^0-9])[1-9][0-9]* commits scanned' "$RUNNER_TEMP/gitleaks.log" ||
-            { echo "gitleaks scanned no commit"; exit 1; }
-      # The project has a privacy check? It is one more step here.
 
   # Known vulnerabilities in the dependencies. ci_modo.py says when; the result is never reused.
   cve:
@@ -133,7 +110,7 @@ jobs:
         run: |
           lista=()
           if [ "${TESTES:-tudo}" != tudo ]; then mapfile -t lista <<< "$TESTES"; fi
-          python -m pytest -q "${lista[@]}"
+          python -m pytest -q -rs "${lista[@]}" # -rs lists every skipped test
 
   # A second system that the project delivers. None? Delete this job, take it out of `needs` in
   # `final` and set TEM_FECHAMENTO = False in ci_modo.py. Runs on main, tags and modo=completo.
@@ -155,10 +132,10 @@ jobs:
       - run: |
           pip install pytest
           for f in requirements*.txt; do if [ -f "$f" ]; then pip install -r "$f"; fi; done
-          python -m pytest -q
+          python -m pytest -q -rs
 
   final:
-    needs: [modo, protecao, cve, testes, fechamento]
+    needs: [modo, cve, testes, fechamento]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
