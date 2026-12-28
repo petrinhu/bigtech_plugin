@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / AUDITORIAS.md
-  sync_date: 2026-12-20
-  hmac_vault_sha256: 93ef36e33c70d31906601cde1638abfb7f74d5f066fdbca492538c365e80832f
+  sync_date: 2026-12-28
+  hmac_vault_sha256: f039c7e0bc79fdd39424effb44dff1a917c586cb461093ab47c740d067cc6161
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -21,7 +21,7 @@
 > Operational audit checklists for C++ · Python · Web (PHP/JS/HTML) projects.
 > Each item has a priority **CRITICAL · IMPORTANT · COSMETIC**.
 
-> **Test floor.** Tests only for product logic. CI is the gate, once, after the push; without cloud CI, the selective pre-CI ([[TESTES]] T15) is the gate. No mutation testing, sabotage, audits, re-audits, twin sweeps, reviewer question checklists, extra verification scripts or new local gates. Exception: security, privacy and irreversible deploy.
+> **Test floor.** The testing floor at the top of [[TESTES]] applies to this manual.
 
 > **How to use this manual.** This is the reference catalog of audit topics by stack. Under the test floor, audits only run in the exception (security, privacy and irreversible deploy): once, after the code they cover, without re-audits, with each finding's fix checked at the gate. The other topics only come in when the user asks; then the skill `tab_pendencias` prunes them by stack in the `AUDITORIAS.md` at the root of the project (`--add_tests_audit`). Check here for the scope of each topic.
 

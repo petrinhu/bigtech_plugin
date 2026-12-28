@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / pipeline_release_1.0.md
-  sync_date: 2026-12-20
-  hmac_vault_sha256: f8021fa8b8a573b3f17570bcc94d24b10be4e009a2ae86762fdabdb55b49e8f0
+  sync_date: 2026-12-28
+  hmac_vault_sha256: dfdf346ca6de0665e42add5273edda2d58787486cbcf607dd8582199c4614e8c
   transformacoes: T1=0 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=3 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -202,7 +202,7 @@ Caetano (CTO), via `software-architect` (collaborative mode: options before writ
 Monorepo (Turborepo, Nx) or polyrepo, branching (trunk-based, GitHub Flow, GitFlow), Conventional Commits + automated changelog.
 
 ### 5.2. CI/CD
-Selective CI ([[TESTES]] T15): lint, type-check, tests, build, SAST, license analysis. CD: automatic deploy to staging on merge, promotion to production. Package (AppImage, Flatpak, installer) only on the tag. Tools: GitHub Actions.
+Selective CI ([[TESTES]] T15): lint, type-check, tests, build, SAST, license analysis; the full platform matrix runs at closing, not on every push. CD: automatic deploy to staging on merge, promotion to production. Package (AppImage, Flatpak, installer) only on the tag. Tools: GitHub Actions.
 
 ### 5.3. Environments
 local, dev, staging, production. Parity through environment variables (12-factor). Staging with synthetic or anonymized data.
