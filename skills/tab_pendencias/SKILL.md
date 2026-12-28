@@ -1,6 +1,6 @@
 ---
 name: tab_pendencias
-description: 'Creates and manages ORDERED pending-work/planning table to minimize rework. On --create (and --reorder) orchestrates agent team (Cosmo/COO coordinates bigtech:software-architect + bigtech:tech-lead + bigtech:product-manager + bigtech:engineering-manager + bigtech:scrum-master) to sequence by dependency (topological) and value (WSJF), with "Onda" column flagging equal-value steps that can run in parallel. Use whenever user asks to create/show/update pending-work table, plan steps, order backlog, says "o que falta" or "em que ordem fazer", asks to audit table (--audit), apply mechanical auto-fix (--fix), capture new item (--add), drain residual INBOX (--drain), or invokes /bigtech:tab_pendencias. By default injects no test or audit: only suggests product-logic tests and, with security, privacy or irreversible deploy, security audit; --add_tests_audit adds them on request. Arguments: --create, --reorder, --show, --main, --add_tests_audit, --audit, --fix, --add, --drain. Outputs in pt-br.'
+description: 'Creates and manages ORDERED pending-work/planning table to minimize rework. On --create (and --reorder) orchestrates agent team (Cosmo/COO coordinates bigtech:software-architect + bigtech:tech-lead + bigtech:product-manager + bigtech:engineering-manager + bigtech:scrum-master) to sequence by dependency (topological) and value (WSJF), with "Onda" column flagging equal-value steps that can run in parallel. Use whenever user asks to create/show/update pending-work table, plan steps, order backlog, says "o que falta" or "em que ordem fazer", asks to audit table (--audit), apply mechanical auto-fix (--fix), capture new item (--add), drain residual INBOX (--drain), or invokes /bigtech:tab_pendencias. --create adds a single lean CI item (CI-ENXUTO) and no row per test or audit type; --add_tests_audit adds those on request. Arguments: --create, --reorder, --show, --main, --add_tests_audit, --audit, --fix, --add, --drain. Outputs in pt-br.'
 argument-hint: --reorder | --create | --show | --main | --add_tests_audit | --audit | --fix | --add | --drain
 allowed-tools: [Read, Write, Edit, Glob, Grep, Agent, TodoWrite, AskUserQuestion, "Bash(python3 ${CLAUDE_SKILL_DIR}/tools/*)"]
 ---
@@ -128,7 +128,7 @@ In a SAFe context (scale-up/bigtech size, defined by Cosimo), do NOT present pri
 **Test floor.** Tests only for product logic. With cloud CI, the selective CI is the gate and the pre-CI is optional; without cloud CI, the selective pre-CI is the gate. No mutation testing, sabotage, audit, re-audit, twin sweep, reviewer question checklist, extra verification script or new local gate. Exception: security, privacy and irreversible deploy.
 
 - **Unit test (T1) = TDD:** rides WITH the implementation item (written before or alongside the code), guaranteed by the TDD hook (tdd_guard/tdd_runner). **It is not an item** in the table; do not create "write unit tests" as a loose step.
-- **Other tests (T2-T15) and audits are not injected by default.** They come in only when the user asks (`--add_tests_audit`) or, as the exception, as the security audit in the section "Test and audit suggestion".
+- **CI is one item, `CI-ENXUTO`,** added by `--create` (section "Lean CI item, tests and audits"). Other tests and audits come in only when the user asks (`--add_tests_audit`).
 - **When they exist, they go after what they cover:** `TST-*` in an Onda after the implementation; `AUD-*` with `Pre-requisito` = the code and test items it audits, in a later Onda. Each audit runs once; the fix for a finding is checked in CI, with no re-audit.
 - **Invariant:** never schedule a test or audit before what it covers. If ordering produces that, the dependency is wrong (fix the `Pre-requisito`).
 
@@ -162,7 +162,7 @@ A subagent does not dispatch a subagent: the main thread (the skill) dispatches 
 1. Collect the items (from the user; if they come from a document, read it).
 2. Ask only the essentials: the path (suggest `TODO.md` at the root) and the project title.
 3. Apply the anti-OE gate: **Cosimo recommends the approach** (direct thread vs team) by complexity; the user chooses.
-4. Assemble the table: direct thread (simple) OR **team coordinated by Cosmo** (complex), per the user's choice.
+4. Assemble the table, with `CI-ENXUTO` when it applies: direct thread (simple) OR **team coordinated by Cosmo** (complex), per the user's choice.
 5. Write `TODO.md` with the 10 columns, rows in execution order, Onda filled in. If there is a residual `## INBOX` section in the TODO, drain it (integrate it and clean the residual). If there are concurrent `inbox/*.md` files, process them in their own flow (`list_pending` + bridge and intake per file); the `--drain`/`--create`/`--reorder` engine does **not** delete those files.
 
 ### `--reorder`
@@ -184,22 +184,28 @@ Golden rule: the cost of reordering must be less than the rework it prevents. Fu
 
 ---
 
-## Test and audit suggestion (test floor)
+## Lean CI item, tests and audits
 
-By default, no command (`--create`, `--reorder`, `--show`, `--main`) injects a test or audit item, creates `./TESTES.md` or `./AUDITORIAS.md`, or opens a confirmation question. Reference catalog: `references/catalogo-testes-auditorias.md`.
+`--create` adds **one** item, `CI-ENXUTO`. No command adds a row per test type, creates `./TESTES.md` or `./AUDITORIAS.md`, or opens a confirmation question by default; `--reorder`, `--show` and `--main` do not add `CI-ENXUTO` either. Reference catalog: `references/catalogo-testes-auditorias.md`.
+
+### The `CI-ENXUTO` item
+
+- **When:** the project has or will have product logic and has no selective verification yet. If the table already has `CI-ENXUTO`, or a workflow already runs only what changed, do not repeat it.
+- **Description, by default (remote repository existing, planned or not yet decided):** "CI enxuto: rodar só o que mudou, texto sem compilar, o menor conjunto de sistemas por envio e a matriz completa no fechamento, reaproveitar a rodada verde no merge; segredo e privacidade sempre; CVE quando muda dependência ou imagem, no ramo principal, na etiqueta e uma vez por dia. Copiar o modelo de `skills/proj_software/templates/ci/` do plugin bigtech."
+- **Description, only when the user says the project stays on the machine, or its versioned files already hold real personal data (this one wins, even with a remote; a feature that will collect data does not count):** "Pré-CI enxuto na máquina: rodar só o que mudou, texto sem compilar, uma vez antes de publicar; segredo e privacidade sempre; CVE quando muda dependência e antes de publicar."
+- **Fields:** Prioridade Alta, Dificuldade Baixa, in the first Onda where there is already a test to run. `Pré-requisito` = the item that creates that test (with TDD, the first product-logic item), or `—` if there is already a test.
 
 ### What the skill suggests
 
-At the end of `--create` and `--reorder`, at most one suggestion line, without writing anything into the table:
+At the end of `--create`, `--reorder` and `--add_tests_audit`, at most one suggestion line, without writing it into the table:
 
-1. **Product logic test:** an implementation item with a product rule and no planned test gets the suggestion to test that rule alongside the item itself (TDD). The test does not become a separate item.
-2. **Security audit, only as the exception:** when the project touches security, privacy (personal data) or irreversible deploy, suggest an `AUD-SEC` item in an Onda after the code it covers. Irreversible deploy (login, permission, token, secret, deleting data, schema and key rotation) also follows the `DEPLOY_CHECKLIST`.
-
-Outside these two cases, the skill suggests no test and no audit.
+1. **Product logic test:** for an implementation item with a product rule and no planned test, suggest testing that rule inside the item itself (TDD).
+2. **Security audit:** when the project touches security, privacy (personal data) or irreversible deploy, suggest an `AUD-SEC` item in an Onda after the code it covers. Irreversible deploy (login, permission, token, secret, deleting data, schema and key rotation) also follows the `DEPLOY_CHECKLIST`.
+3. **Old items, `--reorder` and `--add_tests_audit`:** if `TST-T2`, `TST-T5`, `TST-T8`, `TST-T12` or `TST-T15` are still pending, suggest merging them into `CI-ENXUTO`.
 
 ### --add_tests_audit
 
-Dedicated command, only when the user asks: injects the `TST-*`/`AUD-*` items the user picks from the catalog (pruned by stack), creates `./TESTES.md` and `./AUDITORIAS.md` if they are missing (never overwrites), and reapplies the ordering. Idempotent; reports what it did (or "nada a fazer").
+Dedicated command, only when the user asks: injects the `TST-*`/`AUD-*` items the user picks from the catalog (pruned by stack), and `CI-ENXUTO` under its own rule above; creates `./TESTES.md` and `./AUDITORIAS.md` if they are missing (never overwrites), and reapplies the ordering. Idempotent; reports what it did (or "nada a fazer").
 
 ### Missing TDD hook
 
@@ -207,7 +213,7 @@ T1 is always out. If the project does NOT have `.claude/tdd-guard.json`, warn on
 
 ### Non-interactive mode
 
-With no human to answer (e.g. invocation by a workflow or agent): run the command, inject nothing, and leave the suggestion in one line.
+With no human to answer (e.g. invocation by a workflow or agent), the same rule holds: `--create` adds only `CI-ENXUTO`, when it applies, and the suggestion stays in one line.
 
 ---
 
@@ -244,7 +250,7 @@ Operates **only** on the residual `## INBOX` section of `TODO.md` (`tools/todo_i
 
 ## `--audit`
 
-Structural audit of the `TODO.md` itself (`tools/todo_audit.py`): offline, no LLM or network, without orchestrating an agent. It is **not** part of the Test and audit suggestion above. **Always read-only** -- no path opens `TODO.md` for writing nor mutates git state. `--output` is the only possible write, and it is **blocked (`exit 1`) if it resolves to inside the audited repository**.
+Structural audit of the `TODO.md` itself (`tools/todo_audit.py`): offline, no LLM or network, without orchestrating an agent. It is **not** part of the section "Lean CI item, tests and audits" above. **Always read-only** -- no path opens `TODO.md` for writing nor mutates git state. `--output` is the only possible write, and it is **blocked (`exit 1`) if it resolves to inside the audited repository**.
 
 Fixed exit codes; no check invents another: `0` = ok and zero findings; `1` = execution error; `2` = ok and there are 1+ findings, **of any severity, including COSMETICO only** (that is why automation filters by severity in the report, never by exit code). A CRITICO finding is **never** truncated by `--max-per-check`, and whatever was left out is always counted and declared ("no silent caps"). The `casa` profile is **additive, never a substitute** (14 core checks + 3 house checks); under `core`, each `casa` check is declared as not run, never silenced.
 

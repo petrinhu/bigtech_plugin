@@ -1,0 +1,97 @@
+# Minimal CI: how to use it, and what changes per kind of project
+
+`ci.yml` and `ci_modo.py` work as they are for a small Python project. The CI tests only what
+changed since the last commit that passed; in doubt, it tests everything. The rule behind it is in
+the testing manual (`TESTES.md`, section T15).
+
+## Copy it in 3 steps
+
+1. Copy `ci.yml` to `.github/workflows/ci.yml` (keep the name) and `ci_modo.py` to `.github/`.
+2. Adjust the values below and the steps of your profile.
+3. Open a PR, see `final` green, and make `final` the only required check of `main`.
+
+Before the first run:
+
+- **The main branch has another name?** Change `main` in the two `branches:` of `ci.yml`.
+- **Another Python?** It is fixed at 3.13, in `python-version` of `testes` and `fechamento`.
+- **Project in a subfolder?** Add `working-directory:` to the steps of `testes` and `fechamento`,
+  and write the patterns from the root of the repository (`app/tests/**/test_*.py`).
+- **Lint and type check?** They are more steps in the job `testes`, before the tests.
+- **No dependencies at all?** Delete the job `cve` and the `schedule:` block, and take `cve` out of
+  `needs` in `final` and out of `TRABALHOS`.
+- **Only `pyproject.toml`, no `requirements*.txt`?** The CI installs only `pytest`. Add
+  `pip install -e .` to the jobs `testes` and `fechamento`, or the tests fail for lack of packages.
+- **PR opened before the CI existed?** Bring `main` into its branch, or `modo` fails: the script is
+  not there yet.
+- **Old secret in the history?** `protecao` reads every branch and commit, so it stays red. Revoke
+  the secret first; then put the fingerprint gitleaks shows in `.gitleaksignore`.
+
+## The values at the top of `ci_modo.py`
+
+| Value | What it says | Default |
+|---|---|---|
+| `FORA` | Paths that no test reads. Check first: `git grep -n TODO.md`, outside the texts | `TODO.md` |
+| `CVE` | Paths that call for the CVE check in a PR | `.github/`, dependency files, images |
+| `TUDO` | Paths that force every test | the ones in `CVE`, build and test configuration |
+| `TESTES` | Test files | `tests/**/test_*.py` |
+| `SELECIONA` | `False`: any code runs the suite. `True`: only the tests that cite what changed | `False` |
+
+**No second system to prove?** Do the three together: delete the job `fechamento`, take it out of
+`needs` in `final`, and set `TEM_FECHAMENTO = False`. If one is missing, `final` fails and says so.
+
+A text (`.md`, or a text or image in `docs/`) runs nothing only when no test and no code cites its
+name or its folder, and no test or test helper cites its suffix. So a `README.md` cited in
+`pyproject.toml` makes the suite run: that is on purpose. **What the script cannot see:** a test, or
+a script it calls, that walks the whole repository without naming folder or suffix, and a doctest
+inside a text. If the project has one, put those texts in `TUDO`. The same goes for a test that
+follows the links of an index (such as `SUMARIO.md`): the script sees the index, not the linked
+file, so declare the linked files in `TUDO`.
+
+## When the CVE check runs
+
+- **PR:** only when the PR changes something in `CVE`. **Main:** on every push that is not text only.
+- **Always:** on a tag, on a manual run and once a day. In doubt, it runs. Its result is never reused.
+- The daily run fires only on the default branch, and does no tests, so it proves none. In a public
+  repository GitHub turns it off after 60 days without activity.
+- In a private repository each job is billed rounded up to 1 min, so the daily run costs about
+  120 min a month; if that is too much, make the `cron` weekly.
+- With `uv.lock`, the lock is audited: it is what gets installed. A `requirements*.txt` is audited as
+  it is. Only without them the step audits `pyproject.toml`, in the newest versions that satisfy it.
+- The step fails when there are dependencies and it audited none. It only knows Python: a project
+  that mixes languages has to add the other audit, because the Python one alone makes it green.
+
+## What changes per profile
+
+| Profile | `testes` | `fechamento` | `SELECIONA` | CVE |
+|---|---|---|---|---|
+| Small Python | `pytest`, with the list when there is one | none, or the second system the project delivers | `False` | `pip-audit` |
+| C++/Qt | container of one distribution pinned by digest, CMake and Ninja with `ccache`, `ctest` with `QT_QPA_PLATFORM=offscreen` | the other distributions and Windows, if the project delivers them | `False`; by CMake target only when the suite passes 10 min | only with vcpkg, conan or third-party code in the tree |
+| Web PHP/TypeScript | type check, Vitest, PHPUnit | browser tests | `False` | `npm audit --audit-level=high`, `composer audit --locked` |
+| Book with tools | `pytest` with the list, or `node --test` | none | `True`: the tests read the text itself | depends on the tool |
+
+- **Python with `uv.lock`:** install with `uv sync --frozen`. **With poetry:** change the CVE step too.
+- **Qt in Python:** install the system libraries of Qt (such as `libegl1`) and set
+  `QT_QPA_PLATFORM: offscreen` in the job `testes`.
+- **C++/Qt:** in the job `testes`, add `container: <image>@sha256:<digest>`. Set `TESTES` to
+  `("tests/**/*.cpp",)`. Ignore the list: with `SELECIONA = False` the answer is always all or nothing.
+- **Web:** `TESTES = ("**/*.test.ts", "tests/**/*Test.php")`. To run only the affected tests, pass
+  `needs.modo.outputs.base` through `env:` as `BASE`, add `fetch-depth: 0` to the checkout and use
+  `npx vitest run ${BASE:+--changed "$BASE"}`; empty runs everything. It follows imports only: data
+  that a test reads from disk goes in `TUDO`. Screenshot tests stay out of this model.
+- **Book with `node --test`:** `TESTES = ("tests/**/*.test.mjs",)`, and in the script replace
+  `python -m pytest -q "${lista[@]}"` with `node --test "${lista[@]}"`. Keep the quotes.
+
+## Rules that the profile does not change
+
+- The job is called `testes`. The proof is looked up by that name; a matrix `testes (x)` also works.
+- `ci.yml` and `ci_modo.py` go together: copy both when you update. The output `testes` is `false`
+  when no test is needed, and never empty. If it is missing, everything runs and `final` fails.
+- Never write `${{ }}` inside `run:`. The list has file names chosen by whoever opens the PR.
+- Every checkout keeps the `ref:` line. Without it, the run proves a tree that nobody committed.
+- **Limit:** whoever can write to the repository can still forge a proof, for example with a weaker
+  `ci.yml` in another branch. The CI protects against mistakes, not against a hostile collaborator.
+- `protecao` (secrets and privacy) runs in every run. A new job goes into `needs` of `final`, and there it has to pass.
+- **Repository with an encrypted part:** in the cloud run only secrets, the proof that the part is
+  encrypted and CVE. Never give the cloud the key.
+- **Repository with personal data gets no cloud CI.** Use a local check, under the same rules.
+- **Suite with several layers** (slow, per system): follow `scripts/ci_reuso.py` of this plugin.

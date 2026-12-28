@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / Standards.md
-  sync_date: 2026-12-20
-  hmac_vault_sha256: 95cbda6ed863162d9138021292e07296644c3c2c87a17a5ab028711e10c02ff6
+  sync_date: 2026-12-28
+  hmac_vault_sha256: ca8a08098f367dd54c5faeabcdf825764ca89e3fc159261efae98108fb2d915b
   transformacoes: T1=1 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=19 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -14,7 +14,7 @@ Canonical hub of the vault. The official manuals live at the **root** (this dire
 ## Main Manuals (root, canonical)
 
 - [[CONTRACT]] : AI Coder Contract (code standards, SOLID, Clean Code, Git, RFC 2119)
-- [[TESTES]] : Complete Guide to Testing, Quality and Auditing (T1-T15, A1-A13)
+- [[TESTES]] : Complete Guide to Testing, Quality and Auditing (T and A sections)
 - [[AGILE]] : Agile Methodology (Manifesto, Scrum, Kanban, PDCA, INVEST)
 - [[DEPLOY_CHECKLIST]] : 7-phase checklist for irreversible deploys, only for login, permission, token, secret, data deletion, database schema and key rotation
 - [[AUDITORIAS]] : C++/Python/Web checklists with CRITICAL, IMPORTANT or COSMETIC priority

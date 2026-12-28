@@ -154,44 +154,11 @@ HEALTHCHECK --interval=10s --timeout=2s --retries=3 \
 ENTRYPOINT ["/app"]
 ```
 
-### GitHub Actions workflow (example in `.github/workflows/ci.yml`)
-```yaml
-name: ci
-on:
-  push:
-    branches: [main]
-  pull_request:
+### GitHub Actions workflow
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.23' }
-      - run: go test -race -cover ./...
+Copy the template in `${CLAUDE_PLUGIN_ROOT}/skills/proj_software/templates/ci/` and adjust it following [`perfis.md`](${CLAUDE_PLUGIN_ROOT}/skills/proj_software/templates/ci/perfis.md), instead of writing a workflow from scratch.
 
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions: { contents: read, packages: write, id-token: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ${{ vars.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          push: true
-          tags: ${{ vars.REGISTRY }}/app:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: true
-          sbom: true
-```
+Image publishing is a separate job that runs only on the tag, after the gate is green: `docker/build-push-action` with `provenance: true` and `sbom: true`, `packages: write` granted only to that job, and every action pinned by commit SHA.
 
 ### Minimal k8s manifest
 ```yaml
@@ -453,14 +420,9 @@ Applies where the project compiles native code; the values are configurable exam
 
 ## Selective verification (pre-CI and CI)
 
-Rule of thumb: a verification cannot cost more than the change it checks.
+Follow section T15 of [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md): run only what the change touches, text never compiles, and any doubt runs everything. The secret scan and the privacy gate always run; the dependency CVE check runs when T15 says so, and its result is never reused. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
-- **Run what the change touches** since the last published version: the tests tied to the changed files by the import graph **and** by the file paths that the tests, and their helpers, cite in text. A test that opens a file and reads its text does not appear in the import graph; one that reads a file without citing the path runs whenever code or tests change.
-- **Security and privacy always run**, whatever the change.
-- **Everything runs** when build, test or publish tooling, configuration or a dependency changes, or when there is no earlier version to compare against.
-- **Stop at the first error and show the time of each step**, so you can find the step that weighs and cut only the waste.
-- **With cloud CI, CI is selective and pre-CI is optional.** Without cloud CI, pre-CI does that job, under the same rules.
-- **In the CI workflow:** concurrency with cancel-in-progress on the same branch, never on deploy or release; dependency cache keyed by the lock file; a docs-only push skips the test job, and the secrets and privacy jobs always run (`paths-ignore` on the whole workflow would also skip security).
+In the CI workflow, key the dependency cache by the lock file, and never put `paths-ignore` on the whole workflow: it would also skip the secret scan and the privacy gate.
 
 ## Diagnostic pitfalls
 

@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / CONTRACT.md
-  sync_date: 2026-12-20
-  hmac_vault_sha256: b80805dab3a5277249038850c9686d77d2b5cea561ca36d301e87969aaaccd38
+  sync_date: 2026-12-28
+  hmac_vault_sha256: 67b8e8fdd1ad6c0e9917ff46c18b2e986a53ee5a915872e9247aba1334bdb8e7
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -729,9 +729,9 @@ An agent paused at a clean point: commit what is green and a patch of the rest. 
 | Event | Required |
 |-------|----------|
 | Product logic added or changed | A test written first (TDD, T1), run by the CI |
-| Every push | The branch's CI, once; a docs-only push runs only the secret scan and the privacy gate |
-| New dependency added | T5 (dependency scan) + T12 (CVE check), in the CI |
-| Auth/crypto code changed | T8 (secrets), T10 (SQL injection), A5 (dynamic analysis) |
+| Every push | The branch's CI, once; a text-only push runs only the secret scan, the privacy gate and the tests that read the changed text (T15) |
+| New dependency added | T12 (CVE check), in the CI |
+| Auth/crypto code changed | T8 (secrets), T10 (SQL injection), T4 (dynamic memory analysis) |
 | Personal data touched | Privacy review (section 17) |
 | Irreversible deploy | [DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md), once, before the go |
 
@@ -743,7 +743,6 @@ An agent paused at a clean point: commit what is green and a patch of the rest. 
     CVE (T12: 0 CRITICAL without a fix)
 ```
 
-- The CI MUST be the only gate. MUST NOT add mutation testing, sabotage, audits, re-audits, twin-defect sweeps, reviewer question checklists, extra verification scripts or new local gates.
 - An audit in the exception (security, privacy, irreversible deploy) runs once; the fix for a finding is confirmed by the CI, without re-audit.
 
 ### Post-Release Cleanup (per the user's rules)

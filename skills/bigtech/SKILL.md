@@ -126,13 +126,7 @@ Record the chosen size and the re-evaluation trigger. At each milestone (end of 
 
 ### Selective verification (pre-CI and CI)
 
-Rule of thumb: a verification must not cost more than the change it checks.
-
-- **Runs what the change touches** since the last published version: the tests linked to the files changed through the import graph **and** through the file paths that the tests, and their helpers, cite in text.
-- **Security and privacy always run**, whatever the change.
-- **Everything runs** when the build, test or publishing tool, configuration or dependency changes, or when there is no previous version to compare against.
-- **Stop at the first error and show the time of each step.**
-- **With cloud CI, CI stays selective and pre-CI is optional.** Without cloud CI, pre-CI plays that role, with the same rules.
+Follow section T15 of `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`): run only what the change touches, text never compiles, and any doubt runs everything. The secret scan and the privacy gate always run; the dependency CVE check runs when T15 says so, and its result is never reused. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
 Engineering publishing, one part at a time, follows section 8 of `/bigtech:proj_software` and the agent `bigtech:release-manager`.
 

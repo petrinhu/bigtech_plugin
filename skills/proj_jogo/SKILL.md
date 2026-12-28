@@ -378,19 +378,14 @@ The game grows. Recognize the signals and migrate incrementally.
 
 ### Selective verification (pre-CI and CI)
 
-Rule of thumb: a verification must not cost more than the change it checks.
+Follow section T15 of `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`): run only what the change touches, text never compiles, and any doubt runs everything. The secret scan and the privacy gate always run; the dependency CVE check runs when T15 says so, and its result is never reused. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
-- **Run what the change touches** since the last published build: the tests tied to the files changed through the import graph **and** through the file paths that the tests, and their helpers, cite in text. A test that opens a file and reads its text does not appear in the import graph; one that reads a file without citing its path runs whenever code or tests change.
-- **Security and privacy always run** (anti-cheat, save, IAP, personal data), whatever the change.
-- **Everything runs** when the build tool, the test tool or the publication tool changes, the project or engine configuration changes, or a dependency changes, or when there is no earlier build to compare against.
-- **Stop at the first error and show the time of each step**, to find the step that weighs the most and cut only the waste.
-- **With cloud CI, CI stays selective and the pre-CI is optional.** Without cloud CI, the pre-CI does this job, under the same rules.
+Anti-cheat, save, in-app purchase and personal data tests run on every change that is not text only, even when the selection does not pick them.
 
 ### Cloud CI
 
-- **Concurrency with cancel-in-progress on the same branch:** a new push cancels the old run of the same branch. Never for deploy or release: the deploy workflow and the release tag run are never canceled.
-- **Dependency cache keyed by the lock file** (`actions/setup-python` with `cache: pip` and `cache-dependency-path` pointing at the dependency file, or `actions/cache` keyed by the lock hash).
-- **A docs-only push skips the tests, but the secret scan and the privacy gate always run.** The test job is skipped when the change touches only docs that no test reads as text; the secret and privacy jobs have no such filter. `paths-ignore` on the whole workflow would also skip security.
+- **New CI is copied from the template:** take `../proj_software/templates/ci/` and adjust it following [`perfis.md`](../proj_software/templates/ci/perfis.md), instead of writing a workflow from scratch.
+- **A new push cancels the old run of the same pull request**, never a run on the main branch, a tag or a deploy.
 
 ### Publication: one part at a time
 

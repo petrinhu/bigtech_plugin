@@ -1,5 +1,33 @@
 ## [Não lançado]
 
+### Added
+
+- **proj_software: a CI template to copy.** `skills/proj_software/templates/ci/` has a GitHub Actions workflow (`ci.yml`), the script that decides what each run tests (`ci_modo.py`, standard library only) and a guide (`perfis.md`). It works as it is for a small Python project, and the guide says what to change for C++/Qt, web and book projects. It tests what changed since the last commit that passed and, in doubt, tests everything; the secret scan covers the whole history in every run. The `devops-sre` agent and the `proj_software` and `proj_jogo` skills now copy this template instead of writing a workflow from scratch.
+
+### Changed
+
+- **tab_pendencias: one CI item, added by default.** `--create` now adds a single item, `CI-ENXUTO`, when the project has or will have product logic and does not yet run only the tests a change needs. Before, it added no CI item. It still adds no row per test or audit type and does not create `TESTES.md` or `AUDITORIAS.md`: those come in only when you ask, with `--add_tests_audit`. If old items such as `TST-T2` or `TST-T5` are still pending, `--reorder` and `--add_tests_audit` suggest merging them into `CI-ENXUTO`.
+- **Agents and skills: one CI rule, in one place.** The rule is now section T15 of `docs/house/TESTES.md`, and the `caetano-cto`, `devops-sre`, `qa-engineer` and `tech-lead` agents and the `bigtech`, `proj_software` and `proj_jogo` skills point to it instead of each carrying a copy. In short: run only what the change touches, compile nothing for a text-only change, use the smallest useful set of systems on each push and the full matrix at closing, and reuse a complete green run of the same tree. The secret scan and the privacy gate always run. The dependency CVE check runs when a dependency or an image changes, on the main branch (except for text-only pushes), on tags and once a day.
+- **House manuals synced.** The manuals in `docs/house/` follow the same rule, and section T15 no longer asks you to mirror the whole CI on your machine.
+
+### Tests
+
+- **CI, for maintainers only.** The secret scan now reads the whole history on every run and fails if it read no commits; before, it read nothing on tags and only the first 30 commits of a pull request, and stayed green. The reuse of a green run now recomputes the tree of the original commit instead of trusting the label that run wrote.
+
+### Added (pt-br)
+
+- **proj_software: um modelo de CI para copiar.** A pasta `skills/proj_software/templates/ci/` traz um workflow do GitHub Actions (`ci.yml`), o script que decide o que cada rodada testa (`ci_modo.py`, só com a biblioteca padrão) e um guia (`perfis.md`, em inglês). Ele funciona como está num projeto Python pequeno, e o guia diz o que mudar em projetos C++/Qt, web e de livro. Testa o que mudou desde o último commit que passou e, na dúvida, testa tudo; a busca de segredos cobre o histórico inteiro em toda rodada. O agente `devops-sre` e as skills `proj_software` e `proj_jogo` agora copiam esse modelo, em vez de escrever um workflow do zero.
+
+### Changed (pt-br)
+
+- **tab_pendencias: um item de CI, criado por padrão.** O `--create` agora acrescenta um único item, `CI-ENXUTO`, quando o projeto tem ou terá lógica de produto e ainda não roda só os testes que a mudança pede. Antes, ele não acrescentava item de CI. Continua sem criar uma linha por tipo de teste ou auditoria e sem criar `TESTES.md` nem `AUDITORIAS.md`: isso só entra quando você pede, com `--add_tests_audit`. Se itens antigos, como `TST-T2` ou `TST-T5`, ainda estiverem pendentes, o `--reorder` e o `--add_tests_audit` sugerem juntá-los no `CI-ENXUTO`.
+- **Agentes e skills: uma regra de CI, num lugar só.** A regra agora é a seção T15 de `docs/house/TESTES.md`, e os agentes `caetano-cto`, `devops-sre`, `qa-engineer` e `tech-lead` e as skills `bigtech`, `proj_software` e `proj_jogo` apontam para ela, em vez de cada um trazer uma cópia. Em resumo: rodar só o que a mudança toca, não compilar nada numa mudança só de texto, usar o menor conjunto útil de sistemas a cada envio e a matriz completa no fechamento, e reaproveitar uma rodada verde completa da mesma árvore. A busca de segredos e o portão de privacidade rodam sempre. A conferência de CVE das dependências roda quando muda uma dependência ou imagem, no ramo principal (menos em envio só de texto), nas etiquetas e uma vez por dia.
+- **Manuais da casa sincronizados.** Os manuais em `docs/house/` seguem a mesma regra, e a seção T15 não pede mais que você espelhe o CI inteiro na sua máquina.
+
+### Tests (pt-br)
+
+- **CI, só para mantenedores.** A busca de segredos agora lê o histórico inteiro em toda rodada e reprova se não leu nenhum commit; antes, não lia nada nas etiquetas e lia só os 30 primeiros commits de um pull request, e ficava verde. O reuso de uma rodada verde agora recalcula a árvore do commit de origem, em vez de confiar no rótulo que aquela rodada gravou.
+
 ## [2.5.0] - 2026-12-27
 
 Minor: the autopilot guard, the hook that checks every tool call, now denies only three things, with the autopilot on or off: writing to the folder where the autopilot keeps its flags, sending the `/autopilot` order through another tool, and running through Bash the script that writes the flag. It no longer protects the plugin or your Claude Code settings and, with the autopilot on, it no longer denies dangerous commands or MCP tools that may cost money. If you relied on the guard for that, check your permission settings and read Security below. The `eficacia` watchman can now write its notices to a log instead of sending them to your phone or desktop. A new end-of-turn rule also ships, but it expired before this release and does nothing. No hook events, slash commands or triggers change.

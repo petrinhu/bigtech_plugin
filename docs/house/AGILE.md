@@ -1,8 +1,8 @@
 <!--
   docs/house sync
   origem: vault claudebrain / AGILE.md
-  sync_date: 2026-12-20
-  hmac_vault_sha256: f057cc00600afed8d4d5abf24aa09cdf21d57626c59c2714a78b017879513010
+  sync_date: 2026-12-28
+  hmac_vault_sha256: 88dcf7ae2ce658591ef6e1c98f8efd58764e7fbdb6d4d08f15aab0106fcaea85
   transformacoes: T1=2 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=3 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -234,7 +234,7 @@ The LLM must suggest prioritization based on:
 ### Agile Quality Principles
 
 - **TDD (Test-Driven Development):** Write the test before the implementation, on product logic (domain rule, endpoint, product bug fix). In security, privacy and irreversible deployment, on all behavior code, with the exceptions (disposable prototype, ad-hoc script) explicitly declared.
-- **CI/CD:** Continuous integration and continuous delivery must be architectural goals from the start.
+- **CI/CD:** Selective CI from the first commit with product logic, per [[TESTES]] T15.
 - **Continuous refactoring:** Part of the work in every sprint, not a separate project.
 - **Pair programming / Code review:** One review per pull request.
 

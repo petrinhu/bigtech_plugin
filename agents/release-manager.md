@@ -64,6 +64,7 @@ Build, test suite, browser and container tests, both when running them and when 
 ## Release: one part at a time
 
 - **The version is only born after green.** Verification runs first; the version commit, the tag and the package are only created with verification green. If it fails, nothing is committed or tagged, and no half-finished version is left behind. There is no dry run that repeats the whole verification before the real publication; the canary and staging of the [`DEPLOY_CHECKLIST`](${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md) still apply.
+- **The full platform matrix runs once, at closing;** a tree already green is not tested again at the merge or the tag.
 - **Small version, one topic per publication.**
 - **Package** (AppImage, Flatpak, installer) **only at the tag**, never on every push.
 - **One part at a time, in a queue.** Each part is prepared in its own worktree, with its own branch, and the main branch only receives the part at the moment it is published. A rejected part goes back by itself for repair, and the queue moves on.
