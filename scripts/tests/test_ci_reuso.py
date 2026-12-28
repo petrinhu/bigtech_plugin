@@ -25,12 +25,25 @@ CHAVE = "a" * 64
 OUTRA_CHAVE = "b" * 64
 ARQ_CI = ".github/workflows/ci.yml"
 REF_PR = "refs/pull/7/merge"
+REF_TAG = "refs/tags/v1.0.0"  # a push of a tag runs the three layers
+SHA = "1" * 40
+SHA_OUTRA_ARVORE = "2" * 40
+SHA_FORA_DO_CLONE = "3" * 40
 
 
 def _rodada(**sobre):
-    base = {"id": 400, "path": ARQ_CI, "conclusion": "success"}
+    base = {"id": 400, "path": ARQ_CI, "conclusion": "success", "event": "pull_request",
+            "head_sha": SHA}
     base.update(sobre)
     return base
+
+
+def _chave_de(commit):
+    """Same key for "HEAD" on purpose: only the format check refuses a symbolic head_sha."""
+    chaves = {SHA: CHAVE, "HEAD": CHAVE, SHA_OUTRA_ARVORE: OUTRA_CHAVE}
+    if commit not in chaves:
+        raise subprocess.CalledProcessError(128, ["git", "ls-tree"])
+    return chaves[commit]
 
 
 def _marca(camada="test", chave=CHAVE, expirada=False, origem=REPO_ID, cabeca=REPO_ID,
@@ -103,6 +116,28 @@ CASOS_DECIDIR = [
     ("camada que o evento nao roda", "pull_request", "sabotagem",
      {"artefatos": _com_marca(camada="sabotagem"), "rodada": _rodada()}, False,
      "nao roda neste evento"),
+    ("origin commit has another tree", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(head_sha=SHA_OUTRA_ARVORE)}, False,
+     "another tree"),
+    ("origin commit is not in the clone", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(head_sha=SHA_FORA_DO_CLONE)}, False,
+     "CalledProcessError"),
+    ("origin run without head_sha", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(head_sha=None)}, False, "head_sha"),
+    ("origin run with malformed head_sha", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(head_sha="HEAD")}, False, "head_sha"),
+    ("origin run from another event", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(event="workflow_dispatch")}, False, "came from event"),
+    ("origin run with another id", "pull_request", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(id=401)}, False, "another run id"),
+    ("reuse from a push run", "push", "test",
+     {"artefatos": _com_marca(), "rodada": _rodada(event="push")}, True, "run 400"),
+    ("sabotagem mark from a pull request run", "push", "sabotagem",
+     {"artefatos": _com_marca(camada="sabotagem"), "rodada": _rodada()}, False, "came from event"),
+    ("distros mark from a pull request run", "push", "distros",
+     {"artefatos": _com_marca(camada="distros"), "rodada": _rodada()}, False, "came from event"),
+    ("distros reuse from a push run", "push", "distros",
+     {"artefatos": _com_marca(camada="distros"), "rodada": _rodada(event="push")}, True, "run 400"),
 ]
 
 
@@ -113,7 +148,9 @@ CASOS_DECIDIR = [
 )
 def test_decidir_camada(nome, evento, camada, api_kw, acerto, trecho):
     ok, texto = cr.decidir_camada(
-        camada, CHAVE, evento, REF_PR, _api(**api_kw), REPO, REPO_ID, RUN_ATUAL
+        camada, CHAVE, evento, REF_TAG if evento == "push" else REF_PR, _api(**api_kw),
+        REPO, REPO_ID, RUN_ATUAL,
+        chave_de=_chave_de,
     )
     assert ok is acerto, texto
     assert trecho in texto
@@ -164,6 +201,22 @@ def test_chave_ignora_so_todo_da_raiz(tmp_path, arquivo, muda_a_chave):
     _commit(repo, {arquivo: "b\n"})
     depois = cr.chave("HEAD", cwd=repo)
     assert (antes != depois) is muda_a_chave
+
+
+@pytest.mark.parametrize("arquivo, reusa", [("TODO.md", True), ("README.md", False)])
+def test_reuse_compares_the_real_tree_of_the_origin_commit(tmp_path, arquivo, reusa):
+    repo = _repo(tmp_path, {"TODO.md": "a\n", "README.md": "a\n"})
+    origem = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, check=True, text=True,
+    ).stdout.strip()
+    _commit(repo, {arquivo: "b\n"})
+    atual = cr.chave("HEAD", cwd=repo)
+    api = _api(artefatos=_com_marca(chave=atual), rodada=_rodada(head_sha=origem))
+    ok, texto = cr.decidir_camada(
+        "test", atual, "pull_request", REF_PR, api, REPO, REPO_ID, RUN_ATUAL,
+        chave_de=lambda commit: cr.chave(commit, cwd=repo),
+    )
+    assert ok is reusa, texto
 
 
 @pytest.mark.parametrize(
