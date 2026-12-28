@@ -6,6 +6,11 @@ Chave: sha256 da lista de arquivos do commit (`git ls-tree -r`), sem a entrada `
 `distros`) so e reusada se a propria camada passou para essa chave, em uma rodada de ci.yml que
 terminou em success no mesmo repositorio. Qualquer duvida roda a camada inteira e imprime o motivo.
 
+The mark name only carries the key the origin run declared, so the key is computed again from the
+commit of that run (`head_sha`). A pull request run tests the merge with main: if the branch was
+behind main, the trees differ and nothing is reused. A commit missing from the clone (for example
+after a squash) is not reused either.
+
 Comandos:
   chave [--commit X]               imprime a chave do commit (padrao HEAD)
   decidir --saida "$GITHUB_OUTPUT"  job mudanca: `reuso_<camada>=true|false` e `chave=...`
@@ -32,6 +37,7 @@ JOB_DA_CAMADA = {"test": "test", "sabotagem": "sabotagem", "distros": "test-dist
 ARQUIVO_CI = ".github/workflows/ci.yml"
 ENTRADA_FORA_DA_CHAVE = b"TODO.md"
 HEX_CHAVE = re.compile(r"[0-9a-f]{64}")
+HEX_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 class ErroApi(Exception):
@@ -77,7 +83,7 @@ def _int(valor) -> int | None:
     return valor if isinstance(valor, int) and not isinstance(valor, bool) else None
 
 
-def _validar_marca(marca, nome, repo, repo_id, run_atual, api):
+def _validar_marca(marca, nome, chave_, repo, repo_id, run_atual, api, chave_de):
     """(True, id da rodada de origem) ou (False, motivo)."""
     if not isinstance(marca, dict):
         return False, "resposta malformada da marca"
@@ -108,10 +114,23 @@ def _validar_marca(marca, nome, repo, repo_id, run_atual, api):
         return False, "rodada de outro workflow"
     if rodada.get("conclusion") != "success":
         return False, f"rodada {run_id} nao terminou em success ({rodada.get('conclusion')})"
+    if rodada.get("id") != run_id:
+        return False, f"the API returned another run id ({rodada.get('id')!r})"
+    if rodada.get("event") not in ("pull_request", "push"):
+        return False, f"run {run_id} came from event {rodada.get('event')!r}"
+    commit = rodada.get("head_sha")
+    if not isinstance(commit, str) or not HEX_COMMIT.fullmatch(commit):
+        return False, f"run {run_id} has an invalid head_sha ({commit!r})"
+    try:
+        mesma_arvore = chave_de(commit) == chave_
+    except Exception as exc:  # fail closed: no origin tree, no reuse
+        return False, f"cannot read the tree of origin commit {commit} ({type(exc).__name__})"
+    if not mesma_arvore:
+        return False, f"origin commit {commit} has another tree"
     return True, run_id
 
 
-def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual):
+def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual, chave_de=chave):
     """(True, 'run N') se a camada pode ser reusada; senao (False, motivo)."""
     if evento == "workflow_dispatch":
         return False, "workflow_dispatch forca tudo"
@@ -129,7 +148,7 @@ def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual):
         return False, "sem marca"
     motivos = []
     for marca in artefatos:
-        ok, info = _validar_marca(marca, nome, repo, repo_id, run_atual, api)
+        ok, info = _validar_marca(marca, nome, chave_, repo, repo_id, run_atual, api, chave_de)
         if ok:
             return True, f"run {info}"
         motivos.append(info)
