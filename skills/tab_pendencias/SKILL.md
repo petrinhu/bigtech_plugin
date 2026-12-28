@@ -191,8 +191,8 @@ Golden rule: the cost of reordering must be less than the rework it prevents. Fu
 ### The `CI-ENXUTO` item
 
 - **When:** the project has or will have product logic and has no selective verification yet. If the table already has `CI-ENXUTO`, or a workflow already runs only what changed, do not repeat it.
-- **Description, by default (remote repository existing, planned or not yet decided):** "CI enxuto: rodar só o que mudou, texto sem compilar, o menor conjunto de sistemas por envio e a matriz completa no fechamento, reaproveitar a rodada verde no merge; segredo, privacidade e CVE sempre. Copiar o modelo de `skills/proj_software/templates/ci/` do plugin bigtech."
-- **Description, only when the user says the project stays on the machine, or its versioned files already hold real personal data (this one wins, even with a remote; a feature that will collect data does not count):** "Pré-CI enxuto na máquina: rodar só o que mudou, texto sem compilar, uma vez antes de publicar; segredo, privacidade e CVE sempre."
+- **Description, by default (remote repository existing, planned or not yet decided):** "CI enxuto: rodar só o que mudou, texto sem compilar, o menor conjunto de sistemas por envio e a matriz completa no fechamento, reaproveitar a rodada verde no merge; segredo e privacidade sempre; CVE quando muda dependência ou imagem, no ramo principal, na etiqueta e uma vez por dia. Copiar o modelo de `skills/proj_software/templates/ci/` do plugin bigtech."
+- **Description, only when the user says the project stays on the machine, or its versioned files already hold real personal data (this one wins, even with a remote; a feature that will collect data does not count):** "Pré-CI enxuto na máquina: rodar só o que mudou, texto sem compilar, uma vez antes de publicar; segredo e privacidade sempre; CVE quando muda dependência e antes de publicar."
 - **Fields:** Prioridade Alta, Dificuldade Baixa, in the first Onda where there is already a test to run. `Pré-requisito` = the item that creates that test (with TDD, the first product-logic item), or `—` if there is already a test.
 
 ### What the skill suggests
