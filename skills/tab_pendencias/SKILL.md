@@ -191,17 +191,17 @@ Golden rule: the cost of reordering must be less than the rework it prevents. Fu
 ### The `CI-ENXUTO` item
 
 - **When:** the project has or will have product logic and has no selective verification yet. If the table already has `CI-ENXUTO`, or a workflow already runs only what changed, do not repeat it.
-- **Description, with a remote repository (existing or planned):** "CI enxuto: rodar só o que mudou, texto sem compilar, o menor conjunto de sistemas por envio e a matriz completa no fechamento, reaproveitar a rodada verde no merge; segredo, privacidade e CVE sempre. Copiar o modelo de `skills/proj_software/templates/ci/` do plugin bigtech."
-- **Description, when the project lives only on the machine or its files hold personal data:** "Pré-CI enxuto na máquina: rodar só o que mudou, texto sem compilar, uma vez antes de publicar; segredo, privacidade e CVE sempre."
+- **Description, by default (remote repository existing, planned or not yet decided):** "CI enxuto: rodar só o que mudou, texto sem compilar, o menor conjunto de sistemas por envio e a matriz completa no fechamento, reaproveitar a rodada verde no merge; segredo, privacidade e CVE sempre. Copiar o modelo de `skills/proj_software/templates/ci/` do plugin bigtech."
+- **Description, only when the user says the project stays on the machine, or its versioned files already hold real personal data (this one wins, even with a remote; a feature that will collect data does not count):** "Pré-CI enxuto na máquina: rodar só o que mudou, texto sem compilar, uma vez antes de publicar; segredo, privacidade e CVE sempre."
 - **Fields:** Prioridade Alta, Dificuldade Baixa, in the first Onda where there is already a test to run. `Pré-requisito` = the item that creates that test (with TDD, the first product-logic item), or `—` if there is already a test.
 
 ### What the skill suggests
 
-At the end of `--create` and `--reorder`, at most one suggestion line, without writing it into the table:
+At the end of `--create`, `--reorder` and `--add_tests_audit`, at most one suggestion line, without writing it into the table:
 
 1. **Product logic test:** for an implementation item with a product rule and no planned test, suggest testing that rule inside the item itself (TDD).
 2. **Security audit:** when the project touches security, privacy (personal data) or irreversible deploy, suggest an `AUD-SEC` item in an Onda after the code it covers. Irreversible deploy (login, permission, token, secret, deleting data, schema and key rotation) also follows the `DEPLOY_CHECKLIST`.
-3. **Old items, `--reorder` only:** if `TST-T2`, `TST-T5`, `TST-T8`, `TST-T12` or `TST-T15` are still pending, suggest merging them into `CI-ENXUTO`.
+3. **Old items, `--reorder` and `--add_tests_audit`:** if `TST-T2`, `TST-T5`, `TST-T8`, `TST-T12` or `TST-T15` are still pending, suggest merging them into `CI-ENXUTO`.
 
 ### --add_tests_audit
 
