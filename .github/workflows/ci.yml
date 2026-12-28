@@ -25,6 +25,13 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.run_id || github.ref }}
   cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
 
+# Every `git commit` leaves a background `git maintenance` behind. In the throwaway repositories of the
+# tests it takes a lock while the test deletes the folder, and the test fails now and then.
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: maintenance.auto
+  GIT_CONFIG_VALUE_0: "false"
+
 jobs:
   # ---------------------------------------------------------------------
   # What this run has to prove (scripts/ci_selecao.py): only text or code, one Linux entry or the full
