@@ -25,6 +25,7 @@ CHAVE = "a" * 64
 OUTRA_CHAVE = "b" * 64
 ARQ_CI = ".github/workflows/ci.yml"
 REF_PR = "refs/pull/7/merge"
+REF_TAG = "refs/tags/v1.0.0"  # a push of a tag runs the three layers
 SHA = "1" * 40
 SHA_OUTRA_ARVORE = "2" * 40
 SHA_FORA_DO_CLONE = "3" * 40
@@ -131,6 +132,12 @@ CASOS_DECIDIR = [
      {"artefatos": _com_marca(), "rodada": _rodada(id=401)}, False, "another run id"),
     ("reuse from a push run", "push", "test",
      {"artefatos": _com_marca(), "rodada": _rodada(event="push")}, True, "run 400"),
+    ("sabotagem mark from a pull request run", "push", "sabotagem",
+     {"artefatos": _com_marca(camada="sabotagem"), "rodada": _rodada()}, False, "came from event"),
+    ("distros mark from a pull request run", "push", "distros",
+     {"artefatos": _com_marca(camada="distros"), "rodada": _rodada()}, False, "came from event"),
+    ("distros reuse from a push run", "push", "distros",
+     {"artefatos": _com_marca(camada="distros"), "rodada": _rodada(event="push")}, True, "run 400"),
 ]
 
 
@@ -141,7 +148,8 @@ CASOS_DECIDIR = [
 )
 def test_decidir_camada(nome, evento, camada, api_kw, acerto, trecho):
     ok, texto = cr.decidir_camada(
-        camada, CHAVE, evento, REF_PR, _api(**api_kw), REPO, REPO_ID, RUN_ATUAL,
+        camada, CHAVE, evento, REF_TAG if evento == "push" else REF_PR, _api(**api_kw),
+        REPO, REPO_ID, RUN_ATUAL,
         chave_de=_chave_de,
     )
     assert ok is acerto, texto

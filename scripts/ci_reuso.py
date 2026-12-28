@@ -11,6 +11,10 @@ commit of that run (`head_sha`). A pull request run tests the merge with main: i
 behind main, the trees differ and nothing is reused. A commit missing from the clone (for example
 after a squash) is not reused either.
 
+Accepted limit: on pull_request the workflow comes from the merge with the base branch, so someone
+with write access to the repository can open a pull request against another branch that has a
+changed CI and publish a valid `test` mark. `sabotagem` and `distros` only accept a push run.
+
 Comandos:
   chave [--commit X]               imprime a chave do commit (padrao HEAD)
   decidir --saida "$GITHUB_OUTPUT"  job mudanca: `reuso_<camada>=true|false` e `chave=...`
@@ -83,7 +87,7 @@ def _int(valor) -> int | None:
     return valor if isinstance(valor, int) and not isinstance(valor, bool) else None
 
 
-def _validar_marca(marca, nome, chave_, repo, repo_id, run_atual, api, chave_de):
+def _validar_marca(marca, camada, nome, chave_, repo, repo_id, run_atual, api, chave_de):
     """(True, id da rodada de origem) ou (False, motivo)."""
     if not isinstance(marca, dict):
         return False, "resposta malformada da marca"
@@ -116,7 +120,8 @@ def _validar_marca(marca, nome, chave_, repo, repo_id, run_atual, api, chave_de)
         return False, f"rodada {run_id} nao terminou em success ({rodada.get('conclusion')})"
     if rodada.get("id") != run_id:
         return False, f"the API returned another run id ({rodada.get('id')!r})"
-    if rodada.get("event") not in ("pull_request", "push"):
+    eventos = ("pull_request", "push") if camada == "test" else ("push",)
+    if rodada.get("event") not in eventos:
         return False, f"run {run_id} came from event {rodada.get('event')!r}"
     commit = rodada.get("head_sha")
     if not isinstance(commit, str) or not HEX_COMMIT.fullmatch(commit):
@@ -148,7 +153,7 @@ def decidir_camada(camada, chave_, evento, ref, api, repo, repo_id, run_atual, c
         return False, "sem marca"
     motivos = []
     for marca in artefatos:
-        ok, info = _validar_marca(marca, nome, chave_, repo, repo_id, run_atual, api, chave_de)
+        ok, info = _validar_marca(marca, camada, nome, chave_, repo, repo_id, run_atual, api, chave_de)
         if ok:
             return True, f"run {info}"
         motivos.append(info)
