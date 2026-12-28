@@ -10,7 +10,7 @@
 ### Fixed
 
 - **proj_software: a text push no longer turns a red main branch green.** In the CI template, the vulnerability check on the main branch looked only at the last push: a text pushed after a dependency that failed skipped the check. It now looks at everything since the last green push, and also runs while the last daily check is not green.
-- **proj_software: the secret scan reads what a merge commit adds.** In the CI template, a secret written while resolving a conflict, or in a file added inside the merge commit, was not seen. The scan also fails now when git breaks halfway: `gitleaks` stops there and reports no leak.
+- **proj_software: the secret scan reads what a merge commit adds.** In the CI template, a secret written while resolving a conflict, or in a file added inside the merge commit, was not seen. The scan also fails now when git breaks halfway: `gitleaks` stops there and reports no leak. It runs git in English, because in another language `gitleaks` takes a harmless warning for an error; GitHub's own runners already use English.
 - **proj_software: a pull request opened after a merge finds the commit already tested.** In the CI template, a merge that reused a green run left the next pull request without a commit to compare with, and it could run every test. In doubt, everything still runs.
 
 ### Tests
@@ -27,7 +27,7 @@
 ### Fixed (pt-br)
 
 - **proj_software: um envio de texto não deixa mais verde um ramo principal vermelho.** No modelo de CI, a conferência de vulnerabilidades no ramo principal olhava só o último envio: um texto enviado depois de uma dependência reprovada dispensava a conferência. Agora ela olha tudo desde o último envio verde e também roda enquanto a conferência diária mais recente não estiver verde.
-- **proj_software: a busca de segredos lê o que um commit de merge acrescenta.** No modelo de CI, um segredo escrito ao resolver um conflito, ou num arquivo acrescentado dentro do commit de merge, não era visto. A busca agora também reprova quando o git falha no meio: o `gitleaks` para ali e diz que não achou nada.
+- **proj_software: a busca de segredos lê o que um commit de merge acrescenta.** No modelo de CI, um segredo escrito ao resolver um conflito, ou num arquivo acrescentado dentro do commit de merge, não era visto. A busca agora também reprova quando o git falha no meio: o `gitleaks` para ali e diz que não achou nada. Ela roda o git em inglês, porque em outro idioma o `gitleaks` toma um aviso inofensivo por erro; os runners do próprio GitHub já usam inglês.
 - **proj_software: um pull request aberto depois de um merge encontra o commit já testado.** No modelo de CI, um merge que reaproveitava uma rodada verde deixava o pull request seguinte sem commit para comparar, e ele podia rodar todos os testes. Na dúvida, tudo continua rodando.
 
 ### Tests (pt-br)
