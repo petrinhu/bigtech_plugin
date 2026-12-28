@@ -43,7 +43,9 @@ A text (`.md`, or a text or image in `docs/`) runs nothing only when no test and
 name or its folder, and no test or test helper cites its suffix. So a `README.md` cited in
 `pyproject.toml` makes the suite run: that is on purpose. **What the script cannot see:** a test, or
 a script it calls, that walks the whole repository without naming folder or suffix, and a doctest
-inside a text. If the project has one, put those texts in `TUDO`.
+inside a text. If the project has one, put those texts in `TUDO`. The same goes for a test that
+follows the links of an index (such as `SUMARIO.md`): the script sees the index, not the linked
+file, so declare the linked files in `TUDO`.
 
 ## When the CVE check runs
 

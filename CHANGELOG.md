@@ -1,5 +1,9 @@
 ## [Não lançado]
 
+### Added
+
+- **proj_software: a CI template to copy.** `skills/proj_software/templates/ci/` has a GitHub Actions workflow (`ci.yml`), the script that decides what each run tests (`ci_modo.py`, standard library only) and a guide (`perfis.md`). It works as it is for a small Python project, and the guide says what to change for C++/Qt, web and book projects. It tests what changed since the last commit that passed and, in doubt, tests everything; the secret scan covers the whole history in every run. The `devops-sre` agent and the `proj_software` and `proj_jogo` skills now copy this template instead of writing a workflow from scratch.
+
 ### Changed
 
 - **tab_pendencias: one CI item, added by default.** `--create` now adds a single item, `CI-ENXUTO`, when the project has or will have product logic and does not yet run only the tests a change needs. Before, it added no CI item. It still adds no row per test or audit type and does not create `TESTES.md` or `AUDITORIAS.md`: those come in only when you ask, with `--add_tests_audit`. If old items such as `TST-T2` or `TST-T5` are still pending, `--reorder` and `--add_tests_audit` suggest merging them into `CI-ENXUTO`.
@@ -9,6 +13,10 @@
 ### Tests
 
 - **CI, for maintainers only.** The secret scan now reads the whole history on every run and fails if it read no commits; before, it read nothing on tags and only the first 30 commits of a pull request, and stayed green. The reuse of a green run now recomputes the tree of the original commit instead of trusting the label that run wrote.
+
+### Added (pt-br)
+
+- **proj_software: um modelo de CI para copiar.** A pasta `skills/proj_software/templates/ci/` traz um workflow do GitHub Actions (`ci.yml`), o script que decide o que cada rodada testa (`ci_modo.py`, só com a biblioteca padrão) e um guia (`perfis.md`, em inglês). Ele funciona como está num projeto Python pequeno, e o guia diz o que mudar em projetos C++/Qt, web e de livro. Testa o que mudou desde o último commit que passou e, na dúvida, testa tudo; a busca de segredos cobre o histórico inteiro em toda rodada. O agente `devops-sre` e as skills `proj_software` e `proj_jogo` agora copiam esse modelo, em vez de escrever um workflow do zero.
 
 ### Changed (pt-br)
 
