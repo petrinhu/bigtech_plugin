@@ -420,9 +420,9 @@ Applies where the project compiles native code; the values are configurable exam
 
 ## Selective verification (pre-CI and CI)
 
-Follow section T15 of [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md): run only what the change touches, text never compiles, and any doubt runs everything. Secret scan, privacy and dependency CVE are never skipped. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
+Follow section T15 of [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md): run only what the change touches, text never compiles, and any doubt runs everything. The secret scan and the privacy gate always run; the dependency CVE check runs when T15 says so, and its result is never reused. With cloud CI, CI is the gate and pre-CI is optional; without it, the local pre-CI follows the same rules. A check cannot cost more than the change it verifies.
 
-In the CI workflow, key the dependency cache by the lock file, and never put `paths-ignore` on the whole workflow: it would also skip the security jobs.
+In the CI workflow, key the dependency cache by the lock file, and never put `paths-ignore` on the whole workflow: it would also skip the secret scan and the privacy gate.
 
 ## Diagnostic pitfalls
 
