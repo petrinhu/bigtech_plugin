@@ -620,9 +620,12 @@ def test_workflow_passes_the_list_as_plain_arguments(tmp_path, lista, argumentos
     ("echo 'ERR error=\"stderr is not empty\"' >&2; echo '3 commits scanned.' >&2", True, False),
     ("echo 'WRN warning: exhaustive rename detection was skipped' >&2; echo '3 commits scanned.' >&2",
      True, True),
+    # The same warning in another language: gitleaks knows only the English text.
+    (("[ \"$LC_ALL\" = C ] || echo 'ERR error=\"stderr is not empty\"' >&2\n"
+      "echo '3 commits scanned.' >&2"), True, True),
     ("echo '12 commits scanned.' >&2", False, False),
 ], ids=["clean", "zero commits", "no count", "secret found", "git failed halfway", "harmless warning",
-        "wrong checksum"])
+        "git in another language", "wrong checksum"])
 def test_secret_step_fails_when_it_scanned_nothing(tmp_path, gitleaks, sha_certo, passa):
     fim = _segredos(tmp_path, gitleaks, sha_certo)
     assert (fim.returncode == 0) is passa, fim.stderr
