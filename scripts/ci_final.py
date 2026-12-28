@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Job final da CI: confere o modo decidido contra o resultado de cada job (fail closed).
+"""Job final da CI: confere o que foi decidido contra o resultado de cada job (fail closed).
 
-Reprova se algum job terminou em `failure` ou `cancelled`, se um job esperado para o modo decidido
-nao terminou em `success` (pulado por condicao errada conta), ou se o modo nao e reconhecido.
+Reprova se algum job terminou em `failure` ou `cancelled`, se um job esperado nao terminou em
+`success` (pulado por condicao errada conta), ou se uma decisao do job mudanca se perdeu.
 Um job esperado pode ficar `skipped` so quando a camada dele foi reusada (scripts/ci_reuso.py).
 
-Entrada por variaveis de ambiente (o workflow as preenche):
-  NEEDS   toJSON(needs) do job final
-  MODO    saida `modo` do job mudanca (md ou completo)
-  EVENTO  github.event_name
-  REF     github.ref
-  REUSO_TEST, REUSO_SABOTAGEM, REUSO_DISTROS   `true` quando a camada foi reusada (job mudanca)
+Entrada por variaveis de ambiente:
+  NEEDS   toJSON(needs) do job final: resultados, e as decisoes nas saidas do job mudanca
+  GITHUB_EVENT_NAME, GITHUB_REF   preenchidas pelo Actions
 """
 
 from __future__ import annotations
@@ -19,45 +16,41 @@ import json
 import os
 import sys
 
-from ci_reuso import CAMADAS, JOB_DA_CAMADA
+from ci_reuso import JOB_DA_CAMADA
 
 RUIM = ("failure", "cancelled")
 CAMADA_DA_JOB = {job: camada for camada, job in JOB_DA_CAMADA.items()}
 
 
-def esperados(modo: str, evento: str, ref: str) -> set[str] | None:
-    """Jobs que precisam terminar em success para este modo, evento e ref. None = modo desconhecido."""
-    base = {"mudanca", "privacidade", "secrets-scan"}
-    if modo == "md":
-        return base | {"md"}
-    if modo != "completo":
-        return None
-    esperado = base | {"test"}
-    if evento == "push" and (ref == "refs/heads/main" or ref.startswith("refs/tags/")):
-        esperado.add("sabotagem")
-    if ref.startswith("refs/tags/"):
-        esperado.add("test-distros")
-    return esperado
-
-
-def conferir(needs: dict, modo: str, evento: str, ref: str,
-             reusados: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """Lista de motivos de reprovacao (vazia = aprovado). `reusados`: camadas reusadas nesta rodada."""
-    espera = esperados(modo, evento, ref)
-    if espera is None:
-        return [f"modo desconhecido: {modo!r}"]
-    motivos = []
+def conferir(needs: dict, evento: str, ref: str) -> list[str]:
+    """Lista de motivos de reprovacao (vazia = aprovado)."""
+    saidas = (needs.get("mudanca") or {}).get("outputs") or {}
+    modo, tag = saidas.get("modo"), ref.startswith("refs/tags/")
+    motivos = [f"decisao perdida: {nome}={saidas.get(nome)!r}"
+               for nome in ("fechamento", "sabotagem", "cve") if saidas.get(nome) not in ("true", "false")]
+    if evento == "push" and saidas.get("fechamento") != "true":
+        motivos.append("push em main ou tag sem a matriz inteira")
+    espera = {"mudanca", "privacidade", "secrets-scan"}
+    if modo in ("md", "completo"):
+        espera.add("md" if modo == "md" else "test")
+    elif not (modo == "cve" and evento == "schedule"):
+        motivos.append(f"modo desconhecido: {modo!r}")
+    if saidas.get("sabotagem") != "false" or tag:
+        espera.add("sabotagem")
+    if saidas.get("cve") != "false":
+        espera.add("cve")
+    if tag:
+        espera.add("test-distros")
     for job, info in sorted(needs.items()):
         resultado = (info or {}).get("result")
         if resultado in RUIM:
             motivos.append(f"{job} terminou em {resultado}")
     for job in sorted(espera):
         resultado = (needs.get(job) or {}).get("result")
-        if resultado == "success":
-            continue
-        if resultado == "skipped" and CAMADA_DA_JOB.get(job) in reusados:
-            continue
-        motivos.append(f"{job} esperado em success para o modo {modo}, veio {resultado!r}")
+        camada = CAMADA_DA_JOB.get(job)
+        reusado = saidas.get(f"reuso_{camada}") == "true" and not (tag and camada == "sabotagem")
+        if resultado != "success" and not (resultado == "skipped" and reusado):
+            motivos.append(f"{job} esperado em success para o modo {modo}, veio {resultado!r}")
     return motivos
 
 
@@ -70,16 +63,14 @@ def main() -> int:
     if not isinstance(needs, dict):
         print("REPROVADO: NEEDS nao e um objeto", file=sys.stderr)
         return 1
-    modo = os.environ.get("MODO", "")
-    reusados = {c for c in CAMADAS if os.environ.get(f"REUSO_{c.upper()}") == "true"}
-    motivos = conferir(needs, modo, os.environ.get("EVENTO", ""), os.environ.get("REF", ""), reusados)
+    motivos = conferir(needs, os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("GITHUB_REF", ""))
     for job, info in sorted(needs.items()):
         print(f"{job}: {(info or {}).get('result')}")
     if motivos:
         for m in motivos:
             print(f"REPROVADO: {m}", file=sys.stderr)
         return 1
-    print(f"APROVADO no modo {modo}")
+    print("APROVADO")
     return 0
 
 
