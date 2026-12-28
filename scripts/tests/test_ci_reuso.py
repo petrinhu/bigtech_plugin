@@ -171,25 +171,29 @@ def test_layers_that_an_event_may_reuse(evento, ref, esperado):
     assert cr.camadas_reusaveis(evento, ref) == esperado
 
 
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True, check=True, encoding="utf-8",
+    ).stdout.strip()
+
+
 def _repo(tmp_path: Path, arquivos: dict[str, str]) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    _commit(repo, arquivos)
+    git(repo, "init", "-q", "-b", "main")
+    commit(repo, arquivos)
     return repo
 
 
-def _commit(repo: Path, arquivos: dict[str, str]) -> None:
+def commit(repo: Path, arquivos: dict[str, str]) -> str:
     for caminho, texto in arquivos.items():
         alvo = repo / caminho
         alvo.parent.mkdir(parents=True, exist_ok=True)
         alvo.write_text(texto, encoding="utf-8")
-    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-    subprocess.run(
-        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
-         "commit", "-qm", "c"],
-        check=True,
-    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "c")
+    return git(repo, "rev-parse", "HEAD")
 
 
 @pytest.mark.parametrize(
@@ -199,7 +203,7 @@ def _commit(repo: Path, arquivos: dict[str, str]) -> None:
 def test_chave_ignora_so_todo_da_raiz(tmp_path, arquivo, muda_a_chave):
     repo = _repo(tmp_path, {"TODO.md": "a\n", "docs/TODO.md": "a\n", "README.md": "a\n"})
     antes = cr.chave("HEAD", cwd=repo)
-    _commit(repo, {arquivo: "b\n"})
+    commit(repo, {arquivo: "b\n"})
     depois = cr.chave("HEAD", cwd=repo)
     assert (antes != depois) is muda_a_chave
 
@@ -207,10 +211,8 @@ def test_chave_ignora_so_todo_da_raiz(tmp_path, arquivo, muda_a_chave):
 @pytest.mark.parametrize("arquivo, reusa", [("TODO.md", True), ("README.md", False)])
 def test_reuse_compares_the_real_tree_of_the_origin_commit(tmp_path, arquivo, reusa):
     repo = _repo(tmp_path, {"TODO.md": "a\n", "README.md": "a\n"})
-    origem = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, check=True, text=True,
-    ).stdout.strip()
-    _commit(repo, {arquivo: "b\n"})
+    origem = git(repo, "rev-parse", "HEAD")
+    commit(repo, {arquivo: "b\n"})
     atual = cr.chave("HEAD", cwd=repo)
     api = _api(artefatos=_com_marca(chave=atual), rodada=_rodada(head_sha=origem))
     ok, texto = cr.decidir_camada(

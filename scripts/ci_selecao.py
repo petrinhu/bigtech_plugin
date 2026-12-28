@@ -35,12 +35,14 @@ Uso:
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
+
+from ci_reuso import _api_gh
 
 RAIZ = Path(__file__).resolve().parent.parent
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -50,8 +52,8 @@ CI_FINAL = "CI final (confere o modo decidido)"
 CI_PARCIAL = "CI parcial (falta o fechamento)"
 TETO_DE_RODADAS = 10  # runs opened in the API per branch
 
-# What the guard and its sabotage matrix import and read. test_ci_selecao.py records the files they
-# really open and fails when one is missing here.
+# What the guard and its sabotage matrix import and read. test_ci_selecao.py follows their
+# imports and paths in the code, and fails when a file is missing here.
 GUARDA = re.compile(
     r"hooks/autopilot_.+|hooks/hooks\.json|hooks/tests/(conftest|ci_plataforma|.*autopilot.*)\.py"
     r"|skills/autopilot/(references/flag-v2\.md|tests/.+)|pytest\.ini", re.DOTALL)
@@ -83,10 +85,6 @@ class Completo(Exception):
     """Motivo para rodar o diff completo. Nao e erro: e a decisao segura."""
 
 
-def _gh(*args: str) -> str:
-    return subprocess.run(["gh", *args], capture_output=True, check=True, timeout=60, text=True).stdout
-
-
 def ancestral(sha: str) -> bool:
     return bool(SHA.fullmatch(sha)) and subprocess.run(
         ["git", "merge-base", "--is-ancestor", sha, "HEAD"],
@@ -94,19 +92,19 @@ def ancestral(sha: str) -> bool:
     ).returncode == 0
 
 
-def ultimo_verde(ramo: str, eventos: tuple[str, ...], jobs_finais: tuple[str, ...]) -> str:
+def ultimo_verde(repo: str, ramo: str, eventos: tuple[str, ...], jobs_finais: tuple[str, ...]) -> str:
     """Commit of the newest green run of the branch that is an ancestor of HEAD; empty if none."""
-    rodadas = json.loads(_gh("run", "list", "--workflow=ci.yml", f"--branch={ramo}", "--status=success",
-                             "--limit=100", "--json=databaseId,headSha,event"))
-    servem = [r for r in rodadas if r["event"] in eventos and ancestral(r["headSha"])]
+    rodadas = _api_gh(f"repos/{repo}/actions/workflows/ci.yml/runs"
+                      f"?branch={quote(ramo, safe='')}&status=success&per_page=100")["workflow_runs"]
+    servem = [r for r in rodadas if r["event"] in eventos and ancestral(r["head_sha"])]
     for r in servem[:TETO_DE_RODADAS]:
-        jobs = json.loads(_gh("run", "view", str(r["databaseId"]), "--json=jobs"))["jobs"]
+        jobs = _api_gh(f"repos/{repo}/actions/runs/{int(r['id'])}/jobs?per_page=100")["jobs"]
         if any(j["name"] in jobs_finais and j["conclusion"] == "success" for j in jobs):
-            return r["headSha"]
+            return r["head_sha"]
     return ""
 
 
-def achar_base(evento: str, ref: str, ramo: str, fecha: bool) -> str:
+def achar_base(repo: str, evento: str, ref: str, ramo: str, fecha: bool) -> str:
     """Commit to compare with. Empty: nothing proven, or an event that always runs everything."""
     if ref.startswith("refs/tags/") or (evento == "workflow_dispatch" and fecha):
         return ""
@@ -114,8 +112,8 @@ def achar_base(evento: str, ref: str, ramo: str, fecha: bool) -> str:
         base = ""
         if evento == "pull_request" or ref != "refs/heads/main":
             finais = (CI_FINAL,) if fecha else (CI_FINAL, CI_PARCIAL)
-            base = ultimo_verde(ramo, ("pull_request", "workflow_dispatch"), finais)
-        return base or ultimo_verde("main", ("push",), (CI_FINAL,))
+            base = ultimo_verde(repo, ramo, ("pull_request", "workflow_dispatch"), finais)
+        return base or ultimo_verde(repo, "main", ("push",), (CI_FINAL,))
     except Exception as exc:  # fail closed: no base, everything runs
         print(f"base: {type(exc).__name__}", file=sys.stderr)
         return ""
@@ -232,7 +230,7 @@ def decisao(env) -> dict[str, str]:
                 "base": "", "motivo": "daily run: only the CVE check"}
     fecha = not (evento == "pull_request" and env.get("RASCUNHO") == "true"
                  or evento == "workflow_dispatch" and env.get("MODO_MANUAL") == "testes")
-    base = achar_base(evento, ref, env.get("RAMO", ""), fecha)
+    base = achar_base(env.get("GITHUB_REPOSITORY", ""), evento, ref, env.get("RAMO", ""), fecha)
     modo, motivo, _ = decidir(base)
     if evento == "pull_request":  # the whole pull request, not only what changed since the last green
         cve = tocou(DEPENDENCIA, env.get("PR_BASE", ""))
