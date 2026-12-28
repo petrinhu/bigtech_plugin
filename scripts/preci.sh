@@ -28,7 +28,7 @@
 # aberta para quando as regras do usuario exigirem.
 #
 # Matriz de sabotagem (marker `slow`, hooks/tests/test_autopilot_flag_sabotagem.py):
-# NAO roda aqui nem no PR. Roda no job `sabotagem` do CI (push em main e tags).
+# NAO roda aqui. Roda no job `sabotagem` do CI (quando a guarda do autopilot muda, e em toda tag).
 # Local, quando for preciso: python3 -m pytest -m slow (ou o arquivo direto).
 #
 # Ferramenta (ruff): obrigatoria, como no CI, que sempre a roda. Ausente = FAIL,
