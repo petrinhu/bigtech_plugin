@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -104,6 +105,13 @@ def trocar_api(monkeypatch, gh) -> None:
     def rodar(programa, *args):
         return json.dumps(gh(*args)) if programa == "gh" else RODAR(programa, *args)
     monkeypatch.setattr(cm, "rodar", rodar)
+
+
+@pytest.fixture(autouse=True)
+def sem_git_de_quem_chama(monkeypatch):
+    """Inside a git hook, GIT_DIR and the like would point the commits here at the real repository."""
+    for nome in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(nome)
 
 
 @pytest.fixture
@@ -216,6 +224,20 @@ def test_line_break_in_a_name_does_not_forge_an_output(projeto, tmp_path, monkey
     linhas = destino.read_text(encoding="utf-8").splitlines()
     assert len([x for x in linhas if x.startswith(("testes", "fechamento"))]) == 2
     assert "tudo" in linhas
+
+
+def test_file_name_does_not_give_orders_to_the_runner(projeto, tmp_path, monkeypatch, capsys):
+    """GitHub obeys `##[command]` anywhere in a printed line. Masking `tudo` would erase the output
+    `testes`, and `final` would approve a run without tests."""
+    projeto.provar(projeto.base)
+    projeto.commit({"requirements###[add-mask]tudo%0A.txt": "b"})
+    destino = tmp_path / "saida"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(destino))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    assert cm.main(["decidir"]) == 0
+    impresso = capsys.readouterr().out
+    assert "testes: tudo\n" in impresso and "add-mask" in impresso
+    assert "##[" not in impresso + destino.read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="symlink needs privilege on Windows")

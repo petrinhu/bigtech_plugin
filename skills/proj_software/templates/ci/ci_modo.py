@@ -194,7 +194,8 @@ def decidir(env) -> dict[str, str]:
         fecha, motivo = bool(pedidos), f"{motivo}; fechamento: {porque}"
     return {"testes": testes, "fechamento": "true" if fecha and TEM_FECHAMENTO else "false",
             "cve": "true" if quer_cve(evento, ref, env.get("BASE", "")) else "false",
-            "base": base, "motivo": " ".join(motivo.split())}
+            # A file name must not become a runner command: `##[add-mask]` could erase `testes`.
+            "base": base, "motivo": " ".join(motivo.split()).replace("##[", "# #[")}
 
 
 def conferir(needs: dict) -> list[str]:

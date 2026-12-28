@@ -525,6 +525,18 @@ _AUDITADOS = {
         "decisao da CI: roda git ls-tree e gh api com argv fixo, sem shell; repositorio, "
         "id de rodada e chave vem do ambiente do Actions ou de hex validado",
     "scripts/tests/test_ci_reuso.py": _T_FIX,
+    # Modelo de CI que os projetos copiam: um unico subprocess.run (funcao rodar), so com git e gh,
+    # argv em lista, sem shell, timeout 60 s e check=True; qualquer erro roda tudo (fail closed).
+    # Nome de arquivo do PR nunca entra em argv: so SHA do git ou do contexto do Actions e o id da
+    # rodada vindo da API. O motivo impresso nao carrega comando do runner (`##[`).
+    "skills/proj_software/templates/ci/ci_modo.py":
+        "decisao da CI (modelo): git e gh com argv em lista, sem shell, timeout 60 s; so SHA e "
+        "id de rodada variam, nunca nome de arquivo; erro roda tudo",
+    # O bash roda so o texto dos passos do ci.yml do proprio modelo, em tmp_path, com PATH
+    # restrito e curl, pipx e python falsos; GIT_* do chamador sai do ambiente (fixture autouse).
+    "scripts/tests/test_ci_modo.py":
+        "teste do modelo de CI: git real em fixture temporaria e passos do ci.yml do repo em "
+        "bash com argv fixo, PATH restrito e programas falsos; nunca repo do usuario",
     # Testes (fixtures e harness; nunca repo do usuario)
     "skills/tab_pendencias/tests/tab_helpers.py": _T_FIX,
     # SEC-ES1 (M3, proposta da propria fatia): git real para fixture com argv fixo.
