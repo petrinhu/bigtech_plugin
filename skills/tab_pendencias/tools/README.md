@@ -339,13 +339,13 @@ repository can declare more of its public documents with an opt-in file:
 cd /caminho/para/este/clone && python3 -m pytest tests/ -q
 ```
 
-## Local pre-CI (TST-T15)
+## Local pre-CI
 
 `scripts/preci.sh`, at the repo root, runs locally -- in the same order as the jobs of
 `.github/workflows/ci.yml` -- everything that can be reproduced outside GitHub Actions
 (pytest, `shellcheck` + shim smoke test, `markdownlint-cli2`, `gitleaks`, the guards in
 `tools/ci/`), so the red does not show up only on the server. Full detail, declared
-differences vs. the CI, and the exit code contract are in `TESTES.md` (TST-T15).
+differences vs. the CI, and the exit code contract are in the header of the script.
 
 **Cross-platform:** it is POSIX `sh`, same family as the shims above (documented degradation,
 not a hidden assumption, D-11/ADR-1 section (e)) -- runs natively on Linux/macOS; on Windows it
