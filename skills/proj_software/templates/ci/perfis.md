@@ -96,13 +96,85 @@ IgnoredVulns = [ # one line per flaw
 - **Qt in Python:** install the system libraries of Qt (such as `libegl1`) and set
   `QT_QPA_PLATFORM: offscreen` in the job `testes`.
 - **C++/Qt:** in the job `testes`, add `container: <image>@sha256:<digest>`. Set `TESTES` to
-  `("tests/**/*.cpp",)`. Ignore the list: with `SELECIONA = False` the answer is always all or nothing.
+  `("tests/**/*.cpp",)`. Ignore the list: with `SELECIONA = False` the answer is always all or nothing. Add the
+  compiler cache below.
 - **Web:** `TESTES = ("**/*.test.ts", "tests/**/*Test.php")`. To run only the affected tests, pass
   `needs.modo.outputs.base` through `env:` as `BASE`, add `fetch-depth: 0` to the checkout and use
   `npx vitest run ${BASE:+--changed "$BASE"}`; empty runs everything. It follows imports only: data
   that a test reads from disk goes in `TUDO`. Screenshot tests stay out of this model.
 - **Book with `node --test`:** `TESTES = ("tests/**/*.test.mjs",)`, and in the script replace
   `python -m pytest -q -rs "${lista[@]}"` with `node --test "${lista[@]}"`. Keep the quotes.
+
+### C++/Qt: the compiler cache
+
+**A merge that reuses the proof writes no cache.** GitHub lets a PR read only its own cache and the one
+of the default branch. After such a merge `testes` compiles nothing on `main`, so without the job
+`cache` the first run of every PR compiles from zero.
+
+In the job `testes`, with `CCACHE_DIR: /tmp/ccache` in `env:`. The restore goes before the
+configuration; the other two go after the build, so that a red test does not throw the cache away:
+
+```yaml
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: ccache-testes-${{ github.run_id }}
+          restore-keys: ccache-testes-
+      # configure and build here, with -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: ccache-testes-${{ github.run_id }}
+      - name: Compiler cache for the job `cache`
+        if: github.event_name == 'pull_request'
+        continue-on-error: true # it only saves time
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: ccache, path: /tmp/ccache, retention-days: 7, compression-level: 0, overwrite: true}
+```
+
+A new job, which copies the cache of the proven run to `main` and compiles nothing:
+
+```yaml
+  cache:
+    needs: modo
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.modo.outputs.testes == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true # its failure must not void the proof of the run
+    permissions: {actions: read}
+    steps:
+      - id: baixar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ needs.modo.outputs.base }} # the proven commit
+        run: |
+          rodada=$(gh api "repos/$GH_REPO/actions/artifacts?name=ccache&per_page=100" --jq '
+            [.artifacts[] | select(.expired | not) | .workflow_run
+             | select(.head_sha == env.BASE and .head_repository_id == .repository_id) | .id][0] // empty')
+          echo "proven commit $BASE, run with its cache: ${rodada:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$rodada" ] || exit 0
+          gh run download "$rodada" --name ccache --dir /tmp/ccache
+          echo "rodada=$rodada" >> "$GITHUB_OUTPUT"
+      - if: steps.baixar.outputs.rodada
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: ccache-testes-${{ steps.baixar.outputs.rodada }}
+```
+
+- **Keep the fork check** (`.head_repository_id == .repository_id`). A PR from a fork runs the
+  workflow that the fork wrote, so it can put anything in the artifact. Without the check, objects
+  made by a stranger would enter the cache of `main` and the builds of everyone.
+- **Leave `cache` out of `needs` in `final`.** It is the one exception to the rule below: it proves
+  nothing, it only saves time. No test may be skipped because of a cache.
+- **Same path and same compressor in both jobs**, or the cache is not found: in a container, install
+  `zstd`, which the runner already has.
+- **Several distributions:** one key per distribution, and no name that starts another one
+  (`ubuntu-` also finds `ubuntu-gcc-14-`). Save the ones of `fechamento` only on `main`: GitHub keeps
+  10 GB per repository.
+- GitHub deletes a cache that nobody reads for 7 days: after a longer pause, the first PR compiles
+  from zero.
 
 ## Rules that the profile does not change
 
