@@ -25,7 +25,7 @@ mkdir -p "$HOME" "$XDG_CONFIG_HOME/bigtech" "$CLAUDE_CONFIG_DIR"
 # Estado armado direto (a gramatica e a origem da ordem sao cobertas no pytest).
 arma() {
   mkdir -p "$PASTA"
-  printf '{"minimo": 2, "cobrado": false, "pendente": false, "isento": false}\n' > "$PASTA/$1.json"
+  printf '{"minimo": 2, "cobrado": false, "pendente": false}\n' > "$PASTA/$1.json"
 }
 # stop <sessao> <stop_hook_active true|false> [resposta]
 stop() {

@@ -3,7 +3,8 @@
 
 Um modulo, tres eventos (hook_event_name no stdin):
 - UserPromptSubmit: grava a ordem do lider (gramatica estrita, so origem humana) e rearma a cobranca
-  a cada pedido que ele digita;
+  a cada pedido que ele digita. A ordem e a leitura sao respondidas aqui mesmo (decision block): nao
+  chegam ao modelo;
 - Stop (chamado por skills/eficacia/bin/hook_fim_turno.sh): abaixo do minimo, bloqueia UMA vez e, no
   Stop seguinte, registra o desfecho em motivos.log para o lider. Se a resposta ja traz o motivo, so
   registra, sem bloquear;
@@ -172,8 +173,7 @@ def _rearma(sid: str, prompt: str, dados: dict[str, Any]) -> None:
     if estado.get("pendente") is True:
         _registra(sid, dados, estado["minimo"], None, "sem motivo",
                   "turno interrompido por um pedido novo")
-    _grava_estado(sid, {"minimo": estado["minimo"], "cobrado": False, "pendente": False,
-                        "isento": False})
+    _grava_estado(sid, {"minimo": estado["minimo"], "cobrado": False, "pendente": False})
 
 
 def _leitura(sid: str) -> str:
@@ -201,16 +201,6 @@ def _leitura(sid: str) -> str:
     return "\n".join(linhas)
 
 
-def _isenta_turno(sid: str, prompt: str) -> None:
-    """O turno da leitura digitada pelo lider tambem nao e cobrado."""
-    try:
-        estado = _le_estado(sid)
-        if estado is not None and _digitado_pelo_lider(prompt):
-            _grava_estado(sid, {**estado, "isento": True})
-    except (OSError, SystemExit):
-        pass  # fail-open: a leitura responde mesmo sem a isencao
-
-
 def _ordem(prompt: str, sid: str) -> str:
     recusa = "Mínimo de agentes: ordem recusada ({}). Nada foi gravado."
     achado = GRAMATICA.fullmatch(prompt)
@@ -218,13 +208,12 @@ def _ordem(prompt: str, sid: str) -> str:
         return recusa.format(f"use só /bigtech:eficacia --agents N, com N de 0 a {MAXIMO}, sem outro "
                              "modo, texto ou envelope")
     if achado.group(1) is None:
-        _isenta_turno(sid, prompt)
         return _leitura(sid)
     if not _digitado_pelo_lider(prompt):
         return recusa.format("origem não humana: só o líder define o número")
     minimo = int(achado.group(1))
     try:
-        _grava_estado(sid, {"minimo": minimo, "cobrado": False, "pendente": False, "isento": True})
+        _grava_estado(sid, {"minimo": minimo, "cobrado": False, "pendente": False})
     except (OSError, SystemExit) as erro:
         return f"Mínimo de agentes: falhou a gravação ({type(erro).__name__}); a ordem não vale."
     if not minimo:
@@ -237,15 +226,21 @@ def processa_prompt(dados: dict[str, Any]) -> dict[str, Any] | None:
     prompt, sid = dados.get("prompt"), _sessao(dados)
     if not isinstance(prompt, str) or sid is None:
         return None
-    try:
-        _rearma(sid, prompt, dados)
-    except (OSError, SystemExit):
-        pass  # fail-open: sem rearme, nenhuma cobranca nova
-    if not (TENTATIVA.match(prompt) and TEM_AGENTS.search(prompt)):
+    tentativa = bool(TENTATIVA.match(prompt) and TEM_AGENTS.search(prompt))
+    achado = GRAMATICA.fullmatch(prompt) if tentativa else None
+    # leitura e recusa nao geram turno do modelo, entao nao rearmam; a ordem com numero rearma
+    if not tentativa or (achado and achado.group(1)):
+        try:
+            _rearma(sid, prompt, dados)
+        except (OSError, SystemExit):
+            pass  # fail-open: sem rearme, nenhuma cobranca nova
+    if not tentativa:
         return None
-    nota = _ordem(prompt, sid)
-    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": nota},
-            "systemMessage": nota}
+    saida: dict[str, Any] = {"decision": "block", "reason": _ordem(prompt, sid)}
+    if achado:  # recusada, o texto volta ao lider junto da nota
+        saida["hookSpecificOutput"] = {"hookEventName": "UserPromptSubmit",
+                                       "suppressOriginalPrompt": True}
+    return saida
 
 
 # --- Stop -----------------------------------------------------------------------------------------
@@ -285,9 +280,6 @@ def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
         return {"systemMessage": frase}
     if not minimo:
         return None
-    if estado.get("isento") is True:  # o turno da ordem ou da leitura
-        _grava_estado(sid, {**estado, "isento": False})
-        return None
     if atingido:
         if estado.get("cobrado"):
             _grava_estado(sid, {**estado, "cobrado": False})
@@ -303,11 +295,9 @@ def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
         return None
     _grava_estado(sid, {**estado, "cobrado": True, "pendente": True})  # a marca antes do bloqueio
     return {"decision": "block", "reason": (
-        f"Mínimo de agentes desta sessão, pedido pelo líder: {minimo} no ar; agora há {no_ar}. Lance "
-        "agentes para trabalho que de fato exista, ou termine a resposta com uma linha "
-        "`MOTIVO-MINIMO: <motivo>`. Não lance agente só para completar o número. Parada ordenada "
-        "pelo líder é motivo válido: registre-a e não retome o trabalho parado. Esperar CI ou fila "
-        "não é motivo aceito. Esta cobrança acontece uma vez por pedido do líder.")}
+        f"Mínimo de agentes (líder): {minimo}; no ar: {no_ar}. Lance agentes só para trabalho real, "
+        "ou termine com a linha `MOTIVO-MINIMO: <motivo>`. Parada ordenada pelo líder é motivo "
+        "válido (não retome); esperar CI ou fila não é motivo aceito. Cobrança única por pedido.")}
 
 
 # --- PreToolUse -----------------------------------------------------------------------------------

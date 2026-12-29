@@ -49,9 +49,11 @@ class Sessao:
         if not res.stdout.strip():
             return ""
         saida = json.loads(res.stdout)
-        nota = saida["hookSpecificOutput"]["additionalContext"]
-        assert saida["systemMessage"] == nota
-        return nota
+        # respondido pelo hook: bloqueia o prompt e nada entra no contexto do modelo
+        assert saida["decision"] == "block"
+        assert "additionalContext" not in saida.get("hookSpecificOutput", {})
+        self.omitiu_prompt = saida.get("hookSpecificOutput", {}).get("suppressOriginalPrompt", False)
+        return saida["reason"]
 
     def stop(self, tarefas=(), *, ativo: bool = False, resposta: str = "feito", **extra) -> dict:
         payload = {"hook_event_name": "Stop", "session_id": SID, "cwd": str(self.cwd),
@@ -64,9 +66,8 @@ class Sessao:
         return json.loads(res.stdout) if res.stdout.strip() else {}
 
     def ligada(self, n: int = 2) -> Sessao:
-        """Ordem dada e turno da propria ordem ja encerrado."""
+        """Ordem dada; ela nao chega ao modelo, entao nao ha turno dela."""
         assert "gravado" in self.prompt(f"/bigtech:eficacia --agents {n}")
-        assert self.stop() == {}
         return self
 
     def estado(self) -> dict:
@@ -95,6 +96,7 @@ def bloqueou(saida: dict) -> bool:
 ])
 def test_ordem_valida_grava_com_modos_fechados(s, texto, n):
     assert "gravado" in s.prompt(texto)
+    assert s.omitiu_prompt is True
     assert s.estado()["minimo"] == n
     assert stat.S_IMODE(s.pasta.stat().st_mode) == 0o700
     assert stat.S_IMODE((s.pasta / f"{SID}.json").stat().st_mode) == 0o600
@@ -115,6 +117,7 @@ def test_ordem_valida_grava_com_modos_fechados(s, texto, n):
 ])
 def test_ordem_recusada_nada_grava(s, texto):
     assert "recusad" in s.prompt(texto)
+    assert s.omitiu_prompt is (texto in ("/eficacia --agents 3",))  # o texto volta ao lider
     assert not (s.pasta / f"{SID}.json").exists()
 
 
@@ -146,12 +149,12 @@ def test_leitura_mostra_minimo_e_ultimos_cinco_motivos(s):
     assert s.estado()["minimo"] == 2
 
 
-def test_turno_da_ordem_nao_e_cobrado_e_o_seguinte_e(s):
+def test_primeiro_turno_depois_da_ordem_ja_e_cobrado(s):
     s.ligada(2)
     saida = s.stop()
     assert bloqueou(saida)
     assert "MOTIVO-MINIMO:" in saida["reason"]
-    assert "Esperar CI ou fila não é motivo aceito" in saida["reason"]
+    assert "esperar CI ou fila não é motivo aceito" in saida["reason"]
     assert s.estado()["cobrado"] is True
 
 
@@ -211,18 +214,28 @@ def test_desfecho_e_gravado_e_mostrado_e_nunca_dois_bloqueios(s, tarefas, respos
 
 
 @pytest.mark.parametrize("texto", ["/eficacia --agents", "/bigtech:eficacia --agents\n"])
-def test_turno_da_leitura_nao_e_cobrado_e_so_ele(s, texto):
+def test_leitura_nao_mexe_no_estado(s, texto):
     s.ligada(2)
+    assert bloqueou(s.stop())  # cobranca pendente
+    antes = s.estado()
     assert "Somente leitura" in s.prompt(texto)
-    assert s.stop() == {}
-    assert s.motivos() == []
-    assert bloqueou(s.stop())
+    assert s.omitiu_prompt is True
+    assert (s.estado(), s.motivos()) == (antes, [])
 
 
-def test_leitura_sem_origem_humana_nao_isenta(s):
+def test_ordem_recusada_nao_rearma(s):
     s.ligada(2)
-    assert "Somente leitura" in s.prompt("/eficacia --agents", humano=False)
     assert bloqueou(s.stop())
+    s.stop(ativo=True)
+    s.prompt("/eficacia --agents 11")
+    assert s.stop() == {}
+
+
+def test_ordem_com_cobranca_pendente_grava_o_desfecho(s):
+    s.ligada(2)
+    assert bloqueou(s.stop())
+    s.prompt("/eficacia --agents 3")
+    assert [r["desfecho"] for r in s.motivos()] == ["sem motivo"]
 
 
 @pytest.mark.parametrize("ativo", [False, True])
