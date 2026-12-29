@@ -1,6 +1,6 @@
 # Segurança
 
-Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.8.0).
+Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.8.1).
 
 Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
@@ -39,8 +39,8 @@ executados localmente, com o seu usuário.
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder e, no Stop seguinte, registra o desfecho. A saída é sempre uma decisão só: com o líder dormindo, os dois textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono e sem mínimo, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
-| `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou `claude -p`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. A saída é sempre uma decisão só: com o líder dormindo, os dois textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono e sem mínimo, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
+| `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou `claude -p`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
 
 Os 16 registros se distribuem assim: quatro em SessionStart, cinco em
 UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop e
@@ -235,7 +235,8 @@ bloqueiam uma vez o fim do turno, nas sessões que trabalham nesse
 projeto. Fora disso, ou se a leitura da bandeira falhar, saem em
 silêncio. A terceira é o mínimo de agentes da `eficacia`: numa sessão em que
 o líder digitou `/bigtech:eficacia --agents N`, o fim do turno abaixo do
-mínimo é bloqueado uma vez por prompt do líder.
+mínimo é bloqueado uma vez por prompt do líder, e de novo a cada vez que a
+contagem chega ao mínimo e cai.
 
 Em particular:
 
