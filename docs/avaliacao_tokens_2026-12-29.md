@@ -64,7 +64,7 @@ Nas três, `--agentes` passa a valer como sinônimo de `--agents`, e o pedido de
 
 ### Decisão 3. Duas trocas nos 71 agentes que mexem em escolha antiga (onda 3)
 
-**Decidido:** as duas foram aceitas. A primeira ainda depende da prova ao vivo.
+**Decidido:** as duas foram aceitas. A primeira dependia da prova ao vivo, que passou em 29/12/2026: um companheiro de time no mesmo terminal, sem as quatro na lista, criou e listou uma tarefa.
 
 1. **Tirar da lista de ferramentas de cada agente as quatro ferramentas de tarefa** (`TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`). Nenhum dos 2.093 despachos conferidos as recebeu, e elas custam 1,7 mil tokens em toda sessão principal (US$ 18 por mês aqui). Muda para quem roda um agente como conversa principal e talvez para companheiro de time; uma prova ao vivo decide antes. Recomendada: tirar, se a prova passar. `AskUserQuestion` fica.
 2. **Tirar a nota de compatibilidade do topo de 52 corpos de agente.** O modelo não tem o que fazer com ela, e o README já a traz nas duas línguas. Ela entrou por decisão antiga do líder. Recomendada: tirar.
