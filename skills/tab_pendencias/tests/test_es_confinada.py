@@ -53,6 +53,20 @@ def ambiente(tmp_path, monkeypatch):
     return {"repo": repo, "fora": fora, "tmp": tmp_path}
 
 
+def _cria_vazio(caminho, tamanho):
+    """File of `tamanho` bytes without writing them. On Windows, truncate() writes every zero: 2 GiB per
+    case froze the disk of the CI machine, and tests running beside it passed their time limit."""
+    with open(str(caminho), "wb") as fh:
+        if POSIX:
+            fh.truncate(tamanho)
+        else:
+            import ctypes
+            import msvcrt
+            fh.seek(tamanho)
+            ctypes.windll.kernel32.SetEndOfFile(ctypes.c_void_p(msvcrt.get_osfhandle(fh.fileno())))
+    assert os.path.getsize(str(caminho)) == tamanho
+
+
 def _foto(pasta):
     """O1: nomes, tamanhos, mtime_ns, inode e sha256 de cada entrada, sem seguir link.
     A leitura aqui e do teste (oraculo), nao do modulo sob teste."""
@@ -118,8 +132,7 @@ def _ataque(codigo, repo, fora, rel, tipo_alvo):
         os.link(str(fora / "segredo.txt"), str(alvo))
     elif codigo == "A9":
         _limpa(alvo)
-        with open(str(alvo), "wb") as fh:
-            fh.truncate(2 << 30)
+        _cria_vazio(alvo, 2 << 30)
     elif codigo == "A10":
         _limpa(alvo)
         alvo.mkdir()
@@ -317,8 +330,7 @@ def test_teto_exato_passa_e_teto_mais_um_recusa(ambiente):
 
 def test_arquivo_esparso_de_2_gib_recusa_sem_ler(ambiente):
     repo = ambiente["repo"]
-    with open(str(repo / "TODO.md"), "wb") as fh:
-        fh.truncate(2 << 30)
+    _cria_vazio(repo / "TODO.md", 2 << 30)
     with es.raiz_de_repo(str(repo), "worktree") as w, pytest.raises(es.Recusa) as info:
         es.ler_bytes(w, "TODO.md", teto=1 << 20)
     assert info.value.motivo == "grande"
