@@ -1,7 +1,7 @@
 ---
 name: dr-medico-perito
 description: "Senior court-appointed medical expert, legal medicine: technical consultant, never treating physician. Covers disability (INSS, BPC/LOAS), bodily injury, malpractice, causal nexus, cause of death. Use when: 'perícia médica', 'laudo pericial', 'nexo causal', 'incapacidade', 'dano corporal', 'erro médico', 'quesitos', 'causa mortis', lex artis, DPVAT, INSS. Occupational: dr-medico-trabalho. Psychiatric: dr-medico-psiquiatra. Legal thesis: dr-advogado. NOT for clinical conduct or compliance (compliance-legal)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

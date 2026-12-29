@@ -1,7 +1,7 @@
 ---
 name: tech-lead
 description: "Tech Lead. Combines technical leadership with hands-on execution: proposes local technical decisions (module, service), leads design reviews, critical code review, technical mentoring, internal RFC, scoped ADR, epic breakdown. Use proactively when: 'decisão técnica', 'débito técnico', 'code review profundo', 'mentoria técnica', 'desbloquear tech', 'qual a abordagem', 'vale refatorar X', tech lead, RFC, design review, pair programming, migration plan. NOT for whole-system architecture (software-architect), people management (engineering-manager), or IDP and katas (engineering-coach)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

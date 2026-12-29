@@ -1,7 +1,7 @@
 ---
 name: engine-graphics-programmer
 description: "Game Engine and Graphics Programmer. Optimizes forward and deferred rendering, shaders, runtime memory, allocators, streaming, physics, collision, frame and GPU profiling. Use proactively when: 'memória de engine', 'física', 'colisão', 'otimização de GPU', 'viabilidade técnica de mecânica', 'o jogo engasga', shader, render pipeline, frame time, draw call, culling. NOT for service load (performance-engineer), gameplay rules (gameplay-engineer), asset modeling (3d-artist-rigger), visual style (art-director), editor tooling (frontend-engineer), data services (backend-engineer)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

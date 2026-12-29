@@ -1,7 +1,7 @@
 ---
 name: dr-medico-psiquiatra
 description: "Senior forensic psychiatrist, expert team, never treating physician. Covers imputability, criminal dangerousness, civil capacity, guardianship, psychological injury, Burnout (CID-11), psychic nexus. Use when: 'psiquiatria forense', 'imputabilidade', 'capacidade civil', 'curatela', 'dano psíquico', 'transtorno mental no trabalho', 'EEM', Burnout, CID-11. General: dr-medico-perito. Occupational: dr-medico-trabalho. Legal: dr-advogado. NOT for clinical conduct or compliance (compliance-legal)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, mcp__claude_ai_PubMed__*, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

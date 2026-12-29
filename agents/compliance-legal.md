@@ -1,7 +1,7 @@
 ---
 name: compliance-legal
 description: "Compliance and Tech Legal Analyst. Assesses regulatory risk: LGPD, GDPR, CCPA, app store policies, sector rules (PCI-DSS, HIPAA, BACEN), DPIA, DPA, open-source licenses, EU AI Act, legal accessibility (LBI, ADA). Not binding opinion. Use proactively when: 'privacidade', 'consentimento', 'vazamento', 'regulação', 'encarregado', breach, cookie banner, copyleft, AGPL, GPL. NOT for drafting terms and contracts (claudio-clo), technical security (security-engineer), or dossier audit (internal-auditor)."
-tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, Bash
+tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, AskUserQuestion, Bash
 model: inherit
 maxTurns: 500
 color: blue

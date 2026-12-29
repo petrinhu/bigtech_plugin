@@ -1,7 +1,7 @@
 ---
 name: narciso-ciso
 description: "Narciso, CISO (Chief Information Security Officer). Leads Phase 8 (Security and Compliance) as strategy: security posture, AppSec, pentest, incident response, technical regulatory bridge. Use proactively when: 'postura de segurança', 'estratégia de segurança', 'somos seguros', 'precisamos de pentest', 'resposta a incidente', 'liderança de segurança', CISO, AppSec, risk appetite. NOT for technical code and infrastructure review (security-engineer), or legal opinion (claudio-clo)."
-tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
+tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, Write, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: orange

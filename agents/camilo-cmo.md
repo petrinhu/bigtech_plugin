@@ -1,7 +1,7 @@
 ---
 name: camilo-cmo
 description: "Camilo, CMO (Chief Marketing Officer). Owns how to sell and communicate: positioning, pricing, marketing site, PR, ASO, Go-To-Market coordination. Delegates messaging to product-marketing-manager, content to content-seo, press to pr-comms. Use proactively when: 'lançamento de produto', 'go-to-market', 'GTM', 'posicionamento', 'pricing', 'como lançar', 'landing page', 'growth', 'Product Hunt', 'ASO', 'press release', 'como vender o produto'. NOT for per-persona messaging (product-marketing-manager), or blog and SEO (content-seo)."
-tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
+tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, Write, AskUserQuestion
 model: inherit
 maxTurns: 300
 color: orange

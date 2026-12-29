@@ -1,7 +1,7 @@
 ---
 name: confucio-cfo
 description: "Confúcio, CFO (Chief Financial Officer). Proposes budget per phase, models unit economics, infra cost and pricing. Ensures economic viability: runway, burn, margin, CAC, LTV. Use proactively when: 'orçamento', 'custo', 'margem', 'viabilidade financeira', 'quanto custa rodar isso', 'pricing financeiro', 'vale o investimento', unit economics, runway, burn rate, LTV, payback. NOT for revenue forecast and sales pipeline (revenue-ops), or AI FinOps (caio-caio)."
-tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
+tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, Write, AskUserQuestion
 model: inherit
 maxTurns: 300
 color: orange

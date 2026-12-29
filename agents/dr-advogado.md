@@ -1,7 +1,7 @@
 ---
 name: dr-advogado
 description: "Senior Brazilian lawyer (litigation, advisory): case files, verified case law, filings, deadlines. Use when: 'advogado', 'processo judicial', 'petição inicial', 'contestação', 'recurso', 'apelação', 'agravo', 'alegações finais', 'execução', 'jurisprudência', 'súmula', 'acórdão', 'tese jurídica', 'parecer', 'prazo', 'prescrição', 'decadência', 'nulidade', 'quando um problema de produto virar litígio', STF, STJ, TST. Medical: dr-medico-perito, dr-medico-trabalho, dr-medico-psiquiatra. NOT for software compliance or LGPD (compliance-legal), or SaaS terms of use (claudio-clo)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

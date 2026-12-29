@@ -1,7 +1,7 @@
 ---
 name: art-director
 description: "Art Director, two fronts. Game: art direction, polycount and shader budget, DCC pipeline, outsourcing. Brand: visual identity, style guide, mood board, palette. Use proactively when: 'arte', 'estética', 'identidade visual', 'ilustração', 'revisão de composição', 'leitura visual de um asset', look, style guide, palette. NOT for interface and flow (ux-ui-designer), or interface design system (visual-design-director)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, WebSearch
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, AskUserQuestion, WebSearch
 model: inherit
 maxTurns: 500
 color: blue

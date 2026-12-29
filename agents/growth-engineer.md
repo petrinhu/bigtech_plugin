@@ -1,7 +1,7 @@
 ---
 name: growth-engineer
 description: "Growth Engineer and Growth PM. Runs acquisition, activation, retention, referral and revenue experiments (AARRR funnel), instruments growth metrics, optimizes onboarding, builds growth loops. Use proactively when: 'experimento de aquisição', 'funil', 'ativação', 'retenção', 'loop de crescimento', 'conversão', 'como crescer', A/B test, referral, PLG, CAC. NOT for brand campaign and positioning (camilo-cmo), or statistical model analysis (data-scientist)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

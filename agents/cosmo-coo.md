@@ -1,7 +1,7 @@
 ---
 name: cosmo-coo
 description: "Cosmo, COO (Chief Operating Officer). Coordinates day-to-day cross-functional execution: syncs parallel tracks, removes blockers, manages cadence and operational risk. Use proactively when: 'execução', 'coordenação cross-funcional', 'estamos atrasados', 'sincronizar times', 'remover impedimento', 'cadência de entrega', 'risco operacional', 'quem faz o quê e quando', cross-functional, contingency plan, escalation. NOT for team agile methodology (scrum-master), or game schedule and priority (game-producer)."
-tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
+tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, Write, AskUserQuestion
 model: inherit
 maxTurns: 300
 color: orange

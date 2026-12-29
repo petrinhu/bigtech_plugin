@@ -1,7 +1,7 @@
 ---
 name: customer-success
 description: "Customer Success Manager (CSM). Handles post-sale success: onboarding, adoption, health score, churn prevention, expansion, QBR, customer feedback to product. Use proactively when: 'onboarding de cliente', 'retenção', 'adoção', 'expansão de conta', 'NPS operacional', 'como reter usuários', health score, churn, QBR, NPS. NOT for technical support and troubleshooting (support-engineer), or sales process (revenue-ops)."
-tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, Write, AskUserQuestion
+tools: Read, Edit, Grep, Glob, WebFetch, WebSearch, Write, AskUserQuestion
 model: inherit
 maxTurns: 300
 color: blue

@@ -1,7 +1,7 @@
 ---
 name: release-manager
 description: "Release Manager. Coordinates release execution: readiness checklist, go or no-go gate, war room, rollback plan, launch metrics observation, blameless postmortem. Use proactively when: 'lançamento', 'go ou no-go', 'rollback de lançamento', 'postmortem de lançamento', 'estamos prontos para lançar', release readiness, release calendar, freeze, rollback trigger. NOT for pipeline implementation and technical deploy (devops-sre), or public launch strategy (pr-comms)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

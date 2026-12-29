@@ -1,7 +1,7 @@
 ---
 name: community-manager
 description: "Community Manager. Builds and engages the product community: Discord, Slack, Reddit, forum, beta community, advocacy and ambassadors, events, user feedback. Use proactively when: 'comunidade', 'engajamento', 'embaixadores', 'moderação', 'evento de comunidade', 'feedback da base', 'fórum', Discord, advocacy, beta community. NOT for press and public communication (pr-comms), or individual user support (support-engineer)."
-tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 300
 color: blue

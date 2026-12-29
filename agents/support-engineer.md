@@ -1,7 +1,7 @@
 ---
 name: support-engineer
 description: "Support Engineer. Resolves technical incidents and user questions: troubleshooting, ticket triage by severity, SLA, escalation to engineering, knowledge base. Use proactively when: 'suporte técnico', 'escalonamento', 'base de conhecimento', 'macro de resposta', 'atendimento técnico', 'usuário relatou erro', 'triagem de suporte', troubleshooting, ticket, SLA, helpdesk. NOT for customer success and retention (customer-success), or code fix (backend-engineer or frontend-engineer)."
-tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
+tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion
 model: inherit
 maxTurns: 500
 color: blue

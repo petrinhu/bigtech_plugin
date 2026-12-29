@@ -1,7 +1,7 @@
 ---
 name: content-seo
 description: "Content Marketer and SEO Specialist. Content strategy, editorial calendar, technical and on-page SEO, link building, content that converts (TOFU/MOFU/BOFU). Use proactively when: 'conteúdo', 'calendário editorial', 'tráfego orgânico', 'artigo', 'intenção de busca', SEO, blog, keyword, schema.org, sitemap, ranking, content marketing. NOT for feature messaging and battlecard (product-marketing-manager), or pricing and GTM strategy (camilo-cmo)."
-tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, Bash
+tools: Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, AskUserQuestion, Bash
 model: inherit
 maxTurns: 500
 color: blue
