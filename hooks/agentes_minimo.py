@@ -306,8 +306,8 @@ def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
         f"Mínimo de agentes desta sessão, pedido pelo líder: {minimo} no ar; agora há {no_ar}. Lance "
         "agentes para trabalho que de fato exista, ou termine a resposta com uma linha "
         "`MOTIVO-MINIMO: <motivo>`. Não lance agente só para completar o número. Parada ordenada "
-        "pelo líder é motivo válido: registre-a e não retome o trabalho parado. Esta cobrança "
-        "acontece uma vez por pedido do líder.")}
+        "pelo líder é motivo válido: registre-a e não retome o trabalho parado. Esperar CI ou fila "
+        "não é motivo aceito. Esta cobrança acontece uma vez por pedido do líder.")}
 
 
 # --- PreToolUse -----------------------------------------------------------------------------------

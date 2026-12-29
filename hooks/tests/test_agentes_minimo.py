@@ -151,6 +151,7 @@ def test_turno_da_ordem_nao_e_cobrado_e_o_seguinte_e(s):
     saida = s.stop()
     assert bloqueou(saida)
     assert "MOTIVO-MINIMO:" in saida["reason"]
+    assert "Esperar CI ou fila não é motivo aceito" in saida["reason"]
     assert s.estado()["cobrado"] is True
 
 
