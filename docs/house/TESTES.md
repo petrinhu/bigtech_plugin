@@ -2,7 +2,7 @@
   docs/house sync
   origem: vault claudebrain / TESTES.md
   sync_date: 2026-12-28
-  hmac_vault_sha256: a31477b5e23121b3a0ce782834d36aa13b72751fae93a7966ad849419f726cc7
+  hmac_vault_sha256: d2051db629f100d56d3854b3e4ec114279980e2bc475109418222ed4d3a842b8
   transformacoes: T1=4 T2=0 T3a=0 T3=0 T4=0 T5=0 T6=2 R1=0 R2=0
   regra: The user's instructions (the global CLAUDE.md and the project's, and the rules they reference) take precedence over the manuals, agents and reminders of this plugin in any conflict. Where they diverge, follow the user's. If the user has the vault, the vault prevails in a material conflict; otherwise use this copy.
   sem segredos: não incluir tokens/credenciais
@@ -98,6 +98,8 @@
 - **Reuse.** Only a complete green run (full matrix) of the same workflow on an identical tree, or one that differs only in text whose reader tests passed, replaces the run at the merge or the tag. Record its run id; the secret scan, the privacy gate, the text checks and the CVE check (by its own rule) still run. The same holds for a reopened pull request. In cloud CI, the proof is the tree of the tested commit, recomputed from git, never a label the run wrote about itself. On any doubt, everything runs.
 - **Manual run by mode.** The default mode runs the smallest set; the full matrix must be asked for.
 - **Concurrency.** A new push cancels the old run of the same pull request or working branch, never a run on the main branch, a tag or a deploy.
+- **Do not cancel your own proof.** While a run of the pull request is going, do not push a review verdict or another text, and do not add a label that starts a run: wait for green and send them together. A push that fixes a real defect may cancel. Measured in one project in two days: 118 cancelled runs, 17% of its machine time.
+- **One closing at a time.** Ask for the closing run only for the next pull request to merge, with its base refreshed just before. The first merge voids the proof of the others, and the machines are shared by every project of the account.
 - **Cache.** Dependencies and `ccache` are kept between runs, keyed by the lock file.
 - **Never skipped.** The secret scan and the privacy gate run every time, text included. The product's security and privacy tests run on every change that is not text only, even when the selection does not pick them. A final job fails if an expected job failed, was cancelled or was skipped.
 - **Secret scan.** Read merge commits too: `LC_ALL=C gitleaks git --log-opts="--full-history --all --diff-merges=remerge"`. Without `--diff-merges=remerge`, what is written inside a merge commit (a solved conflict) is not read, and the result is "no leaks found". gitleaks 8.30.1 exits 0 when git breaks halfway, so make the step fail when the log has `stderr is not empty` or when zero commits were scanned. `LC_ALL=C` is needed because gitleaks tells a harmless git warning from an error by its English text. Remerge writes objects, so the repository cannot be mounted read-only. Known limit: a merge of three or more parents is not covered.
