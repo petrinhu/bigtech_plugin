@@ -207,8 +207,14 @@ is hard-coded; each is resolved at run time from your environment:
   next `--on` of any session; the files of a watch still on go at the next
   `--on`, `--off`, `--status` or `unpin`, or when another session with the watch
   on ends; and the findings of a watch already turned off with `--off` go only if
-  that same session comes back and ends, or runs `--on` again. The plugin never
-  prunes `findings.jsonl` or the control files of the daemon: they stay until the
+  that same session comes back and ends, or runs `--on` again. With `pin`, the
+  file `pinned` keeps the project folder you pinned from, the folder above it and
+  the time, and `unpin` deletes it; what the daemon finds with no session to
+  receive it goes to `entrega/pin.lacuna`, with the paths or names of the
+  programs, and enters the first session that runs `--on`, in any project. That
+  file is then renamed to `pin.lacuna.lida` and stays until the next one replaces
+  it. The plugin never prunes `findings.jsonl`, `pin.lacuna.lida` or the control
+  files of the daemon: they stay until the
   folder is cleaned, which in `$XDG_RUNTIME_DIR` usually happens when you log out
   or restart, and in `$HOME/.cache` has no time limit. With the watch off, you
   can delete the folder by hand.
@@ -490,8 +496,14 @@ do seu ambiente:
   saem no próximo `--on` de qualquer sessão; os de uma vigia ainda ligada saem no
   próximo `--on`, `--off`, `--status` ou `unpin`, ou quando termina outra sessão
   com a vigia ligada; e os achados de uma vigia já desligada com `--off` só saem
-  se a mesma sessão voltar e terminar, ou rodar o `--on` de novo. O plugin nunca
-  poda o `findings.jsonl` nem os arquivos de controle do daemon: eles ficam até a
+  se a mesma sessão voltar e terminar, ou rodar o `--on` de novo. Com o `pin`, o
+  arquivo `pinned` guarda a pasta do projeto de onde você fixou o daemon, a pasta
+  acima dela e a hora, e o `unpin` o apaga; o que o daemon acha sem nenhuma
+  sessão para receber vai para `entrega/pin.lacuna`, com o caminho ou o nome dos
+  programas, e entra na primeira sessão que rodar o `--on`, seja de que projeto
+  for. Depois esse arquivo passa a se chamar `pin.lacuna.lida` e fica até o
+  próximo o substituir. O plugin nunca poda o `findings.jsonl`, o
+  `pin.lacuna.lida` nem os arquivos de controle do daemon: eles ficam até a
   pasta ser limpa, o que em `$XDG_RUNTIME_DIR` em geral acontece quando você sai
   da conta ou reinicia a máquina e em `$HOME/.cache` não tem prazo. Com a vigia
   desligada, você pode apagar a pasta à mão.

@@ -402,13 +402,26 @@ sim, instala um timer permanente do `systemd --user`.
   próximo `--on`, `--off`, `--status` ou `unpin`, ou no fim de outra sessão com
   vigia. Os achados de uma vigia já desligada com `--off` só saem se a mesma
   sessão voltar e terminar, ou rodar o `--on` de novo.
-- **O que fica.** O plugin não poda o `findings.jsonl` nem os arquivos de
-  controle do daemon. Eles ficam até a pasta ser limpa: em `XDG_RUNTIME_DIR`, em
+- **Com o `pin`.** O arquivo `pinned` guarda a pasta do projeto de onde você
+  fixou o daemon, a pasta acima dela e a hora; o `unpin` o apaga. O que o daemon
+  acha sem nenhuma sessão para receber vai para `entrega/pin.lacuna`, com o
+  caminho ou o nome dos programas, e entra na primeira sessão que rodar o
+  `--on`, seja de que projeto for. Depois disso o arquivo passa a se chamar
+  `pin.lacuna.lida` e fica até o próximo o substituir.
+- **O que fica.** O plugin não poda o `findings.jsonl`, o `pin.lacuna.lida` nem
+  os arquivos de controle do daemon. Eles ficam até a pasta ser limpa: em `XDG_RUNTIME_DIR`, em
   geral quando você sai da conta ou reinicia a máquina; em `~/.cache`, sem
   prazo. Com a vigia desligada, você pode apagar a pasta à mão.
 - Para parar: o `--off` tira a sessão da vigia e encerra a unidade se nenhuma
   outra sessão a usa e ela não está fixada com `pin`. O fim da sessão faz o
   mesmo.
+- **Limites conhecidos**, em que uma sessão fica sem vigia e sem aviso:
+  - Versões misturadas: um comando do `watchcode` da 2.8.1, rodado em outra
+    sessão, ainda pode tirar da vigia uma sessão parada da 2.9.0. Depois de
+    atualizar, rode `/reload-plugins` em toda sessão aberta, ou reinicie-a.
+  - A mesma sessão aberta em dois processos do Claude Code: quando termina o
+    processo que rodou o `--on`, a vigia acaba também para o outro. Rode o
+    `--on` de novo no que ficou.
 
 ### `manter_ligado`
 
