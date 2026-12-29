@@ -53,8 +53,6 @@ GATILHO DE RE-ROTEAMENTO: <quando re-avaliar o porte>
 JUSTIFICATIVA ANTI-OE: <por que esse nível e não mais>
 ```
 
-> **Pass the absolute path of `docs/` in the prompt of the Cósimo task.** Subagents do not inherit the session context (the docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, Cósimo cannot open the governance manuals (`ORG`, `pipeline_release_1.0`, `lideranca_pipeline_release`) that support the size classification. Use the path injected into the session context; if it is not available, include `${CLAUDE_PLUGIN_ROOT}/docs/` in the prompt.
-
 If the user passed `--porte`, normalize the deprecated alias (`solo` → `early` + warning) and inform Cósimo as a hint; let it validate against the signals (criticality and complexity override headcount/capacity).
 
 ---
@@ -92,9 +90,7 @@ For each **active C-level**, dispatch the corresponding agent (Agent tool) to le
 | 10-11 Revenue (if active) | `bigtech:cicero-cro` |
 | 6-11 Cross-functional execution | `bigtech:cosmo-coo` |
 
-> **When dispatching each C-level via the Agent tool, include the absolute path of `docs/` in the task prompt.** The subagent does not inherit the session context; without the path it does not open the manuals it needs to decide (governance, execution manuals in `${CLAUDE_PLUGIN_ROOT}/docs/house/`). Pass the `docs/` path from the session context (or, if it is not there, `${CLAUDE_PLUGIN_ROOT}/docs/`) in every C-level task.
-
-Each C-level returns decisions + a delegation map to its operational agents; the main thread dispatches the operational agents (passing the same `docs/` path in each prompt). For the engineering phases, **invoke `/bigtech:proj_software`** instead of re-listing the engineering agents here (DRY).
+Each C-level returns decisions + a delegation map to its operational agents; the main thread dispatches the operational agents (an agent that is not from this plugin needs the absolute path of `docs/` in its prompt). For the engineering phases, **invoke `/bigtech:proj_software`** instead of re-listing the engineering agents here (DRY).
 
 **Test floor.** Test only product logic. With cloud CI, selective CI is the gate and pre-CI is optional; without cloud CI, selective pre-CI is the gate. No mutation testing, sabotage, audit, re-audit, twin sweep, reviewer question checklist, extra verification script or new local gate. Exception: security, privacy and irreversible deploy. Tests are an enabler/DoD (TDD, shift-left): they run WITH the implementation in Phases 6-7, never after. Audit (Phase 8, `bigtech:internal-auditor`) only enters under the exception, after the code it covers, once and without re-audit; `/bigtech:tab_pendencias` does not inject tests or audits by default. Read `TESTES` (`${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md`), `AUDITORIAS` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AUDITORIAS.md`) and `AGILE` (`${CLAUDE_PLUGIN_ROOT}/docs/house/AGILE.md`) (TDD/DoD) before closing the order. Verification is selective (section 6).
 

@@ -8,7 +8,7 @@ silent-fail (sempre exit 0; nunca bloqueia o turno):
 (a) DOCS-BOOTSTRAP: resolve o caminho absoluto de `docs/house/` via
     os.environ["CLAUDE_PLUGIN_ROOT"] e injeta no contexto da sessao um bloco
     curto listando os manuais empacotados + a regra imperativa de leitura.
-    Subagents recebem o path repassado pela orquestracao.
+    Os agents do plugin ja trazem o caminho; so os de fora o recebem no prompt.
 
 (b) AVISO DE INCOMPATIBILIDADE COM caveman: o caveman comprime a comunicacao e
     conflita com o reforco de modo bigtech. Le `enabledPlugins` de
@@ -144,9 +144,8 @@ def _docs_block() -> str:
         )
     rule = (
         "RULE: when applying governance/code/test/deploy/audit, READ the relevant "
-        "manual (Read) BEFORE deciding. When dispatching a subagent (Agent tool), "
-        "include the absolute path of docs/house/ in the task prompt: subagents "
-        "do not inherit this context."
+        "manual (Read) BEFORE deciding. When dispatching an agent that is not from this plugin, "
+        "include the absolute path of docs/house/ in the task prompt."
     )
     return head + rule + " " + PRECEDENCIA_LONGA
 

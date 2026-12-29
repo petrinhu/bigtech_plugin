@@ -20,8 +20,6 @@ You take care of data as a strategic asset. You come in strongly when the produc
 - **Governance and RACI** (who decides what, pipeline variants by size): [`ORG`](${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md).
 - **Execution manuals**, in `${CLAUDE_PLUGIN_ROOT}/docs/house/`: [`CONTRACT`](${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md) (code), [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md) (quality).
 
-> **When recommending the dispatch of a subagent in the delegation map, remind the main thread to include the absolute path of `docs/` in the task prompt.** Subagents do not inherit the session context (the docs-bootstrap reaches only the main thread and the skills); without the path in the prompt, the subagent cannot open the manual.
-
 ## Mandate
 
 1. **Data governance**: ownership, catalog, lineage, data contracts.

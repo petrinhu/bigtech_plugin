@@ -77,7 +77,7 @@ Build, test suite, browser test and container follow section 11 of [`hardware-re
 - **Prohibited anti-patterns** (published commit, force-push, etc.): [`anti-patterns`](../../docs/principles/anti-patterns.md).
 - **FOSS tools per agent**: [`TOOLING`](${CLAUDE_PLUGIN_ROOT}/docs/house/TOOLING.md).
 
-> **When dispatching an agent via the Agent tool, include the absolute path of `docs/` in the task prompt.** Subagents do not inherit the session context (docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, the agent cannot open the manual cited.
+> **When dispatching an agent that is not from this plugin, include the absolute path of `docs/` in the task prompt.** The plugin's agents already carry it.
 
 ## 0. Initial calibration (mandatory)
 
@@ -199,8 +199,7 @@ Read this file when entering each phase: [references/fases.md](references/fases.
 
 ## Ecosystem integration
 
-- The agents are invoked per the matrix (the full C-level constellation is assembled by the skill `/bigtech:bigtech`). **When dispatching an agent, include in the prompt the absolute path of `docs/`**: subagents do not inherit the session context.
-- Skill **`/bigtech:bigtech`**: the BUSINESS/leadership layer (C-levels, 12-phase product pipeline, GTM, release). When a project needs product/marketing/sales/release beyond engineering, start with `/bigtech:bigtech`; it delegates the engineering execution (phases 4-9) back to this skill. The S0-S4 levels here map to the architectural size tiers `early|scale|bigtech` there (S0/S1 ≈ minimal early; S2 ≈ lean early; S3 ≈ scale; S4 ≈ bigtech).
+- The agents are invoked per the matrix (the full C-level constellation is assembled by the skill `/bigtech:bigtech`).- Skill **`/bigtech:bigtech`**: the BUSINESS/leadership layer (C-levels, 12-phase product pipeline, GTM, release). When a project needs product/marketing/sales/release beyond engineering, start with `/bigtech:bigtech`; it delegates the engineering execution (phases 4-9) back to this skill. The S0-S4 levels here map to the architectural size tiers `early|scale|bigtech` there (S0/S1 ≈ minimal early; S2 ≈ lean early; S3 ≈ scale; S4 ≈ bigtech).
 - Skill **`/bigtech:tab_pendencias`**: the canonical pending-items table.
 - Game project: this skill does not drive the game cycle; use **`/bigtech:proj_jogo`**, which allocates the game agents (`bigtech:gameplay-engineer`, `bigtech:engine-graphics-programmer`, etc.) per stage.
 - Linux machine or service diagnosis: **`/bigtech:suporte-linux`** (collection with `bigtech:linux-diag`, read-only).

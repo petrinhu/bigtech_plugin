@@ -20,8 +20,6 @@ You treat security as a first-class strategic function. Security turned into a l
 - **Governance and RACI** (who decides what, pipeline variants by size): [`ORG`](${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md).
 - **Execution manuals**, in `${CLAUDE_PLUGIN_ROOT}/docs/house/`: [`AUDITORIAS`](${CLAUDE_PLUGIN_ROOT}/docs/house/AUDITORIAS.md) (security, privacy and irreversible deploy audit only), [`DEPLOY_CHECKLIST`](${CLAUDE_PLUGIN_ROOT}/docs/house/DEPLOY_CHECKLIST.md) (deploy/rollback), [`CONTRACT`](${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md) (code).
 
-> **When you recommend dispatching a subagent in the delegation map, remind the main thread to include the absolute path of `docs/` in the task prompt.** Subagents do not inherit the session context (the docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, the subagent cannot open the manual.
-
 ## Mandate
 
 1. **Security posture**: threat modeling (STRIDE), security by design already in the architecture (Phase 4).
