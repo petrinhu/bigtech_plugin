@@ -647,7 +647,8 @@ wc_pin_grava() {
 }
 
 # wc_janela_abre <sid> <escopo> <projetos> <pid do Claude>: arquivo de achados antes do registro.
-# Repetir com a janela aberta mantem o instante e os achados; aberta depois de um off, zera os dois.
+# Repetir com a janela aberta mantem o instante e os achados; aberta depois de um off, zera os achados
+# e grava instante novo, mesmo no mesmo segundo: ele e a identidade da janela para o hook de entrega.
 wc_janela_abre() {
   local e reg armou="$EPOCHSECONDS"
   case "$2$3" in *$'\n'*) return 1 ;; esac
@@ -656,7 +657,11 @@ wc_janela_abre() {
   if wc_registro_le "$reg" && [ -f "$e/$1.achados" ] && [ ! -L "$e/$1.achados" ]; then
     armou="$WC_REG_ARMOU"
   else
-    # sem o .entregue o hook le do comeco, mesmo que o off e o on caiam no mesmo segundo
+    if [ -e "$e/$1.achados" ] || [ -e "$e/$1.entregue" ]; then
+      # sobra de janela anterior, aberta neste segundo ou antes: espera virar
+      while [ "$EPOCHSECONDS" = "$armou" ]; do sleep 0.05; done
+      armou="$EPOCHSECONDS"
+    fi
     wc_janela_apaga "$1" && : > "$e/$1.achados" || return 1
   fi
   wc_register_session "$1" "$2" "$3" "$armou" "$4" "$WC_INICIO"

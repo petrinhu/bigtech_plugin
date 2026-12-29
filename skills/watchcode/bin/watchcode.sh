@@ -86,18 +86,73 @@ wc_daemon_stop() {
   rm -f "$(wc_state_dir)/daemon.armed"
 }
 
-_sid() { printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-desconhecida}"; }
+_sid() { printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}"; }
 _scope() { printf '%s\n' "${WATCHCODE_SCOPE:-$PWD}"; }
+_projetos() {
+  local e; e="$(_scope)"; e="${e%/}"; e="${e%/*}"
+  printf '%s\n' "${WATCHCODE_PROJECTS_ROOT:-${e:-/}}"
+}
 
 # _nao_armou <motivo>: resposta unica de partida que falhou (stdout, codigo 1).
 _nao_armou() { printf 'NÃO ARMOU: %s\n' "$(_limpa "$1")"; return 1; }
 
+# _recusa_raiz: motivo para nao armar com esta pasta de estado, ou nada. Dono e link simbolico ja foram
+# recusados por wc_init_state, na trava. O hook de entrega so le pasta em modo 700.
+_recusa_raiz() {
+  local r; r="$(wc_state_dir)"
+  if [[ $r != /* ]]; then printf 'a pasta de estado tem de ser um caminho absoluto: %s' "$r"
+  elif [ "$(stat -c %a "$r" 2>/dev/null)" != 700 ]; then printf 'a pasta de estado precisa estar em modo 700: %s' "$r"
+  fi
+}
+
+# _recusa_sessao <sid>: motivo para nao armar esta sessao, ou nada. O pedido que trouxe ate aqui ja
+# passou pelo hook de entrega, que deixou em gancho/<sid> o PID do Claude que o carregou.
+_recusa_sessao() {
+  local marca pid=""; marca="$(wc_state_dir)/gancho/$1"
+  if ! wc_sid_valido "$1"; then printf 'sem identificador de sessao (CLAUDE_CODE_SESSION_ID)'; return; fi
+  [ -f "$marca" ] && [ ! -L "$marca" ] && read -r pid < "$marca"
+  [ -n "$pid" ] && [ "$pid" = "${CLAUDE_PID:-}" ] \
+    || printf 'esta sessao nao carregou o hook de entrega; reinicie-a ou digite /reload-plugins'
+}
+
+# _arma_daemon: devolve 0 so com o daemon vivo, com identidade e batimento. O que armou mas nao os tem
+# (versao antiga) ou travou e trocado; o cursor do journal retoma de onde parou. Senao, WC_MOTIVO e 1.
+_arma_daemon() {
+  wc_vigia_estado
+  if [ "$WC_VIGIA" != viva ] && wc_daemon_active && [ -f "$(wc_state_dir)/daemon.armed" ]; then wc_daemon_stop; fi
+  wc_daemon_start || return 1
+  wc_vigia_estado
+  [ "$WC_VIGIA" = viva ] && return 0
+  wc_daemon_stop
+  WC_MOTIVO="o daemon subiu sem gravar a identidade da vigia"; return 1
+}
+
+# _vigia: WC_VIGIA com a regra do hook de entrega, e a unidade do systemd tem de estar ativa.
+_vigia() { wc_vigia_estado; wc_daemon_active || WC_VIGIA=parada; }
+
+# _resumo <sid> <codigo de wc_registro_le>: resumo da janela desta sessao. Registro da versao antiga nao
+# tem janela: o arquivo que houver e de uma anterior.
+_resumo() {
+  if [ "$2" = 0 ]; then wc_resumo "$1" "$WC_VIGIA"
+  else printf 'SEM COR: sem registro da janela (armada pela versao antiga; rearme com --on)\n'
+  fi
+}
+
 cmd_on() {
+  local sid motivo adotou=nao; sid="$(_sid)"
+  motivo="$(_recusa_raiz)"; [ -n "$motivo" ] || motivo="$(_recusa_sessao "$sid")"
+  [ -z "$motivo" ] || { _nao_armou "$motivo"; return 1; }
   wc_reap
-  local adotou=nao
   wc_daemon_active && [ "$(wc_count)" = "0" ] && ! wc_is_pinned && adotou=sim
-  wc_register_session "$(_sid)" "$(_scope)" || { _nao_armou "a sessao nao pode ser registrada"; return 1; }
-  wc_daemon_start || { wc_unregister_session "$(_sid)"; _nao_armou "$WC_MOTIVO"; return 1; }
+  wc_janela_abre "$sid" "$(_scope)" "$(_projetos)" "$CLAUDE_PID" || { _nao_armou "a sessao nao pode ser registrada"; return 1; }
+  if ! _arma_daemon; then
+    wc_unregister_session "$sid"
+    _nao_armou "$WC_MOTIVO"
+    # janela que ja estava aberta: o proximo --on a zera, entao o que ela tinha sai agora
+    [ ! -s "$(wc_state_dir)/entrega/$sid.achados" ] || wc_resumo "$sid" parada
+    return 1
+  fi
+  wc_janela_completa "$sid" || printf 'aviso: o que o daemon viu antes desta janela nao pode ser lido\n'
   if [ "$adotou" = "sim" ]; then
     printf 'vigiando (ADOTOU daemon orfao; scope=%s; sessoes: %s)\n' "$(_scope)" "$(wc_count)"
   else
@@ -106,7 +161,17 @@ cmd_on() {
 }
 
 cmd_off() {
-  wc_unregister_session "$(_sid)"; wc_reap
+  local sid novo; sid="$(_sid)"
+  wc_sid_valido "$sid" || { printf 'NADA MUDOU: sem identificador de sessao (CLAUDE_CODE_SESSION_ID)\n'; return 1; }
+  _vigia   # antes de parar: depois, toda vigia pareceria parada
+  if [ -e "$(wc_sessions_dir)/$sid" ]; then
+    wc_registro_le "$(wc_sessions_dir)/$sid"; novo=$?
+    wc_unregister_session "$sid"   # antes do resumo: o daemon para de anexar, e o resumo e o final
+    _resumo "$sid" "$novo"
+  else
+    printf 'esta sessao nao estava armada\n'
+  fi
+  wc_reap
   if wc_should_stop_daemon "$(wc_count)"; then
     wc_daemon_stop
     printf 'encerrado (daemon derrubado)\n'
@@ -118,8 +183,10 @@ cmd_off() {
 }
 
 cmd_pin() {
-  wc_daemon_start || { rm -f "$(wc_pin_file)"; _nao_armou "$WC_MOTIVO"; return 1; }
-  : > "$(wc_pin_file)" || { _nao_armou "o pin nao pode ser gravado"; return 1; }
+  local motivo; motivo="$(_recusa_raiz)"
+  [ -z "$motivo" ] || { _nao_armou "$motivo"; return 1; }
+  _arma_daemon || { rm -f "$(wc_pin_file)"; _nao_armou "$WC_MOTIVO"; return 1; }
+  wc_pin_grava "$(_scope)" "$(_projetos)" || { _nao_armou "o pin nao pode ser gravado"; return 1; }
   printf 'PINADO (daemon segue vivo mesmo sem sessoes; /bigtech:watchcode unpin para liberar)\n'
 }
 
@@ -131,16 +198,26 @@ cmd_unpin() {
   else
     printf 'liberado (unpin); ainda vigiando por %s sessao(oes)\n' "$(wc_count)"
   fi
+  [ ! -s "$(wc_state_dir)/entrega/pin.lacuna" ] || printf 'ha achado do periodo pinado, sem sessao: sai no proximo --on\n'
 }
 
 cmd_status() {
-  wc_reap
-  local nf=0; [ -f "$(wc_findings_file)" ] && nf="$(wc -l < "$(wc_findings_file)" | tr -d ' ')"
-  local pin=""; wc_is_pinned && pin=" [PINADO]"
-  if wc_daemon_active; then
-    printf 'VIGIANDO por %s sessao(oes); %s achado(s) acumulado(s)%s\n' "$(wc_count)" "$nf" "$pin"
-  else
-    printf 'parado%s\n' "$pin"
+  local sid nf=0 n pin="" trava; sid="$(_sid)"; trava="$(wc_state_dir)/controle.lock"
+  # a faxina so roda com a trava livre: no meio de um --on, apagaria o registro que ele esta trocando
+  [ ! -f "$trava" ] || ( flock -n 9 && wc_reap ) 9>>"$trava"
+  [ -f "$(wc_findings_file)" ] && nf="$(wc -l < "$(wc_findings_file)" | tr -d ' ')"
+  wc_is_pinned && pin=" [PINADO]"
+  n="$(wc_count)"
+  _vigia
+  case "$WC_VIGIA" in
+    viva) printf 'VIGIANDO por %s sessao(oes); %s achado(s) acumulado(s)%s\n' "$n" "$nf" "$pin" ;;
+    atrasada) printf 'VIGIA ATRASADA (batimento velho); %s sessao(oes) registrada(s)%s; --on troca o daemon\n' "$n" "$pin" ;;
+    *) if [ "$n" = 0 ] && [ -z "$pin" ]; then printf 'parado\n'
+       else printf 'VIGIA PARADA; %s sessao(oes) registrada(s)%s; rearme com --on\n' "$n" "$pin"
+       fi ;;
+  esac
+  if wc_sid_valido "$sid" && [ -e "$(wc_sessions_dir)/$sid" ]; then
+    wc_registro_le "$(wc_sessions_dir)/$sid"; _resumo "$sid" "$?"
   fi
 }
 

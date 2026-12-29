@@ -734,6 +734,8 @@ wc_janela_abre s1 "$EN_P/app" "$EN_P" $$
 assert_eq "$(sed -n 3p "$(wc_sessions_dir)/s1")/$(wc -l < "$EN_E/s1.achados")/$([ -e "$EN_E/s1.entregue" ] && echo fica)" "1000/1/fica" "janela: repetir nao muda o instante nem zera"
 wc_unregister_session s1; wc_janela_abre s1 "$EN_P/app" "$EN_P" $$
 assert_eq "$(wc -l < "$EN_E/s1.achados")/$([ -e "$EN_E/s1.entregue" ] && echo fica || echo saiu)" "0/saiu" "janela: reabrir depois de sair zera achados e cursor"
+r=""; for _ in 1 2 3; do ja_antes="$(sed -n 3p "$(wc_sessions_dir)/s1")"; wc_unregister_session s1; wc_janela_abre s1 "$EN_P/app" "$EN_P" $$; [ "$(sed -n 3p "$(wc_sessions_dir)/s1")" -gt "$ja_antes" ] && r="$r novo"; done
+assert_eq "$r" " novo novo novo" "janela: sair e abrir no mesmo segundo grava instante novo"
 wc_janela_abre 'a/../b' /x / $$ && r=aceitou || r=recusou
 wc_janela_abre s9 $'/x\n/y' / $$ && r="$r/aceitou" || r="$r/recusou"
 wc_janela_abre s9 /x / 999999999 && r="$r/aceitou" || r="$r/recusou"
@@ -1290,7 +1292,7 @@ fk_ctl() {
   local verbo="$1" s; shift
   # a marca que o hook de entrega deixa em todo pedido
   mkdir -p "$WATCHCODE_STATE_DIR/gancho"
-  for s in sid-fk sid-outra; do printf '%s\n' "$$" > "$WATCHCODE_STATE_DIR/gancho/$s"; done
+  [ -n "${FK_SEM_MARCA:-}" ] || for s in sid-fk sid-outra; do printf '%s\n' "$$" > "$WATCHCODE_STATE_DIR/gancho/$s"; done
   FK_OUT="$(env CLAUDE_CODE_SESSION_ID=sid-fk CLAUDE_PID=$$ WATCHCODE_SCOPE=/proj/fk \
     WATCHCODE_STREAM_CMD="$FK/fluxo" WATCHCODE_ARM_WAIT=3 PATH="$FK/bin:$PATH" "$@" \
     bash "$DIR/bin/watchcode.sh" "$verbo" 2>"$FK/err")"; FK_RC=$?
@@ -1394,6 +1396,126 @@ for fk_e in abc 10s 08 0 -1; do
   fk_zera; fk_ctl on WATCHCODE_ARM_WAIT="$fk_e"
   assert_eq "$FK_RC/$FK_OUT/$(fk_vivo)" "0/vigiando (scope=/proj/fk; sessoes: 1)/vivo" "F4: WATCHCODE_ARM_WAIT=$fk_e usa o padrao e arma"
 done
+fk_derruba
+
+# =====================================================================
+# CONTROLADOR E FIM DE SESSAO (onda 2, fatia B): os mesmos falsos de cima
+# =====================================================================
+fk_l1() { printf '%s\n' "$FK_OUT" | head -n1; }
+fk_reg() { sed -n "$1p" "$(wc_sessions_dir)/${2:-sid-fk}" 2>&1; }
+fk_ach="$WATCHCODE_STATE_DIR/entrega/sid-fk.achados"
+fk_achado() { printf '{"v":1,"ts":%d,"kind":"coredump","classe":"%s","cor":"%s","presumido":false,"sig":11,"exe":"/x"}\n' "$EPOCHSECONDS" "$1" "$2" >> "$fk_ach"; }
+
+# --on recusa: sessao sem identificador, sem o hook de entrega, ou pasta de estado aberta
+fk_zera
+fk_recusa() { assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(fk_tem "$FK_OUT" "$1")/$(wc_count)/$(fk_vivo)" "erro/sim/sim/0/morto" "on recusa: $2"; }
+for fk_s in '' 'a/../b' 'a b'; do fk_ctl on CLAUDE_CODE_SESSION_ID="$fk_s"; fk_recusa 'sem identificador de sessao' "identificador '$fk_s'"; done
+fk_ctl on CLAUDE_PID=1; fk_recusa '/reload-plugins' "marca de outro processo"
+fk_ctl on CLAUDE_PID=; fk_recusa '/reload-plugins' "sem CLAUDE_PID"
+fk_ctl on CLAUDE_CODE_SESSION_ID=sid-sem-marca; fk_recusa '/reload-plugins' "sem marca do hook"
+printf '%s\n' "$$" > "$FK/marca"; ln -s "$FK/marca" "$WATCHCODE_STATE_DIR/gancho/sid-link"
+fk_ctl on CLAUDE_CODE_SESSION_ID=sid-link; fk_recusa '/reload-plugins' "marca em link simbolico"
+chmod 755 "$WATCHCODE_STATE_DIR"; fk_ctl on; fk_recusa 'modo 700' "pasta de estado em modo 755"
+fk_ctl pin; assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(wc_is_pinned && echo pinado || echo sem_pin)" "erro/sim/sem_pin" "pin recusa pasta de estado em modo 755"
+chmod 700 "$WATCHCODE_STATE_DIR"
+fk_ctl off CLAUDE_CODE_SESSION_ID=; assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NADA MUDOU')" "erro/sim" "off sem identificador: NADA MUDOU"
+for fk_verbo in status pin unpin; do fk_ctl "$fk_verbo" CLAUDE_CODE_SESSION_ID=; assert_eq "$FK_RC" "0" "$fk_verbo funciona sem identificador de sessao"; done
+
+# janela: registro novo, --on repetido, --off com resumo, --off e --on no mesmo segundo
+fk_zera; fk_ctl on; fk_a1="$(fk_reg 3)"; wc_processo_inicio $$
+assert_eq "$(fk_reg 1) $(fk_reg 2) $(fk_reg 4)/$(( EPOCHSECONDS - fk_a1 < 10 ))/$(stat -c %s "$fk_ach")" "/proj/fk /proj $$ $WC_INICIO/1/0" "on: registro de quatro linhas e janela vazia"
+fk_ctl status; assert_eq "$(fk_tem "$(fk_l1)" 'VIGIANDO por 1 sessao(oes)')/$(fk_tem "$FK_OUT" VERDE)" "sim/sim" "status: vigia viva e janela vazia, verde"
+fk_ctl on WATCHCODE_PROJECTS_ROOT=/outra; assert_eq "$(fk_reg 2)" "/outra" "on: WATCHCODE_PROJECTS_ROOT vale como pasta dos projetos"
+sed -i '3s/.*/1000/' "$(wc_sessions_dir)/sid-fk"; fk_achado this vermelho; fk_achado system amarelo; fk_ctl on
+assert_eq "$FK_RC/$(fk_reg 3)/$(wc -l < "$fk_ach")" "0/1000/2" "on repetido: mantem o instante e os achados"
+fk_ctl off
+assert_eq "$FK_RC/$(fk_tem "$(fk_l1)" VERMELHO)/$(fk_tem "$FK_OUT" 'VIGIA')/$(fk_tem "$FK_OUT" 'encerrado (daemon derrubado)')/$(wc_count)/$(fk_vivo)" "0/sim/nao/sim/0/morto" "off: resumo vermelho, com o estado da vigia lido antes de parar, e daemon derrubado"
+fk_ctl off; assert_eq "$FK_RC/$(fk_tem "$FK_OUT" VERMELHO)/$(fk_tem "$FK_OUT" 'nao estava armada')" "0/nao/sim" "off de novo: nao repete resumo de janela fechada"
+fk_iguais=0
+for _ in 1 2 3; do fk_ctl on; fk_a1="$(fk_reg 3)"; fk_achado this vermelho; fk_ctl off; fk_ctl on; [ "$(fk_reg 3)" -gt "$fk_a1" ] && [ ! -s "$fk_ach" ] || fk_iguais=1; fk_ctl off; done
+assert_eq "$fk_iguais" "0" "off e on seguidos: instante sempre novo e janela zerada"
+
+# vigia parada, atrasada, e janela aberta quando a partida falha
+fk_zera; fk_ctl on; touch -d '1 hour ago' "$WATCHCODE_STATE_DIR/entrega/batimento"; fk_ctl status
+assert_eq "$(fk_tem "$(fk_l1)" 'VIGIA ATRASADA')/$(fk_tem "$FK_OUT" VERDE)" "sim/nao" "status: batimento velho nao diz verde"
+fk_p1="$(cat "$FK/pid")"; fk_ctl on; wc_vigia_estado
+assert_eq "$FK_RC/$WC_VIGIA/$([ "$(cat "$FK/pid")" != "$fk_p1" ] && echo trocou)" "0/viva/trocou" "on com daemon travado: sobe outro"
+fk_derruba; fk_ctl status
+assert_eq "$(fk_tem "$(fk_l1)" 'VIGIA PARADA')/$(fk_tem "$FK_OUT" VERDE)" "sim/nao" "status: daemon morto com sessao armada diz VIGIA PARADA, nunca verde"
+fk_achado this vermelho; fk_ctl on FK_MODO=falha
+assert_eq "$(fk_erro)/$(fk_tem "$(fk_l1)" 'NÃO ARMOU')/$(fk_tem "$FK_OUT" VERMELHO)/$(wc_count)" "erro/sim/sim/0" "on que falha com janela aberta: mostra o que ela tinha"
+fk_zera; fk_ctl on; fk_derruba; fk_ctl off
+assert_eq "$(fk_tem "$(fk_l1)" 'SEM COR')/$(fk_tem "$FK_OUT" 'VIGIA PARADA')/$(fk_tem "$FK_OUT" VERDE)" "sim/sim/nao" "off com daemon morto e nada gravado: sem cor"
+fk_ctl status; assert_eq "$(fk_l1)" "parado" "status sem sessao e sem daemon: parado"
+wc_register_session sid-fk /proj/fk; fk_ctl off; assert_eq "$(fk_tem "$FK_OUT" 'sem registro da janela')" "sim" "off de registro antigo: sem registro da janela"
+
+# off com outra sessao ociosa; daemon da versao antiga; processos ja em nivel critico ao armar
+fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; fk_ctl on; fk_ctl off
+assert_eq "$(ls "$(wc_sessions_dir)")/$(fk_vivo)/$(fk_tem "$FK_OUT" 'ainda vigiando por 1')" "sid-outra/vivo/sim" "off: outra sessao ociosa e o daemon ficam"
+fk_zera; printf '#!/usr/bin/env bash\n: > "%s/daemon.armed"\nexec sleep 60\n' "$WATCHCODE_STATE_DIR" > "$FK/antigo"; chmod +x "$FK/antigo"
+PATH="$FK/bin:$PATH" systemd-run "$FK/antigo" 2>/dev/null; fk_espera_arq "$WATCHCODE_STATE_DIR/daemon.armed"; fk_p1="$(cat "$FK/pid")"
+fk_ctl on; wc_vigia_estado
+assert_eq "$FK_RC/$WC_VIGIA/$([ "$(cat "$FK/pid")" != "$fk_p1" ] && echo trocou)/$(kill -0 "$fk_p1" 2>/dev/null && echo sobrou || echo saiu)" "0/viva/trocou/saiu" "on com daemon da versao antiga: troca pelo novo"
+fk_zera; printf '900\n' > "$FK/pids"
+fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra WATCHCODE_PIDS_CURRENT_FILE="$FK/pids" WATCHCODE_PIDS_LIMIT=1000; fk_ctl on; fk_ctl status
+assert_eq "$(jq -r '.nivel' "$fk_ach")/$(fk_tem "$FK_OUT" VERMELHO)" "crit/sim" "on com processos ja em nivel critico: vermelho na janela nova"
+
+# pin: escopo de quem pinou, e o achado do periodo sem sessao chega ao proximo --on
+fk_journal() { en_core "$EPOCHSECONDS" "$1" >> "$FK/journal.jsonl"; }
+printf '#!/usr/bin/env bash\nexec tail -n +1 -F "%s/journal.jsonl" 2>/dev/null\n' "$FK" > "$FK/fluxo_vivo"; chmod +x "$FK/fluxo_vivo"
+fk_espera_linhas() { local i; for i in $(seq 100); do [ "$(wc -l 2>/dev/null < "$1" || echo 0)" -ge "$2" ] && return 0; sleep 0.05; done; return 1; }
+fk_zera; : > "$FK/journal.jsonl"; fk_ctl pin CLAUDE_CODE_SESSION_ID= WATCHCODE_STREAM_CMD="$FK/fluxo_vivo"
+assert_eq "$(sed -n 1,2p "$(wc_pin_file)" | tr '\n' ' ')" "/proj/fk /proj " "pin: guarda o escopo de quem pinou"
+fk_journal /proj/fk/x; fk_espera_linhas "$WATCHCODE_STATE_DIR/entrega/pin.lacuna" 1
+fk_ctl unpin; assert_eq "$(fk_tem "$FK_OUT" 'proximo --on')" "sim" "unpin: avisa do achado do periodo pinado"
+fk_ctl on; fk_ctl status
+assert_eq "$(jq -r .classe "$fk_ach")/$(fk_tem "$FK_OUT" VERMELHO)" "this/sim" "pin: o achado do periodo chega ao proximo --on"
+
+# cadeia real inteira: daemon -> lib.sh -> hook no pedido -> hook_fim_turno.sh com recibo -> --off
+CD="$SANDBOX/cadeia"; mkdir -p "$CD/home" "$CD/run" "$CD/config" "$CD/cfg" "$CD/dados"
+cd_evento() { printf '{"hook_event_name":"%s","session_id":"sid-fk","cwd":"%s","prompt_id":"%s","stop_hook_active":false,"background_tasks":[],"last_assistant_message":"feito"}' "$1" "$CD" "$2"; }
+cd_env() { env HOME="$CD/home" XDG_RUNTIME_DIR="$CD/run" XDG_CONFIG_HOME="$CD/config" XDG_STATE_HOME="$CD/dados" CLAUDE_CONFIG_DIR="$CD/cfg" CLAUDE_CODE_SESSION_ID=sid-fk CLAUDE_PID=$$ "$@"; }
+cd_pedido() { cd_evento UserPromptSubmit "$1" | cd_env python3 -I "$EN_HOOK" | jq -r '.hookSpecificOutput.additionalContext // empty'; }
+cd_stop() { cd_evento Stop "$1" | cd_env timeout 5 bash "$DIR/../eficacia/bin/hook_fim_turno.sh"; }
+cd_recibo="$WATCHCODE_STATE_DIR/gancho/sid-fk.emitido"
+fk_zera; : > "$FK/journal.jsonl"
+assert_eq "$(cd_pedido p0)/$(cat "$WATCHCODE_STATE_DIR/gancho/sid-fk")" "/$$" "cadeia: o pedido do --on deixa a marca e nao diz nada"
+FK_SEM_MARCA=1 fk_ctl on WATCHCODE_STREAM_CMD="$FK/fluxo_vivo"; assert_eq "$FK_RC" "0" "cadeia: --on arma com a marca que o hook real deixou"
+fk_journal /proj/fk/um; fk_espera_linhas "$fk_ach" 1
+en_txt="$(cd_pedido p1)"; assert_eq "$(en_tem '1x coredump this VERMELHO SIGSEGV')" "sim" "cadeia: achado do daemon sai no pedido seguinte"
+assert_eq "$(cd_stop p1)/$([ -e "$cd_recibo" ] && echo recibo || echo sem)" "/sem" "cadeia: o Stop do mesmo pedido confirma, calado e sem recibo"
+fk_journal /proj/outro/dois; fk_espera_linhas "$fk_ach" 2
+cd_json="$(cd_stop p2)"; en_txt="$(jq -r .reason <<<"$cd_json")"
+assert_eq "$(jq -s length <<<"$cd_json")/$(jq -r .decision <<<"$cd_json")/$(en_tem '1x coredump other AMARELO')/$(en_tem 'coredump this')/$([ -f "$cd_recibo" ] && echo recibo || echo sem)" "1/block/sim/nao/recibo" "cadeia: achado novo sai no Stop, um so JSON, com recibo"
+assert_eq "$(cd_stop p2)$(cd_pedido p3)" "" "cadeia: com o recibo, nada se repete"
+fk_ctl off; assert_eq "$(fk_tem "$(fk_l1)" 'VERMELHO: 2 achado(s)')" "sim" "cadeia: vermelho ja entregue e amarelo depois, o --off segue vermelho"
+
+# fim de sessao
+FS="$DIR/bin/hook_fim_sessao.sh"
+fs_roda() { # <motivo> [VAR=valor...]: -> FS_RC, FS_OUT, FS_ERR, FS_MS
+  local m="$1" t0="$EPOCHREALTIME" t1; shift
+  printf '{"session_id":"sid-fk","hook_event_name":"SessionEnd","reason":"%s"}' "$m" \
+    | env CLAUDE_CODE_SESSION_ID=sid-fk CLAUDE_PID=$$ PATH="$FK/bin:$PATH" "$@" "$BASH" "$FS" >"$FK/fs_out" 2>"$FK/fs_err"; FS_RC=$?
+  t1="$EPOCHREALTIME"; FS_MS=$(( (${t1/[.,]/} - ${t0/[.,]/}) / 1000 )); FS_OUT="$(cat "$FK/fs_out")"; FS_ERR="$(cat "$FK/fs_err")"
+}
+fk_janela() { (cd "$WATCHCODE_STATE_DIR" && for a in sessions/sid-fk entrega/sid-fk.achados entrega/sid-fk.entregue; do [ -e "$a" ] && printf '%s ' "$a"; done); }
+for fs_m in logout clear resume; do
+  fk_zera; fk_ctl on; : > "$WATCHCODE_STATE_DIR/entrega/sid-fk.entregue"; fs_roda "$fs_m"
+  case "$fs_m" in logout) fs_esp="0//" ;; *) fs_esp="2//watchcode: vigia encerrada; rearme com --on" ;; esac
+  assert_eq "$FS_RC/$FS_OUT/$FS_ERR" "$fs_esp" "fim de sessao ($fs_m): codigo e aviso"
+  sleep 0.2; assert_eq "$(fk_janela)/$(fk_vivo)/$(( FS_MS < 1000 ))" "/morto/1" "fim de sessao ($fs_m): tira os arquivos, para o daemon e cabe em 1 s"
+done
+fk_zera; fs_roda clear PATH=/nao_existe; assert_eq "$FS_RC/$FS_OUT/$FS_ERR" "0//" "fim de sessao sem vigia: silencio, sem abrir processo"
+fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; fk_ctl on; fs_roda logout
+assert_eq "$(ls "$(wc_sessions_dir)")/$(fk_vivo)" "sid-outra/vivo" "fim de sessao com outra ociosa: ela e o daemon ficam"
+fk_zera; fk_ctl on; fk_ctl pin; fs_roda logout; assert_eq "$(wc_count)/$(fk_vivo)" "0/vivo" "fim de sessao com pin: o daemon fica"
+fk_zera; fk_ctl on; exec 8>"$fk_trava"; flock -w 5 8; fs_roda logout; exec 8>&-
+assert_eq "$(fk_janela)/$(fk_vivo)/$(( FS_MS < 1000 ))" "/vivo/1" "fim de sessao com a trava presa: tira o registro, nao mexe no daemon e nao estoura o prazo"
+fk_zera; fk_ctl on; fs_roda clear CLAUDE_CODE_SESSION_ID=sid-nova; assert_eq "$FS_RC/$(fk_janela)" "2/" "fim de sessao: vale o session_id do evento se a variavel ja mudou"
+fk_zera; fk_ctl on; sleep 30 & fs_p=$!; wc_processo_inicio "$fs_p"; sed -i "4s/.*/$fs_p $WC_INICIO/" "$(wc_sessions_dir)/sid-fk"; fs_roda clear
+assert_eq "$FS_RC/$(wc_count)/$(fk_vivo)" "0/1/vivo" "fim de sessao: registro de outro processo vivo fica"
+kill "$fs_p"; wait "$fs_p" 2>/dev/null
+for fs_m in '{' '' '{"reason":["clear"]}'; do fk_zera; fk_ctl on; printf '%s' "$fs_m" | env CLAUDE_CODE_SESSION_ID=sid-fk CLAUDE_PID=$$ PATH="$FK/bin:$PATH" bash "$FS" >/dev/null 2>&1; assert_eq "$?/$(wc_count)" "0/0" "fim de sessao: entrada estranha ('$fs_m') ainda tira o registro"; done
 fk_derruba
 
 echo "---"
