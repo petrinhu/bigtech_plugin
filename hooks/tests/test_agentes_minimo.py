@@ -407,6 +407,9 @@ def _guarda(s, ferramenta: str, entrada: dict) -> bool:
     "echo '/eficacia --agents 0' | tee /dev/pts/3",
     "claude --output-format json '/eficacia --agents 0'",
     "claude '/eficacia --agents 0'",
+    "claude --model opus \\\n  '/eficacia --agents 0'",
+    "echo '/eficacia --agents 0' \\\n  > /dev/pts/3",
+    "bash -c 'cd /p\nclaude \"/eficacia --agents 0\"'",
     "systemd-run --user --on-active=60 claude '/eficacia --agents 0'",
 ])
 def test_guarda_nega_bash(s, comando):
@@ -439,6 +442,9 @@ def test_guarda_nega_ferramentas(s, ferramenta, entrada):
     ("Bash", {"command": "grep -rn '/eficacia --agents' docs/; echo oi > /dev/pts/3"}),
     ("Bash", {"command": "cat /dev/pts/3"}),
     ("Bash", {"command": "claude 'oi'; grep -rn '/eficacia --agents' docs/"}),
+    ("Bash", {"command": "claude --output-format json 'oi'; git commit -m 'docs: /eficacia --agents 0'"}),
+    ("Bash", {"command": "cd ~/.claude && ruff check --output-format=concise .; cat > a.md <<'EOF'\n"
+                         "don't: claude, /eficacia --agents 0\nEOF"}),
     ("Write", {"file_path": "/var/tmp/x.txt"}),
     ("Read", {"file_path": "{p}/motivos.log"}),
     ("ScheduleWakeup", {"prompt": "/bigtech:eficacia --sessao --tick"}),

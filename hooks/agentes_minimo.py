@@ -356,8 +356,7 @@ def _analisa(cmd: str, total: str, nivel: int = 0) -> str | None:
             if _roda_escritor(nome, args, bash.INTERPRETADOR):
                 return MSG_ESCRITOR
             imprime = nome == "claude" and any(
-                a.startswith(("--print", "--output-format")) or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a)
-                for a in args)
+                a.startswith("--print") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)
             if (imprime or nome in bash.TERMINAL or nome == "systemd-run"
                     or bash.agenda(nome, args)) and ORDEM.search(total):
                 return MSG_AGENDA

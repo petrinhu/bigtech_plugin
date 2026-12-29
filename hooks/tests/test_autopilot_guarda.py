@@ -256,10 +256,43 @@ def test_nega_ordem_escrita_direto_num_terminal(cmd):
 @pytest.mark.parametrize("cmd", [  # sem -p, mas a CLI roda em modo nao interativo
     "claude --output-format json '/autopilot --on'",
     "claude --output-format=stream-json '/autopilot --on'",
-    "claude --output-format json \"/autopilot --on",
+    "# don't\nclaude --output-format json '/autopilot --on'",
 ])
 def test_nega_claude_com_output_format_como_se_fosse_print(cmd):
     assert negada(bash(cmd))
+
+
+# Revisao de 29/12: continuacao de linha, codigo de varias linhas, comentario e citacoes que passam.
+
+@pytest.mark.parametrize("cmd", [
+    "claude --model opus \\\n  '/autopilot --on'",
+    "echo '/autopilot --on' \\\n  > /dev/pts/3",
+    "bash -c 'cd /p\nclaude \"/autopilot --on\"'",
+    "bash -c \"cd /p\necho '/autopilot --on' > /dev/pts/3\"",
+    "bash -lc 'cd /p\necho \"/autopilot --on\" | at now'",
+    "echo 'a # b /autopilot --on' | at now",
+    "echo \"a # b\n/autopilot --on\" | at now  # don't",
+    "cat <<'FIM DO TEXTO' | crontab -\n/autopilot --on\nFIM DO TEXTO",
+])
+def test_nega_a_ordem_em_varias_linhas_e_junto_de_comentario(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "cd ~/.claude && ruff check --output-format=concise . ; cat > a.md <<'EOF'\ndon't: /autopilot --on\nEOF",
+    "cat > d.md <<'EOF'\n- `claude --output-format json '/autopilot --on'` is denied, don't use it\nEOF",
+    "claude --output-format json 'oi'; git commit -m 'docs: /autopilot --on'",
+    "claude --version  # antes de documentar /autopilot --on",
+    "# note; claude '/autopilot --on' is denied",
+    "# don't forget\ngit commit -m 'fix: x\n\nclaude \"/autopilot --on\" is denied\n'",
+    "bash -c 'cd /p\ngit commit -m \"docs: /autopilot --on\"\nclaude --version'",
+    "sed -i '' 's|/autopilot --on|X|' SECURITY.md && claude plugin validate .",
+    "sed -i 's|/autopilot --on|X|' README.md; claude plugin validate README.md",
+    "echo '/autopilot --on' | tee t; cp t .; ls . | at now",
+    "cat > d.md <<'FIM DO TEXTO'\nclaude '/autopilot --on'\nFIM DO TEXTO",
+])
+def test_passa_citacao_da_ordem_que_a_revisao_achou_negada(cmd):
+    assert not negada(bash(cmd))
 
 
 @pytest.mark.parametrize("cmd", [

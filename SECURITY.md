@@ -65,23 +65,40 @@ de cada uma (`/autopilot` e `/eficacia --agents`) a outra rodada por:
 - `claude` com a ordem, com `-p`, com `--output-format` ou sem opção nenhuma;
 - `at`, `batch`, `crontab` e `systemd-run`;
 - `tmux`, `screen`, `xdotool`, `ydotool` e `wtype`;
-- escrita direta num terminal (`/dev/pts/N` ou `/dev/tty*`).
+- escrita direta num terminal (`/dev/pts/N` ou `/dev/tty*`), só por comando do
+  Bash.
 
 No Bash, isso vale para a ordem escrita no próprio comando, recebida por pipe,
-heredoc ou here-string, ou lida de um arquivo gravado na mesma chamada. Consultar
-a agenda (`crontab -l`, `at -l`) é livre.
+heredoc ou here-string, ou lida de um arquivo gravado na mesma chamada, também
+dentro de `bash -c`. Consultar a agenda (`crontab -l`, `at -l`) é livre.
 
 Continua passando:
 
 - arquivo de cron ou timer do systemd gravado direto na pasta dele;
 - arquivo com a ordem preparado numa chamada e entregue em outra;
+- script com a ordem gravado e rodado, mesmo na mesma chamada (`bash t.sh`);
 - ordem montada com variáveis ou de outro jeito que a esconda no texto;
+- `claude` chamado por dentro de outro programa ou de um texto entre aspas:
+  `taskset ... claude`, `script -c`, `xargs -I {} claude {}`, `"$(claude ...)"`;
+- conteúdo de arquivo posto no argumento: `claude "$(cat arquivo)"`;
+- terminal aberto antes com `exec 3>/dev/pts/N`, ou dado como arquivo à
+  ferramenta de escrita do Claude Code;
+- na guarda do autopilot, também a saída de um laço ou de um `if` levada por
+  pipe à agenda, o arquivo copiado para uma pasta e agendado de lá, e o arquivo
+  gravado por código de outra linguagem, como `python3 -c`;
 - os demais limites da análise do Bash, na linha do `hooks/autopilot_guarda.py`
   da tabela acima.
 
-Falso positivo conhecido: um texto que só cita a ordem também é negado quando
-segue por um desses caminhos, como o `crontab -` que recebe por pipe a saída de
-um `grep` pela ordem.
+Falsos positivos conhecidos, em texto que só cita a ordem:
+
+- o texto que segue por um desses caminhos, como o `crontab -` que recebe por
+  pipe a saída de um `grep` pela ordem;
+- a citação em qualquer ponto da chamada, quando ela também roda `claude -p` ou
+  uma das ferramentas de terminal da lista, como o `tmux`; na guarda do mínimo,
+  também quando roda `at`, `batch`, `crontab` ou `systemd-run`;
+- a citação numa chamada com aspas que a guarda não consegue fechar, como o
+  apóstrofo num heredoc, quando o texto também traz o nome de uma dessas
+  ferramentas de terminal, ou `claude` seguido de `-p` ou `--print`.
 
 ### Guarda do mínimo de agentes e o que ela não cobre
 

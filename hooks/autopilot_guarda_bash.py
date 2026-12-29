@@ -20,8 +20,7 @@ ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?autopilot(?![\w-])")
 MENCAO = re.compile(r"/autonomo(?=$|[/\s'\"),;])", re.MULTILINE)
 TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b")
 CLAUDE_TEXTO = re.compile(r"\bclaude\b")
-# --output-format conta como -p: sem terminal na saida, como no Bash do agente, a CLI nao e interativa
-OPCAO_PRINT = re.compile(r"\s-[a-zA-Z]*p|--print|--output-format")
+OPCAO_PRINT = re.compile(r"\s-[a-zA-Z]*p|--print")
 _LINGUAGENS = r"python\d*(?:\.\d+)?|perl|ruby|node|php\d*|sh|bash|zsh|dash|ksh|deno|lua"
 INTERPRETADOR = re.compile(rf"^(?:{_LINGUAGENS})$")
 INTERPRETADOR_TEXTO = re.compile(rf"(?<![\w.-])(?:{_LINGUAGENS})(?![\w.-])")
@@ -37,8 +36,10 @@ AGENDADORES = frozenset({"at", "batch", "crontab"})
 AGENDA_SEM_ENTREGA = frozenset({"-l", "-c", "-d", "-r", "-V"})  # listar, mostrar, remover, versao
 TTY = re.compile(r"/dev/(?:pts/\d+|tty\w*)")
 ENTREGA_TEXTO = re.compile(r"\b(?:at|batch|crontab|systemd-run|claude)\b|/dev/+(?:pts|tty)")
-HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(\\|['\"]?)([\w.-]+)['\"]?")
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(?:\\?([\w.-]+)|'([^'\n]+)'|\"([^\"\n]+)\")")
 CORPO = re.compile(r"\0(\d+)")
+# trechos entre aspas ou escapados ficam; `#` em inicio de palavra, fora deles, abre comentario
+COMENTARIO = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.)|(?<![^\s;&|()])#[^\n]*""", re.DOTALL)
 PIPE_NO_FIM = re.compile(r"\|[ \t]*\n\s*")
 TODOS_ALVOS = frozenset({"rm", "touch", "mkdir", "rmdir", "chmod", "chown", "truncate", "shred",
                          "unlink", "tee", "mv"})
@@ -203,10 +204,11 @@ def _sem_heredocs(cmd: str) -> tuple[list[str], list[str]]:
 
     def troca(achado: re.Match[str]) -> str:
         nonlocal i
-        if ultima.get(achado[2], -1) < i:
+        marca = achado[1] or achado[2] or achado[3]
+        if ultima.get(marca, -1) < i:
             return achado[0]
         inicio = i
-        while brutas[i].lstrip("\t") != achado[2]:
+        while brutas[i].lstrip("\t") != marca:
             i += 1
         corpos.append("\n".join(brutas[inicio:i]))
         i += 1
@@ -223,9 +225,10 @@ def leva_ordem(cmd: str, ordem: re.Pattern[str], nivel: int = 0) -> bool:
     pipe ou grupo que o alimenta, ou por arquivo escrito neste texto. Citada em outro comando, nao conta."""
     if nivel > 3 or not (ordem.search(cmd) and ENTREGA_TEXTO.search(cmd)):
         return False
-    linhas, corpos = _sem_heredocs(cmd)
+    linhas, corpos = _sem_heredocs(cmd.replace("\\\n", ""))
+    texto = COMENTARIO.sub(lambda m: m[1] or "", "\n".join(linhas))
     try:
-        toks = _lexa(PIPE_NO_FIM.sub("|", "\n".join(linhas)))  # texto todo: aspas podem ter varias linhas
+        toks = _lexa(PIPE_NO_FIM.sub("|", texto))  # texto todo: aspas podem ter varias linhas
     except ValueError:
         toks = []
         for linha in linhas:
@@ -256,17 +259,22 @@ def leva_ordem(cmd: str, ordem: re.Pattern[str], nivel: int = 0) -> bool:
             palavras, destinos = _palavras_e_destinos(seg)
             palavras = [CORPO.sub(lambda m: corpos[int(m[1])], p) for p in palavras]
             nome, args = _nome_e_args(palavras)
+            lidos = palavras
+            if nome == "claude":  # nome de arquivo no argumento e so texto; o conteudo entra por `<`
+                lidos = palavras[palavras.index("<"):] if "<" in palavras else []
             leva = (leva or ordem.search(" ".join(palavras)) is not None
-                    or any(posixpath.normpath(p.removeprefix("-f")) in arquivos for p in palavras))
+                    or any(posixpath.normpath(p.removeprefix("-f")) in arquivos for p in lidos))
             if leva:
                 alvos = {posixpath.normpath(a) for a in destinos + _alvos(nome, args)}
                 if (agenda(nome, args) or nome in ("claude", "systemd-run")
                         or any(TTY.fullmatch(a) for a in alvos)):
                     return True
-                if nome in SHELLS and any(a == "<<<" and leva_ordem(" ".join(args[n:n + 1]), ordem, nivel + 1)
-                                          for n, a in enumerate(args, 1)):
+                codigos = [_codigo_shell(nome, args) or ""]
+                if nome in SHELLS:
+                    codigos += [" ".join(args[n:n + 1]) for n, a in enumerate(args, 1) if a == "<<<"]
+                if any(leva_ordem(c, ordem, nivel + 1) for c in codigos):
                     return True
-                arquivos |= alvos - {"/dev/null"}
+                arquivos |= alvos - {"/dev/null", "."}  # "." e tambem o argumento vazio
                 if grupos:
                     grupos[-1] = True
         seg = []
@@ -298,8 +306,8 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
             if nome == "cd":
                 cur = abs_de(args[0], cur) if args else os.path.expanduser("~")
                 continue
-            ligado = any(a == "--print" or a.startswith(("--print=", "--output-format"))
-                         or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)  # -p, -cp, -pc: opcoes curtas combinadas
+            ligado = any(a == "--print" or a.startswith("--print=") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a)
+                         for a in args)  # -p, -cp, -pc: opcoes curtas combinadas
             if (nome in TERMINAL or (nome == "claude" and ligado)) and ORDEM.search(cmd):
                 return MSG_AGENDA
             cod = _codigo_shell(nome, args)
