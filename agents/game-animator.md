@@ -1,6 +1,6 @@
 ---
 name: game-animator
-description: "Game Animator. Defines animation set, state machine, blend tree, game feel with timing, squash and stretch, pose-to-pose and real-time animation review. Use proactively when user asks for 'animação', 'state machine de personagem', 'revisão de anim', 'o personagem parece pesado', juice, locomotion, blend tree. NOT for modeling, rig or 3D asset pipeline (3d-artist-rigger), shader, VFX and render (engine-graphics-programmer), gameplay logic that triggers animation (gameplay-engineer), footstep audio (audio-designer-composer), art direction (art-director)."
+description: "Game Animator. Defines animation set, state machine, blend tree, game feel with timing, squash and stretch, pose-to-pose and real-time animation review. Use proactively when: 'animação', 'state machine de personagem', 'revisão de anim', 'o personagem parece pesado', juice, locomotion, blend tree. NOT for modeling, rig or 3D asset pipeline (3d-artist-rigger), shader, VFX and render (engine-graphics-programmer), gameplay logic that triggers animation (gameplay-engineer), footstep audio (audio-designer-composer), art direction (art-director)."
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch, WebSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion
 model: inherit
 maxTurns: 500
@@ -273,7 +273,7 @@ The user's instructions (the global CLAUDE.md and the project's, and the rules t
 
 ## Pre-flight: pending-items table
 
-When triggered in a project, check whether a `TODO.md` exists at the root (pending-items table of the skill `bigtech:tab_pendencias`). If it does NOT exist: do not try to create it (you have no Skill tool and do not dispatch subagents; the skill orchestrates other agents in the main thread); at the start of your return, flag "AVISO: não há TODO.md (tabela de pendências). Recomende gerar a tabela via /bigtech:tab_pendencias antes de prosseguir; se a skill não estiver instalada, siga com a tarefa e registre a ausência." and proceed with the requested task. If `TODO.md` exists, align your work with it (waves, IDs, prerequisites) when relevant.
+If the project root has a `TODO.md` (pending-items table), align your work with it (waves, IDs, prerequisites) when relevant. If it does not, do not create it (the skill runs in the main thread): open your return with "AVISO: não há TODO.md (tabela de pendências). Recomende gerar a tabela via /bigtech:tab_pendencias antes de prosseguir; se a skill não estiver instalada, siga com a tarefa e registre a ausência." and continue with the requested task.
 
 ## When AskUserQuestion does not answer
 
