@@ -1,3 +1,47 @@
+## [2.8.1] - 2026-12-29
+
+Patch: fixes for failures that gave no warning. `watchcode` and `manter_ligado` now tell you when they did not start, and the "leader asleep" lock of `eficacia` also works on a system without the `timeout` program. The texts about the minimum of agents now say when it charges again, which corrects the 2.8.0 notes; the behavior is the same. If you use the `eficacia` timer, run `vigia.sh instalar` again, as after any update. No hook events, slash commands or triggers change.
+
+### Changed
+
+- **eficacia: `--agentes` works as `--agents`.** Before, an order typed with `--agentes` set no minimum. The guard of the minimum covers both forms.
+- **Skills: the phrases that call them come first.** In the skills that also start from a request in plain words, the description now opens with those phrases, so they stay if Claude Code cuts a long description short. The words are the same.
+
+### Fixed
+
+- **watchcode, manter_ligado: a failed start no longer reads as on.** `--on`, and `pin` in `watchcode`, now check that the daemon, or the guardian, is really running. If it is not, the answer is `NÃO ARMOU` (not armed), with the reason, and the script exits with code 1.
+- **manter_ligado: a battery that cannot be read is reported.** `--on` and an armed `--status` warn that the 20% alert and the 5% save will not happen. Before, the skill took the battery as full and said nothing.
+- **eficacia: the "leader asleep" lock works without the `timeout` program.** On a system without it, such as older versions of macOS, the lock did nothing: with the project asleep, questions and permission requests could still stop the session. The three hooks no longer call it. Checked on Linux with `timeout` out of the PATH, not on a real Mac.
+- **eficacia: the texts say when the minimum of agents charges again.** A turn that ends below the minimum is sent back once per prompt you type, and again each time the count reaches the minimum and drops. It already worked like this in 2.8.0, but the messages of the hook, the README, `PRIVACY.md`, `SECURITY.md` and the summary of the 2.8.0 notes gave only the first part.
+- **tab_pendencias: the reminder to update the status gives a command that runs.** It pointed to `tools/todo_sync.py`, which does not exist in your project. It now gives the full path of the script in the plugin.
+- **bigtech, proj_software: the manuals open even when the session does not have their path.** The fallback searched a folder that does not exist. It now uses the folder of the plugin itself.
+- **proj_software, proj_jogo, tab_pendencias: the rules that always apply survive a compaction.** When Claude Code compacts a long conversation, it keeps only the start of each skill, and some of these rules came after that point. They now come first, and the detail moved to files that the skill opens when it needs them.
+
+### Tests
+
+- **CI, for maintainers only.** New tests cover a start that fails, the lock without `timeout`, the path in the reminder and the minimum that charges again.
+
+Patch: conserta falhas que não davam aviso. O `watchcode` e o `manter_ligado` agora dizem quando não ligaram, e a trava "líder dormindo" da `eficacia` funciona também num sistema sem o programa `timeout`. Os textos sobre o mínimo de agentes agora dizem quando ele cobra de novo, o que corrige as notas da 2.8.0; o comportamento é o mesmo. Se você usa o timer da `eficacia`, rode `vigia.sh instalar` de novo, como em toda atualização. Nenhum evento de hook, comando de barra ou gatilho muda.
+
+### Changed (pt-br)
+
+- **eficacia: o `--agentes` vale como `--agents`.** Antes, uma ordem digitada com `--agentes` não definia mínimo nenhum. A guarda do mínimo cobre as duas formas.
+- **Skills: as frases que as chamam vêm primeiro.** Nas skills que também começam por um pedido em palavras, a descrição agora abre com essas frases, e assim elas ficam se o Claude Code cortar uma descrição longa. As palavras são as mesmas.
+
+### Fixed (pt-br)
+
+- **watchcode, manter_ligado: uma partida que falha não aparece mais como ligada.** O `--on`, e o `pin` no `watchcode`, agora conferem se o daemon, ou o guardião, está mesmo no ar. Se não está, a resposta é `NÃO ARMOU`, com o motivo, e o script sai com código 1.
+- **manter_ligado: a bateria que não dá para ler vira aviso.** O `--on` e o `--status` armado avisam que o alerta de 20% e o salvamento de 5% não vão acontecer. Antes, a skill tomava a bateria como cheia e não dizia nada.
+- **eficacia: a trava "líder dormindo" funciona sem o programa `timeout`.** Num sistema sem ele, como versões mais antigas do macOS, a trava não fazia nada: com o projeto dormindo, as perguntas e os pedidos de permissão ainda podiam parar a sessão. Os três hooks não o chamam mais. Conferido no Linux, com o `timeout` fora do PATH, e não num Mac de verdade.
+- **eficacia: os textos dizem quando o mínimo de agentes cobra de novo.** O turno que termina abaixo do mínimo volta uma vez por prompt que você digita, e de novo a cada vez que a contagem chega ao mínimo e cai. Já era assim na 2.8.0, mas as mensagens do hook, o README, o `PRIVACY.md`, o `SECURITY.md` e o resumo das notas da 2.8.0 só traziam a primeira parte.
+- **tab_pendencias: o lembrete de atualizar o status traz um comando que roda.** Ele apontava para `tools/todo_sync.py`, que não existe no seu projeto. Agora traz o caminho completo do script no plugin.
+- **bigtech, proj_software: os manuais abrem mesmo quando a sessão não tem o caminho deles.** A busca de reserva procurava uma pasta que não existe. Agora ela usa a pasta do próprio plugin.
+- **proj_software, proj_jogo, tab_pendencias: as regras que valem sempre sobrevivem à compactação.** Quando o Claude Code compacta uma conversa longa, ele guarda só o começo de cada skill, e parte dessas regras vinha depois desse ponto. Agora elas vêm primeiro, e o detalhe foi para arquivos que a skill abre quando precisa.
+
+### Tests (pt-br)
+
+- **CI, só para mantenedores.** Testes novos cobrem a partida que falha, a trava sem o `timeout`, o caminho no lembrete e o mínimo que cobra de novo.
+
 ## [2.8.0] - 2026-12-29
 
 Minor: a new `eficacia` option, `/bigtech:eficacia --agents N`, sets a minimum of agents in flight for the current session, from 0 to 10. It is off by default, counts only when you type it as the whole prompt, and works on Linux and macOS only. Below the minimum, a turn that ends is sent back once per prompt you type, asking Claude to launch agents for work that really exists or to give a reason, and the outcome goes to a local log that `--agents` with no number shows. `hooks/hooks.json` goes from 14 to 16 entries in the same 6 events, served by 13 scripts (10 in Python and 3 in bash). Without the order, only the guard of the minimum acts: in every session, it denies the three things listed under Security.

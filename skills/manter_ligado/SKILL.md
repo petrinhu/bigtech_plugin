@@ -1,6 +1,6 @@
 ---
 name: manter_ligado
-description: 'Keeps data connection alive with lid closed (laptop in backpack, tethering) and saves state of every session when battery reaches ≤5%, without shutting machine down. Use when user says "manter ligado", "vou pôr o laptop na mochila", "não deixa suspender com a tampa fechada", "salva a sessão se a bateria acabar", or invokes /bigtech:manter_ligado --on, --off, --status or --limpar (old form on, off, status and limpar also works). Linux with systemd --user only (systemd-run and systemd-inhibit); other OS fails with clear message. Outputs in pt-br.'
+description: 'Use when user says "manter ligado", "vou pôr o laptop na mochila", "não deixa suspender com a tampa fechada", "salva a sessão se a bateria acabar", or invokes /bigtech:manter_ligado --on, --off, --status or --limpar (old form on, off, status and limpar also works). Keeps data connection alive with lid closed (laptop in backpack, tethering) and saves state of every session when battery reaches ≤5%, without shutting machine down. Linux with systemd --user only (systemd-run and systemd-inhibit); other OS fails with clear message. Outputs in pt-br.'
 argument-hint: "[--on|--off|--status|--limpar]"
 ---
 
@@ -14,6 +14,7 @@ Controller skill. Runs the script according to the argument (default `--status`)
 - `--limpar` → `bash ${CLAUDE_SKILL_DIR}/bin/manter_ligado.sh limpar`
 
 When invoked, run the matching command with the Bash tool and report the output to the user.
+If `--on` prints `NÃO ARMOU: <motivo>` (exit 1), tell the user it is off and give the reason, never say it is armed.
 Do not ask for confirmation for `--on`, `--off` or `--status`. For `--limpar` (deletes snapshots), ask for confirmation first.
 
 ## What it does
@@ -30,7 +31,7 @@ Details: see `DESIGN.md` and `PLAN.md` in this folder.
 
 Linux with systemd --user only (`systemd-run` and `systemd-inhibit`). The guard `ml_require_linux_systemd` (in `bin/lib.sh`) exits with code 3 and a clear message elsewhere. This file is only the controller; there is no install path for another OS.
 
-The battery and the power supply are read from `/sys/class/power_supply/BAT1/capacity` and `/sys/class/power_supply/ACAD/online`, the names of the machine where the skill was developed. On a machine with other names (for example `BAT0` or `AC`; check with `ls /sys/class/power_supply/`), the read falls back to the default, 100% and not on mains power, and the 20% alert and the 5% save do not trigger.
+The battery and the power supply are read from `/sys/class/power_supply/BAT1/capacity` and `/sys/class/power_supply/ACAD/online`, the names of the machine where the skill was developed. On a machine with other names (for example `BAT0` or `AC`; check with `ls /sys/class/power_supply/`), `--on` and an armed `--status` print `aviso: bateria ilegivel`: pass it on to the user. The script does not warn about an unreadable mains source, which counts as not on mains power.
 
 ## Cross-platform note (not implemented)
 

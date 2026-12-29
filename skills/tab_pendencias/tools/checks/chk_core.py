@@ -393,7 +393,7 @@ def _chk19_tabela_unica(ctx):
         message=(
             f"{len(blocos)} blocos de tabela markdown no arquivo -- {onde}. O "
             "contrato exige UMA tabela, sem qualificacao "
-            f"(references/frescor-da-tabela.md SS5). {porque} Consolide numa "
+            f"({L.caminho_referencia('frescor-da-tabela.md')} SS5). {porque} Consolide numa "
             "tabela so; legenda, matriz, sumario, indice, contagem e scoring "
             "vao em BULLETS ou lista, nunca em tabela. Linha em branco (ou "
             "heading) dentro da tabela tambem cria bloco novo -- ver CHK-20."),

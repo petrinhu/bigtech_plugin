@@ -541,7 +541,7 @@ _TODO_SYNC_PATH = os.path.join(_TOOLS_DIR, "todo_sync.py")
 _AVISO_CANONICO = (
     "AVISO CANÔNICO: citar o ID de um item num commit NÃO é o mesmo que "
     "ter entregue o item -- leia esta proposta com desconfiança "
-    "(§4, references/frescor-da-tabela.md)."
+    f"(§4, {L.caminho_referencia('frescor-da-tabela.md')})."
 )
 
 

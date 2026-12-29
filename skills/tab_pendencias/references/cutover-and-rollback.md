@@ -4,6 +4,8 @@
 > INBOX, the dogfood criterion, synthetic canaries, before/after metrics and the
 > lossless rollback mode.
 
+> In the commands below, replace `<skill dir>` with the absolute path of the skill folder, the parent of this `references/` folder.
+
 ## Compatibility window (TAB-CUT-001)
 
 During the migration, the engine **accepts** lines of the INBOX section in the old format
@@ -23,7 +25,7 @@ It is not necessary to edit all existing ``TODO.md`` files by hand.
 **valid for reading** indefinitely -- no parser rejects it and the items/entries read are the
 same --, it only receives a warning (``todo_lib.legacy_layout_warning``). Writing and creation always use
 the new order. The conversion is mechanical and needs no manual editing:
-``python3 ${CLAUDE_SKILL_DIR}/tools/todo_migrate_inbox.py --apply`` (idempotent, preserves
+``python3 <skill dir>/tools/todo_migrate_inbox.py --apply`` (idempotent, preserves
 the table and the INBOX byte by byte).
 ``--drain`` with ``--judgments-json`` migrates the classifiable lines; after a successful
 apply, ``classifiable_inbox_count == 0``.
@@ -32,7 +34,7 @@ apply, ``classifiable_inbox_count == 0``.
 
 First in the **product's own** repository:
 
-1. Run ``python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py`` at the root of the repo.
+1. Run ``python3 <skill dir>/tools/todo_health.py`` at the root of the repo.
 2. Green criterion: **``classifiable == 0``** in the residual INBOX.
 3. In this repo, the legacy residual ``FIX-RISCO`` has already been drained
    (``FIX-RISCO-A/B/C`` in the table; INBOX section empty or only residual with
@@ -114,8 +116,8 @@ Rollback is a **containment mode**, not a permanent restoration of the dependenc
 ## Useful commands
 
 ```text
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo path/to/TODO.md
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --apply --judgments-json judgments.json
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_health.py
+python3 <skill dir>/tools/todo_intake.py --drain --todo path/to/TODO.md
+python3 <skill dir>/tools/todo_intake.py --drain
+python3 <skill dir>/tools/todo_intake.py --drain --apply --judgments-json judgments.json
+python3 <skill dir>/tools/todo_health.py
 ```

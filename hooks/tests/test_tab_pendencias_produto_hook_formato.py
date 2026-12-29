@@ -13,6 +13,7 @@ teste importa o modulo: a fronteira testada e o stdout do processo.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -110,6 +111,10 @@ def test_sem_sinal_devolve_so_continue(tmp_path):
     assert saida == {"continue": True}
 
 
+# O comando do sinal roda no projeto do usuario, que nao tem a pasta tools/ do plugin:
+# o caminho impresso e absoluto e protegido para o shell.
+TODO_SYNC = os.path.join(ROOT, "skills", "tab_pendencias", "tools", "todo_sync.py")
+
 # Texto de SessionStart/UserPromptSubmit e lido pelo MODELO (additionalContext),
 # nunca pelo lider: sai em ingles (I18N-O6) e cada sinal declara a ACAO OBRIGATORIA
 # do referencia references/sinais-de-frescor.md ("Expected action"), no imperativo.
@@ -121,7 +126,8 @@ _TEXTO_EXATO = {
     ),
     "TAB_STATUS_SYNC_RECOMMENDED": (
         "There are ⏳/🔄 items and the table has not been touched for several "
-        "commits/days. Run python3 tools/todo_sync.py (cheap; never reorders)."
+        "commits/days. Run python3 "
+        f"{shlex.quote(TODO_SYNC)} (cheap; never reorders)."
     ),
     "TAB_TRIAGE_REQUIRED": (
         "INBOX needs triage: classifiable, aged residual and/or concurrent "
@@ -173,3 +179,26 @@ def test_texto_ao_modelo_e_exato_e_em_ingles_para_todo_sinal(tmp_path):
     assert linhas == esperadas
     for linha in linhas:
         assert not _PALAVRAS_PTBR.search(linha), f"pt-br no texto ao modelo: {linha}"
+
+
+def test_comando_do_sinal_de_sync_aponta_arquivo_que_existe(tmp_path):
+    """Rodado fora do plugin, como no projeto do usuario: o caminho impresso existe."""
+    tools = os.path.join(ROOT, "skills", "tab_pendencias", "tools")
+    codigo = (
+        "import json, sys\n"
+        f"sys.path.insert(0, {tools!r})\n"
+        "import session_signals as SS\n"
+        "rep = SS.SignalReport(signals=[SS.Signal(\n"
+        "    id='TAB_STATUS_SYNC_RECOMMENDED', active=True, reasons=[])])\n"
+        "print(json.dumps(SS.format_human(rep)))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", codigo], capture_output=True, text=True,
+        env=_env(tmp_path), cwd=str(tmp_path), timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    comando = re.search(r"Run (python3 .+?) \(cheap", json.loads(proc.stdout.strip()))
+    assert comando, proc.stdout
+    programa, caminho = shlex.split(comando.group(1))
+    assert programa == "python3"
+    assert os.path.isfile(os.path.join(str(tmp_path), caminho)), caminho

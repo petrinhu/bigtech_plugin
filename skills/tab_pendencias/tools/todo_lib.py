@@ -29,9 +29,23 @@ import configparser
 import datetime
 import os
 import re
+import shlex
 
 import es_confinada as es
 import git_cru
+
+# Raiz da skill na instalacao. Mensagem que manda rodar ou ler algo usa caminho
+# absoluto: o projeto do usuario nao tem as pastas tools/ nem references/.
+_RAIZ_SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def caminho_referencia(nome):
+    return os.path.join(_RAIZ_SKILL, "references", nome)
+
+
+def comando_tool(nome):
+    """`python3 <caminho>` pronto para o shell."""
+    return "python3 " + shlex.quote(os.path.join(_RAIZ_SKILL, "tools", nome))
 
 BOM = "﻿"
 
@@ -940,15 +954,13 @@ def legacy_layout_warning(text, table=None):
         return None
     if lay["legacy"]:
         return ("WARNING: LEGACY format -- the INBOX section is AFTER the "
-                "table (line {}); the canonical order puts the INBOX BEFORE "
+                f"table (line {lay['inbox_line'] + 1}); the canonical order puts the INBOX BEFORE "
                 "it and ends the file at the table. Reading still works; "
-                "convert with `python3 tools/todo_migrate_inbox.py "
-                "--apply`.".format(lay["inbox_line"] + 1))
+                f"convert with `{comando_tool('todo_migrate_inbox.py')} --apply`.")
     n, _txt = lay["trailing"][0]
     return (f"WARNING: there is text AFTER the end of the table (line {n + 1}); "
             "the canonical order ends the file at the table. Reading still "
-            "works; convert with `python3 tools/todo_migrate_inbox.py "
-            "--apply`.")
+            f"works; convert with `{comando_tool('todo_migrate_inbox.py')} --apply`.")
 
 
 # ADR-0002 secao (f): vocabulario fechado de motivos residuais e origens

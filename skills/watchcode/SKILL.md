@@ -1,6 +1,6 @@
 ---
 name: watchcode
-description: 'Watches journal/coredumps while agents or main are coding and catches real crashes (OOM, SIGSEGV, SIGABRT, product coredump outside baseline). Crash from this session goes to Caetano/CTO to diagnose and propose; crash from another Claude session or from user system/apps becomes a report. Use when user says "vigia o codigo", "arma o watchcode", "monitora crashes enquanto coda", "avisa se algo quebrar", or invokes /bigtech:watchcode {--on|--off|--status}. Commands --on, --off or --status (old form on, off and status also works). Outputs in pt-br.'
+description: 'Use when user says "vigia o codigo", "arma o watchcode", "monitora crashes enquanto coda", "avisa se algo quebrar", or invokes /bigtech:watchcode {--on|--off|--status}. Watches journal/coredumps while agents or main are coding and catches real crashes (OOM, SIGSEGV, SIGABRT, product coredump outside baseline). Crash from this session goes to Caetano/CTO to diagnose and propose; crash from another Claude session or from user system/apps becomes a report. Commands --on, --off or --status (old form on, off and status also works). Outputs in pt-br.'
 argument-hint: "[--on|--off|--status]"
 ---
 
@@ -17,6 +17,8 @@ The old form, without the dash (`on`, `off`, `status`), is still accepted and ha
 - `--status` -> `bash ${CLAUDE_SKILL_DIR}/bin/watchcode.sh status`
 - `pin` -> `bash ${CLAUDE_SKILL_DIR}/bin/watchcode.sh pin`
 - `unpin` -> `bash ${CLAUDE_SKILL_DIR}/bin/watchcode.sh unpin`
+
+If `--on` or `pin` prints `NÃO ARMOU: <motivo>` (exit 1), tell the user it is off and give the reason, never say it is watching, and do not arm the tick loop.
 
 When running `--on`, BESIDES running the command, ARM the tick loop: use ScheduleWakeup (~120s) to wake up and process findings. When running `--off`, or when you detect that the coding agents have stopped (idle thread), do the FINAL READING, emit the SUMMARY and stop (`--off` already takes the daemon down when no other session is using it).
 

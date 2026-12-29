@@ -80,8 +80,9 @@ repository. The second is the sleep of the autopilot, described above: while a
 repository sleeps, the questions and permission requests of its sessions are
 denied instead of waiting for you, and the first attempt to end a turn is
 blocked. The third is the minimum of agents, also described above: below it,
-the end of a turn is blocked once per prompt you type. For the full trust
-model and how to disable all three, see [SECURITY.md](./SECURITY.md).
+the end of a turn is blocked once per prompt you type, and again each time the
+count reaches the minimum and drops. For the full trust model and how to
+disable all three, see [SECURITY.md](./SECURITY.md).
 
 ### What the `eficacia` watcher reads
 
@@ -327,8 +328,9 @@ descrito acima: enquanto um repositório dorme, as perguntas e os pedidos de
 permissão das sessões dele são negados em vez de esperar por você, e a
 primeira tentativa de encerrar um turno é bloqueada. O terceiro é o mínimo de
 agentes, também descrito acima: abaixo dele, o fim do turno é bloqueado uma vez
-por prompt que você digita. Para o modelo de confiança completo e como
-desativar os três, consulte o [SECURITY.md](./SECURITY.md).
+por prompt que você digita, e de novo a cada vez que a contagem chega ao mínimo
+e cai. Para o modelo de confiança completo e como desativar os três, consulte o
+[SECURITY.md](./SECURITY.md).
 
 ### O que o vigia da `eficacia` lê
 
