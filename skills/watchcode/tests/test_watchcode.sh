@@ -39,11 +39,11 @@ printf '/proj/x\n/proj\n1\n\n' > "$(wc_sessions_dir)/sid-sem-processo"
 wc_register_session desconhecida /proj/x
 kill "$rp_morto"; wait "$rp_morto" 2>/dev/null
 mkdir -p "$(wc_state_dir)/gancho" "$(wc_state_dir)/entrega"
-for rp_s in sid-morta sid-ociosa; do : > "$(wc_state_dir)/entrega/$rp_s.achados"; : > "$(wc_state_dir)/entrega/$rp_s.entregue"; done
+for rp_s in sid-morta sid-ociosa sid-retomada; do : > "$(wc_state_dir)/entrega/$rp_s.achados"; : > "$(wc_state_dir)/entrega/$rp_s.entregue"; done
 printf '%s\n' "$rp_morto" > "$(wc_state_dir)/gancho/sid-morta"; printf '%s\n' "$rp_vivo" > "$(wc_state_dir)/gancho/sid-retomada"
 wc_reap
-assert_eq "$(ls "$(wc_sessions_dir)" | tr '\n' ' ')" "sid-B sid-ociosa sid-sem-processo " "reap: ociosa viva, registro antigo e sem processo ficam; morta, PID reaproveitado e desconhecida saem"
-assert_eq "$(ls "$(wc_state_dir)/entrega" | tr '\n' ' ')" "sid-ociosa.achados sid-ociosa.entregue " "reap: leva os arquivos de entrega da sessao morta"
+assert_eq "$(ls "$(wc_sessions_dir)" | tr '\n' ' ')" "sid-B sid-ociosa sid-retomada sid-sem-processo " "reap: ociosa viva, retomada, registro antigo e sem processo ficam; morta, PID reaproveitado e desconhecida saem"
+assert_eq "$(ls "$(wc_state_dir)/entrega" | tr '\n' ' ')" "sid-ociosa.achados sid-ociosa.entregue sid-retomada.achados sid-retomada.entregue " "reap: leva os arquivos da sessao morta, nunca os da retomada (achado por entregar)"
 [ -e "$(wc_state_dir)/gancho/sid-retomada" ] && r=fica || r=saiu
 assert_eq "$r" "fica" "reap: marca do hook fica (numa sessao retomada ela ja e do processo novo)"
 # apagar uma janela: so os tres arquivos dela, e nada com sid ou raiz recusados
@@ -633,8 +633,8 @@ crit vermelho true 850 1000 false
 err amarelo true - - false" "entrega: pids warn, crit e err, com nivel no lugar de level"
 en_txt="$(en_hook s1)"
 assert_eq "$(en_tem '3 new finding(s): VERMELHO 2, AMARELO 1.')/$(en_tem 'crit 85%')/$(en_tem illegible)" "sim/sim/nao" "entrega: o hook real le os tres niveis de pids"
-assert_eq "$(cut -d' ' -f1-3 "$EN_E/pids_nivel" 2>&1)" "err 0 0" "pids_nivel: guarda o nivel vigente"
-en_pids 650 850 700; assert_eq "$(cut -d' ' -f1-3 "$EN_E/pids_nivel" 2>&1)" "warn 700 1000" "pids_nivel: acompanha a descida, que nao gera achado"
+assert_eq "$(head -n1 "$EN_E/pids_nivel" | cut -d' ' -f1-3)" "err 0 0" "pids_nivel: guarda o nivel vigente"
+en_pids 650 850 700; assert_eq "$(head -n1 "$EN_E/pids_nivel" | cut -d' ' -f1-3)" "warn 700 1000" "pids_nivel: acompanha a descida, que nao gera achado"
 
 # texto livre do journal nunca chega ao arquivo de entrega
 en_zera; en_sessao s1 "$EN_P/app" "$EN_P" "$EN_T"
@@ -756,6 +756,63 @@ assert_eq "$(en_res viva)/$(en_res parada)/$(wc_resumo s1 parada | grep -c 'VIGI
 assert_eq "$(wc_resumo s1 viva | grep -- '- 1x pids crit' | grep -c presumido)" "1" "resumo: agrupa e marca o presumido"
 printf 'lixo\n' > "$EN_E/s1.achados"; assert_eq "$(en_res viva)" "VERMELHO" "resumo: linha ilegivel conta como vermelha"
 rm "$EN_E/s1.achados"; assert_eq "$(wc_resumo s1 viva)" "SEM COR: sem registro da janela" "resumo: arquivo ausente nunca e verde"
+en_zera
+
+# --- Revisao independente da fatia A ---
+# en_fundo <jsonl> [VAR=valor...]: daemon real com o fluxo aberto depois da ultima linha -> EN_PID
+printf '#!/usr/bin/env bash\ncat "%s/fundo.jsonl"\nexec sleep 20\n' "$EN_DIR" > "$EN_DIR/fundo"; chmod +x "$EN_DIR/fundo"
+en_fundo() { cat "$1" > "$EN_DIR/fundo.jsonl"; shift; env WATCHCODE_STREAM_CMD="$EN_DIR/fundo" "$@" bash "$DIR/bin/watchcode_daemon.sh" >/dev/null 2>"$EN_DIR/err" & EN_PID=$!; }
+en_ate() { local i; for i in $(seq 100); do "$@" && return 0; sleep 0.05; done; return 1; }
+en_saiu() { ! kill -0 "$EN_PID" 2>/dev/null; }
+
+# A1: daemon que sai no meio da busca nao pula o achado
+en_zera; en_sessao s1 "$EN_P/app" "$EN_P" "$EN_T"; : > "$EN_DIR/finds"
+{ printf '{"__CURSOR":"a1-antes","__REALTIME_TIMESTAMP":"%d000000","_TRANSPORT":"kernel","MESSAGE":"nada"}\n' "$EN_T"; en_nucleo "$EN_T" 'Killed process 7 (meuapp) x'; } > "$EN_DIR/a1.jsonl"
+en_fundo "$EN_DIR/a1.jsonl" PATH="$EN_DIR/bin:$PATH"; en_ate test -s "$EN_DIR/finds"; kill "$EN_PID"; wait "$EN_PID" 2>/dev/null
+assert_eq "$(cut -d' ' -f1 "$(wc_state_dir)/stream_cursor")/$(stat -c %s "$EN_E/s1.achados")" "a1-antes/0" "A1: morto durante a busca, o cursor fica na linha anterior"
+tail -n1 "$EN_DIR/a1.jsonl" > "$EN_DIR/a1b.jsonl"; en_roda "$EN_DIR/a1b.jsonl"
+assert_eq "$(en_tabela s1 | cut -d' ' -f1-3)/$(sed -n 's/.*pos=//p' "$EN_DIR/log")" "oom this vermelho/--after-cursor=a1-antes" "A1: o daemon seguinte retoma antes da linha e entrega o vermelho"
+
+# A2: achado que nao cabe para o daemon, sem avancar o cursor. ulimit -f faz a escrita falhar acima de 1 KiB.
+en_zera; en_sessao s1 "$EN_P/app" "$EN_P" "$EN_T"
+printf '{"v":1,"ts":1,"kind":"coredump","classe":"system","cor":"amarelo","presumido":false,"sig":6,"exe":"%0922d"}\n' 0 > "$EN_E/s1.achados"
+en_core "$EN_T" "$EN_P/app/x" > "$EN_DIR/a2.jsonl"
+( trap '' XFSZ; ulimit -f 1; en_fundo "$EN_DIR/a2.jsonl"; en_ate en_saiu && echo saiu || { echo ficou; kill "$EN_PID"; } ) > "$EN_DIR/a2" 2>/dev/null
+wc_vigia_estado
+assert_eq "$(stat -c %s "$EN_E/s1.achados")/$(cat "$EN_DIR/a2")/$WC_VIGIA/$([ -s "$(wc_state_dir)/stream_cursor" ] && echo avancou || echo parado)" "1024/saiu/parada/parado" "A2: escrita que falha encerra o daemon (vigia parada) e nao avanca o cursor"
+assert_eq "$(grep -c 'nao pode ser gravado' "$EN_DIR/err")" "1" "A2: o daemon diz o motivo"
+en_roda "$EN_DIR/a2.jsonl"; assert_eq "$(wc_resumo s1 viva | head -n1 | cut -d: -f1)" "VERMELHO" "A2: com espaco de novo, o achado chega"
+( trap '' XFSZ; ulimit -f 0; WC_STREAM_CURSOR=novo; WC_STREAM_TS=9; wc_cursor_flush ) 2>/dev/null
+assert_eq "$(cut -d' ' -f1 "$(wc_state_dir)/stream_cursor")" "e" "A2: cursor que nao cabe no disco nao apaga o anterior"
+( WC_STREAM_CURSOR=curto; WC_STREAM_TS=9; wc_cursor_flush; wc_cursor_load; echo "$WC_STREAM_CURSOR $WC_STREAM_TS" ) > "$EN_DIR/a2"
+assert_eq "$(cat "$EN_DIR/a2")" "curto 9" "A2: cursor mais curto que o anterior e lido inteiro"
+en_zera; mv "$EN_E" "$EN_E.real"; ln -s "$EN_E.real" "$EN_E"
+en_fundo "$EN_DIR/a2.jsonl"; en_ate en_saiu && r=saiu || { r=ficou; kill "$EN_PID"; }
+assert_eq "$r/$([ -e "$(wc_state_dir)/daemon.armed" ] && echo armou || echo nao)/$([ -s "$(wc_state_dir)/stream_cursor" ] && echo avancou || echo parado)" "saiu/nao/parado" "A2: pasta de entrega recusada, o daemon nao arma nem consome o journal"
+
+# A4: OOM do projeto com nome cortado em 15 letras, com espaco ou acento, e escopo por link
+en_zera; mkdir -p "$EN_P/a4/bin" "$EN_DIR/ligado"; : > "$EN_P/a4/bin/editor_de_mapas_do_jogo"; : > "$EN_P/a4/bin/meu jogo"; : > "$EN_P/a4/bin/ação"; ln -sfn "$EN_P/a4" "$EN_DIR/ligado/a4"
+en_sessao s1 "$EN_P/a4" "$EN_P" "$EN_T"; en_sessao s2 "$EN_DIR/ligado/a4" "$EN_DIR/ligado" "$EN_T"
+{ for en_n in editor_de_mapas 'meu jogo' 'ação' 'nada disso' navegador_comum outro; do en_nucleo "$EN_T" "Killed process 7 ($en_n) x"; done; en_nucleo "$EN_T" 'NVRM: Xid (PCI:0000:01:00): 31, pid=4, name=editor_de_mapas, MMU Fault'; en_nucleo "$EN_T" 'NVRM: Xid (PCI:0000:01:00): 31, pid=4, name=meu jogo, MMU Fault'; } > "$EN_DIR/a4.jsonl"
+en_roda "$EN_DIR/a4.jsonl"
+assert_eq "$(jq -r .classe "$EN_E/s1.achados" | tr '\n' ' ')" "this this this suspect system system this this " "A4: nome cortado, com espaco e com acento sai this; nome alterado sem arquivo, suspect; os outros, system"
+assert_eq "$(jq -r .classe "$EN_E/s2.achados" | tr '\n' ' ')" "this this this suspect system system this this " "A4: escopo por link simbolico da o mesmo resultado"
+
+# A5: intervalo de 1 s com fluxo que morre na hora
+en_zera; printf '#!/usr/bin/env bash\necho x >> "%s/aberturas"\nexit 1\n' "$EN_DIR" > "$EN_DIR/conta_aberturas"; chmod +x "$EN_DIR/conta_aberturas"; : > "$EN_DIR/aberturas"
+WATCHCODE_STREAM_CMD="$EN_DIR/conta_aberturas" WATCHCODE_INTERVAL=1 timeout 3 bash "$DIR/bin/watchcode_daemon.sh" >/dev/null 2>&1; r=$?
+assert_eq "$([ "$r" != 124 ] && echo saiu || echo girando)/$(( $(wc -l < "$EN_DIR/aberturas") <= 8 ))" "saiu/1" "A5: intervalo de 1 s tambem para na guarda de rotacao"
+
+# defeitos plantados que sobreviviam: zumbi, link em .achados, ordem do nivel de processos
+exec 7< <(exec bash -c 'sleep 0.01 & echo "$!"; exec sleep 30' ); read -r en_z <&7
+en_zumbi() { [ "$(sed 's/.*) //' "/proc/$en_z/stat" 2>/dev/null | cut -c1)" = Z ]; }; en_ate en_zumbi
+en_zera; wc_register_session s_zumbi /x / 1 "$en_z" "$(sed 's/.*) //' "/proc/$en_z/stat" | cut -d' ' -f20)"
+en_zumbi && r=zumbi || r=sumiu; wc_reap; assert_eq "$r/$(wc_count)" "zumbi/0" "zumbi conta como morto"
+kill "$(cut -d' ' -f4 "/proc/$en_z/stat")" 2>/dev/null; exec 7<&-
+en_zera; en_sessao s1 "$EN_P/app" "$EN_P" "$EN_T"; unlink "$EN_E/s1.achados"; : > "$EN_DIR/alvo"; ln -s "$EN_DIR/alvo" "$EN_E/s1.achados"; en_roda "$EN_DIR/a2.jsonl"
+assert_eq "$(stat -c %s "$EN_DIR/alvo")" "0" "daemon nao escreve por link simbolico em .achados"
+en_zera; ( wc_publica() { head -n1 "$EN_E/pids_nivel" | cut -d' ' -f1 >> "$EN_DIR/ordem"; }; : > "$EN_DIR/ordem"; en_pids 850 - )
+assert_eq "$(tr '\n' ' ' < "$EN_DIR/ordem")" "crit err " "nivel de processos e gravado antes de o achado sair"
 en_zera
 
 unset WATCHCODE_PIDS_CURRENT_FILE WATCHCODE_PIDS_LIMIT
@@ -1448,6 +1505,19 @@ fk_zera; fk_ctl on; fk_derruba; fk_ctl off
 assert_eq "$(fk_tem "$(fk_l1)" 'SEM COR')/$(fk_tem "$FK_OUT" 'VIGIA PARADA')/$(fk_tem "$FK_OUT" VERDE)" "sim/sim/nao" "off com daemon morto e nada gravado: sem cor"
 fk_ctl status; assert_eq "$(fk_l1)" "parado" "status sem sessao e sem daemon: parado"
 wc_register_session sid-fk /proj/fk; fk_ctl off; assert_eq "$(fk_tem "$FK_OUT" 'sem registro da janela')" "sim" "off de registro antigo: sem registro da janela"
+
+fk_zera; fk_ctl on; sleep 30 & fk_p1=$!; wc_register_session sid-morta /x / 1 "$fk_p1" 1; kill "$fk_p1"; wait "$fk_p1" 2>/dev/null
+exec 8>"$fk_trava"; flock -w 5 8; fk_ctl status; r="$FK_RC/$(wc_count)"; exec 8>&-; fk_ctl status
+assert_eq "$r $FK_RC/$(wc_count)" "0/2 0/1" "status: com a trava presa nao faz faxina; livre, faz"
+fk_sensor='^SENSOR DE PROCESSOS INATIVO: fonte ausente ou ilegivel: /nao/existe; esgotamento de processos nao e vigiado$'
+fk_zera; fk_ctl on WATCHCODE_PIDS_CURRENT_FILE=/nao/existe; fk_ctl status; r="$(grep -c "$fk_sensor" <<<"$FK_OUT")"; fk_ctl off
+assert_eq "$r/$(fk_tem "$FK_OUT" VERDE)/$(grep -c "$fk_sensor" <<<"$FK_OUT")" "1/sim/1" "sensor de processos inativo: status e off dizem, ao lado do verde"
+printf '1\n' > "$FK/pids"; fk_ctl on WATCHCODE_PIDS_CURRENT_FILE="$FK/pids" WATCHCODE_PIDS_LIMIT=1000; fk_ctl status; r="$(fk_tem "$FK_OUT" SENSOR)"
+printf 'error nao foi possivel ler /x\n' > "$WATCHCODE_STATE_DIR/pids_sensor"; fk_ctl status; r="$r/$(fk_tem "$FK_OUT" 'INATIVO: nao foi possivel ler /x;')"
+: > "$WATCHCODE_STATE_DIR/pids_sensor"; fk_ctl status; r="$r/$(fk_tem "$FK_OUT" 'INATIVO: estado do sensor nao gravado;')"; fk_ctl off; fk_ctl status
+assert_eq "$r/$(fk_tem "$FK_OUT" SENSOR)" "nao/sim/sim/nao" "sensor de processos: ativo nao gera linha; leitura que falhou e estado ausente geram; vigia parada nao"
+mkdir -p "$FK/proj/real"; ln -sfn "$FK/proj/real" "$FK/atalho"; fk_ctl on WATCHCODE_SCOPE="$FK/atalho"
+assert_eq "$(fk_reg 1) $(fk_reg 2)" "$(realpath "$FK/proj/real") $(realpath "$FK/proj")" "on: escopo por link simbolico vira o caminho real, o mesmo do exe"
 
 # off com outra sessao ociosa; daemon da versao antiga; processos ja em nivel critico ao armar
 fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; fk_ctl on; fk_ctl off

@@ -35,11 +35,11 @@ FLAG="$(wc_state_dir)/daemon.armed"
 SLEEP_FIFO="$(wc_state_dir)/sleep.fifo"
 [[ "${WATCHCODE_INTERVAL:-}" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$WATCHCODE_INTERVAL" -le 86400 ] || WATCHCODE_INTERVAL=120
 # identidade e batimento antes da flag: quem ve "armado" ja encontra a vigia viva
-wc_entrega_init || printf 'watchcode: entrega por sessao desligada, pasta de estado recusada\n' >&2
+wc_entrega_init || { printf 'watchcode: nao armou: a pasta de estado recusou a identidade da vigia\n' >&2; exit 1; }
+wc_pids_init   # tambem antes da flag: um --status logo apos o --on le o estado deste sensor, nao o do daemon anterior
 : > "$FLAG"
 trap 'wc_stream_close; wc_cursor_flush; rm -f "$FLAG" "$SLEEP_FIFO"' EXIT
 
-wc_pids_init
 wc_daemon_sleep_init
 wc_spin_guard_init
 
@@ -75,7 +75,8 @@ esac
 
 next_tick=$((EPOCHSECONDS + WATCHCODE_INTERVAL))
 
-while :; do
+# WC_ENTREGA_FALHOU: um achado nao pode ser gravado; ver wc_publica em lib.sh.
+while [ "$WC_ENTREGA_FALHOU" = 0 ]; do
   if (( EPOCHSECONDS >= next_tick )); then
     wc_batimento
     wc_pids_sense
@@ -104,10 +105,7 @@ while :; do
   if IFS= read -r -t "$timeout" line <&"$WC_STREAM_FD"; then
     # Fato do manual do bash: read -t que estoura sai com status > 128; EOF
     # sai com 1. Aqui o read teve sucesso (linha chegou), entao processa.
-    wc_json_str "$line" __CURSOR && WC_STREAM_CURSOR="$WC_JSON_VALUE"
-    wc_json_str "$line" __REALTIME_TIMESTAMP && WC_STREAM_TS="$WC_JSON_VALUE"
-    wc_stream_dispatch "$line"
-    wc_cursor_flush
+    wc_stream_processa "$line" || break
     continue
   fi
   rc=$?
@@ -124,10 +122,7 @@ while :; do
   # linha (se houver conteudo) ANTES de tratar como fim de fluxo; um fluxo
   # que fecha sem escrever nada deixa $line vazia e nada e despachado.
   if [ -n "$line" ]; then
-    wc_json_str "$line" __CURSOR && WC_STREAM_CURSOR="$WC_JSON_VALUE"
-    wc_json_str "$line" __REALTIME_TIMESTAMP && WC_STREAM_TS="$WC_JSON_VALUE"
-    wc_stream_dispatch "$line"
-    wc_cursor_flush
+    wc_stream_processa "$line" || break
   fi
 
   # EOF/erro: o filho do fluxo morreu.
@@ -147,3 +142,4 @@ while :; do
     break
   fi
 done
+[ "$WC_ENTREGA_FALHOU" = 0 ] || printf 'watchcode: daemon encerrado: um achado nao pode ser gravado (disco cheio?); o proximo --on retoma dele\n' >&2

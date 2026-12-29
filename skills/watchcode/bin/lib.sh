@@ -91,10 +91,11 @@ wc_janela_apaga() {
 }
 
 # wc_reap: tira so a sessao cujo processo morreu ou cujo PID ja e de outro (linha 4 do registro).
-# Sessao ociosa viva fica; registro sem linha 4 fica, porque nao ha como provar que morreu. A marca
-# gancho/<sid> fica: numa sessao retomada ela ja e do processo novo.
+# Sessao ociosa viva fica; registro sem linha 4 fica, porque nao ha como provar que morreu. Sessao
+# retomada depois de uma queda tambem fica, com os achados por entregar: o registro ainda traz o processo
+# morto, mas o hook ja pos em gancho/<sid> o PID do novo.
 wc_reap() {
-  local d f pid inicio; d="$(wc_sessions_dir)"
+  local d f pid inicio marca novo; d="$(wc_sessions_dir)"
   [ -d "$d" ] && [ -r /proc/self/stat ] || return 0
   [ ! -e "$d/desconhecida" ] || wc_janela_apaga desconhecida   # versao antiga: sessao sem identificador
   for f in "$d"/*; do
@@ -102,6 +103,9 @@ wc_reap() {
     read -r pid inicio <<<"$WC_REG_PROCESSO"
     [[ "$pid $inicio" =~ ^[1-9][0-9]{0,9}\ [0-9]{1,20}$ ]] || continue
     wc_processo_inicio "$pid" && [ "$WC_INICIO" = "$inicio" ] && continue
+    marca="${d%/sessions}/gancho/${f##*/}"; novo=""
+    [ -f "$marca" ] && [ ! -L "$marca" ] && read -r novo < "$marca"
+    [ "$novo" != "$pid" ] && wc_processo_inicio "$novo" && continue
     wc_janela_apaga "${f##*/}"
   done
   return 0
@@ -180,7 +184,23 @@ wc_cursor_load() {
 # no fallback (forka) se chamada fora do daemon.
 wc_cursor_flush() {
   [ -n "${WC_STREAM_CURSOR:-}" ] || return 0
-  printf '%s %s\n' "$WC_STREAM_CURSOR" "${WC_STREAM_TS:-0}" > "${WC_STREAM_CURSOR_FILE:-$(wc_state_dir)/stream_cursor}"
+  # 1<> escreve por cima, sem truncar: com o disco cheio, a posicao anterior fica. Quem le usa so a
+  # primeira linha, entao a sobra de um cursor mais longo nao atrapalha.
+  printf '%s %s\n' "$WC_STREAM_CURSOR" "${WC_STREAM_TS:-0}" 1<> "${WC_STREAM_CURSOR_FILE:-$(wc_state_dir)/stream_cursor}"
+}
+
+# wc_stream_processa <line>: despacha a linha e so DEPOIS avanca o cursor. Daemon que sai no meio (a busca
+# de um OOM dura ate 3 s) rele a linha ao voltar: o achado pode repetir, nunca sumir. Devolve 1, sem
+# avancar, se um achado nao coube na janela de alguem. So builtins, fora o que o despacho abrir.
+wc_stream_processa() {
+  local cursor="" ts=""
+  wc_json_str "$1" __CURSOR && cursor="$WC_JSON_VALUE"
+  wc_json_str "$1" __REALTIME_TIMESTAMP && ts="$WC_JSON_VALUE"
+  wc_stream_dispatch "$1"
+  [ "${WC_ENTREGA_FALHOU:-0}" = 0 ] || return 1
+  [ -z "$cursor" ] || WC_STREAM_CURSOR="$cursor"
+  [ -z "$ts" ] || WC_STREAM_TS="$ts"
+  wc_cursor_flush
 }
 
 # wc_stream_position: decide a POSICAO de arranque/reinicio do fluxo, na
@@ -422,7 +442,7 @@ wc_parse_oomd() {
 wc_parse_vram() {
   local line="$1" msg code="" xid pid="" comm="" \
         re_xid='Xid[^()]*\([^)]*\)[[:space:]]*:[[:space:]]*([0-9]+)' \
-        re_pid='pid=([0-9]+)' re_name='name=([^,[:space:]]+)'
+        re_pid='pid=([0-9]+)' re_name='name=([^,]+)'
   wc_json_str "$line" MESSAGE || return 0
   msg="$WC_JSON_VALUE"
   case "$msg" in
@@ -539,14 +559,17 @@ _wc_pode_buscar() {
 # _wc_busca_comm <comm> <escopo>: ha arquivo com esse nome no escopo? WC_BUSCA=sim|nao|incerto.
 # Unico ponto da entrega que cria processo (timeout e find). O resultado vale 60 s: um OOM em serie
 # mata dezenas de processos com o mesmo nome, na hora em que a maquina tem menos folga.
+# "?" em <comm> marca caractere trocado por _wc_nome e casa com qualquer um. O nucleo corta o nome em 15
+# letras: com 15 ou mais, vale o comeco. A barra depois do escopo entra nele mesmo se for link simbolico.
 declare -gA WC_BUSCAS=()
 _wc_busca_comm() {
-  local chave="$2//$1" visto achou rc
+  local chave="$2//$1" nome="$1" visto achou rc
+  [ "${#nome}" -lt 15 ] || nome="$nome*"
   visto="${WC_BUSCAS[$chave]:-}"
   if [ -n "$visto" ] && (( EPOCHSECONDS - ${visto% *} < 60 )); then WC_BUSCA="${visto#* }"; return; fi
   WC_BUSCA=incerto
   if [[ $2 != /* ]] || ! _wc_pode_buscar; then return; fi
-  achou="$(timeout -k 1 3 find "$2" -maxdepth 8 -type f -name "$1" -print -quit 2>/dev/null)"; rc=$?
+  achou="$(LC_ALL=C timeout -k 1 3 find "$2/" -maxdepth 8 -type f -name "$nome" -print -quit 2>/dev/null)"; rc=$?
   if [ -n "$achou" ]; then WC_BUSCA=sim
   elif [ "$rc" -le 1 ]; then WC_BUSCA=nao   # 1: pasta ilegivel no caminho, como sempre foi tratado
   fi
@@ -554,15 +577,15 @@ _wc_busca_comm() {
   WC_BUSCAS[$chave]="$EPOCHSECONDS $WC_BUSCA"
 }
 
-# _wc_classe_comm <comm> <escopo>: this, build, system ou suspect (sem nome, ou busca sem resposta) em
-# WC_CLASSE.
+# _wc_classe_comm <comm> <escopo>: this, build, system ou suspect (sem nome, nome alterado que a busca nao
+# achou, ou busca sem resposta) em WC_CLASSE.
 _wc_classe_comm() {
   WC_CLASSE=suspect
   [ -n "$1" ] || return 0
   _wc_busca_comm "$1" "$2"
   if [ "$WC_BUSCA" = sim ]; then WC_CLASSE=this
   elif _wc_is_build_toolchain "$1"; then WC_CLASSE=build
-  elif [ "$WC_BUSCA" = nao ]; then WC_CLASSE=system
+  elif [ "$WC_BUSCA" = nao ] && [[ $1 != *\?* ]]; then WC_CLASSE=system
   fi
 }
 wc_classify_oom() { _wc_classe_comm "$1" "$2"; printf '%s\n' "$WC_CLASSE"; }
@@ -583,11 +606,12 @@ wc_cor() {
 # --- Entrega por sessao: entrega/<sid>.achados (formato lido por hooks/watchcode_entrega.py) ---
 
 # wc_entrega_init: roda 1 vez no arranque do daemon, antes do daemon.armed. Resolve os caminhos do
-# caminho quente e grava batimento e identidade. Sem isto (WC_ENTREGA_DIR vazia), nada e entregue e o
-# hook diz "vigia parada".
+# caminho quente e grava batimento e identidade. Se falhar, o daemon nao arma. Fora do daemon
+# (WC_ENTREGA_DIR vazia), nada e entregue.
 wc_entrega_init() {
   local e; e="$(wc_state_dir)/entrega"
   WC_ENTREGA_DIR=""
+  WC_ENTREGA_FALHOU=0
   _wc_secure_dir "$e" && wc_processo_inicio "$$" || return 1
   WC_SESSOES_DIR="$(wc_sessions_dir)"
   WC_PIN_FILE="$(wc_pin_file)"
@@ -620,7 +644,8 @@ _wc_anexa() {
 # wc_publica <kind> <ts> <alvo> <campos>: entrega o achado a cada sessao que armou ate esse instante.
 # <alvo> e o exe, o comm ou o nivel; <campos>, o fim do JSON, so com valor ja limpo (o texto livre do
 # journal nunca passa por aqui). Sem sessao que receba e com pin, vai para pin.lacuna. Processo novo,
-# so a busca de _wc_busca_comm.
+# so a busca de _wc_busca_comm. Escrita que falha (disco cheio) liga WC_ENTREGA_FALHOU: o daemon sai, e
+# "vigia parada" e a verdade; seguir vivo deixaria a janela verde sem o achado.
 wc_publica() {
   local LC_ALL=C reg arq entregues=0
   [ -n "${WC_ENTREGA_DIR:-}" ] || return 0
@@ -630,12 +655,13 @@ wc_publica() {
     arq="$WC_ENTREGA_DIR/${reg##*/}.achados"
     # ausente nao e recriado: a janela pareceria completa sem os achados que sumiram
     [ -f "$arq" ] && [ ! -L "$arq" ] || continue
-    _wc_anexa "$arq" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS" && entregues=1
+    _wc_anexa "$arq" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS" || WC_ENTREGA_FALHOU=1
+    entregues=1
   done
   [ "$entregues" = 0 ] && [ -f "$WC_PIN_FILE" ] && [ ! -L "$WC_ENTREGA_DIR/pin.lacuna" ] || return 0
   wc_registro_le "$WC_PIN_FILE" || WC_REG_ARMOU=0   # pin da versao antiga, vazio: escopo desconhecido
   [ "$2" -ge "$WC_REG_ARMOU" ] || return 0
-  _wc_anexa "$WC_ENTREGA_DIR/pin.lacuna" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS"
+  _wc_anexa "$WC_ENTREGA_DIR/pin.lacuna" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS" || WC_ENTREGA_FALHOU=1
 }
 
 # --- Entrega, lado do controlador (pode criar processo) ---
@@ -671,16 +697,13 @@ wc_janela_abre() {
 # alerta de processos em vigor (o sensor so avisa na subida). Chamar com a janela aberta E o daemon ja
 # confirmado; repetir nao duplica.
 wc_janela_completa() {
-  local e arq nivel="" cur="" max="" campos tent; e="$(wc_state_dir)/entrega"; arq="$e/$1.achados"
+  local e arq nivel="" cur="" max="" campos; e="$(wc_state_dir)/entrega"; arq="$e/$1.achados"
   [ -f "$arq" ] && [ ! -L "$arq" ] || return 1
   # renomeia antes de ler: o que o daemon gravar no meio abre outra lacuna, da proxima janela
   if [ -f "$e/pin.lacuna" ] && mv -f "$e/pin.lacuna" "$e/pin.lacuna.lida"; then
     cat "$e/pin.lacuna.lida" >> "$arq" || return 1
   fi
-  for tent in 1 2 3; do   # o daemon trunca e regrava: vazio e so o meio da troca
-    { read -r nivel cur max _ < "$e/pids_nivel"; } 2>/dev/null && break
-    sleep "0.0$tent"
-  done
+  { read -r nivel cur max _ < "$e/pids_nivel"; } 2>/dev/null
   case "$nivel" in
     warn|crit) campos=",\"nivel\":\"$nivel\",\"cur\":$cur,\"max\":$max" ;;
     err) campos=',"nivel":"err"' ;;
@@ -770,6 +793,13 @@ _wc_safe() {
   WC_SAFE="${v:0:255}"
 }
 
+# _wc_nome <nome do journal>: o nome limpo em WC_SAFE e, em WC_NOME, o mesmo com "?" em cada caractere que
+# _wc_safe trocou, se trocou algum: e o que a busca em disco usa. So builtins.
+_wc_nome() {
+  _wc_safe "$1"; WC_NOME="$WC_SAFE"
+  [ "$1" = "$WC_SAFE" ] || WC_NOME="${WC_SAFE//_/?}"
+}
+
 # _wc_safe_text: linha de texto livre do kernel. O parser (wc_json_str) ja entrega
 # o valor com os escapes JSON do journal (passthrough, teste 2); aqui so se limita
 # o tamanho. Resultado em WC_SAFE. Nunca vai para comando.
@@ -795,35 +825,35 @@ wc_append_coredump() {
 }
 
 wc_append_oom() {
-  _wc_safe "$2"
+  _wc_nome "$2"
   printf '{"kind":"oom","src":"kernel","pid":"%s","comm":"%s"}\n' "$1" "$WC_SAFE" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
-  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$WC_SAFE" ",\"src\":\"kernel\",\"comm\":\"$WC_SAFE\""
+  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$WC_NOME" ",\"src\":\"kernel\",\"comm\":\"$WC_SAFE\""
 }
 
 wc_append_oomd() {
   # <cgroup> <comm>
   local cg comm
   _wc_safe "$1"; cg="$WC_SAFE"
-  _wc_safe "$2"; comm="$WC_SAFE"
+  _wc_nome "$2"; comm="$WC_SAFE"
   if [ -n "$2" ]; then
     printf '{"kind":"oom","src":"oomd","cgroup":"%s","comm":"%s"}\n' "$cg" "$comm" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
   else
     printf '{"kind":"oom","src":"oomd","cgroup":"%s"}\n' "$cg" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
   fi
-  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$comm" ",\"src\":\"oomd\",\"cgroup\":\"$cg\",\"comm\":\"$comm\""
+  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$WC_NOME" ",\"src\":\"oomd\",\"cgroup\":\"$cg\",\"comm\":\"$comm\""
 }
 
 wc_append_vram() {
   # <code> <pid> <comm> <line>
   local extra="" pid comm line
   _wc_safe "$2"; pid="$WC_SAFE"
-  _wc_safe "$3"; comm="$WC_SAFE"
+  _wc_nome "$3"; comm="$WC_SAFE"
   _wc_safe_text "$4"; line="$WC_SAFE"
   [ -n "$2" ] && extra="$extra,\"pid\":\"$pid\""
   [ -n "$3" ] && extra="$extra,\"comm\":\"$comm\""
   [ -n "$4" ] && extra="$extra,\"line\":\"$line\""
   printf '{"kind":"vram","code":"%s"%s}\n' "$1" "$extra" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
-  wc_publica vram "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$comm" ",\"code\":\"$1\",\"comm\":\"$comm\""
+  wc_publica vram "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$WC_NOME" ",\"code\":\"$1\",\"comm\":\"$comm\""
 }
 
 wc_append_disk() {
@@ -1000,7 +1030,7 @@ wc_pids_append() {
 # wc_pids_nivel_grava <ok|warn|crit|err|inativo> <cur> <max>: nivel em vigor, para quem armar depois
 # da subida. Gravado ANTES de publicar o achado: quem se registra no meio ve o nivel novo. So builtins.
 wc_pids_nivel_grava() {
-  [ -z "${WC_ENTREGA_DIR:-}" ] || printf '%s %d %d %d\n' "$1" "$2" "$3" "$EPOCHSECONDS" > "$WC_ENTREGA_DIR/pids_nivel"
+  [ -z "${WC_ENTREGA_DIR:-}" ] || printf '%s %d %d %d\n' "$1" "$2" "$3" "$EPOCHSECONDS" 1<> "$WC_ENTREGA_DIR/pids_nivel"
 }
 
 # wc_pids_sense: caminho quente, SO builtins, chamada unica no ciclo.
@@ -1067,7 +1097,8 @@ wc_daemon_sleep_init() {
   if [ ! -p "$fifo" ] && ! mkfifo "$fifo" 2>/dev/null; then
     WC_SLEEP_FIFO_OK=0
   fi
-  if [ "$WC_SLEEP_FIFO_OK" = "1" ] && ! exec 9<>"$fifo" 2>/dev/null; then
+  # chaves: num exec sem comando, o 2>/dev/null valeria para o resto da vida do daemon
+  if [ "$WC_SLEEP_FIFO_OK" = "1" ] && ! { exec 9<>"$fifo"; } 2>/dev/null; then
     WC_SLEEP_FIFO_OK=0
   fi
   if [ "$WC_SLEEP_FIFO_OK" = "1" ]; then
@@ -1117,6 +1148,7 @@ wc_spin_guard_init() {
 wc_spin_guard_tick() {
   local elapsed="$1" expected="$2" min_ok
   (( min_ok = expected / 2 ))
+  (( min_ok >= 1 )) || min_ok=1   # com intervalo de 1 s, 0 desligaria a guarda
   if (( elapsed < min_ok )); then
     (( WC_SPIN_COUNT += 1 ))
   else

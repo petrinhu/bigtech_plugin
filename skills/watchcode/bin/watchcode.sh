@@ -87,10 +87,11 @@ wc_daemon_stop() {
 }
 
 _sid() { printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}"; }
-_scope() { printf '%s\n' "${WATCHCODE_SCOPE:-$PWD}"; }
+# caminho real: o exe de um coredump nunca traz link simbolico
+_scope() { realpath -m -- "${WATCHCODE_SCOPE:-$PWD}"; }
 _projetos() {
-  local e; e="$(_scope)"; e="${e%/}"; e="${e%/*}"
-  printf '%s\n' "${WATCHCODE_PROJECTS_ROOT:-${e:-/}}"
+  local e; e="$(_scope)"; e="${e%/*}"
+  realpath -m -- "${WATCHCODE_PROJECTS_ROOT:-${e:-/}}"
 }
 
 # _nao_armou <motivo>: resposta unica de partida que falhou (stdout, codigo 1).
@@ -138,6 +139,16 @@ _resumo() {
   fi
 }
 
+# _sensor: uma linha se o sensor de processos nao esta medindo; sem ela o verde esconderia a lacuna. Com a
+# vigia parada nada e vigiado, e isso ja foi dito.
+_sensor() {
+  local estado="" motivo=""
+  [ "$WC_VIGIA" != parada ] || return 0
+  { read -r estado motivo < "$(wc_state_dir)/pids_sensor"; } 2>/dev/null
+  [ "$estado" != active ] || return 0
+  printf 'SENSOR DE PROCESSOS INATIVO: %s; esgotamento de processos nao e vigiado\n' "${motivo:-estado do sensor nao gravado}"
+}
+
 cmd_on() {
   local sid motivo adotou=nao; sid="$(_sid)"
   motivo="$(_recusa_raiz)"; [ -n "$motivo" ] || motivo="$(_recusa_sessao "$sid")"
@@ -168,6 +179,7 @@ cmd_off() {
     wc_registro_le "$(wc_sessions_dir)/$sid"; novo=$?
     wc_unregister_session "$sid"   # antes do resumo: o daemon para de anexar, e o resumo e o final
     _resumo "$sid" "$novo"
+    _sensor
   else
     printf 'esta sessao nao estava armada\n'
   fi
@@ -216,6 +228,7 @@ cmd_status() {
        else printf 'VIGIA PARADA; %s sessao(oes) registrada(s)%s; rearme com --on\n' "$n" "$pin"
        fi ;;
   esac
+  _sensor
   if wc_sid_valido "$sid" && [ -e "$(wc_sessions_dir)/$sid" ]; then
     wc_registro_le "$(wc_sessions_dir)/$sid"; _resumo "$sid" "$?"
   fi
