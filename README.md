@@ -45,11 +45,9 @@ Install on **Claude Code** (native plugin). Each step below is a command you run
 
 - **Linux:** usually present; else `sudo apt install python3` (or `dnf` / `pacman` / `zypper`).
 - **macOS:** `brew install python` or the installer from [python.org](https://www.python.org/downloads/); the `python3` of the Xcode Command Line Tools is still 3.9, too old.
-- **Windows (native):** Microsoft Store Python registers the `python3` alias (recommended). The python.org installer may only provide `python`/`py`; use the plugin's `bin/python3.cmd` shim on PATH, or **WSL**.
+- **Windows (native):** Microsoft Store Python registers the `python3` alias (recommended). The python.org installer may only provide `python`/`py`; in that case, download [`python3.cmd`](bin/python3.cmd) into a folder of your PATH (it forwards `python3` to `py`), or use **WSL**.
 
 #### Python 3.11 or newer
-
-Since version 2.3.14, the plugin needs Python 3.11 or newer. Hooks spawn as `python3`, so the `python3` found on your PATH is the one that must be 3.11 or newer.
 
 Check in the regular terminal (not inside Claude Code):
 
@@ -57,7 +55,7 @@ Check in the regular terminal (not inside Claude Code):
 python3 --version
 ```
 
-If it prints `Python 3.11` or newer, such as `Python 3.12.3`, you are done. If it prints an older version, as on Ubuntu 22.04 (3.10) or Debian 11 (3.9), install 3.11 alongside the system Python: on Ubuntu 22.04, through the deadsnakes PPA or uv; on Debian 11, through uv or pyenv.
+If it prints `Python 3.11` or newer, such as `Python 3.12.3`, you are done; go to [Recommended dependencies](#recommended-dependencies). If it prints an older version, as on Ubuntu 22.04 (3.10) or Debian 11 (3.9), install 3.11 alongside the system Python: on Ubuntu 22.04, through the deadsnakes PPA or uv; on Debian 11, through uv or pyenv.
 
 Do not replace the system `/usr/bin/python3` (for example, with `update-alternatives`): Ubuntu's and Debian's own tools depend on the default Python. The routes below change `python3` for your user only.
 
@@ -137,7 +135,7 @@ Commands checked against the official pages on 2026-12-03.
 **The recommended dependencies are not required:** bigtech works without them, but with fewer features. To get them all, install the full bundle, `bigtech-completo`, which brings everything at once. If you decline the dependencies, know what stops working:
 
 - **Without `superpowers`:** `/bigtech:proj_software` and `visual-design-director`, when they run in the main conversation (not inside an agent), lose the brainstorming (a conversation to settle an unclear request), the written plan, and the test-first cycle (TDD). Engineering agents keep working, just without that reference.
-- **Without `playwright`:** the session cannot control a browser (open a page, click, take a screenshot). `accessibility-specialist` loses browser checks. `playwright` downloads the `@playwright/mcp` package from the internet every time its server starts.
+- **Without `playwright`:** the session cannot control a browser (open a page, click, take a screenshot). `accessibility-specialist` loses browser checks. With it, the `@playwright/mcp` package is downloaded from the internet every time its server starts; without network access, there is no browser.
 - **Without `frontend-design`:** interface design uses only the principles already built into the frontend and visual design agents. You lose the newer, canonical version of the skill. The impact is small.
 
 **How to install.** First add the marketplaces (the catalogs where plugins come from), then install the bundle. If a marketplace is already added, skip its line:
@@ -148,7 +146,7 @@ claude plugin marketplace add https://github.com/petrinhu/bigtech_plugin
 claude plugin install bigtech-completo@petrinhu
 ```
 
-**To decline the dependencies**, install only the core. No dependency comes with it:
+**To decline the dependencies**, install only the core, after the second line above. No dependency comes with it:
 
 ```
 claude plugin install bigtech@petrinhu
@@ -159,11 +157,10 @@ claude plugin install bigtech@petrinhu
 - If the full bundle is installed without the marketplaces above, it stays installed but does not load. bigtech warns about this at the start of each session.
 - To decline ONE recommended plugin after installing the full bundle, you must uninstall the bundle: `claude plugin uninstall bigtech-completo@petrinhu`. The dependencies stay active after that.
 - `claude plugin prune` removes the leftover dependencies, but it also removes `bigtech`, which then has to be installed again.
-- `playwright` downloads the `@playwright/mcp` package from the internet at every start. Without network access, the session has no browser.
 
-**After install:** restart the Claude Code session so `bigtech_session_init` can inject manuals and mode reinforcement.
+**After install:** restart the Claude Code session, so that the start-of-session hook can load the manuals. To check, `claude plugin list` must show `bigtech@petrinhu` as enabled.
 
-**Name conflicts.** If global agents, skills, or hooks in `~/.claude/` already use the same names as this plugin, do **not** install over them. Prefer an isolated profile (`CLAUDE_CONFIG_DIR=...`) or retire only the global copies whose names this plugin ships (listed under Agents and Skills below). Since 2.0.0 that list includes the `dr-*` agents and the game-development squad, so global copies of them collide too. Do **not** delete personal agents whose names are not in this plugin. Detail: [LLM.md](LLM.md) and the [Installation wiki page](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao).
+**Name conflicts (check before installing).** If global agents, skills, or hooks in `~/.claude/` already use the same names as this plugin, do **not** install over them. Prefer an isolated profile (`CLAUDE_CONFIG_DIR=...`) or retire only the global copies whose names this plugin ships (listed under Agents and Skills below). Since 2.0.0 that list includes the `dr-*` agents and the game-development squad, so global copies of them collide too. Do **not** delete personal agents whose names are not in this plugin. Detail: [LLM.md](LLM.md) and the [Installation wiki page](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao).
 
 If you are an AI agent installing on behalf of a user, follow [LLM.md](LLM.md).
 
@@ -177,11 +174,11 @@ You can also install without leaving Claude Code. Type these lines **inside** a 
 /plugin install bigtech-completo@petrinhu
 ```
 
-In a session, `/plugin install` does not install right away: it opens the `/plugin` panel on the plugin's details, so you can review it and choose a scope. **Install for you (user scope)** gives you the plugin in every project; after you choose, the install runs. For the core only, use `bigtech@petrinhu`. To browse instead of typing the name, run `/plugin` alone: the panel opens on the **Discover** tab. Then restart the session, as in **After install** above.
+For the core only, use `bigtech@petrinhu`. On Claude Code 2.1.339 or newer, the last line installs right away, for you, in every project. On older versions, it opens the `/plugin` panel on the plugin's details: choose **Install for you (user scope)**. To review the plugin before installing, run `/plugin` alone: the panel opens on the **Discover** tab. Then restart the session, as in **After install** above.
 
-#### How to update
+#### Updating from 2.x to 3.0.0
 
-The `petrinhu` marketplace does not update by itself: Claude Code leaves automatic updates off by default for third-party marketplaces, and you can turn them on in the **Marketplaces** tab of `/plugin`. To get a new version, run in your terminal:
+The steps are the same from any 2.x version. Run in your terminal:
 
 ```
 claude plugin marketplace update petrinhu
@@ -189,11 +186,19 @@ claude plugin update bigtech@petrinhu
 claude plugin update bigtech-completo@petrinhu
 ```
 
-The first line refreshes the catalog. The second updates the core, which you have with either install. Run the third only if you installed the full bundle. Then run `/reload-plugins` in a session that is already open, or restart it; new sessions start with the new version.
+The first line refreshes the catalog. The second updates the core, which you have with either install. Run the third only if you installed the full bundle. Then run `/reload-plugins` in each session that is already open, or restart it; new sessions start with the new version. After that:
 
-The `eficacia` timer runs a copy kept in a fixed folder, so an update of the plugin does not break it. After updating the plugin, the status warns if the timer's copy is old; then run `vigia.sh instalar` again (see **Optional: eficacia** below).
+- **Where the `watchcode` watch was on,** run `/bigtech:watchcode --on` again. Since 2.9.0, `/clear` ends the watch.
+- **If you use the `eficacia` timer,** run `vigia.sh instalar` again (see **Optional: eficacia** below).
+- **If you come from before 2.3.14,** check that you have Python 3.11 or newer. If you copied the `tab_pendencias` freshness hook into a project ([recipe](skills/tab_pendencias/tools/README.md#per-project-recommended)), copy its files again: there are five now.
 
-If you copied the `tab_pendencias` freshness hook into a project (the "Per project" recipe in [skills/tab_pendencias/tools/README.md](skills/tab_pendencias/tools/README.md#per-project-recommended)), copy its files again after updating to 2.3.14 or newer: they are five now, and an old copy keeps running without the 2.3.14 protections.
+The wiki section [Updating from 2.x to 3.0.0](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao#updating-from-2x-to-300) says what behaves differently, which agents may lose the session's task list, how to go back to an earlier version, and how to turn on automatic updates.
+
+#### What runs by itself, and how to turn it off
+
+In every session, Claude reads the names and descriptions of the agents and skills, and the hooks run on your computer. `claude plugin details bigtech@petrinhu` shows, in the `Always-on` line, how many tokens (pieces of text, the unit of your usage) that adds. The tools that watch your machine or work on their own start only when you turn them on.
+
+To turn the plugin off, run `claude plugin disable bigtech@petrinhu`; if you installed the full bundle, disable `bigtech-completo@petrinhu` first. The wiki table [What runs by itself](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao#what-runs-by-itself-what-it-costs-and-how-to-turn-it-off) lists each part, what it costs, how to turn it off, and how to uninstall.
 
 #### Optional: manter_ligado (Linux with systemd only)
 
@@ -312,7 +317,7 @@ Type every command with the plugin prefix, as `/bigtech:<skill>`. A part in squa
 | `/bigtech:watchcode` | `--on`, `--off`, `--status`, `pin` or `unpin` | `--on` starts watching the journal and the coredumps. While nothing is found, the watch makes no model call; a finding reaches the session at the next prompt event (a prompt you type, or the return of a background agent or task) or at the end of the turn, so an idle session sees it only then. The watch lasts until `--off` or the end of the session; `/clear` and switching with `/resume` also end it, with a notice. `--off` shows the summary and stops the daemon when no other session uses it. `--status` shows whether the watch is alive, with the summary so far and `[PINADO]` when the daemon is pinned. `pin` keeps the daemon up even when no session uses it, and what it finds then comes with the next `--on`; `unpin` undoes that. If the watch does not start, or the session has not loaded the delivery hook yet, `--on` answers `NÃO ARMOU` (not armed), with the reason; so does `pin` when the daemon does not start. The old forms `on`, `off` and `status` also work; `pin` and `unpin` have no `--` form. |
 | `/bigtech:autopilot` | `[--on\|--sleep\|--wake\|--awake\|--yolo\|--off\|--status]` | Also typed as `/autopilot`. One or more options in one order, or none to see the state. Details in the next subsection. |
 | `/bigtech:manter_ligado` | `--on`, `--off`, `--status` or `--limpar`; `--status` when you give none | `--on` registers the session and starts a guardian that keeps a closed lid from suspending the machine, alerts you at 20% battery and saves every registered session at 5%, without shutting the machine down. If the guardian does not start, the answer is `NÃO ARMOU` (not armed), with the reason. `--off` unregisters the session; the guardian stops with the last `--off`. `--status` shows whether it is armed. When the battery cannot be read, `--on` and an armed `--status` warn that the alert and the save will not happen. `--limpar` deletes the saved snapshots, after asking you. The old forms without `--` also work. With `MEMO_HEADLESS=1` in the environment when you run `--on` (off by default), at 5% it also runs `claude -p` with the optional `/memo_persistente` skill, which is not part of the plugin. Linux with systemd --user only. |
-| `/bigtech:eficacia` | `--gerente`, `--projeto`, `--sessao`, `--sessao --off`, `--sessao --status`, `--status` or `--agents [N]`; `--status` when you give none | `--gerente` makes this session the manager of the others, checks the watch timer and offers to install it. `--projeto` makes the project session manage itself: it gathers the questions it foresees before you leave, and then keeps going. `--sessao` starts a monitor of the agents inside this session, with a check every 5 minutes for up to 7 days, ending with the session; `--sessao --off` stops it and `--sessao --status` shows it. `--sessao --tick` is the check that the cycle sends itself, not a command to type. `--status` shows the availability and the waiting time of each session in the last 24 h. `--agents N`, with N from 0 to 10, sets a minimum of agents in flight for this session only. It is off by default, `0` turns it off, and it counts only when you type it as the whole prompt. Below the minimum, a turn that ends is sent back, asking Claude to launch agents for work that really exists or to give a reason, and the outcome is recorded on your machine. This happens once per prompt you type, and again each time the count of agents reaches the minimum and drops. A reply that already carries the reason is not sent back, only recorded. The hook answers the order and `--agents` with no number itself, so neither reaches the model. While the minimum is on, each prompt you type carries a one-line reminder to Claude, so that the reason can come in the reply itself. `--agents` with no number shows the minimum and the last outcomes. `--agentes` is an alias of `--agents`, with or without the number. The old forms `gerente`, `projeto` and `status` also work. The sleep that queues the questions comes from `/bigtech:autopilot --sleep`. |
+| `/bigtech:eficacia` | `--gerente`, `--projeto`, `--sessao`, `--sessao --off`, `--sessao --status`, `--status` or `--agents [N]`; `--status` when you give none | `--gerente` makes this session the manager of the others, checks the watch timer and offers to install it. `--projeto` makes the project session manage itself: it gathers the questions it foresees before you leave, and then keeps going. `--sessao` starts a monitor of the agents inside this session, with a check every 5 minutes for up to 7 days, ending with the session; `--sessao --off` stops it and `--sessao --status` shows it. `--sessao --tick` is the check that the cycle sends itself, not a command to type. `--status` shows the availability and the waiting time of each session in the last 24 h. `--agents N`, with N from 0 to 10, sets a minimum of agents working at the same time, for this session only. It is off by default, `0` turns it off, and it counts only when you type it as the whole prompt. Below the minimum, a turn that ends is sent back, asking Claude to launch agents for work that really exists or to give a reason: once per prompt you type, and again each time the count of agents reaches the minimum and drops. A prompt fired by a timer does not count as typed. `--agents` with no number shows the minimum and the last outcomes, and `--agentes` is an alias. The wiki page [eficacia](https://github.com/petrinhu/bigtech_plugin/wiki/Skill-eficacia) has the details. The old forms `gerente`, `projeto` and `status` also work. The sleep that queues the questions comes from `/bigtech:autopilot --sleep`. |
 
 The `eficacia` skill also ships a terminal script with no model, `vigia.sh`; its subcommands are on the wiki page.
 
@@ -430,7 +435,7 @@ The plugin declares 18 hook entries across 7 events (SessionStart, UserPromptSub
 
 The agents ship with `model: inherit`: each one runs on the model of the thread that dispatches it, so the model choice follows your session and your own instructions. If your instructions define how models and effort are chosen, they take precedence over this plugin.
 
-To pin a model for one agent, edit the `model` field in the header of `agents/<slug>.md` (accepted values: `inherit`, `opus`, `sonnet`, `haiku`) and adjust the effort level with `/effort`.
+To pin a model for one agent, edit the `model` field in the header of `agents/<slug>.md` (accepted values: `inherit`, `opus`, `sonnet`, `haiku`) and adjust the effort level with `/effort`. The file is in the folder that `claude plugin list --json` shows as `installPath`, and an update of the plugin undoes the edit.
 
 ### Documentation
 
@@ -491,11 +496,9 @@ Instale no **Claude Code** (plugin nativo). Cada passo abaixo é um comando que 
 
 - **Linux:** em geral já presente; senão `sudo apt install python3` (ou `dnf` / `pacman` / `zypper`).
 - **macOS:** `brew install python` ou o instalador do [python.org](https://www.python.org/downloads/); o `python3` das Xcode Command Line Tools ainda é o 3.9, antigo demais.
-- **Windows (nativo):** o Python da Microsoft Store registra o alias `python3` (recomendado). O instalador do python.org pode oferecer só `python`/`py`; use o shim `bin/python3.cmd` do plugin no PATH, ou **WSL**.
+- **Windows (nativo):** o Python da Microsoft Store registra o alias `python3` (recomendado). O instalador do python.org pode oferecer só `python`/`py`; nesse caso, baixe o [`python3.cmd`](bin/python3.cmd) para uma pasta do seu PATH (ele encaminha o `python3` para o `py`), ou use o **WSL**.
 
 #### Python 3.11 ou mais novo
-
-Desde a versão 2.3.14, o plugin precisa do Python 3.11 ou mais novo. Os hooks são invocados como `python3`, então é o `python3` encontrado no PATH que precisa ser 3.11 ou mais novo.
 
 Confira no terminal comum (fora do Claude Code):
 
@@ -503,7 +506,7 @@ Confira no terminal comum (fora do Claude Code):
 python3 --version
 ```
 
-Se aparecer `Python 3.11` ou mais novo, como `Python 3.12.3`, está pronto. Se aparecer uma versão mais antiga, como no Ubuntu 22.04 (3.10) ou no Debian 11 (3.9), instale o 3.11 ao lado do Python do sistema: no Ubuntu 22.04, pelo PPA deadsnakes ou pelo uv; no Debian 11, pelo uv ou pelo pyenv.
+Se aparecer `Python 3.11` ou mais novo, como `Python 3.12.3`, está pronto; vá para [Dependências recomendadas](#dependências-recomendadas). Se aparecer uma versão mais antiga, como no Ubuntu 22.04 (3.10) ou no Debian 11 (3.9), instale o 3.11 ao lado do Python do sistema: no Ubuntu 22.04, pelo PPA deadsnakes ou pelo uv; no Debian 11, pelo uv ou pelo pyenv.
 
 Não troque o `/usr/bin/python3` do sistema (por exemplo, com `update-alternatives`): ferramentas do próprio Ubuntu e do Debian dependem do Python padrão. Os caminhos abaixo mudam o `python3` só para o seu usuário.
 
@@ -580,10 +583,10 @@ Comandos conferidos nas páginas oficiais em 03/12/2026.
 
 #### Dependências recomendadas
 
-**Aviso: as dependências recomendadas não são obrigatórias: o bigtech funciona sem elas, com menos recursos.** Instale o pacote completo, `bigtech-completo`, que traz tudo de uma vez. Se você recusar as dependências, saiba o que deixa de funcionar:
+**As dependências recomendadas não são obrigatórias:** o bigtech funciona sem elas, mas com menos recursos. Para ter todas, instale o pacote completo, `bigtech-completo`, que traz tudo de uma vez. Se você recusar as dependências, saiba o que deixa de funcionar:
 
 - **Sem `superpowers`:** o `/bigtech:proj_software` e o `visual-design-director`, quando rodam na conversa principal (não num agent), perdem o brainstorming (a conversa para fechar um pedido ambíguo), o plano escrito e o ciclo de testes antes do código (TDD). Os agents de engenharia continuam funcionando, só sem essa referência.
-- **Sem `playwright`:** a sessão não controla o navegador (abrir página, clicar, tirar captura de tela). O `accessibility-specialist` perde a verificação no navegador. O `playwright` baixa o pacote `@playwright/mcp` da internet toda vez que o servidor dele inicia.
+- **Sem `playwright`:** a sessão não controla o navegador (abrir página, clicar, tirar captura de tela). O `accessibility-specialist` perde a verificação no navegador. Com ele, o pacote `@playwright/mcp` é baixado da internet toda vez que o servidor dele inicia; sem rede, não há navegador.
 - **Sem `frontend-design`:** o design de interface usa só os princípios já embutidos nos agents de frontend e de design visual. Perde-se a versão atualizada da skill. O impacto é pequeno.
 
 **Como instalar.** Primeiro adicione os marketplaces (as lojas de onde os plugins vêm), depois instale o pacote. Se um marketplace já estiver adicionado, pule a linha dele:
@@ -594,7 +597,7 @@ claude plugin marketplace add https://github.com/petrinhu/bigtech_plugin
 claude plugin install bigtech-completo@petrinhu
 ```
 
-**Para recusar as dependências**, instale só o núcleo. Nenhuma dependência vem junto:
+**Para recusar as dependências**, instale só o núcleo, depois da segunda linha acima. Nenhuma dependência vem junto:
 
 ```
 claude plugin install bigtech@petrinhu
@@ -605,11 +608,10 @@ claude plugin install bigtech@petrinhu
 - Se o pacote completo for instalado sem os marketplaces acima, ele fica instalado mas não carrega. O bigtech avisa isso no início de cada sessão.
 - Para recusar UM recomendado depois de instalar o pacote completo, é preciso desinstalar o pacote: `claude plugin uninstall bigtech-completo@petrinhu`. As dependências continuam ativas depois disso.
 - `claude plugin prune` remove as dependências que sobraram, mas também remove o `bigtech`, que então precisa ser instalado de novo.
-- O `playwright` baixa o pacote `@playwright/mcp` da internet a cada início. Se a rede não estiver disponível, a sessão fica sem navegador.
 
-**Depois de instalar:** reinicie a sessão do Claude Code para o `bigtech_session_init` injetar os manuais e o reforço de modo.
+**Depois de instalar:** reinicie a sessão do Claude Code, para o hook de início de sessão carregar os manuais. Para conferir, o `claude plugin list` precisa mostrar o `bigtech@petrinhu` como `enabled` (ligado).
 
-**Conflito de nomes.** Se já houver agents, skills ou hooks globais em `~/.claude/` com os mesmos nomes deste plugin, **não** instale por cima. Prefira um perfil isolado (`CLAUDE_CONFIG_DIR=...`) ou aposente só as cópias globais cujos nomes este plugin traz (listados nas seções Agents e Skills abaixo). Desde a 2.0.0 essa lista inclui os agents `dr-*` e o time de desenvolvimento de jogos, então cópias globais deles também colidem. **Não** apague agents pessoais cujos nomes não estão neste plugin. Detalhe: [LLM.md](LLM.md) e a [página de Instalação da wiki](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao).
+**Conflito de nomes (confira antes de instalar).** Se já houver agents, skills ou hooks globais em `~/.claude/` com os mesmos nomes deste plugin, **não** instale por cima. Prefira um perfil isolado (`CLAUDE_CONFIG_DIR=...`) ou aposente só as cópias globais cujos nomes este plugin traz (listados nas seções Agents e Skills abaixo). Desde a 2.0.0 essa lista inclui os agents `dr-*` e o time de desenvolvimento de jogos, então cópias globais deles também colidem. **Não** apague agents pessoais cujos nomes não estão neste plugin. Detalhe: [LLM.md](LLM.md) e a [página de Instalação da wiki](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao).
 
 Se você é um agente de IA instalando a pedido de um usuário, siga [LLM.md](LLM.md).
 
@@ -623,11 +625,11 @@ Você também pode instalar sem sair do Claude Code. Digite estas linhas **dentr
 /plugin install bigtech-completo@petrinhu
 ```
 
-Na sessão, o `/plugin install` não instala na hora: ele abre o painel do `/plugin` nos detalhes do plugin, para você revisar e escolher o escopo. **Install for you (user scope)** deixa o plugin em todos os seus projetos; depois da escolha, a instalação roda. Para só o núcleo, use `bigtech@petrinhu`. Para procurar em vez de digitar o nome, rode só `/plugin`: o painel abre na aba **Discover**. Depois, reinicie a sessão, como em **Depois de instalar**, acima.
+Para só o núcleo, use `bigtech@petrinhu`. No Claude Code 2.1.339 ou mais novo, a última linha instala na hora, para você, em todos os projetos. Nas versões mais antigas, ela abre o painel do `/plugin` nos detalhes do plugin: escolha **Install for you (user scope)**. Para revisar o plugin antes de instalar, rode só `/plugin`: o painel abre na aba **Discover**. Depois, reinicie a sessão, como em **Depois de instalar**, acima.
 
-#### Como atualizar
+#### Atualizar da 2.x para a 3.0.0
 
-O marketplace `petrinhu` não se atualiza sozinho: o Claude Code deixa a atualização automática desligada, por padrão, nos marketplaces de terceiros, e você pode ligá-la na aba **Marketplaces** do `/plugin`. Para buscar uma versão nova, rode no terminal:
+Os passos são os mesmos a partir de qualquer versão 2.x. Rode no terminal:
 
 ```
 claude plugin marketplace update petrinhu
@@ -635,11 +637,19 @@ claude plugin update bigtech@petrinhu
 claude plugin update bigtech-completo@petrinhu
 ```
 
-A primeira linha atualiza o catálogo. A segunda atualiza o núcleo, que você tem nas duas formas de instalação. Rode a terceira só se instalou o pacote completo. Depois, rode `/reload-plugins` na sessão que já estiver aberta, ou reinicie-a; as sessões novas já começam com a versão nova.
+A primeira linha atualiza o catálogo. A segunda atualiza o núcleo, que você tem nas duas formas de instalação. Rode a terceira só se instalou o pacote completo. Depois, rode `/reload-plugins` em cada sessão que já estiver aberta, ou reinicie-a; as sessões novas já começam com a versão nova. Em seguida:
 
-O timer da `eficacia` roda uma cópia guardada numa pasta fixa, então a atualização do plugin não o quebra. Depois de atualizar o plugin, o status avisa se a cópia do timer ficou velha; aí rode `vigia.sh instalar` de novo (veja **Opcional: eficacia**, abaixo).
+- **Onde a vigia do `watchcode` estava ligada,** rode `/bigtech:watchcode --on` de novo. Desde a 2.9.0, o `/clear` encerra a vigia.
+- **Se você usa o timer da `eficacia`,** rode `vigia.sh instalar` de novo (veja **Opcional: eficacia**, abaixo).
+- **Se você vem de antes da 2.3.14,** confira se tem o Python 3.11 ou mais novo. Se copiou o hook de frescor do `tab_pendencias` para um projeto ([receita](skills/tab_pendencias/tools/README.md#per-project-recommended)), copie os arquivos dele de novo: agora são cinco.
 
-Se você copiou o hook de frescor do `tab_pendencias` para um projeto (a receita "Per project" do [skills/tab_pendencias/tools/README.md](skills/tab_pendencias/tools/README.md#per-project-recommended)), copie os arquivos de novo depois de atualizar para a 2.3.14 ou mais nova: agora são cinco, e uma cópia antiga continua rodando sem as proteções da 2.3.14.
+A seção [Atualizar da 2.x para a 3.0.0](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao#atualizar-da-2x-para-a-300) da wiki diz o que se comporta de outro jeito, quais agents podem perder a lista de tarefas da sessão, como voltar a uma versão anterior e como ligar a atualização automática.
+
+#### O que roda sozinho, e como desligar
+
+Em toda sessão, o Claude lê os nomes e as descrições dos agents e das skills, e os hooks rodam no seu computador. O `claude plugin details bigtech@petrinhu` mostra, na linha `Always-on`, quantos tokens (pedaços de texto, a unidade do seu uso) isso acrescenta. As ferramentas que vigiam a sua máquina ou trabalham sozinhas só começam quando você as liga.
+
+Para desligar o plugin, rode `claude plugin disable bigtech@petrinhu`; se você instalou o pacote completo, desabilite antes o `bigtech-completo@petrinhu`. A tabela [O que roda sozinho](https://github.com/petrinhu/bigtech_plugin/wiki/Instalacao#o-que-roda-sozinho-o-que-custa-e-como-desligar) da wiki lista cada parte, o que custa, como desligá-la e como desinstalar.
 
 #### Opcional: manter_ligado (só Linux com systemd)
 
@@ -758,7 +768,7 @@ Digite todo comando com o prefixo do plugin, como `/bigtech:<skill>`. O que est�
 | `/bigtech:watchcode` | `--on`, `--off`, `--status`, `pin` ou `unpin` | O `--on` começa a vigiar o journal e os coredumps. Enquanto nada é achado, a vigia não faz nenhuma chamada ao modelo; um achado chega à sessão no próximo evento de pedido (um prompt que você digita, ou o retorno de um agent ou de uma tarefa em segundo plano) ou no fim do turno, e por isso uma sessão parada só o vê nessa hora. A vigia dura até o `--off` ou o fim da sessão; o `/clear` e a troca pelo `/resume` também a encerram, com um aviso. O `--off` mostra o resumo e desliga o daemon quando nenhuma outra sessão o usa. O `--status` mostra se a vigia está viva, com o resumo até ali e `[PINADO]` quando o daemon está fixado. O `pin` mantém o daemon no ar mesmo sem sessão usando, e o que ele achar nesse tempo vem no próximo `--on`; o `unpin` desfaz isso. Se a vigia não começa, ou se a sessão ainda não carregou o hook de entrega, o `--on` responde `NÃO ARMOU`, com o motivo; o `pin` faz o mesmo quando o daemon não sobe. As formas antigas `on`, `off` e `status` também valem; `pin` e `unpin` não têm forma com `--`. |
 | `/bigtech:autopilot` | `[--on\|--sleep\|--wake\|--awake\|--yolo\|--off\|--status]` | Também se digita `/autopilot`. Uma ou mais opções numa ordem só, ou nenhuma, para ver o estado. Detalhes na subseção seguinte. |
 | `/bigtech:manter_ligado` | `--on`, `--off`, `--status` ou `--limpar`; sem opção, vale `--status` | O `--on` registra a sessão e liga um guardião que impede a suspensão com a tampa fechada, avisa com 20% de bateria e salva todas as sessões registradas com 5%, sem desligar a máquina. Se o guardião não sobe, a resposta é `NÃO ARMOU`, com o motivo. O `--off` tira o registro da sessão; o guardião só cai com o último `--off`. O `--status` mostra se está armado. Quando não dá para ler a bateria, o `--on` e o `--status` armado avisam que o alerta e o salvamento não vão acontecer. O `--limpar` apaga os snapshots salvos, depois de perguntar a você. As formas antigas sem `--` também valem. Com `MEMO_HEADLESS=1` no ambiente ao rodar o `--on` (desligado por padrão), com 5% ele também roda `claude -p` com a skill opcional `/memo_persistente`, que não faz parte do plugin. Só Linux com systemd --user. |
-| `/bigtech:eficacia` | `--gerente`, `--projeto`, `--sessao`, `--sessao --off`, `--sessao --status`, `--status` ou `--agents [N]`; sem opção, vale `--status` | O `--gerente` faz desta sessão a gerente das outras, confere o timer da vigia e oferece instalá-lo. O `--projeto` faz a sessão do projeto se gerenciar: junta as perguntas que prevê antes de você sair e depois segue. O `--sessao` liga um monitor dos agentes dentro desta sessão, com uma passada a cada 5 minutos por até 7 dias, que morre com a sessão; o `--sessao --off` o desliga e o `--sessao --status` o mostra. O `--sessao --tick` é a passada que o próprio ciclo envia, não um comando para digitar. O `--status` mostra a disponibilidade e o tempo de espera de cada sessão nas últimas 24 h. O `--agents N`, com N de 0 a 10, define um mínimo de agentes em voo só para esta sessão. Vem desligado, o `0` o desliga, e ele só vale quando você o digita como o prompt inteiro. Abaixo do mínimo, o turno que termina volta, pedindo ao Claude que lance agentes para trabalho que de fato exista ou que dê um motivo, e o desfecho fica registrado na sua máquina. Isso acontece uma vez por prompt que você digita, e de novo a cada vez que a contagem de agentes chega ao mínimo e cai. A resposta que já traz o motivo não volta, só é registrada. O próprio hook responde à ordem e ao `--agents` sem número, e por isso nenhum dos dois chega ao modelo. Com o mínimo ligado, cada prompt que você digita leva ao Claude um lembrete de uma linha, para o motivo já vir na própria resposta. O `--agents` sem número mostra o mínimo e os últimos desfechos. O `--agentes` é um alias do `--agents`, com ou sem o número. As formas antigas `gerente`, `projeto` e `status` também valem. O sono que enfileira as perguntas vem do `/bigtech:autopilot --sleep`. |
+| `/bigtech:eficacia` | `--gerente`, `--projeto`, `--sessao`, `--sessao --off`, `--sessao --status`, `--status` ou `--agents [N]`; sem opção, vale `--status` | O `--gerente` faz desta sessão a gerente das outras, confere o timer da vigia e oferece instalá-lo. O `--projeto` faz a sessão do projeto se gerenciar: junta as perguntas que prevê antes de você sair e depois segue. O `--sessao` liga um monitor dos agentes dentro desta sessão, com uma passada a cada 5 minutos por até 7 dias, que morre com a sessão; o `--sessao --off` o desliga e o `--sessao --status` o mostra. O `--sessao --tick` é a passada que o próprio ciclo envia, não um comando para digitar. O `--status` mostra a disponibilidade e o tempo de espera de cada sessão nas últimas 24 h. O `--agents N`, com N de 0 a 10, define um mínimo de agentes trabalhando ao mesmo tempo, só para esta sessão. Vem desligado, o `0` o desliga, e ele só vale quando você o digita como o prompt inteiro. Abaixo do mínimo, o turno que termina volta, pedindo ao Claude que lance agentes para trabalho que de fato exista ou que dê um motivo: uma vez por prompt que você digita, e de novo a cada vez que a contagem de agentes chega ao mínimo e cai. Um pedido disparado por timer não conta como digitado. O `--agents` sem número mostra o mínimo e os últimos desfechos, e o `--agentes` é um alias. A página [eficacia](https://github.com/petrinhu/bigtech_plugin/wiki/Skill-eficacia) da wiki traz o detalhe. As formas antigas `gerente`, `projeto` e `status` também valem. O sono que enfileira as perguntas vem do `/bigtech:autopilot --sleep`. |
 
 A skill `eficacia` traz também um script de terminal, sem modelo, o `vigia.sh`; os subcomandos dele estão na página da wiki.
 
@@ -872,7 +882,7 @@ O plugin declara 18 entradas de hook em 7 eventos (SessionStart, UserPromptSubmi
 
 Os agents vêm com `model: inherit`: cada um roda no modelo da thread que o despacha, então a escolha do modelo segue a sua sessão e as suas instruções. Se as suas instruções definirem como modelo e esforço são escolhidos, elas prevalecem sobre este plugin.
 
-Para fixar um modelo em um agent, edite o campo `model` no cabeçalho de `agents/<slug>.md` (valores aceitos: `inherit`, `opus`, `sonnet`, `haiku`) e ajuste o nível de esforço com `/effort`.
+Para fixar um modelo em um agent, edite o campo `model` no cabeçalho de `agents/<slug>.md` (valores aceitos: `inherit`, `opus`, `sonnet`, `haiku`) e ajuste o nível de esforço com `/effort`. O arquivo fica na pasta que o `claude plugin list --json` mostra em `installPath`, e uma atualização do plugin desfaz a edição.
 
 ### Documentação
 
