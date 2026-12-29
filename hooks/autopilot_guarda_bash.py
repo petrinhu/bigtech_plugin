@@ -6,6 +6,7 @@ Sem veredito proprio: devolve a mensagem de negacao ou None. Negacoes: escrita n
 """
 from __future__ import annotations
 
+import functools
 import os
 import posixpath
 import re
@@ -89,12 +90,13 @@ def _ancestral(caminho: str, pasta: str) -> bool:
     return _caixa(pasta).startswith(_caixa(caminho).rstrip(os.sep) + os.sep)
 
 
-LIMITE_LINHA = 65536  # shlex e quadratico em linha longa; acima disso so a contingencia olha
+# comando maior que isto nao e analisado: a demora passaria do prazo do hook, que falha aberto. Decidem os
+# sinais brutos, e a ordem junto de um destino dela e negada
+LIMITE_TEXTO = 65536
 
 
+@functools.cache  # as duas guardas leem as mesmas linhas mais de uma vez; quem chama nao altera a lista
 def _lexa(linha: str) -> list[str]:
-    if len(linha) > LIMITE_LINHA:
-        raise ValueError("linha grande demais para analisar")
     lex = shlex.shlex(linha, posix=True, punctuation_chars="();<>|&\n")
     lex.whitespace = " \t\r"  # a quebra de linha fora de aspas separa comandos
     lex.whitespace_split = True
@@ -225,12 +227,14 @@ def leva_ordem(cmd: str, ordem: re.Pattern[str], nivel: int = 0) -> bool:
     pipe ou grupo que o alimenta, ou por arquivo escrito neste texto. Citada em outro comando, nao conta."""
     if nivel > 3 or not (ordem.search(cmd) and ENTREGA_TEXTO.search(cmd)):
         return False
+    if len(cmd) > LIMITE_TEXTO:
+        return True
     linhas, corpos = _sem_heredocs(cmd.replace("\\\n", ""))
     texto = COMENTARIO.sub(lambda m: m[1] or "", "\n".join(linhas))
+    toks: list[str] = []
     try:
-        toks = _lexa(PIPE_NO_FIM.sub("|", texto))  # texto todo: aspas podem ter varias linhas
+        toks += _lexa(PIPE_NO_FIM.sub("|", texto))  # texto todo: aspas podem ter varias linhas
     except ValueError:
-        toks = []
         for linha in linhas:
             try:
                 toks += [*_lexa(linha), "\n"]
@@ -293,8 +297,8 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
         return None
     cmd = cmd.replace("\\\n", "")  # continuacao de linha, como o bash: junta sem espaco
     cur = cwd
-    falhou = False
-    for linha in cmd.split("\n"):
+    falhou = len(cmd) > LIMITE_TEXTO
+    for linha in () if falhou else cmd.split("\n"):
         try:
             toks = _lexa(linha)
         except ValueError:  # aspas desbalanceadas: esta linha so a contingencia olha

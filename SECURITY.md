@@ -77,6 +77,11 @@ No Bash, isso vale para a ordem escrita no próprio comando, recebida por pipe,
 heredoc ou here-string, ou lida de um arquivo gravado na mesma chamada, também
 dentro de `bash -c`. Consultar a agenda (`crontab -l`, `at -l`) é livre.
 
+Um comando com mais de 65.536 caracteres não é analisado, para a guarda não
+estourar o prazo e deixar passar. Ele é negado se o texto trouxer a ordem e, em
+qualquer ponto, `claude`, um agendador ou um terminal da lista, ou se trouxer o
+caminho da pasta protegida e um sinal de escrita, mesmo que só os cite.
+
 Continua passando:
 
 - arquivo de cron ou timer do systemd gravado direto na pasta dele;
