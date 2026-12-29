@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Minimo de agentes em voo, por sessao (/bigtech:eficacia --agents N, EFI-3). Desligado por padrao.
+
+Um modulo, tres eventos (hook_event_name no stdin):
+- UserPromptSubmit: grava a ordem do lider (gramatica estrita, so origem humana) e rearma a cobranca
+  a cada pedido que ele digita;
+- Stop (chamado por skills/eficacia/bin/hook_fim_turno.sh): abaixo do minimo, bloqueia UMA vez e, no
+  Stop seguinte, registra o desfecho em motivos.log para o lider;
+- PreToolUse: so nega (escrita na pasta de estado, escritor rodado por Bash, ordem levada adiante).
+
+Fail-open: entrada invalida, estado ilegivel ou falha de escrita nunca bloqueiam. Saida 0 sempre.
+"""
+from __future__ import annotations
+
+import datetime
+import io
+import json
+import os
+import re
+import runpy
+import sys
+from typing import Any
+
+HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
+BIN_DIR = os.path.join(os.path.dirname(HOOKS_DIR), "skills", "eficacia", "bin")
+for _pasta_modulos in (HOOKS_DIR, BIN_DIR):
+    if _pasta_modulos not in sys.path:
+        sys.path.insert(0, _pasta_modulos)
+
+import fim_turno
+import limpa_texto
+
+PASTA = "bigtech-minimo-agentes"
+LOG = "motivos.log"
+MAXIMO = 10
+ESCREVE_FILA = os.path.join(BIN_DIR, "escreve_fila.py")
+NOMES_MODULO = ("agentes_minimo.py", "agentes_minimo")
+LEITURA_LOG_BYTES = 256 * 1024
+
+TENTATIVA = re.compile(r"/(?:bigtech:)?eficacia(?![\w-])")
+TEM_AGENTS = re.compile(r"(?<![\w-])--agents(?![\w-])")
+GRAMATICA = re.compile(r"/(?:bigtech:)?eficacia --agents(?: (10|[0-9]))?\n?")
+# o que chega como prompt sem o lider ter digitado, alem dos envelopes de autopilot_origem
+REPASSE = re.compile(r"<\s*agent-message\b", re.IGNORECASE)
+TICK = re.compile(r"/(?:bigtech:)?eficacia --sessao --tick")
+MOTIVO = re.compile(r"^[ \t>*_`-]*MOTIVO-MINIMO:(.*)$", re.MULTILINE)
+
+ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?eficacia(?![\w-])[^\n]{0,200}?(?<![\w-])--agents(?![\w-])")
+IMPORTA = re.compile(r"(?:import|from)\s+agentes_minimo|run_(?:path|module)\([^)\n]{0,200}agentes_minimo")
+AGENDADORES = frozenset({"crontab", "at", "batch", "systemd-run"})
+FERRAMENTA_TERMINAL = re.compile(r"terminal|tmux|send_?keys", re.IGNORECASE)
+MSG_ESTADO = "writing to the minimum-agents state folder is denied"
+MSG_ESCRITOR = "running the minimum-agents writer by Bash is denied; only the leader types the order"
+MSG_AGENDA = "carrying the /eficacia --agents order to another run is denied"
+
+
+# --- estado ---------------------------------------------------------------------------------------
+
+def _pasta() -> str:
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(cfg, PASTA)
+
+
+def _escreve_fila(dados: bytes = b"") -> dict[str, Any]:
+    """Roda o escreve_fila.py no proprio processo: anexa `dados` a motivos.log (lock, sem seguir
+    symlink) e devolve as funcoes dele. Recusa vira SystemExit."""
+    argv, stdin = sys.argv, sys.stdin
+    sys.argv = [ESCREVE_FILA, os.path.join(_pasta(), LOG)]
+    sys.stdin = io.TextIOWrapper(io.BytesIO(dados))
+    try:
+        return runpy.run_path(ESCREVE_FILA)
+    finally:
+        sys.argv, sys.stdin = argv, stdin
+
+
+def _existe_estado(sid: str) -> bool:
+    return os.path.lexists(os.path.join(_pasta(), sid + ".json"))
+
+
+def _le_arquivo(nome: str, ultimos: int) -> bytes:
+    fila = _escreve_fila()
+    dfd = fila["abre_diretorio"](_pasta())
+    try:
+        with os.fdopen(fila["abre_regular"](dfd, nome, os.O_RDONLY), "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - ultimos))
+            return fh.read(ultimos)
+    finally:
+        os.close(dfd)
+
+
+def _le_estado(sid: str) -> dict[str, Any] | None:
+    if not _existe_estado(sid):
+        return None
+    try:
+        estado = json.loads(_le_arquivo(sid + ".json", 4096))
+    except (OSError, ValueError, SystemExit):
+        return None
+    if not isinstance(estado, dict):
+        return None
+    minimo = estado.get("minimo")
+    if isinstance(minimo, bool) or not isinstance(minimo, int) or not 0 <= minimo <= MAXIMO:
+        return None
+    return estado
+
+
+def _grava_estado(sid: str, estado: dict[str, Any]) -> None:
+    pasta = _pasta()
+    os.makedirs(os.path.dirname(pasta), exist_ok=True)
+    try:
+        os.mkdir(pasta, 0o700)
+        os.chmod(pasta, 0o700)
+    except FileExistsError:
+        pass  # modo e dono sao conferidos por abre_diretorio, sem consertar
+    dfd = _escreve_fila()["abre_diretorio"](pasta)
+    temporario = f".tmp-{os.getpid()}-{sid}"
+    try:
+        fd = os.open(temporario, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
+                     dir_fd=dfd)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(estado, fh)
+        os.replace(temporario, sid + ".json", src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def _sessao(dados: dict[str, Any]) -> str | None:
+    sid = dados.get("session_id")
+    return sid if isinstance(sid, str) and fim_turno.SID_RE.fullmatch(sid) else None
+
+
+def _registra(sid: str, dados: dict[str, Any], minimo: int, no_ar: int | None, desfecho: str,
+              texto: str) -> str:
+    """Uma linha JSON em motivos.log. Devolve a frase mostrada ao lider."""
+    registro = {
+        "quando": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "sessao": sid,
+        "cwd": limpa_texto.limpa(str(dados.get("cwd") or "")),
+        "minimo": minimo,
+        "no_ar": no_ar,
+        "desfecho": desfecho,
+        "texto": limpa_texto.limpa(texto),
+    }
+    contagem = "" if no_ar is None else f", {no_ar} no ar"
+    frase = f"Mínimo de agentes ({minimo}{contagem}): {desfecho}"
+    if registro["texto"]:
+        frase += f": {registro['texto']}"
+    try:
+        _escreve_fila((json.dumps(registro, ensure_ascii=False) + "\n").encode("utf-8", "replace"))
+    except (OSError, SystemExit):
+        return frase + ". Falhou a gravação em motivos.log."
+    return frase + ". Registrado em motivos.log."
+
+
+# --- UserPromptSubmit -----------------------------------------------------------------------------
+
+def _digitado_pelo_lider(prompt: str) -> bool:
+    import autopilot_cmd
+    import autopilot_origem
+
+    if autopilot_origem.marcadores_envelope(prompt) or REPASSE.search(prompt):
+        return False
+    return not autopilot_cmd.sessao_nao_humana()
+
+
+def _rearma(sid: str, prompt: str, dados: dict[str, Any]) -> None:
+    estado = _le_estado(sid)
+    if estado is None or TICK.match(prompt) or not _digitado_pelo_lider(prompt):
+        return
+    if estado.get("pendente") is True:
+        _registra(sid, dados, estado["minimo"], None, "sem motivo",
+                  "turno interrompido por um pedido novo")
+    _grava_estado(sid, {"minimo": estado["minimo"], "cobrado": False, "pendente": False,
+                        "isento": False})
+
+
+def _leitura(sid: str) -> str:
+    estado = _le_estado(sid)
+    minimo = estado["minimo"] if estado else 0
+    desligado = "" if minimo else " (desligado)"
+    linhas = [f"Mínimo de agentes nesta sessão: {minimo}{desligado}. Somente leitura."]
+    motivos: list[str] = []
+    if os.path.lexists(os.path.join(_pasta(), LOG)):
+        try:
+            bruto = _le_arquivo(LOG, LEITURA_LOG_BYTES).decode("utf-8", "replace")
+        except (OSError, SystemExit):
+            return linhas[0] + " Falhou a leitura de motivos.log."
+        for linha in bruto.split("\n"):
+            try:
+                reg = json.loads(linha)
+                if reg["sessao"] == sid:
+                    motivos.append(limpa_texto.limpa(
+                        f"- {reg['quando']} {reg['desfecho']}: {reg['texto']}").replace("\n", " "))
+            except (ValueError, KeyError, TypeError):
+                continue
+    if motivos:
+        linhas.append("Últimos motivos:")
+        linhas.extend(motivos[-5:])
+    return "\n".join(linhas)
+
+
+def _ordem(prompt: str, sid: str) -> str:
+    recusa = "Mínimo de agentes: ordem recusada ({}). Nada foi gravado."
+    achado = GRAMATICA.fullmatch(prompt)
+    if achado is None:
+        return recusa.format(f"use só /bigtech:eficacia --agents N, com N de 0 a {MAXIMO}, sem outro "
+                             "modo, texto ou envelope")
+    if achado.group(1) is None:
+        return _leitura(sid)
+    if not _digitado_pelo_lider(prompt):
+        return recusa.format("origem não humana: só o líder define o número")
+    minimo = int(achado.group(1))
+    try:
+        _grava_estado(sid, {"minimo": minimo, "cobrado": False, "pendente": False, "isento": True})
+    except (OSError, SystemExit) as erro:
+        return f"Mínimo de agentes: falhou a gravação ({type(erro).__name__}); a ordem não vale."
+    if not minimo:
+        return "Mínimo de agentes: 0, desligado nesta sessão (gravado)."
+    return (f"Mínimo de agentes nesta sessão: {minimo} (gravado). A cobrança vale a partir do próximo "
+            "turno, uma vez por pedido do líder.")
+
+
+def processa_prompt(dados: dict[str, Any]) -> dict[str, Any] | None:
+    prompt, sid = dados.get("prompt"), _sessao(dados)
+    if not isinstance(prompt, str) or sid is None:
+        return None
+    try:
+        _rearma(sid, prompt, dados)
+    except (OSError, SystemExit):
+        pass  # fail-open: sem rearme, nenhuma cobranca nova
+    if not (TENTATIVA.match(prompt) and TEM_AGENTS.search(prompt)):
+        return None
+    nota = _ordem(prompt, sid)
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": nota},
+            "systemMessage": nota}
+
+
+# --- Stop -----------------------------------------------------------------------------------------
+
+def _no_ar(tarefas: list[Any]) -> int:
+    """Subagentes e teammates (regra do fim_turno) mais 1 por workflow nao terminal."""
+    workflows = sum(1 for t in tarefas
+                    if isinstance(t, dict) and t.get("type") == "workflow"
+                    and str(t.get("status")).lower() not in fim_turno.TERMINAIS)
+    return fim_turno.agentes_vivos(tarefas) + workflows
+
+
+def _desfecho(resposta: str, atingido: bool) -> tuple[str, str]:
+    if atingido:
+        return "atingido", ""
+    motivos = [m.strip(" \t*_`") for m in MOTIVO.findall(resposta)]
+    motivos = [m for m in motivos if m]
+    if motivos:
+        return "motivo", motivos[-1][:500]
+    return "sem motivo", resposta[:300]
+
+
+def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
+    sid = _sessao(dados)
+    estado = _le_estado(sid) if sid else None
+    tarefas = dados.get("background_tasks")
+    if sid is None or estado is None or not isinstance(tarefas, list):
+        return None
+    minimo, no_ar = estado["minimo"], _no_ar(tarefas)
+    atingido = no_ar >= minimo
+
+    if estado.get("pendente") is True:
+        resposta = dados.get("last_assistant_message")
+        desfecho, texto = _desfecho(resposta if isinstance(resposta, str) else "", atingido)
+        frase = _registra(sid, dados, minimo, no_ar, desfecho, texto)
+        _grava_estado(sid, {**estado, "pendente": False, "cobrado": not atingido})
+        return {"systemMessage": frase}
+    if not minimo:
+        return None
+    if estado.get("isento") is True:  # o turno da propria ordem
+        _grava_estado(sid, {**estado, "isento": False})
+        return None
+    if atingido:
+        if estado.get("cobrado"):
+            _grava_estado(sid, {**estado, "cobrado": False})
+        return None
+    if estado.get("cobrado") or dados.get("stop_hook_active") is not False:
+        return None
+    _grava_estado(sid, {**estado, "cobrado": True, "pendente": True})  # a marca antes do bloqueio
+    return {"decision": "block", "reason": (
+        f"Mínimo de agentes desta sessão, pedido pelo líder: {minimo} no ar; agora há {no_ar}. Lance "
+        "agentes para trabalho que de fato exista, ou termine a resposta com uma linha "
+        "`MOTIVO-MINIMO: <motivo>`. Não lance agente só para completar o número. Parada ordenada "
+        "pelo líder é motivo válido: registre-a e não retome o trabalho parado. Esta cobrança "
+        "acontece uma vez por pedido do líder.")}
+
+
+# --- PreToolUse -----------------------------------------------------------------------------------
+
+def _roda_escritor(nome: str, args: list[str], interpretador: re.Pattern[str]) -> bool:
+    if nome in NOMES_MODULO:
+        return True
+    if not interpretador.match(nome):
+        return False
+    pula = False
+    for i, arg in enumerate(args):
+        if pula:
+            pula = False
+        elif arg in ("-X", "-W"):
+            pula = True
+        elif arg == "-m":
+            return args[i + 1:i + 2] == ["agentes_minimo"]
+        elif arg == "-c":
+            return False
+        elif not arg.startswith("-"):
+            return os.path.basename(arg) in NOMES_MODULO
+    return False
+
+
+def _analisa(cmd: str, total: str, nivel: int = 0) -> str | None:
+    """Execucao do escritor e ordem levada a agenda ou a outra rodada."""
+    import autopilot_guarda_bash as bash
+
+    if nivel > 3:
+        return None
+    falhou = False
+    for linha in cmd.replace("\\\n", "").split("\n"):
+        try:
+            tokens = bash._lexa(linha)
+        except ValueError:
+            falhou = True
+            continue
+        for segmento in bash._segmentos(tokens):
+            palavras, _destinos = bash._palavras_e_destinos(segmento)
+            nome, args = bash._nome_e_args(palavras)
+            codigo = bash._codigo_shell(nome, args)
+            if codigo is not None:
+                motivo = _analisa(codigo, total, nivel + 1)
+                if motivo:
+                    return motivo
+            if _roda_escritor(nome, args, bash.INTERPRETADOR):
+                return MSG_ESCRITOR
+            imprime = nome == "claude" and any(
+                a.startswith("--print") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)
+            if (imprime or nome in bash.TERMINAL or nome in AGENDADORES) and ORDEM.search(total):
+                return MSG_AGENDA
+    if falhou:  # sem analise: so os sinais brutos decidem
+        if ORDEM.search(cmd) and bash._agenda_textual(cmd):
+            return MSG_AGENDA
+        if bash.INTERPRETADOR_TEXTO.search(cmd) and "agentes_minimo.py" in cmd:
+            return MSG_ESCRITOR
+        if PASTA in cmd and bash.ESCRITA_BRUTA.search(cmd):
+            return MSG_ESTADO
+    return None
+
+
+def _motivo_comando(cmd: str, cwd: str, pasta: str) -> str | None:
+    import autopilot_guarda_bash as bash
+
+    if bash.motivo_bash(cmd, cwd, pasta) == bash.MSG_BANDEIRA:
+        return MSG_ESTADO
+    if bash.INTERPRETADOR_TEXTO.search(cmd):
+        if PASTA in cmd and bash.ESCRITA_CODIGO.search(cmd):
+            return MSG_ESTADO
+        if IMPORTA.search(cmd):
+            return MSG_ESCRITOR
+    return _analisa(cmd, cmd)
+
+
+def _motivo_guarda(dados: dict[str, Any]) -> str | None:
+    import autopilot_guarda as guarda
+
+    nome = dados.get("tool_name")
+    entrada = dados.get("tool_input")
+    if not isinstance(nome, str) or not isinstance(entrada, dict):
+        return None
+    cwd = dados.get("cwd") if isinstance(dados.get("cwd"), str) and dados.get("cwd") else os.getcwd()
+    pasta = os.path.realpath(guarda.abs_de(_pasta(), cwd))
+    if nome in guarda.ARQUIVO:
+        for campo in guarda.ARQUIVO[nome]:
+            alvo = entrada.get(campo)
+            if isinstance(alvo, str) and guarda.dentro(guarda.abs_de(alvo, cwd), pasta):
+                return MSG_ESTADO
+        return None
+    leva_adiante = nome != "Bash" and (guarda.AGENDA_NOME.search(nome)
+                                       or FERRAMENTA_TERMINAL.search(nome))
+    if leva_adiante and any(ORDEM.search(t) for t in guarda._folhas(entrada)):
+        return MSG_AGENDA
+    for campo in ("command", "cmd", "script"):
+        valor = entrada.get(campo)
+        motivo = _motivo_comando(valor, cwd, pasta) if isinstance(valor, str) else None
+        if motivo:
+            return motivo
+    return None
+
+
+def processa_guarda(dados: dict[str, Any]) -> dict[str, Any] | None:
+    motivo = _motivo_guarda(dados)
+    if motivo is None:
+        return None
+    razao = (f"Minimum-agents guard: {motivo}. This guard denies; it never grants. Só contorne a "
+             "trava a pedido do líder na conversa.")
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": razao}}
+
+
+EVENTOS = {"UserPromptSubmit": processa_prompt, "Stop": processa_stop, "PreToolUse": processa_guarda}
+
+
+def main() -> int:
+    try:
+        dados = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+        evento = EVENTOS.get(dados.get("hook_event_name")) if isinstance(dados, dict) else None
+        saida = evento(dados) if evento else None
+        if saida:
+            sys.stdout.write(json.dumps(saida, ensure_ascii=True) + "\n")
+    except (Exception, SystemExit) as erro:  # nunca bloqueia nem poe traceback no contexto
+        sys.stderr.write(f"agentes_minimo: erro interno {type(erro).__name__}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
