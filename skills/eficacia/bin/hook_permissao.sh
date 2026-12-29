@@ -43,7 +43,8 @@ ESTADO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../autopilot/bin/estado
 
 # Portao (AP-4b): DORMINDO<TAB><raiz> so com a bandeira v2 valida, on ou yolo, dormindo e janela
 # aberta. Qualquer outro veredito, ou falha do leitor, sai calado (fail-open).
-GATE="$(printf '%s' "$IN" | timeout 9 python3 -I "$ESTADO" --evento || true)"
+# Sem timeout(1): ele pode faltar (macOS mais antigo). O limite e o timeout do hooks.json (5 s).
+GATE="$(printf '%s' "$IN" | python3 -I "$ESTADO" --evento || true)"
 RAIZ=""
 if [[ "$GATE" == DORMINDO$'\t'* ]]; then RAIZ="${GATE#DORMINDO$'\t'}"; fi
 if [ -z "$RAIZ" ]; then

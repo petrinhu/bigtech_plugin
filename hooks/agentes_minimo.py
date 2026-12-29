@@ -7,7 +7,7 @@ Um modulo, tres eventos (hook_event_name no stdin):
   chegam ao modelo. Nos demais pedidos dele, com minimo, poe um lembrete curto no contexto;
 - Stop (chamado por skills/eficacia/bin/hook_fim_turno.sh): abaixo do minimo, bloqueia UMA vez e, no
   Stop seguinte, registra o desfecho em motivos.log para o lider. Se a resposta ja traz o motivo, so
-  registra, sem bloquear;
+  registra, sem bloquear. Um Stop no minimo ou acima rearma a cobranca para a proxima queda;
 - PreToolUse: so nega (escrita na pasta de estado, escritor rodado por Bash, ordem levada adiante).
 
 Fail-open: entrada invalida, estado ilegivel ou falha de escrita nunca bloqueiam. Saida 0 sempre.
@@ -40,16 +40,16 @@ NOMES_MODULO = ("agentes_minimo.py", "agentes_minimo")
 LEITURA_LOG_BYTES = 256 * 1024
 
 TENTATIVA = re.compile(r"/(?:bigtech:)?eficacia(?![\w-])")
-TEM_AGENTS = re.compile(r"(?<![\w-])--agents(?![\w-])")
-GRAMATICA = re.compile(r"/(?:bigtech:)?eficacia --agents(?: (10|[0-9]))?\n?")
+# --agentes e sinonimo exato de --agents, na ordem, na leitura e na guarda
+TEM_AGENTS = re.compile(r"(?<![\w-])--agente?s(?![\w-])")
+GRAMATICA = re.compile(r"/(?:bigtech:)?eficacia --agente?s(?: (10|[0-9]))?\n?")
 # o que chega como prompt sem o lider ter digitado, alem dos envelopes de autopilot_origem
 REPASSE = re.compile(r"<\s*agent-message\b", re.IGNORECASE)
 TICK = re.compile(r"/(?:bigtech:)?eficacia --sessao --tick")
 MOTIVO = re.compile(r"^[ \t>*_`-]*MOTIVO-MINIMO:(.*)$", re.MULTILINE)
 
-ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?eficacia(?![\w-])[^\n]{0,200}?(?<![\w-])--agents(?![\w-])")
+ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?eficacia(?![\w-])[^\n]{0,200}?(?<![\w-])--agente?s(?![\w-])")
 IMPORTA = re.compile(r"(?:import|from)\s+agentes_minimo|run_(?:path|module)\([^)\n]{0,200}agentes_minimo")
-AGENDADORES = frozenset({"crontab", "at", "batch", "systemd-run"})
 FERRAMENTA_TERMINAL = re.compile(r"terminal|tmux|send_?keys", re.IGNORECASE)
 MSG_ESTADO = "writing to the minimum-agents state folder is denied"
 MSG_ESCRITOR = "running the minimum-agents writer by Bash is denied; only the leader types the order"
@@ -221,7 +221,7 @@ def _ordem(prompt: str, sid: str) -> str:
     if not minimo:
         return "Mínimo de agentes: 0, desligado nesta sessão (gravado)."
     return (f"Mínimo de agentes nesta sessão: {minimo} (gravado). A cobrança vale a partir do próximo "
-            "turno, uma vez por pedido do líder.")
+            "turno: uma vez por pedido do líder, e de novo se a frota atingir o mínimo e cair.")
 
 
 def processa_prompt(dados: dict[str, Any]) -> dict[str, Any] | None:
@@ -306,7 +306,8 @@ def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
     return {"decision": "block", "reason": (
         f"Mínimo de agentes (líder): {minimo}; no ar: {no_ar}. Lance agentes só para trabalho real, "
         "ou termine com a linha `MOTIVO-MINIMO: <motivo>`. Parada ordenada pelo líder é motivo "
-        "válido (não retome); esperar CI ou fila não é motivo aceito. Cobrança única por pedido.")}
+        "válido (não retome); esperar CI ou fila não é motivo aceito. Nova cobrança só com outro "
+        "pedido do líder ou se a frota atingir o mínimo e cair.")}
 
 
 # --- PreToolUse -----------------------------------------------------------------------------------
@@ -356,8 +357,11 @@ def _analisa(cmd: str, total: str, nivel: int = 0) -> str | None:
                 return MSG_ESCRITOR
             imprime = nome == "claude" and any(
                 a.startswith("--print") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)
-            if (imprime or nome in bash.TERMINAL or nome in AGENDADORES) and ORDEM.search(total):
+            if (imprime or nome in bash.TERMINAL or nome == "systemd-run"
+                    or bash.agenda(nome, args)) and ORDEM.search(total):
                 return MSG_AGENDA
+    if bash.leva_ordem(cmd, ORDEM):
+        return MSG_AGENDA
     if falhou:  # sem analise: so os sinais brutos decidem
         if ORDEM.search(cmd) and bash._agenda_textual(cmd):
             return MSG_AGENDA

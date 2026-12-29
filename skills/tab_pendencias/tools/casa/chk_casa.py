@@ -102,7 +102,7 @@ def chk12(ctx):
                 message=(
                     f"{row['id']!r} segue a convencao da casa TST-*/AUD-* "
                     "(teste nao-unitario ou auditoria, "
-                    "references/catalogo-testes-auditorias.md) mas nao "
+                    f"{L.caminho_referencia('catalogo-testes-auditorias.md')}) mas nao "
                     "declara nenhum Pre-requisito valido -- a convencao "
                     "espera que este item cite, via Pre-requisito, o que "
                     "ele cobre."),
@@ -167,7 +167,7 @@ def chk13(ctx):
                 message=(
                     f"Linha da INBOX {raw!r} nao segue o formato "
                     "'<ID tentativo ou -->: descricao curta' "
-                    "(references/frescor-da-tabela.md SS5.1) -- falta o "
+                    f"({L.caminho_referencia('frescor-da-tabela.md')} SS5.1) -- falta o "
                     "separador ':'."),
                 line_no=entry["line_no"], fixable=False))
             continue

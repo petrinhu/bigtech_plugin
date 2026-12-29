@@ -63,6 +63,12 @@
             "command": "python3",
             "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/hooks/agentes_minimo.py"],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/hooks/watchcode_entrega.py"],
+            "timeout": 5
           }
         ]
       }
@@ -75,6 +81,18 @@
             "command": "bash",
             "args": ["${CLAUDE_PLUGIN_ROOT}/skills/eficacia/bin/hook_fim_turno.sh"],
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/watchcode/bin/hook_fim_sessao.sh"],
+            "timeout": 1
           }
         ]
       }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2153  # variaveis partilhadas entre lib.sh, daemon e controlador
 # Daemon "burro" do watchcode: detecta crashes reais, filtra baseline, anexa achados crus.
 #
 # Transporte (redesenho 01/09/2026, SPEC-transporte-watchcode.md): um UNICO
@@ -29,16 +30,18 @@ wc_init_state
 WC_FINDINGS_FILE="$(wc_findings_file)"
 WC_STREAM_CURSOR_FILE="$(wc_state_dir)/stream_cursor"
 WC_LAST_SCAN_FILE="$(wc_state_dir)/last_scan"
+WC_BASELINE_CACHE="$(wc_baseline_path)"
 FLAG="$(wc_state_dir)/daemon.armed"
 SLEEP_FIFO="$(wc_state_dir)/sleep.fifo"
+[[ "${WATCHCODE_INTERVAL:-}" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$WATCHCODE_INTERVAL" -le 86400 ] || WATCHCODE_INTERVAL=120
+# identidade e batimento antes da flag: quem ve "armado" ja encontra a vigia viva
+wc_entrega_init || { printf 'watchcode: nao armou: a pasta de estado recusou a identidade da vigia\n' >&2; exit 1; }
+wc_pids_init   # tambem antes da flag: um --status logo apos o --on le o estado deste sensor, nao o do daemon anterior
 : > "$FLAG"
 trap 'wc_stream_close; wc_cursor_flush; rm -f "$FLAG" "$SLEEP_FIFO"' EXIT
 
-wc_pids_init
 wc_daemon_sleep_init
 wc_spin_guard_init
-
-WATCHCODE_INTERVAL="${WATCHCODE_INTERVAL:-120}"
 
 # Espia a ocupacao ANTES do laco (puro, builtin) so para registrar o modo no
 # estado -- diferente do redesenho antigo, a ocupacao no arranque NAO impede
@@ -72,8 +75,10 @@ esac
 
 next_tick=$((EPOCHSECONDS + WATCHCODE_INTERVAL))
 
-while :; do
+# WC_ENTREGA_FALHOU: um achado nao pode ser gravado; ver wc_publica em lib.sh.
+while [ "$WC_ENTREGA_FALHOU" = 0 ]; do
   if (( EPOCHSECONDS >= next_tick )); then
+    wc_batimento
     wc_pids_sense
     if [ "$WC_STREAM_STATE" = deferred ] && [ "${WC_PIDS_SKIP_FORKS:-0}" != "1" ]; then
       wc_stream_open
@@ -100,10 +105,7 @@ while :; do
   if IFS= read -r -t "$timeout" line <&"$WC_STREAM_FD"; then
     # Fato do manual do bash: read -t que estoura sai com status > 128; EOF
     # sai com 1. Aqui o read teve sucesso (linha chegou), entao processa.
-    wc_json_str "$line" __CURSOR && WC_STREAM_CURSOR="$WC_JSON_VALUE"
-    wc_json_str "$line" __REALTIME_TIMESTAMP && WC_STREAM_TS="$WC_JSON_VALUE"
-    wc_stream_dispatch "$line"
-    wc_cursor_flush
+    wc_stream_processa "$line" || break
     continue
   fi
   rc=$?
@@ -120,10 +122,7 @@ while :; do
   # linha (se houver conteudo) ANTES de tratar como fim de fluxo; um fluxo
   # que fecha sem escrever nada deixa $line vazia e nada e despachado.
   if [ -n "$line" ]; then
-    wc_json_str "$line" __CURSOR && WC_STREAM_CURSOR="$WC_JSON_VALUE"
-    wc_json_str "$line" __REALTIME_TIMESTAMP && WC_STREAM_TS="$WC_JSON_VALUE"
-    wc_stream_dispatch "$line"
-    wc_cursor_flush
+    wc_stream_processa "$line" || break
   fi
 
   # EOF/erro: o filho do fluxo morreu.
@@ -143,3 +142,4 @@ while :; do
     break
   fi
 done
+[ "$WC_ENTREGA_FALHOU" = 0 ] || printf 'watchcode: daemon encerrado: um achado nao pode ser gravado (disco cheio?); o proximo --on retoma dele\n' >&2

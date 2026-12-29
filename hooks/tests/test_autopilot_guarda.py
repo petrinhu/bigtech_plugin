@@ -217,9 +217,134 @@ def test_continuacao_de_linha_junta_sem_espaco_como_o_bash():  # "-\np" vira "-p
     assert negada(bash("claude -\\\np '/autopilot --on'"))
 
 
+# Ordem entregue a at/batch/crontab, ou escrita direto num terminal (ordem do lider, 29/12).
+
+@pytest.mark.parametrize("cmd", [
+    "echo '/autopilot --on' | at now",
+    "echo \"claude '/bigtech:autopilot --yolo'\" | batch",
+    "at now + 5 minutes <<'EOF'\nclaude '/autopilot --on'\nEOF",
+    "at now <<< \"claude '/autopilot --on'\"",
+    "cat <<EOF | crontab -\n0 3 * * * claude '/autopilot --on'\nEOF",
+    "(crontab -l; echo \"0 3 * * * claude '/autopilot --on'\") | crontab -",
+    "{ crontab -l; echo '/autopilot --on'; } | crontab -",
+    "echo '/autopilot --on' |\n  /usr/bin/at now",
+    "echo 'linha um\n/autopilot --on' | at now",
+    "echo '/autopilot --on' > /var/tmp/t; crontab /var/tmp/t",
+    "cat > t.txt <<'EOF'\nclaude '/autopilot --on' # d'agua\nEOF\nat -f ./t.txt now",
+    "echo '/autopilot --on' | tee t.txt\nat now < t.txt",
+    "echo '/autopilot --on' > a && cp a b && cat b | at now",
+    "crontab <(echo '/autopilot --on')",
+    "bash -c \"echo '/autopilot --on' | at now\"",
+    "bash <<'EOF'\necho '/autopilot --on' | at now\nEOF",
+])
+def test_nega_ordem_entregue_a_at_batch_ou_crontab(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "echo '/autopilot --on' > /dev/pts/3",
+    "printf '/autopilot --on\\n' >> /dev/tty1",
+    "echo '/autopilot --on' | sudo tee /dev/pts/3 > /dev/null",
+    "cat > /dev/pts/3 <<'EOF'\n/autopilot --on\nEOF",
+    "echo '/autopilot --on' > t.txt; cat t.txt > /dev/pts/3",
+    "echo '/autopilot --on' > t.txt; cp t.txt /dev/tty",
+])
+def test_nega_ordem_escrita_direto_num_terminal(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [  # sem -p, mas a CLI roda em modo nao interativo
+    "claude --output-format json '/autopilot --on'",
+    "claude --output-format=stream-json '/autopilot --on'",
+    "# don't\nclaude --output-format json '/autopilot --on'",
+])
+def test_nega_claude_com_output_format_como_se_fosse_print(cmd):
+    assert negada(bash(cmd))
+
+
+# Revisao de 29/12: continuacao de linha, codigo de varias linhas, comentario e citacoes que passam.
+
+@pytest.mark.parametrize("cmd", [
+    "claude --model opus \\\n  '/autopilot --on'",
+    "echo '/autopilot --on' \\\n  > /dev/pts/3",
+    "bash -c 'cd /p\nclaude \"/autopilot --on\"'",
+    "bash -c \"cd /p\necho '/autopilot --on' > /dev/pts/3\"",
+    "bash -lc 'cd /p\necho \"/autopilot --on\" | at now'",
+    "echo 'a # b /autopilot --on' | at now",
+    "echo \"a # b\n/autopilot --on\" | at now  # don't",
+    "cat <<'FIM DO TEXTO' | crontab -\n/autopilot --on\nFIM DO TEXTO",
+])
+def test_nega_a_ordem_em_varias_linhas_e_junto_de_comentario(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "cd ~/.claude && ruff check --output-format=concise . ; cat > a.md <<'EOF'\ndon't: /autopilot --on\nEOF",
+    "cat > d.md <<'EOF'\n- `claude --output-format json '/autopilot --on'` is denied, don't use it\nEOF",
+    "claude --output-format json 'oi'; git commit -m 'docs: /autopilot --on'",
+    "claude --version  # antes de documentar /autopilot --on",
+    "# note; claude '/autopilot --on' is denied",
+    "# don't forget\ngit commit -m 'fix: x\n\nclaude \"/autopilot --on\" is denied\n'",
+    "bash -c 'cd /p\ngit commit -m \"docs: /autopilot --on\"\nclaude --version'",
+    "sed -i '' 's|/autopilot --on|X|' SECURITY.md && claude plugin validate .",
+    "sed -i 's|/autopilot --on|X|' README.md; claude plugin validate README.md",
+    "echo '/autopilot --on' | tee t; cp t .; ls . | at now",
+    "cat > d.md <<'FIM DO TEXTO'\nclaude '/autopilot --on'\nFIM DO TEXTO",
+])
+def test_passa_citacao_da_ordem_que_a_revisao_achou_negada(cmd):
+    assert not negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "claude '/autopilot --on'",
+    "cd /proj && claude --model opus '/bigtech:autopilot --on' &",
+    "echo '/autopilot --on' | claude",
+    "claude <<'EOF'\n/autopilot --on\nEOF",
+    "claude \"$(cat <<'EOF'\n/autopilot --on\nEOF\n)\"",
+    "systemd-run --user --on-active=60 claude '/autopilot --on'",
+    "systemd-run --user --on-calendar=daily bash -c \"claude '/autopilot --on'\"",
+])
+def test_nega_claude_sem_opcao_e_systemd_run_com_a_ordem(cmd):
+    assert negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "claude 'resuma o README'",
+    "claude --version; grep -rn '/autopilot' docs/",
+    "claude --help | grep '/autopilot'",
+    "claude plugin validate . && git commit -m 'docs: /autopilot'",
+    "grep -rn '/autopilot' ~/.claude/plugins",
+    "cat > notas.md <<'EOF'\nclaude '/autopilot --on'\nEOF",
+    "systemd-run --user --scope make check; grep '/autopilot' docs/a.md",
+])
+def test_passa_claude_e_systemd_run_sem_a_ordem(cmd):
+    assert not negada(bash(cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "crontab -l",
+    "crontab -l | grep '/autopilot'",
+    "grep -rn '/autopilot' docs/ && crontab -l",
+    "grep -rn '/autopilot' docs/; crontab novo.txt",
+    "crontab novo.txt\ngit commit -m 'docs: /autopilot e crontab'",
+    "git commit -m \"$(cat <<'EOF'\nfix: deny it\n\nat last, /autopilot by crontab; don't widen\nEOF\n)\" && at -l",
+    "cat > notas.md <<'EOF'\necho '/autopilot --on' | at now\nEOF",
+    "echo '/autopilot --on' > notas.md; crontab outro.txt",
+    "echo 'make check' | at now",
+    "echo oi > /dev/pts/3",
+    "cat /dev/pts/3",
+    "grep '/autopilot' notas.md; echo oi > /dev/tty",
+    "grep -rn '/autopilot' docs/ > /dev/null 2>&1; echo 'make check' | at now 2> /dev/null",
+    "claude --output-format json 'oi'",
+])
+def test_passa_leitura_e_citacao_fora_do_caminho_da_ordem(cmd):
+    assert not negada(bash(cmd))
+
+
 @pytest.mark.parametrize("cmd", [  # entrada de ~1 MB sem retrocesso: a guarda nao pode travar a sessao
     "a=" * 500_000, "/autonomo" * 100_000, "claude " * 150_000, "open(" * 150_000, "/a" * 500_000,
-], ids=["a-igual", "autonomo", "claude", "open", "barra-a"])
+    "at /autopilot <<E\n" * 50_000, "at /autopilot <<E\nE\n" * 50_000,
+], ids=["a-igual", "autonomo", "claude", "open", "barra-a", "heredoc-aberto", "heredoc-fechado"])
 def test_entrada_grande_responde_rapido(cmd):
     import time
 

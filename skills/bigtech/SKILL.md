@@ -1,6 +1,6 @@
 ---
 name: bigtech
-description: 'Assembles C-level agent team (constellation) to run a project like a bigtech. Invokes Cósimo (Chief of Staff), classifies project SIZE (porte), picks pipeline VARIANT (anti over-engineering), returns ACTIVATION MAP: which C-levels and operational agents to turn on, in which of 12 phases. Optionally dispatches active C-levels. BUSINESS and LEADERSHIP layer (product, marketing, sales, legal, finance, release); hands engineering execution to /bigtech:proj_software. Use when user says "montar o time", "organizar como bigtech", "qual pipeline e quais agents", "quem lidera isso", "classificar o porte", "estruturar a empresa do projeto", or invokes /bigtech:bigtech. Pure engineering SDLC without business layer: /bigtech:proj_software. Outputs in pt-br.'
+description: 'Use when user says "montar o time", "organizar como bigtech", "qual pipeline e quais agents", "quem lidera isso", "classificar o porte", "estruturar a empresa do projeto", or invokes /bigtech:bigtech. Assembles C-level agent team (constellation) to run a project like a bigtech. Invokes Cósimo (Chief of Staff), classifies project SIZE (porte), picks pipeline VARIANT (anti over-engineering), returns ACTIVATION MAP: which C-levels and operational agents to turn on, in which of 12 phases. Optionally dispatches active C-levels. BUSINESS and LEADERSHIP layer (product, marketing, sales, legal, finance, release); hands engineering execution to /bigtech:proj_software. Pure engineering SDLC without business layer: /bigtech:proj_software. Outputs in pt-br.'
 argument-hint: "[caminho ou descrição do projeto] [--porte early|scale|bigtech] [--dispatch]"
 allowed-tools: [Read, Grep, Glob, Bash, Agent, TodoWrite]
 ---
@@ -9,7 +9,7 @@ allowed-tools: [Read, Grep, Glob, Bash, Agent, TodoWrite]
 
 Materializes the organization described in the plugin's governance and leadership manuals (`ORG`, `pipeline_release_1.0`, `lideranca_pipeline_release`). This skill operates at the **company layer** (C-levels + the 12-phase product pipeline). Engineering execution (phases 4 to 9) is delegated to `/bigtech:proj_software`, which allocates the operational engineering agents by level S0-S4.
 
-> **Access to the manuals.** The absolute path of `docs/` is injected into the session context by the docs-bootstrap (`SessionStart` hook). This skill is loaded from a known directory, so it can also read the manuals by relative path (from `skills/bigtech/`): governance in `ORG` (`${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md`), pipeline in `pipeline_release_1.0` (`${CLAUDE_PLUGIN_ROOT}/docs/house/pipeline_release_1.0.md`), leadership in `lideranca_pipeline_release` (`${CLAUDE_PLUGIN_ROOT}/docs/house/lideranca_pipeline_release.md`). If the path is not in the context, locate it via Glob `**/bigtech:bigtech/docs/**/<NOME>.md`.
+> **Access to the manuals.** The absolute path of `docs/` is injected into the session context by the docs-bootstrap (`SessionStart` hook). This skill is loaded from a known directory, so it can also read the manuals by relative path (from `skills/bigtech/`): governance in [`ORG`](${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md), pipeline in [`pipeline_release_1.0`](${CLAUDE_PLUGIN_ROOT}/docs/house/pipeline_release_1.0.md), leadership in [`lideranca_pipeline_release`](${CLAUDE_PLUGIN_ROOT}/docs/house/lideranca_pipeline_release.md). If the path is not in the context, read the manual at `${CLAUDE_PLUGIN_ROOT}/docs/house/<NOME>.md`.
 
 > **Golden rule (anti-over-engineering):** Cósimo decides the size of the team. Architectural size = `early | scale | bigtech` (floor **early**). Headcount/capacity **does not** define size. In early, most C-levels stay dormant. Calibrate by complexity, criticality and scale.
 
@@ -53,7 +53,7 @@ GATILHO DE RE-ROTEAMENTO: <quando re-avaliar o porte>
 JUSTIFICATIVA ANTI-OE: <por que esse nível e não mais>
 ```
 
-> **Pass the absolute path of `docs/` in the prompt of the Cósimo task.** Subagents do not inherit the session context (the docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, Cósimo cannot open the governance manuals (`ORG`, `pipeline_release_1.0`, `lideranca_pipeline_release`) that support the size classification. Use the path injected into the session context; if it is not available, resolve it via Glob `**/bigtech:bigtech/docs/` and include the result in the prompt.
+> **Pass the absolute path of `docs/` in the prompt of the Cósimo task.** Subagents do not inherit the session context (the docs-bootstrap only reaches the main thread and the skills); without the path in the prompt, Cósimo cannot open the governance manuals (`ORG`, `pipeline_release_1.0`, `lideranca_pipeline_release`) that support the size classification. Use the path injected into the session context; if it is not available, include `${CLAUDE_PLUGIN_ROOT}/docs/` in the prompt.
 
 If the user passed `--porte`, normalize the deprecated alias (`solo` → `early` + warning) and inform Cósimo as a hint; let it validate against the signals (criticality and complexity override headcount/capacity).
 
@@ -92,7 +92,7 @@ For each **active C-level**, dispatch the corresponding agent (Agent tool) to le
 | 10-11 Revenue (if active) | `bigtech:cicero-cro` |
 | 6-11 Cross-functional execution | `bigtech:cosmo-coo` |
 
-> **When dispatching each C-level via the Agent tool, include the absolute path of `docs/` in the task prompt.** The subagent does not inherit the session context; without the path it does not open the manuals it needs to decide (governance, execution manuals in `${CLAUDE_PLUGIN_ROOT}/docs/house/`). Pass the `docs/` path from the session context (or resolved via Glob `**/bigtech:bigtech/docs/`) in every C-level task.
+> **When dispatching each C-level via the Agent tool, include the absolute path of `docs/` in the task prompt.** The subagent does not inherit the session context; without the path it does not open the manuals it needs to decide (governance, execution manuals in `${CLAUDE_PLUGIN_ROOT}/docs/house/`). Pass the `docs/` path from the session context (or, if it is not there, `${CLAUDE_PLUGIN_ROOT}/docs/`) in every C-level task.
 
 Each C-level returns decisions + a delegation map to its operational agents; the main thread dispatches the operational agents (passing the same `docs/` path in each prompt). For the engineering phases, **invoke `/bigtech:proj_software`** instead of re-listing the engineering agents here (DRY).
 
