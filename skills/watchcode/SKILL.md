@@ -34,7 +34,7 @@ The first line starts with the color, already computed from the whole window. Re
 
 - 🔴 `VERMELHO`: at least one finding blocks the build or may be from this session. Follow the red protocol for what was not handled yet.
 - 🟡 `AMARELO`: only findings from outside this session, or the process sensor lost its source.
-- 🟢 `VERDE`: no finding and the watch is alive. It covers only what reaches the system journal and the user's process count. A linker that dies with `No space left on device` on its own stderr does not show up here, and the process count is not covered if `pids_sensor` in the state folder starts with `disabled`.
+- 🟢 `VERDE`: no finding and the watch is alive. It covers only what reaches the system journal and the user's process count. A linker that dies with `No space left on device` on its own stderr does not show up here, and the process count is not covered if `--status` or `--off` prints a line starting with `SENSOR DE PROCESSOS INATIVO`: repeat that line next to the green.
 - `SEM COR`: no color can be stated. Say why, as printed.
 
 Report the color, the groups, and `👿 daemon: <state>` as the command printed it. No finding delivered is not green: when asked, run `--status`.

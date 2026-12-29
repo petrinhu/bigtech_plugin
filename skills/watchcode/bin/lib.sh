@@ -90,6 +90,57 @@ wc_janela_apaga() {
   rm -f -- "${raiz:?}/sessions/${sid:?}" "${raiz:?}/entrega/${sid:?}.achados" "${raiz:?}/entrega/${sid:?}.entregue"
 }
 
+# wc_gancho_apaga <fim|on> <sid atual>: apaga o que o hook de entrega deixa por sessao, a marca
+# gancho/<sid>, o recibo .emitido e a sobra .tmp-<pid>-<sid>[.entregue] de um hook morto no meio.
+#   fim: so o da sessao dada, que esta terminando; marca de outro processo vivo fica.
+#   on:  marca e recibo de sessao com o processo morto, nunca os da atual; sobra de qualquer sessao.
+# Sobra so sai com o processo que a escreveu morto. O que nao prova isso fica: marca ilegivel, link, outro
+# dono, nome fora do padrao. Devolve 1 sem apagar nada nas mesmas recusas de wc_janela_apaga.
+wc_gancho_apaga() {
+  local LC_ALL=C raiz modo="${1:-}" atual="${2:-}" pasta arq nome sid pid
+  local re='^\.tmp-([1-9][0-9]{0,9})-([A-Za-z0-9_-]{1,128})(\.entregue)?$'
+  wc_sid_valido "$atual" && [ -r /proc/self/stat ] || return 1
+  raiz="$(wc_state_dir)"
+  [[ $raiz == /?* ]] || return 1
+  for pasta in "$raiz" "$raiz/gancho"; do
+    [ -d "$pasta" ] && [ ! -L "$pasta" ] && [ -O "$pasta" ] || return 1
+  done
+  [ "$(stat -c %a "$raiz")" = 700 ] || return 1
+  case "$modo" in
+    fim) set -- "$atual" ;;
+    on) set -- "$raiz/gancho"/* ;;
+    *) return 1 ;;
+  esac
+  for arq in "$@"; do
+    sid="${arq##*/}"; pid=""
+    wc_sid_valido "$sid" || continue
+    [ "$modo" = fim ] || [ "$sid" != "$atual" ] || continue
+    arq="$raiz/gancho/$sid"
+    if [ -e "$arq" ] || [ -L "$arq" ]; then
+      [ -f "$arq" ] && [ ! -L "$arq" ] && [ -O "$arq" ] || continue
+      { read -r pid < "$arq"; } 2>/dev/null
+    fi
+    if [[ $pid =~ ^[1-9][0-9]{0,9}$ ]]; then
+      if [ "$modo" = on ] || [ "$pid" != "${CLAUDE_PID:-}" ]; then wc_processo_inicio "$pid" && continue; fi
+    elif [ "$modo" = on ]; then continue
+    fi
+    rm -f -- "${raiz:?}/gancho/${sid:?}" "${raiz:?}/gancho/${sid:?}.emitido"
+  done
+  for pasta in gancho entrega; do
+    [ -d "$raiz/$pasta" ] && [ ! -L "$raiz/$pasta" ] && [ -O "$raiz/$pasta" ] || continue
+    for arq in "$raiz/$pasta"/.tmp-*; do
+      nome="${arq##*/}"
+      [[ $nome =~ $re ]] || continue
+      pid="${BASH_REMATCH[1]}"; sid="${BASH_REMATCH[2]}"
+      [ "$modo" = on ] || [ "$sid" = "$atual" ] || continue
+      [ -f "$arq" ] && [ ! -L "$arq" ] && [ -O "$arq" ] || continue
+      wc_processo_inicio "$pid" && continue
+      rm -f -- "${raiz:?}/${pasta:?}/${nome:?}"
+    done
+  done
+  return 0
+}
+
 # wc_reap: tira so a sessao cujo processo morreu ou cujo PID ja e de outro (linha 4 do registro).
 # Sessao ociosa viva fica; registro sem linha 4 fica, porque nao ha como provar que morreu. Sessao
 # retomada depois de uma queda tambem fica, com os achados por entregar: o registro ainda traz o processo

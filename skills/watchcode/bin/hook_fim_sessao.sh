@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hook_fim_sessao.sh - SessionEnd, so Linux. Tira do watchcode a sessao que termina e, se era a ultima e
-# nao ha pin, manda parar o daemon sem esperar. Sem vigia nesta sessao: silencio, so comandos internos.
+# nao ha pin, manda parar o daemon sem esperar. Apaga tambem a marca, o recibo e os achados que sobraram de
+# um --off. Sem nada da sessao no disco: silencio, so comandos internos.
 # Em /clear e em troca por /resume a sessao segue com outro identificador, sem vigia: sai com 2 e avisa
 # no stderr, que neste evento vai so ao usuario. Prazo: o evento da 1,5 s a todos os hooks juntos.
 # Morto no meio, sobra no maximo um daemon sem sessao, que o proximo --on adota.
@@ -15,9 +16,12 @@ FORMATO='^[A-Za-z0-9_-]{1,128}$' SID="" DO_EVENTO=""
 RE='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
 [[ $ENTRADA =~ $RE ]] && DO_EVENTO="${BASH_REMATCH[1]}"
 for candidato in "$DO_EVENTO" "${CLAUDE_CODE_SESSION_ID:-}"; do
-  if [[ $RAIZ == /* && $candidato =~ $FORMATO && -e "$RAIZ/sessions/$candidato" ]]; then SID="$candidato"; break; fi
+  [[ $RAIZ == /* && $candidato =~ $FORMATO ]] || continue
+  if [[ -e "$RAIZ/sessions/$candidato" || -e "$RAIZ/gancho/$candidato" || -e "$RAIZ/entrega/$candidato.achados" \
+      || -e "$RAIZ/entrega/$candidato.entregue" ]]; then SID="$candidato"; break; fi
 done
 [ -n "$SID" ] || exit 0
+ARMADA=nao; [ ! -e "$RAIZ/sessions/$SID" ] || ARMADA=sim
 
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 0
@@ -28,7 +32,12 @@ if [ -n "${CLAUDE_PID:-}" ] && wc_registro_le "$RAIZ/sessions/$SID"; then
   if [ "$pid" != "$CLAUDE_PID" ] && wc_processo_inicio "$pid" && [ "$WC_INICIO" = "$inicio" ]; then exit 0; fi
 fi
 
-wc_janela_apaga "$SID" || exit 0
+wc_gancho_apaga fim "$SID"
+# Sem registro, a janela ja foi fechada pelo --off: saem so os achados que ela deixou.
+if [ "$ARMADA" = sim ] || [ -e "$RAIZ/entrega/$SID.achados" ] || [ -e "$RAIZ/entrega/$SID.entregue" ]; then
+  wc_janela_apaga "$SID" || exit 0
+fi
+[ "$ARMADA" = sim ] || exit 0
 
 # O daemon so para com a trava do controlador: sem ela, um --on de outra sessao pode estar contando com ele.
 # LC_ALL=C: com virgula decimal no locale, o flock recusa "0.3".

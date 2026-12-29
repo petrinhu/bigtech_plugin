@@ -60,6 +60,44 @@ mv "$ap_raiz/entrega" "$ap_raiz/real"; ln -s real "$ap_raiz/entrega"; r="$r $(ap
 assert_eq "$r" "recusou recusou recusou recusou recusou" "apaga janela: raiz aberta, link, ausente, relativa ou com subpasta em link e recusada"
 assert_eq "$(ap_ls)/$([ -e "$SANDBOX/ap/fora" ] && echo intacto)" "$ap_antes/intacto" "apaga janela: recusa nao apaga nada"
 assert_eq "$(ap_roda "$ap_raiz" a) $(ap_ls)" "apagou ./entrega/ab.achados ./entrega/ab.entregue ./entrega/daemon ./sessions/ab " "apaga janela: so os tres arquivos da sessao pedida"
+# marca, recibo e sobras do hook: so de processo morto ou da sessao que termina
+gp_raiz="$SANDBOX/gp/st"; ( WATCHCODE_STATE_DIR="$gp_raiz"; wc_init_state ); mkdir "$gp_raiz/gancho"; gp_g="$gp_raiz/gancho"; gp_e="$gp_raiz/entrega"
+gp_ls() { (cd "$gp_raiz" && find . ! -type d | sed "s/-$rp_vivo-/-VIVO-/; s/-$rp_morto-/-MORTO-/; s/^..//" | LC_ALL=C sort); }
+gp_monta() {
+  local s
+  for s in atual morta 'nome ruim'; do printf '%s\n' "$rp_morto" > "$gp_g/$s"; done
+  printf '%s\n' "$rp_vivo" > "$gp_g/viva"; printf 'abc\n' > "$gp_g/lixo"; printf '%s\n' "$rp_morto" > "$SANDBOX/gp/alvo"
+  ln -sfn "$SANDBOX/gp/alvo" "$gp_g/link"; ln -sfn "$SANDBOX/gp/alvo" "$gp_e/.tmp-$rp_morto-link"
+  for s in viva.emitido morta.emitido orfa.emitido ".tmp-$rp_morto-morta" ".tmp-$rp_vivo-viva" ".tmp-$rp_morto-viva" ".tmp-$rp_morto-atual" ".tmp-$rp_morto-a.b" .tmp-abc-morta; do : > "$gp_g/$s"; done
+  for s in ".tmp-$rp_morto-morta.entregue" ".tmp-$rp_vivo-morta.entregue" ".tmp-$rp_morto-morta.achados" morta.achados daemon; do : > "$gp_e/$s"; done
+}
+# gp_roda <raiz> <CLAUDE_PID> <argumentos>: codigo e o que saiu, uma linha
+gp_roda() {
+  local antes rc; gp_monta; antes="$(gp_ls)"
+  ( WATCHCODE_STATE_DIR="$1"; CLAUDE_PID="$2"; wc_gancho_apaga "${@:3}" ) 2>/dev/null; rc=$?
+  printf '%s:%s' "$rc" "$(LC_ALL=C comm -23 <(printf '%s\n' "$antes") <(gp_ls) | tr '\n' ' ')"
+}
+assert_eq "$(gp_roda "$gp_raiz" "$rp_vivo" on atual)" "0:entrega/.tmp-MORTO-morta.entregue gancho/.tmp-MORTO-atual gancho/.tmp-MORTO-morta gancho/.tmp-MORTO-viva gancho/morta gancho/morta.emitido " "gancho on: sai so o de processo morto; ficam a marca atual, a viva, a ilegivel, links e nomes fora do padrao"
+assert_eq "$([ -e "$gp_g/.tmp-abc-morta" ] && [ -e "$gp_g/viva" ] && [ -e "$gp_g/atual" ] && [ -L "$gp_g/link" ] && echo ficaram)" "ficaram" "gancho on: conferencia direta no disco"
+assert_eq "$(gp_roda "$gp_raiz" "$rp_vivo" fim viva)" "0:gancho/.tmp-MORTO-viva gancho/viva gancho/viva.emitido " "gancho fim: saem marca e recibo da propria sessao, e a sobra dela de processo morto"
+assert_eq "$(gp_roda "$gp_raiz" "$$" fim viva)" "0:gancho/.tmp-MORTO-viva " "gancho fim: marca de outro processo vivo fica"
+assert_eq "$(gp_roda "$gp_raiz" '' fim viva)" "0:gancho/.tmp-MORTO-viva " "gancho fim: sem CLAUDE_PID, a marca de processo vivo fica"
+assert_eq "$(gp_roda "$gp_raiz" "$rp_vivo" fim orfa) $(gp_roda "$gp_raiz" "$rp_vivo" fim link)" "0:gancho/orfa.emitido  0:" "gancho fim: recibo sem marca sai; marca e sobra em link ficam"
+r=""; for rp_s in '' . .. '*' '../entrega/daemon' 'a b' $'a\nb'; do r="$r$(gp_roda "$gp_raiz" "$rp_vivo" fim "$rp_s")$(gp_roda "$gp_raiz" "$rp_vivo" on "$rp_s")"; done
+assert_eq "$r$(gp_roda "$gp_raiz" "$rp_vivo")$(gp_roda "$gp_raiz" "$rp_vivo" tudo morta)" "1:1:1:1:1:1:1:1:1:1:1:1:1:1:1:1:" "gancho: sid ou modo fora do padrao e recusado, nada sai"
+chmod 755 "$gp_raiz"; r="$(gp_roda "$gp_raiz" "$rp_vivo" on atual)"; chmod 700 "$gp_raiz"
+ln -s "$gp_raiz" "$SANDBOX/gp/link"; r="$r$(gp_roda "$SANDBOX/gp/link" "$rp_vivo" on atual)$(gp_roda "$SANDBOX/gp/nada" "$rp_vivo" on atual)$(cd "$SANDBOX/gp" && gp_roda st "$rp_vivo" on atual)"
+assert_eq "$r" "1:1:1:1:" "gancho: raiz aberta, em link, ausente ou relativa e recusada, nada sai"
+# dono errado: sem root nao da para criar o arquivo de outro usuario, entao o teste -O responde por ele
+gp_dono() { (
+  GP_ALHEIO="$1"
+  eval '[() { if builtin [ "$1" = -O ] && builtin [ "$2" = "$GP_ALHEIO" ]; then return 1; fi; builtin [ "$@"; }'
+  gp_roda "$gp_raiz" "$rp_vivo" on atual ); }
+assert_eq "$(gp_dono "$gp_raiz")$(gp_dono "$gp_g")" "1:1:" "gancho: raiz ou gancho/ de outro dono e recusado, nada sai"
+assert_eq "$(gp_dono "$gp_g/morta")" "0:entrega/.tmp-MORTO-morta.entregue gancho/.tmp-MORTO-atual gancho/.tmp-MORTO-morta gancho/.tmp-MORTO-viva " "gancho: marca de outro dono fica"
+gp_monta; mv "$gp_g" "$gp_raiz/real"; ln -s real "$gp_g"; ( WATCHCODE_STATE_DIR="$gp_raiz"; wc_gancho_apaga on atual ); r="$?/$([ -e "$gp_raiz/real/morta" ] && echo fica)"; unlink "$gp_g"; mv "$gp_raiz/real" "$gp_g"
+mv "$gp_e" "$gp_raiz/real"; ln -s real "$gp_e"; ( WATCHCODE_STATE_DIR="$gp_raiz"; wc_gancho_apaga on atual ); r="$r $?/$([ -e "$gp_raiz/real/.tmp-$rp_morto-morta.entregue" ] && echo fica)/$([ -e "$gp_g/morta" ] || echo saiu)"; unlink "$gp_e"; mv "$gp_raiz/real" "$gp_e"
+assert_eq "$r" "1/fica 0/fica/saiu" "gancho: pasta em link nao e tocada"
 kill "$rp_vivo"; wait "$rp_vivo" 2>/dev/null
 
 # --- Task 2: deteccao (redesenho do transporte, 01/09/2026) ---
@@ -1586,6 +1624,18 @@ fk_zera; fk_ctl on; sleep 30 & fs_p=$!; wc_processo_inicio "$fs_p"; sed -i "4s/.
 assert_eq "$FS_RC/$(wc_count)/$(fk_vivo)" "0/1/vivo" "fim de sessao: registro de outro processo vivo fica"
 kill "$fs_p"; wait "$fs_p" 2>/dev/null
 for fs_m in '{' '' '{"reason":["clear"]}'; do fk_zera; fk_ctl on; printf '%s' "$fs_m" | env CLAUDE_CODE_SESSION_ID=sid-fk CLAUDE_PID=$$ PATH="$FK/bin:$PATH" bash "$FS" >/dev/null 2>&1; assert_eq "$?/$(wc_count)" "0/0" "fim de sessao: entrada estranha ('$fs_m') ainda tira o registro"; done
+# marca, recibo e janela fechada tambem saem; quem ficou de uma sessao morta sai no --on seguinte
+fs_gancho() { (cd "$WATCHCODE_STATE_DIR/gancho" && find . -type f | sort | tr '\n' ' '); }
+fk_zera; fk_ctl on; : > "$WATCHCODE_STATE_DIR/gancho/sid-fk.emitido"; fs_roda logout
+assert_eq "$(fs_gancho)/$FS_ERR" "./sid-outra /" "fim de sessao: saem a marca e o recibo dela, e a marca de outra sessao fica"
+fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; fk_ctl on; fk_achado this vermelho; : > "$WATCHCODE_STATE_DIR/entrega/sid-fk.entregue"; fk_ctl off; r="$(fk_janela)"; fs_roda clear
+assert_eq "$r/$(fk_janela)/$FS_RC/$FS_OUT$FS_ERR/$(fs_gancho)/$(ls "$(wc_sessions_dir)")/$(fk_vivo)" "entrega/sid-fk.achados entrega/sid-fk.entregue //0//./sid-outra /sid-outra/vivo" "fim de sessao depois do --off: os achados saem, em silencio, e a outra sessao e o daemon ficam"
+for fs_m in achados entregue; do
+  fk_zera; : > "$WATCHCODE_STATE_DIR/entrega/sid-fk.$fs_m"; fs_roda clear; assert_eq "$(fk_janela)/$FS_RC/$FS_ERR" "/0/" "fim de sessao so com .$fs_m: sai, em silencio"
+done
+fk_zera; sleep 30 & fs_p=$!; mkdir -p "$WATCHCODE_STATE_DIR/gancho"; printf '%s\n' "$fs_p" > "$WATCHCODE_STATE_DIR/gancho/sid-morta"; : > "$WATCHCODE_STATE_DIR/gancho/sid-morta.emitido"; : > "$WATCHCODE_STATE_DIR/entrega/.tmp-$fs_p-sid-morta.entregue"
+fk_ctl on; r="$(fs_gancho)"; kill "$fs_p"; wait "$fs_p" 2>/dev/null; fk_ctl on
+assert_eq "$r/$(fs_gancho)/$(find "$WATCHCODE_STATE_DIR/entrega" -name '.tmp-*')/$FK_RC" "./sid-fk ./sid-morta ./sid-morta.emitido ./sid-outra /./sid-fk ./sid-outra //0" "on: limpa o que a sessao morta deixou, so depois que o processo morre"
 fk_derruba
 
 echo "---"

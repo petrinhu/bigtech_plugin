@@ -154,6 +154,7 @@ cmd_on() {
   motivo="$(_recusa_raiz)"; [ -n "$motivo" ] || motivo="$(_recusa_sessao "$sid")"
   [ -z "$motivo" ] || { _nao_armou "$motivo"; return 1; }
   wc_reap
+  wc_gancho_apaga on "$sid"   # depois da faxina, que usa a marca para reconhecer sessao retomada
   wc_daemon_active && [ "$(wc_count)" = "0" ] && ! wc_is_pinned && adotou=sim
   wc_janela_abre "$sid" "$(_scope)" "$(_projetos)" "$CLAUDE_PID" || { _nao_armou "a sessao nao pode ser registrada"; return 1; }
   if ! _arma_daemon; then
