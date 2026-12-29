@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2153  # variaveis partilhadas entre lib.sh, daemon e controlador
 # Funcoes da skill watchcode. Sourced pelo controlador, daemon e testes.
 
 # Estado PRIVADO (CONS-09S): nunca /tmp, que e compartilhado entre usuarios.
@@ -27,13 +28,43 @@ _wc_secure_dir() {
 
 wc_init_state() {
   _wc_secure_dir "$(wc_state_dir)" || return 1
-  _wc_secure_dir "$(wc_sessions_dir)"
+  _wc_secure_dir "$(wc_sessions_dir)" || return 1
+  _wc_secure_dir "$(wc_state_dir)/entrega"
 }
 
+# wc_register_session <sid> <escopo> [<projetos> <armou> <pid> <inicio>]: com 2 argumentos grava o
+# formato antigo, de uma linha, que nao recebe entrega; com 6, o novo. Troca atomica.
 wc_register_session() {
-  # <sid> <scope>
+  local tmp
   wc_init_state
-  printf '%s\n' "$2" > "$(wc_sessions_dir)/$1"
+  tmp="$(wc_state_dir)/.registro.$$"
+  if [ "$#" -ge 6 ]; then printf '%s\n%s\n%s\n%s %s\n' "$2" "$3" "$4" "$5" "$6" > "$tmp"
+  else printf '%s\n' "$2" > "$tmp"
+  fi && mv -f "$tmp" "$(wc_sessions_dir)/$1"
+}
+
+wc_sid_valido() { local LC_ALL=C; [[ "$1" =~ ^[A-Za-z0-9_-]{1,128}$ ]]; }
+
+# wc_registro_le <arquivo>: linhas do registro em WC_REG_ESCOPO, WC_REG_PROJETOS, WC_REG_ARMOU e
+# WC_REG_PROCESSO ("pid inicio"). Devolve 1 se nao for legivel ou for o formato antigo. So builtins.
+wc_registro_le() {
+  WC_REG_ESCOPO=""; WC_REG_PROJETOS=""; WC_REG_ARMOU=""; WC_REG_PROCESSO=""
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] || return 1
+  { IFS= read -r WC_REG_ESCOPO && IFS= read -r WC_REG_PROJETOS && IFS= read -r WC_REG_ARMOU \
+      && { IFS= read -r WC_REG_PROCESSO || true; }; } 2>/dev/null < "$1" || return 1
+  [[ $WC_REG_ARMOU =~ ^[0-9]{1,18}$ ]] || WC_REG_ARMOU=0
+  return 0
+}
+
+# wc_processo_inicio <pid>: campo 22 de /proc/<pid>/stat em WC_INICIO; 1 se nao existe ou e zumbi.
+wc_processo_inicio() {
+  local s="" campos
+  WC_INICIO=""
+  [[ "$1" =~ ^[1-9][0-9]{0,9}$ ]] || return 1
+  { IFS= read -r -d '' s < "/proc/$1/stat"; } 2>/dev/null
+  read -r -a campos <<<"${s##*) }"   # o nome do processo pode ter espaco e parentese
+  [ "${#campos[@]}" -ge 20 ] && [ "${campos[0]}" != Z ] && [ "${campos[0]}" != X ] || return 1
+  WC_INICIO="${campos[19]}"
 }
 
 wc_unregister_session() { rm -f "$(wc_sessions_dir)/$1"; }
@@ -44,29 +75,36 @@ wc_count() {
   find "$d" -maxdepth 1 -type f | wc -l | tr -d ' '
 }
 
-wc_live_sids() {
-  if [ -n "${WATCHCODE_LIVE_SIDS:-}" ]; then
-    printf '%s\n' $WATCHCODE_LIVE_SIDS
-    return
-  fi
-  local pid env_sid
-  for pid in $(pgrep -u "$(id -u)" -f claude 2>/dev/null); do
-    [ -r "/proc/$pid/environ" ] || continue
-    env_sid="$( { tr '\0' '\n' < "/proc/$pid/environ"; } 2>/dev/null \
-      | sed -n 's/^CLAUDE_CODE_SESSION_ID=//p' | head -n1)"
-    [ -n "$env_sid" ] && printf '%s\n' "$env_sid"
+# wc_janela_apaga <sid>: apaga os tres arquivos da janela, o registro primeiro (o daemon para de
+# anexar). Devolve 1 sem apagar nada com sid fora do padrao, ou com a raiz de estado que nao seja pasta
+# real do usuario em modo 700.
+wc_janela_apaga() {
+  local raiz sid="${1:-}" pasta
+  wc_sid_valido "$sid" || return 1
+  raiz="$(wc_state_dir)"
+  [[ $raiz == /?* ]] || return 1
+  for pasta in "$raiz" "$raiz/sessions" "$raiz/entrega"; do
+    [ -d "$pasta" ] && [ ! -L "$pasta" ] && [ -O "$pasta" ] || return 1
   done
+  [ "$(stat -c %a "$raiz")" = 700 ] || return 1
+  rm -f -- "${raiz:?}/sessions/${sid:?}" "${raiz:?}/entrega/${sid:?}.achados" "${raiz:?}/entrega/${sid:?}.entregue"
 }
 
+# wc_reap: tira so a sessao cujo processo morreu ou cujo PID ja e de outro (linha 4 do registro).
+# Sessao ociosa viva fica; registro sem linha 4 fica, porque nao ha como provar que morreu. A marca
+# gancho/<sid> fica: numa sessao retomada ela ja e do processo novo.
 wc_reap() {
-  local d sid live f; d="$(wc_sessions_dir)"
-  [ -d "$d" ] || return 0
-  live="$(wc_live_sids)"
+  local d f pid inicio; d="$(wc_sessions_dir)"
+  [ -d "$d" ] && [ -r /proc/self/stat ] || return 0
+  [ ! -e "$d/desconhecida" ] || wc_janela_apaga desconhecida   # versao antiga: sessao sem identificador
   for f in "$d"/*; do
-    [ -e "$f" ] || continue
-    sid="$(basename "$f")"
-    printf '%s\n' "$live" | grep -qx "$sid" || rm -f "$f"
+    wc_registro_le "$f" || continue
+    read -r pid inicio <<<"$WC_REG_PROCESSO"
+    [[ "$pid $inicio" =~ ^[1-9][0-9]{0,9}\ [0-9]{1,20}$ ]] || continue
+    wc_processo_inicio "$pid" && [ "$WC_INICIO" = "$inicio" ] && continue
+    wc_janela_apaga "${f##*/}"
   done
+  return 0
 }
 
 # --- Transporte: fluxo continuo do journal (redesenho 01/09/2026) ---
@@ -204,6 +242,7 @@ wc_stream_open() {
       "$pos"; }
   fi
   WC_STREAM_PID="$WCJ_PID"
+  # shellcheck disable=SC2086  # numero de descritor
   exec {WC_STREAM_FD}<&${WCJ[0]}-
   WC_STREAM_OPENED_AT=$EPOCHSECONDS
 }
@@ -276,6 +315,9 @@ wc_stream_restart() {
 # vira um achado "unparseable" explicito, unico, visivel.
 wc_stream_dispatch() {
   local line="$1" rc_msg
+  WC_EVENTO_TS=""
+  wc_json_str "$line" __REALTIME_TIMESTAMP
+  [[ $WC_JSON_VALUE =~ ^[1-9][0-9]{6,17}$ ]] && WC_EVENTO_TS=$((WC_JSON_VALUE / 1000000))
   case "$line" in
     *'"MESSAGE_ID":"'"$WC_COREDUMP_MSGID"'"'*)
       wc_parse_coredump "$line" ;;
@@ -307,8 +349,8 @@ wc_parse_coredump() {
   wc_json_str "$line" COREDUMP_SIGNAL;   rc_sig=$?; sig="$WC_JSON_VALUE"
   wc_json_str "$line" COREDUMP_EXE;      rc_exe=$?; exe="$WC_JSON_VALUE"
 
-  [ "$rc_ts"  -eq 0 ] && [[ $ts  =~ ^[0-9]+$ ]] || return 0
-  [ "$rc_sig" -eq 0 ] && [[ $sig =~ ^[0-9]+$ ]] || return 0
+  [ "$rc_ts"  -eq 0 ] && [[ $ts  =~ ^[0-9]{1,18}$ ]] || return 0
+  [ "$rc_sig" -eq 0 ] && [[ $sig =~ ^[0-9]{1,9}$ ]] || return 0
 
   if [ "$rc_exe" -eq 2 ]; then
     exe='<COREDUMP_EXE em array: nao-UTF8 ou campo repetido, journalctl entregou bytes brutos>'
@@ -317,7 +359,7 @@ wc_parse_coredump() {
   fi
 
   wc_baseline_match "$exe" && return 0
-  wc_append_coredump "$((ts / 1000000))" "$sig" "$exe"
+  wc_append_coredump "$((10#$ts / 1000000))" "$((10#$sig))" "$exe"
 }
 
 # wc_parse_oom <line>: extrai "Killed process N (comm)" do MESSAGE de uma
@@ -336,7 +378,7 @@ wc_parse_oom() {
 # Best-effort: so reconhece o padrao comum unit/scope do systemd
 # (app-<nome>.scope, run-<nome>.service); sem isso, devolve o ultimo
 # segmento do path como esta. Preservada intacta (transporte novo, mesma
-# funcao).
+# funcao). Resultado tambem em WC_COMM, para o daemon nao abrir subshell.
 _wc_comm_from_cgroup() {
   local cg="$1" base
   base="${cg##*/}"
@@ -345,6 +387,7 @@ _wc_comm_from_cgroup() {
     app-*) base="${base#app-}" ;;
     run-*) base="${base#run-}" ;;
   esac
+  WC_COMM="$base"
   printf '%s\n' "$base"
 }
 
@@ -363,7 +406,7 @@ wc_parse_oomd() {
   msg="$WC_JSON_VALUE"
   [[ $msg =~ $re ]] || return 0
   cgroup="${BASH_REMATCH[1]}"
-  comm="$(_wc_comm_from_cgroup "$cgroup")"
+  _wc_comm_from_cgroup "$cgroup" >/dev/null; comm="$WC_COMM"
   key="$comm"; [ -z "$key" ] && key="$cgroup"
   wc_baseline_match "$key" && return 0
   wc_append_oomd "$cgroup" "$comm"
@@ -439,7 +482,7 @@ wc_baseline_path() {
 
 wc_baseline_match() {
   local s="$1" f pat
-  f="$(wc_baseline_path)"
+  f="${WC_BASELINE_CACHE:-$(wc_baseline_path)}"   # o daemon resolve uma vez, no arranque
   [ -r "$f" ] || return 1
   while IFS= read -r pat; do
     [ -z "$pat" ] && continue
@@ -450,18 +493,21 @@ wc_baseline_match() {
   return 1
 }
 
-wc_classify_exe() {
-  local exe="$1" scope="$2" proot="$3" rest proj
-  case "$exe" in
-    "$scope"/*) printf 'this\n'; return ;;
-  esac
-  case "$exe" in
-    "$proot"/*)
-      rest="${exe#"$proot"/}"; proj="${rest%%/*}"
-      printf 'other:%s\n' "$proj"; return ;;
-  esac
-  printf 'system\n'
+# _wc_classe_exe <exe> <escopo> <projetos>: this, other:<projeto> ou system em WC_CLASSE; suspect sem
+# escopo conhecido. Os tres passam pelo mesmo _wc_safe do exe gravado: sem isso, pasta com espaco ou
+# acento nunca casaria. So builtins.
+_wc_classe_exe() {
+  local exe scope proot
+  _wc_safe "$1"; exe="$WC_SAFE"
+  _wc_safe "${2%/}"; scope="$WC_SAFE"
+  _wc_safe "${3%/}"; proot="$WC_SAFE"
+  WC_CLASSE=system
+  if [ -z "$2" ]; then WC_CLASSE=suspect; return; fi
+  if [[ $exe == "$scope"/* ]]; then WC_CLASSE=this; return; fi
+  [ -n "$proot" ] && [[ $exe == "$proot"/* ]] || return 0
+  exe="${exe#"$proot"/}"; WC_CLASSE="other:${exe%%/*}"
 }
+wc_classify_exe() { _wc_classe_exe "$@"; printf '%s\n' "$WC_CLASSE"; }
 
 # Processos de toolchain de build (compilador/linker/build system/bundler JS)
 # cujo comm NUNCA aparece na arvore do projeto -- ver wc_classify_oom.
@@ -472,7 +518,7 @@ wc_classify_exe() {
 # "world" ou "gold" (substring "ld" sozinha nunca casa, so o comm exato).
 _wc_is_build_toolchain() {
   case "$1" in
-    cc1plus|cc1|cc1obj|gcc|g++|cc|c++|ld|ld.lld|lld|ld.gold|mold|collect2|\
+    cc1plus|cc1|cc1obj|gcc|g++|cc|c++|clang|clang++|ld|ld.lld|lld|ld.gold|mold|collect2|\
 rustc|cargo|ninja|make|cmake|moc|uic|rcc|tsc|node|javac|go|link|lto1|\
 webpack|webpack-cli|vite|esbuild|rollup|babel|swc|parcel|turbo|\
 npm|yarn|pnpm|bun|deno|next-server|\
@@ -482,15 +528,207 @@ gcc-[0-9]*|g++-[0-9]*|clang-[0-9]*|clang++-[0-9]*)
   esac
 }
 
-wc_classify_oom() {
-  local comm="$1" scope="$2"
-  if find "$scope" -maxdepth 8 -type f -name "$comm" 2>/dev/null | head -n1 | grep -q .; then
-    printf 'this\n'; return
+# _wc_pode_buscar: ha folga para os 2 processos da busca? Le a ocupacao na hora, porque OOM e falta de
+# processo andam juntos. Sensor ligado sem leitura conta como sem folga. So builtins.
+_wc_pode_buscar() {
+  [ "${WC_PIDS_SKIP_FORKS:-0}" != "1" ] || return 1
+  [ "${WC_PIDS_ENABLED:-0}" = "1" ] || return 0
+  wc_pids_read && (( WC_PIDS_CUR * 100 < WC_PIDS_LIMIT * WC_PIDS_CRIT_ON ))
+}
+
+# _wc_busca_comm <comm> <escopo>: ha arquivo com esse nome no escopo? WC_BUSCA=sim|nao|incerto.
+# Unico ponto da entrega que cria processo (timeout e find). O resultado vale 60 s: um OOM em serie
+# mata dezenas de processos com o mesmo nome, na hora em que a maquina tem menos folga.
+declare -gA WC_BUSCAS=()
+_wc_busca_comm() {
+  local chave="$2//$1" visto achou rc
+  visto="${WC_BUSCAS[$chave]:-}"
+  if [ -n "$visto" ] && (( EPOCHSECONDS - ${visto% *} < 60 )); then WC_BUSCA="${visto#* }"; return; fi
+  WC_BUSCA=incerto
+  if [[ $2 != /* ]] || ! _wc_pode_buscar; then return; fi
+  achou="$(timeout -k 1 3 find "$2" -maxdepth 8 -type f -name "$1" -print -quit 2>/dev/null)"; rc=$?
+  if [ -n "$achou" ]; then WC_BUSCA=sim
+  elif [ "$rc" -le 1 ]; then WC_BUSCA=nao   # 1: pasta ilegivel no caminho, como sempre foi tratado
   fi
-  if _wc_is_build_toolchain "$comm"; then
-    printf 'build\n'; return
+  [ "${#WC_BUSCAS[@]}" -lt 64 ] || WC_BUSCAS=()
+  WC_BUSCAS[$chave]="$EPOCHSECONDS $WC_BUSCA"
+}
+
+# _wc_classe_comm <comm> <escopo>: this, build, system ou suspect (sem nome, ou busca sem resposta) em
+# WC_CLASSE.
+_wc_classe_comm() {
+  WC_CLASSE=suspect
+  [ -n "$1" ] || return 0
+  _wc_busca_comm "$1" "$2"
+  if [ "$WC_BUSCA" = sim ]; then WC_CLASSE=this
+  elif _wc_is_build_toolchain "$1"; then WC_CLASSE=build
+  elif [ "$WC_BUSCA" = nao ]; then WC_CLASSE=system
   fi
-  printf 'system\n'
+}
+wc_classify_oom() { _wc_classe_comm "$1" "$2"; printf '%s\n' "$WC_CLASSE"; }
+
+# wc_cor <kind> <classe> [<nivel>]: a tabela de cor, num lugar so. WC_COR=vermelho|amarelo e
+# WC_PRESUMIDO=true|false (atribuicao a sessao nao provada). Fora da tabela, vermelho. So builtins.
+wc_cor() {
+  WC_COR=vermelho
+  WC_PRESUMIDO=false
+  case "$1:$2:${3:-}" in
+    coredump:other*|coredump:system:*|oom:system:*|vram:system:*|pids:*:err) WC_COR=amarelo ;;
+  esac
+  case "$1:$2" in
+    *:build|*:suspect|pids:*|unparseable:*) WC_PRESUMIDO=true ;;
+  esac
+}
+
+# --- Entrega por sessao: entrega/<sid>.achados (formato lido por hooks/watchcode_entrega.py) ---
+
+# wc_entrega_init: roda 1 vez no arranque do daemon, antes do daemon.armed. Resolve os caminhos do
+# caminho quente e grava batimento e identidade. Sem isto (WC_ENTREGA_DIR vazia), nada e entregue e o
+# hook diz "vigia parada".
+wc_entrega_init() {
+  local e; e="$(wc_state_dir)/entrega"
+  WC_ENTREGA_DIR=""
+  _wc_secure_dir "$e" && wc_processo_inicio "$$" || return 1
+  WC_SESSOES_DIR="$(wc_sessions_dir)"
+  WC_PIN_FILE="$(wc_pin_file)"
+  WC_ENTREGA_DIR="$e"
+  wc_pids_nivel_grava inativo 0 0   # o nivel do daemon anterior nao vale
+  wc_batimento
+  printf '2 %s %s %s\n' "$$" "$WC_INICIO" "${WATCHCODE_INTERVAL:-120}" > "$e/.daemon.tmp" && mv -f "$e/.daemon.tmp" "$e/daemon"
+}
+
+# wc_batimento: vale a data do arquivo. So builtins.
+wc_batimento() {
+  [ -z "${WC_ENTREGA_DIR:-}" ] || : > "$WC_ENTREGA_DIR/batimento"
+}
+
+# _wc_anexa <arquivo> <kind> <ts> <alvo> <campos> <escopo> <projetos>: classifica para esse escopo e
+# grava uma linha, numa escrita so.
+_wc_anexa() {
+  local nivel=""
+  WC_CLASSE=""
+  case "$2" in
+    coredump) _wc_classe_exe "$4" "$6" "$7" ;;
+    oom|vram) if [ -n "$6" ]; then _wc_classe_comm "$4" "$6"; else WC_CLASSE=suspect; fi ;;
+    pids) nivel="$4" ;;
+  esac
+  wc_cor "$2" "$WC_CLASSE" "$nivel"
+  printf '{"v":1,"ts":%d,"kind":"%s","classe":"%s","cor":"%s","presumido":%s%s}\n' \
+    "$3" "$2" "$WC_CLASSE" "$WC_COR" "$WC_PRESUMIDO" "$5" >> "$1"
+}
+
+# wc_publica <kind> <ts> <alvo> <campos>: entrega o achado a cada sessao que armou ate esse instante.
+# <alvo> e o exe, o comm ou o nivel; <campos>, o fim do JSON, so com valor ja limpo (o texto livre do
+# journal nunca passa por aqui). Sem sessao que receba e com pin, vai para pin.lacuna. Processo novo,
+# so a busca de _wc_busca_comm.
+wc_publica() {
+  local LC_ALL=C reg arq entregues=0
+  [ -n "${WC_ENTREGA_DIR:-}" ] || return 0
+  for reg in "$WC_SESSOES_DIR"/*; do
+    if ! wc_sid_valido "${reg##*/}" || ! wc_registro_le "$reg"; then continue; fi
+    [ "$2" -ge "$WC_REG_ARMOU" ] || continue
+    arq="$WC_ENTREGA_DIR/${reg##*/}.achados"
+    # ausente nao e recriado: a janela pareceria completa sem os achados que sumiram
+    [ -f "$arq" ] && [ ! -L "$arq" ] || continue
+    _wc_anexa "$arq" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS" && entregues=1
+  done
+  [ "$entregues" = 0 ] && [ -f "$WC_PIN_FILE" ] && [ ! -L "$WC_ENTREGA_DIR/pin.lacuna" ] || return 0
+  wc_registro_le "$WC_PIN_FILE" || WC_REG_ARMOU=0   # pin da versao antiga, vazio: escopo desconhecido
+  [ "$2" -ge "$WC_REG_ARMOU" ] || return 0
+  _wc_anexa "$WC_ENTREGA_DIR/pin.lacuna" "$1" "$2" "$3" "$4" "$WC_REG_ESCOPO" "$WC_REG_PROJETOS"
+}
+
+# --- Entrega, lado do controlador (pode criar processo) ---
+
+# wc_pin_grava <escopo> <projetos>: pin com o escopo de quem pinou, no formato do registro.
+wc_pin_grava() {
+  case "$1$2" in *$'\n'*) return 1 ;; esac
+  printf '%s\n%s\n%s\n' "$1" "$2" "$EPOCHSECONDS" > "$(wc_pin_file)"
+}
+
+# wc_janela_abre <sid> <escopo> <projetos> <pid do Claude>: arquivo de achados antes do registro.
+# Repetir com a janela aberta mantem o instante e os achados; aberta depois de um off, zera os dois.
+wc_janela_abre() {
+  local e reg armou="$EPOCHSECONDS"
+  case "$2$3" in *$'\n'*) return 1 ;; esac
+  wc_sid_valido "$1" && wc_processo_inicio "$4" && wc_init_state || return 1
+  e="$(wc_state_dir)/entrega"; reg="$(wc_sessions_dir)/$1"
+  if wc_registro_le "$reg" && [ -f "$e/$1.achados" ] && [ ! -L "$e/$1.achados" ]; then
+    armou="$WC_REG_ARMOU"
+  else
+    # sem o .entregue o hook le do comeco, mesmo que o off e o on caiam no mesmo segundo
+    wc_janela_apaga "$1" && : > "$e/$1.achados" || return 1
+  fi
+  wc_register_session "$1" "$2" "$3" "$armou" "$4" "$WC_INICIO"
+}
+
+# wc_janela_completa <sid>: poe na janela o que o daemon viu antes dela, isto e, a lacuna do pin e o
+# alerta de processos em vigor (o sensor so avisa na subida). Chamar com a janela aberta E o daemon ja
+# confirmado; repetir nao duplica.
+wc_janela_completa() {
+  local e arq nivel="" cur="" max="" campos tent; e="$(wc_state_dir)/entrega"; arq="$e/$1.achados"
+  [ -f "$arq" ] && [ ! -L "$arq" ] || return 1
+  # renomeia antes de ler: o que o daemon gravar no meio abre outra lacuna, da proxima janela
+  if [ -f "$e/pin.lacuna" ] && mv -f "$e/pin.lacuna" "$e/pin.lacuna.lida"; then
+    cat "$e/pin.lacuna.lida" >> "$arq" || return 1
+  fi
+  for tent in 1 2 3; do   # o daemon trunca e regrava: vazio e so o meio da troca
+    { read -r nivel cur max _ < "$e/pids_nivel"; } 2>/dev/null && break
+    sleep "0.0$tent"
+  done
+  case "$nivel" in
+    warn|crit) campos=",\"nivel\":\"$nivel\",\"cur\":$cur,\"max\":$max" ;;
+    err) campos=',"nivel":"err"' ;;
+    *) return 0 ;;
+  esac
+  grep -q "\"nivel\":\"$nivel\"" "$arq" || _wc_anexa "$arq" pids "$EPOCHSECONDS" "$nivel" "$campos" "" ""
+}
+
+# wc_vigia_estado: WC_VIGIA=viva|atrasada|parada, com a regra do hook de entrega. So "viva" permite
+# verde.
+wc_vigia_estado() {
+  local e v="" pid="" inicio="" intervalo="" atraso; e="$(wc_state_dir)/entrega"
+  WC_VIGIA=parada
+  { read -r v pid inicio intervalo < "$e/daemon"; } 2>/dev/null
+  [[ "$v $pid $inicio $intervalo" =~ ^2\ [0-9]{1,10}\ [0-9]{1,20}\ [1-9][0-9]{0,4}$ ]] || return 0
+  wc_processo_inicio "$pid" && [ "$WC_INICIO" = "$inicio" ] || return 0
+  atraso=$((EPOCHSECONDS - $(stat -c %Y "$e/batimento" 2>/dev/null || echo 0)))
+  if (( ${atraso#-} > 3 * intervalo )); then WC_VIGIA=atrasada; else WC_VIGIA=viva; fi
+}
+
+# wc_resumo <sid> <viva|atrasada|parada>: resumo da janela inteira. A primeira linha comeca por
+# VERMELHO, AMARELO, VERDE ou SEM COR. A cor e a pior gravada; verde exige arquivo presente e vazio e
+# vigia viva. Sem exe, comm nem nome de projeto: isso fica no arquivo.
+wc_resumo() {
+  local arq linha grupo aviso="" vermelhos=0 total=0 cor
+  local re='^\{"v":1,"ts":[0-9]+,"kind":"([a-z]+)","classe":"([^":]*)(:[^"]*)?","cor":"(vermelho|amarelo)","presumido":(true|false)(,"nivel":"([a-z]+)")?[,}]'
+  local -A grupos=()
+  arq="$(wc_state_dir)/entrega/$1.achados"
+  [ "$2" = viva ] || aviso="VIGIA PARADA: achado novo pode ter se perdido"
+  [ "$2" != atrasada ] || aviso="VIGIA ATRASADA: o batimento do daemon esta velho"
+  if [ ! -f "$arq" ] || [ -L "$arq" ]; then
+    printf 'SEM COR: sem registro da janela%s\n' "${aviso:+; $aviso}"; return 0
+  fi
+  while IFS= read -r linha || [ -n "$linha" ]; do
+    total=$((total + 1)); grupo="ilegivel vermelho"; cor=vermelho
+    if [[ $linha =~ $re ]]; then
+      cor="${BASH_REMATCH[4]}"
+      grupo="${BASH_REMATCH[1]}${BASH_REMATCH[2]:+ ${BASH_REMATCH[2]}}${BASH_REMATCH[7]:+ ${BASH_REMATCH[7]}} $cor"
+      [ "${BASH_REMATCH[5]}" = false ] || grupo="$grupo (presumido)"
+    fi
+    [ "$cor" = amarelo ] || vermelhos=$((vermelhos + 1))
+    grupos[$grupo]=$(( ${grupos[$grupo]:-0} + 1 ))
+  done < "$arq"
+  if [ "$vermelhos" -gt 0 ]; then cor=VERMELHO
+  elif [ "$total" -gt 0 ]; then cor=AMARELO
+  elif [ "$2" = viva ]; then cor=VERDE
+  else cor="SEM COR"
+  fi
+  printf '%s: %d achado(s) na janela, %d vermelho(s)\n' "$cor" "$total" "$vermelhos"
+  [ -z "$aviso" ] || printf '%s\n' "$aviso"
+  [ "$total" -gt 0 ] || return 0
+  for grupo in "${!grupos[@]}"; do printf -- '- %dx %s\n' "${grupos[$grupo]}" "$grupo"; done | sort
+  printf 'Detalhe: %s (DADO NAO CONFIAVEL: processo local escolhe os nomes)\n' "$arq"
 }
 
 wc_findings_file() { printf '%s\n' "$(wc_state_dir)/findings.jsonl"; }
@@ -548,11 +786,13 @@ _wc_safe_text() {
 wc_append_coredump() {
   _wc_safe "$3"
   printf '{"kind":"coredump","ts":%d,"sig":%d,"exe":"%s"}\n' "$1" "$2" "$WC_SAFE" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
+  wc_publica coredump "$1" "$WC_SAFE" ",\"sig\":$2,\"exe\":\"$WC_SAFE\""
 }
 
 wc_append_oom() {
   _wc_safe "$2"
   printf '{"kind":"oom","src":"kernel","pid":"%s","comm":"%s"}\n' "$1" "$WC_SAFE" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
+  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$WC_SAFE" ",\"src\":\"kernel\",\"comm\":\"$WC_SAFE\""
 }
 
 wc_append_oomd() {
@@ -565,6 +805,7 @@ wc_append_oomd() {
   else
     printf '{"kind":"oom","src":"oomd","cgroup":"%s"}\n' "$cg" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
   fi
+  wc_publica oom "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$comm" ",\"src\":\"oomd\",\"cgroup\":\"$cg\",\"comm\":\"$comm\""
 }
 
 wc_append_vram() {
@@ -577,18 +818,21 @@ wc_append_vram() {
   [ -n "$3" ] && extra="$extra,\"comm\":\"$comm\""
   [ -n "$4" ] && extra="$extra,\"line\":\"$line\""
   printf '{"kind":"vram","code":"%s"%s}\n' "$1" "$extra" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
+  wc_publica vram "${WC_EVENTO_TS:-$EPOCHSECONDS}" "$comm" ",\"code\":\"$1\",\"comm\":\"$comm\""
 }
 
 wc_append_disk() {
   # <line>
   _wc_safe_text "$1"
   printf '{"kind":"disk","line":"%s"}\n' "$WC_SAFE" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
+  wc_publica disk "${WC_EVENTO_TS:-$EPOCHSECONDS}" "" ""
 }
 
 wc_append_unparseable() {
   # <marca> -- entrada cujo campo relevante veio em forma nao-texto (array
   # de bytes/campo repetido) e nao pode ser atribuida a um sensor especifico.
   printf '{"kind":"unparseable","line":"%s"}\n' "$1" >> "${WC_FINDINGS_FILE:-$(wc_findings_file)}"
+  wc_publica unparseable "${WC_EVENTO_TS:-$EPOCHSECONDS}" "" ""
 }
 
 wc_read_new() {
@@ -738,12 +982,20 @@ wc_pids_append() {
   case "$3" in
     err)
       printf '{"kind":"pids","ts":%d,"level":"err"}\n' "${EPOCHSECONDS:-0}" >> "$WC_PIDS_FINDINGS"
+      wc_publica pids "${EPOCHSECONDS:-0}" err ',"nivel":"err"'
       ;;
     *)
       printf '{"kind":"pids","ts":%d,"cur":%d,"max":%d,"level":"%s"}\n' \
         "${EPOCHSECONDS:-0}" "$1" "$2" "$3" >> "$WC_PIDS_FINDINGS"
+      wc_publica pids "${EPOCHSECONDS:-0}" "$3" ",\"nivel\":\"$3\",\"cur\":$1,\"max\":$2"
       ;;
   esac
+}
+
+# wc_pids_nivel_grava <ok|warn|crit|err|inativo> <cur> <max>: nivel em vigor, para quem armar depois
+# da subida. Gravado ANTES de publicar o achado: quem se registra no meio ve o nivel novo. So builtins.
+wc_pids_nivel_grava() {
+  [ -z "${WC_ENTREGA_DIR:-}" ] || printf '%s %d %d %d\n' "$1" "$2" "$3" "$EPOCHSECONDS" > "$WC_ENTREGA_DIR/pids_nivel"
 }
 
 # wc_pids_sense: caminho quente, SO builtins, chamada unica no ciclo.
@@ -755,6 +1007,7 @@ wc_pids_sense() {
   if ! wc_pids_read; then
     if [ "$WC_PIDS_LEVEL" != "3" ]; then
       WC_PIDS_PRE_ERR_LEVEL=$WC_PIDS_LEVEL
+      wc_pids_nivel_grava err 0 0
       wc_pids_append 0 0 err
       printf 'error nao foi possivel ler %s\n' "$WC_PIDS_FILE" > "$WC_PIDS_STATE_FILE"
       WC_PIDS_LEVEL=3
@@ -773,6 +1026,11 @@ wc_pids_sense() {
     printf 'active file=%s limit=%s\n' "$WC_PIDS_FILE" "$WC_PIDS_LIMIT" > "$WC_PIDS_STATE_FILE"
   fi
   wc_pids_level_calc
+  case "$WC_PIDS_NEWLEVEL" in
+    1) wc_pids_nivel_grava warn "$WC_PIDS_CUR" "$WC_PIDS_LIMIT" ;;
+    2) wc_pids_nivel_grava crit "$WC_PIDS_CUR" "$WC_PIDS_LIMIT" ;;
+    *) wc_pids_nivel_grava ok "$WC_PIDS_CUR" "$WC_PIDS_LIMIT" ;;
+  esac
   if [ "$WC_PIDS_NEWLEVEL" -gt "$WC_PIDS_LEVEL" ]; then
     case "$WC_PIDS_NEWLEVEL" in
       1) wc_pids_append "$WC_PIDS_CUR" "$WC_PIDS_LIMIT" warn ;;
@@ -816,7 +1074,7 @@ wc_daemon_sleep_init() {
 
 wc_daemon_sleep() {
   if [ "${WC_SLEEP_FIFO_OK:-0}" = "1" ]; then
-    read -t "$1" -u 9 _ 2>/dev/null
+    read -r -t "$1" -u 9 _ 2>/dev/null
   else
     sleep "$1"
   fi
