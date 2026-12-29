@@ -530,6 +530,57 @@ def test_muitos_agendados_cabem_no_estado(s):
     assert bloqueou(s.stop(session_crons=crons))
 
 
+def test_marca_de_corte_falsa_nao_cobre_pedido_digitado(s):
+    falsa = "… [+18 chars]"
+    s.cobrada(cron(falsa))
+    assert s.prompt("pare e me explique") != ""  # 18 caracteres, prefixo vazio
+    assert bloqueou(s.stop(session_crons=[cron(falsa)]))
+    s.stop(ativo=True, session_crons=[cron(falsa)])
+    assert s.prompt(falsa) == ""  # o disparo dela, com o texto inteiro, segue agendado
+
+
+@pytest.mark.parametrize("fim", ["", chr(0xD83D), "\ufffd"], ids=["sem-metade", "metade-do-par", "trocada"])
+def test_corte_no_meio_de_caractere_fora_do_bmp(s, fim):
+    texto = "x" * 999 + "🔧" + "y" * 200  # 1.201 unidades UTF-16; o corte em 1.000 parte o 🔧
+    crons = [{"schedule": SEMPRE, "prompt": "x" * 999 + fim + f"… [+{201 if fim else 202} chars]"}]
+    s.cobrada(*crons)
+    assert s.prompt("x" * 999 + "🔧" + "y" * 201) != ""
+    assert bloqueou(s.stop(session_crons=crons))
+    s.stop(ativo=True, session_crons=crons)
+    assert s.prompt(texto) == ""
+
+
+def test_agendados_identicos_nao_reabrem_o_vencimento_atendido(s):
+    crons = [cron("siga", daqui_a(-2))] * 2
+    s.cobrada(*crons)
+    s.passa(600)
+    assert s.prompt("siga") == ""
+    for _ in range(2):
+        s.stop(session_crons=crons)
+        assert s.prompt("siga") != ""
+
+
+@pytest.mark.parametrize("agenda", ["*" + "\u3000" * 28 + "* * * *", "\u0665 * * * *"],
+                         ids=["espaco", "algarismo"])
+def test_agenda_fora_do_ascii_e_ignorada_e_a_trava_segue(s, agenda):
+    crons = [cron(f"p{i}", agenda) for i in range(30)]
+    s.cobrada(*crons)
+    assert "agendados" not in s.estado()
+    assert s.prompt("e agora?") != ""
+    assert bloqueou(s.stop(session_crons=crons))
+
+
+def test_estado_gravado_nunca_passa_do_que_a_leitura_aceita(s):
+    s.cobrada()
+    s.arquivo.write_text(json.dumps({**s.estado(), "alheio": "y" * 3900}), encoding="utf-8")
+    crons = [cron(f"p{i}") for i in range(10)]
+    s.stop(session_crons=crons)
+    assert s.arquivo.stat().st_size <= 4096
+    assert s.estado()["cobrado"] is True
+    assert s.prompt("e agora?") != ""
+    assert bloqueou(s.stop(session_crons=crons))
+
+
 def test_agendado_de_uma_sessao_nao_vale_na_outra(s, tmp_path):
     s.cobrada(cron("siga"))
     outra = Sessao(tmp_path, "s-min-2").cobrada()

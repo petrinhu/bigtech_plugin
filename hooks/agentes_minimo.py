@@ -39,6 +39,7 @@ MAXIMO = 10
 ESCREVE_FILA = os.path.join(BIN_DIR, "escreve_fila.py")
 NOMES_MODULO = ("agentes_minimo.py", "agentes_minimo")
 LEITURA_LOG_BYTES = 256 * 1024
+LIMITE_ESTADO = 4096  # bytes; acima disso a leitura falha e a trava se cala
 
 TENTATIVA = re.compile(r"/(?:bigtech:)?eficacia(?![\w-])")
 # --agentes e sinonimo exato de --agents, na ordem, na leitura e na guarda
@@ -95,7 +96,7 @@ def _le_estado(sid: str) -> dict[str, Any] | None:
     if not _existe_estado(sid):
         return None
     try:
-        estado = json.loads(_le_arquivo(sid + ".json", 4096))
+        estado = json.loads(_le_arquivo(sid + ".json", LIMITE_ESTADO))
     except (OSError, ValueError, SystemExit):
         return None
     if not isinstance(estado, dict):
@@ -107,6 +108,10 @@ def _le_estado(sid: str) -> dict[str, Any] | None:
 
 
 def _grava_estado(sid: str, estado: dict[str, Any]) -> None:
+    texto = json.dumps(estado)  # so ASCII: um caractere, um byte
+    if len(texto) > LIMITE_ESTADO:  # fica so o que a cobranca usa
+        texto = json.dumps({"minimo": estado["minimo"], "cobrado": bool(estado.get("cobrado")),
+                            "pendente": estado.get("pendente") is True})
     pasta = _pasta()
     os.makedirs(os.path.dirname(pasta), exist_ok=True)
     try:
@@ -120,7 +125,7 @@ def _grava_estado(sid: str, estado: dict[str, Any]) -> None:
         fd = os.open(temporario, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
                      dir_fd=dfd)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(estado, fh)
+            fh.write(texto)
         os.replace(temporario, sid + ".json", src_dir_fd=dfd, dst_dir_fd=dfd)
     finally:
         os.close(dfd)
@@ -162,8 +167,12 @@ def _registra(sid: str, dados: dict[str, Any], minimo: int, no_ar: int | None, d
 # isso. Texto igual so conta como agendado se a agenda venceu desde `visto`, e cada vencimento absorve um
 # pedido so: o digitado igual fora de hora rearma; na hora, em geral troca de lugar com o do timer.
 
-MAX_AGENDADOS = 30  # com MAX_AGENDA, mantem o estado abaixo dos 4096 bytes que _le_estado le
-MAX_AGENDA = 40
+MAX_AGENDADOS = 30  # com o tamanho de AGENDA, mantem o estado abaixo de LIMITE_ESTADO
+AGENDA = re.compile(r"[0-9*,/ -]{1,40}")
+# A documentacao diz "capped at 1000 characters", sem dizer a unidade. Aqui, UTF-16, a do JavaScript; se o
+# corte cair no meio de um caractere fora do BMP, sobram 999 e talvez a metade dele.
+CORTE = 1000
+METADE = re.compile("[\ud800-\udbff\ufffd]\\Z")
 FOLGA_S = 90  # o agendado unico em :00 e :30 pode disparar ate 90 s antes
 CORTADO = re.compile(r"(.*)… \[\+(\d{1,7}) chars\]", re.DOTALL)
 CAMPO_CRON = re.compile(r"(?:\*|(\d{1,2})(?:-(\d{1,2}))?)(?:/(\d{1,2}))?")
@@ -227,23 +236,35 @@ def _agendados(estado: dict[str, Any]) -> list[list[Any]]:
             if isinstance(e, list) and [type(c) for c in e] == formato and 0 <= e[4] < 1 << 40]
 
 
+def _texto_agendado(prompt: str) -> tuple[bytes, int]:
+    """O que se conhece do texto agendado e o tamanho total dele. A marca do corte so vale depois de um
+    prefixo do tamanho do corte; antes disso ela e parte do proprio texto."""
+    cortado = CORTADO.fullmatch(prompt)
+    if cortado:
+        prefixo = cortado.group(1)
+        unidades = len(_utf16(prefixo)) // 2
+        if unidades in (CORTE - 1, CORTE):
+            return _utf16(METADE.sub("", prefixo)), unidades + int(cortado.group(2))
+    bruto = _utf16(prompt)
+    return bruto, len(bruto) // 2
+
+
 def _guarda_agendados(estado: dict[str, Any], crons: Any) -> dict[str, Any]:
     """Estado com os agendados deste fim de turno. O que ja estava conserva o `visto`: o vencimento
-    durante o turno espera o fim dele para disparar."""
+    durante o turno espera o fim dele para disparar. Agendados identicos viram uma entrada so."""
     vistos = {tuple(e[:4]): e[4] for e in _agendados(estado)}
-    novos: list[list[Any]] = []
+    novos: dict[tuple[str, int, int, str], int] = {}
     for item in crons if isinstance(crons, list) else ():
         prompt = item.get("prompt") if isinstance(item, dict) else None
         agenda = item.get("schedule") if isinstance(item, dict) else None
-        if not isinstance(prompt, str) or not isinstance(agenda, str) or len(agenda) > MAX_AGENDA:
+        if not isinstance(prompt, str) or not isinstance(agenda, str) or not AGENDA.fullmatch(agenda):
             continue
-        cortado = CORTADO.fullmatch(prompt)
-        bruto = _utf16(cortado.group(1) if cortado else prompt)
-        total = len(bruto) // 2 + (int(cortado.group(2)) if cortado else 0)
+        bruto, total = _texto_agendado(prompt)
         chave = (_resumo(bruto), len(bruto) // 2, total, agenda)
-        novos.append([*chave, vistos.get(chave, int(time.time()))])
+        novos[chave] = vistos.get(chave, int(time.time()))
     resto = {k: v for k, v in estado.items() if k != "agendados"}
-    return {**resto, "agendados": novos[:MAX_AGENDADOS]} if novos else resto
+    lista = [[*chave, visto] for chave, visto in novos.items()][:MAX_AGENDADOS]
+    return {**resto, "agendados": lista} if lista else resto
 
 
 def _atende_agendado(estado: dict[str, Any], prompt: str) -> bool:

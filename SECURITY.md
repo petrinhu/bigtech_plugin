@@ -192,11 +192,14 @@ hooks", mais abaixo.
   com permissão `0700` e conferida a cada uso (dono e modo; fora disso, nada é
   lido nem gravado). Guarda um `<id da sessão>.json` por sessão (`0600`), com o
   mínimo, o estado da cobrança e, de até 30 pedidos agendados da sessão, um
-  resumo SHA-256 encurtado do texto (nunca o texto), o tamanho, a agenda e a
-  hora em que foi visto. É por eles que um pedido de timer deixa de contar como
-  digitado. Um pedido digitado igual a um agendado vencido conta como o
-  agendado; em geral, o disparo seguinte rearma no lugar dele. É gravado por
-  arquivo temporário e troca atômica, sem seguir symlink. Guarda também o `motivos.log` (`0600`), um só para a
+  resumo SHA-256 encurtado do texto (nunca o texto; acima de 1.000 caracteres,
+  só do começo), os tamanhos, a agenda e a hora em que foi visto ou atendido. É
+  por eles que um pedido de timer deixa de contar como digitado. Limites: um
+  pedido digitado igual a um agendado vencido conta como o agendado; e podem
+  contar como digitados o agendado com agenda fora do formato, o segundo de dois
+  agendados idênticos e o disparo que vence até 90 segundos depois de outro
+  igual ter sido atendido. O arquivo é gravado por arquivo temporário e troca
+  atômica, sem seguir symlink. Guarda também o `motivos.log` (`0600`), um só para a
   máquina, com uma linha JSON por desfecho, anexada pelo mesmo ajudante da
   fila (`escreve_fila.py`, com `flock` na trava `.fila.lock`). A linha leva a
   hora, o id da sessão, a pasta de trabalho, o mínimo, a contagem, o desfecho
