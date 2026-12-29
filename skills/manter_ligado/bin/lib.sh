@@ -84,8 +84,13 @@ ml_reap() {
   done
 }
 
+ml_battery_file() { printf '%s\n' "${MANTER_BAT_CAPACITY_FILE:-/sys/class/power_supply/BAT1/capacity}"; }
+
+# ml_battery_readable: 0 se a fonte da bateria da um numero (sem ele o guardiao assume 100%).
+ml_battery_readable() { ml_read_num "$(ml_battery_file)" ""; [ -n "$ML_NUM" ]; }
+
 ml_battery_capacity() {
-  local f="${MANTER_BAT_CAPACITY_FILE:-/sys/class/power_supply/BAT1/capacity}"
+  local f; f="$(ml_battery_file)"
   local v=""
   [ -r "$f" ] && v="$(tr -dc '0-9' < "$f")"
   printf '%s\n' "${v:-100}"
