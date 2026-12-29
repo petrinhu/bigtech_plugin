@@ -1,3 +1,27 @@
+## [2.11.0] - 2026-12-29
+
+Minor: a prompt fired by a timer or a schedule no longer makes the minimum of agents charge again. This matters only in a session where you typed `/bigtech:eficacia --agents N`. Before, such a prompt counted as typed by you; now only a prompt you really type does. After updating, run `/reload-plugins` in each open session, or restart it, to load the new hook.
+
+### Fixed
+
+- **eficacia: a scheduled prompt does not renew the charge of the minimum.** It also no longer carries the one-line reminder that goes with each prompt you type. To tell the two apart, the hook keeps, per session, a short digest, the sizes and the schedule of up to 30 scheduled prompts, never their text; `PRIVACY.md` has the details.
+  - **What it cannot tell.** If you type a prompt equal to a scheduled one that is already due, it counts as the timer's. Scheduled prompts beyond the 30 still count as typed.
+
+### Unchanged
+
+- **eficacia: when the minimum charges.** It still charges once per prompt you type, and again each time the count of agents reaches the minimum and drops. We compared this with other ways of charging, in a simulation over recorded sessions, and kept it.
+
+Minor: um pedido disparado por timer ou agenda não faz mais o mínimo de agentes cobrar de novo. Isso só importa numa sessão em que você digitou `/bigtech:eficacia --agents N`. Antes, esse pedido contava como digitado por você; agora só conta o que você digita de verdade. Depois de atualizar, rode `/reload-plugins` em cada sessão aberta, ou reinicie-a, para carregar o hook novo.
+
+### Fixed (pt-br)
+
+- **eficacia: um pedido agendado não renova a cobrança do mínimo.** Ele também não leva mais o lembrete de uma linha que acompanha cada prompt que você digita. Para separar os dois, o hook guarda, por sessão, um resumo curto, os tamanhos e a agenda de até 30 pedidos agendados, nunca o texto deles; o `PRIVACY.md` traz o detalhe.
+  - **O que ele não distingue.** Se você digita um pedido igual a um agendado que já venceu, ele conta como o do timer. Os pedidos agendados além dos 30 continuam contando como digitados.
+
+### Unchanged (pt-br)
+
+- **eficacia: quando o mínimo cobra.** Ele continua cobrando uma vez por prompt que você digita, e de novo a cada vez que a contagem de agentes chega ao mínimo e cai. Comparamos isso com outros modos de cobrar, numa simulação sobre sessões gravadas, e o mantivemos.
+
 ## [2.10.0] - 2026-12-29
 
 Minor: the 71 agents take up less of your context. The descriptions, which every session reads to choose an agent, go from 38,617 to 36,283 characters in total (6.0% less). The bodies, which an agent reads when it is called, go from 906,117 to 863,868 (4.7% less). These are characters counted in the files; the saving in tokens was not measured. The four task tools also leave the agents' tool lists, which in a few cases takes the shared task list away from an agent: see "Removed". After updating, run `/reload-plugins` in each open session, or restart it, to load the new agents.
