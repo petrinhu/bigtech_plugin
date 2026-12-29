@@ -1,3 +1,73 @@
+## [3.0.0] - 2026-12-29
+
+Major: this version closes a round of work to make the plugin spend fewer tokens. It adds no feature. The number goes up because, since 2.8.x, some things behave differently, and this entry gathers them. If you are on 2.11.0, you get only one small fix, under "Fixed". The texts that Claude reads are shorter, but the saving in real use has not been measured yet.
+
+### Changed since 2.8.x
+
+The entry of each version has the details.
+
+- **watchcode: an idle session learns of a crash later (2.9.0).** The watch no longer wakes the model about every 2 minutes. What you lose: the warning while the session is idle, which now waits for the next prompt event or the end of the turn. `/clear` and switching with `/resume` now end the watch. If it was on in 2.8.x, run `/bigtech:watchcode --on` again.
+- **autopilot, eficacia: more commands are denied (2.9.0).** The guards deny more ways of passing on the `/autopilot` and `--agents` orders, which only you can give. What you lose: scheduling the `/autopilot` order with `at`, `batch`, `crontab` or `systemd-run`.
+- **agents: some no longer reach the shared task list (2.10.0).** The four task tools left the tool lists of the 71 agents. By the official documentation, this affects only sessions that have these tools on, in the three cases that the 2.10.0 entry lists.
+- **eficacia: a timer does not renew the charge of the minimum of agents (2.11.0).** This matters only if you use `--agents N`. What you lose: in work driven only by scheduled prompts, the minimum charges again only when the count of agents reaches it and drops.
+
+### Fixed
+
+- **agents: the C-level agents no longer ask for the manuals' path in every dispatch.** The 12 of them told the main thread to paste that path in each task, but the plugin's agents that use the manuals already carry it. The session start text and the `bigtech` and `proj_software` skills now ask for it only when the agent is not from this plugin. `visual-design-director`, which lacked the path of three manuals, now has it. In all, 5,035 characters fewer: 3,879 in the agents, 1,131 in the two skills and 25 in the session start text.
+
+### Measured
+
+Characters counted in the files, from 2.8.0 to 2.11.0, without the fix above:
+
+- **The 71 agents:** descriptions from 38,617 to 36,283, bodies from 906,117 to 863,868, tool lists from 8,075 to 5,022.
+- **Skill bodies:** `watchcode` from 22,103 to 8,355, `proj_software` from 27,352 to 19,024, `proj_jogo` from 27,117 to 18,436, and `tab_pendencias` from 28,799 to 15,608, above its target of 15,000.
+- **Not measured yet:** the tokens saved in real use, and how the new `watchcode` and the timer rule of 2.11.0 behave in everyday sessions.
+
+### Updating
+
+- **To update:** in your terminal, run `claude plugin marketplace update petrinhu` and `claude plugin update bigtech@petrinhu`; with the full bundle, also `claude plugin update bigtech-completo@petrinhu`. Then run `/reload-plugins` in each open session, or restart it. If you use the `eficacia` timer, run `vigia.sh instalar` again.
+- **To go back to 2.11.0:** run the lines below, with `bigtech-completo` in the last one if you use the full bundle. The first line uninstalls the plugins of this marketplace and deletes their saved options and data. To return to the newest version, repeat them without `#v2.11.0`.
+
+```
+claude plugin marketplace remove petrinhu
+claude plugin marketplace add https://github.com/petrinhu/bigtech_plugin#v2.11.0
+claude plugin install bigtech@petrinhu
+```
+
+Major: esta versão fecha uma rodada de trabalho para o plugin gastar menos tokens. Ela não traz função nova. O número sobe porque, desde a 2.8.x, algumas coisas se comportam de outro jeito, e esta entrada as reúne. Se você está na 2.11.0, recebe só um conserto pequeno, em "Fixed (pt-br)". Os textos que o Claude lê estão mais curtos, mas a economia no uso real ainda não foi medida.
+
+### Changed since 2.8.x (pt-br)
+
+A entrada de cada versão traz os detalhes.
+
+- **watchcode: uma sessão parada fica sabendo de um crash mais tarde (2.9.0).** A vigia não acorda mais o modelo a cada 2 minutos, mais ou menos. O que você perde: o aviso com a sessão parada, que agora espera o próximo evento de pedido ou o fim do turno. O `/clear` e a troca pelo `/resume` agora encerram a vigia. Se ela estava ligada na 2.8.x, rode `/bigtech:watchcode --on` de novo.
+- **autopilot, eficacia: mais comandos são negados (2.9.0).** As guardas negam mais caminhos de levar adiante as ordens `/autopilot` e `--agents`, que só você pode dar. O que você perde: agendar a ordem `/autopilot` com `at`, `batch`, `crontab` ou `systemd-run`.
+- **agents: alguns não alcançam mais a lista de tarefas compartilhada (2.10.0).** As quatro ferramentas de tarefa saíram das listas de ferramentas dos 71 agents. Pela documentação oficial, isso só afeta sessões que têm essas ferramentas ligadas, nos três casos que a entrada da 2.10.0 lista.
+- **eficacia: um timer não renova a cobrança do mínimo de agentes (2.11.0).** Isso só importa se você usa o `--agents N`. O que você perde: num trabalho tocado só por pedidos agendados, o mínimo só cobra de novo quando a contagem de agentes chega a ele e cai.
+
+### Fixed (pt-br)
+
+- **agents: os agents C-level não pedem mais o caminho dos manuais em cada despacho.** Os 12 mandavam a conversa principal colar esse caminho em cada tarefa, mas os agents do plugin que usam os manuais já o trazem. O texto de início de sessão e as skills `bigtech` e `proj_software` agora só o pedem quando o agent não é deste plugin. O `visual-design-director`, a que faltava o caminho de três manuais, agora o tem. Ao todo, são 5.035 caracteres a menos: 3.879 nos agents, 1.131 nas duas skills e 25 no texto de início de sessão.
+
+### Measured (pt-br)
+
+Caracteres contados nos arquivos, da 2.8.0 à 2.11.0, sem o conserto acima:
+
+- **Os 71 agents:** descrições de 38.617 para 36.283, corpos de 906.117 para 863.868, listas de ferramentas de 8.075 para 5.022.
+- **Corpos de skills:** `watchcode` de 22.103 para 8.355, `proj_software` de 27.352 para 19.024, `proj_jogo` de 27.117 para 18.436 e `tab_pendencias` de 28.799 para 15.608, acima da meta de 15.000.
+- **Ainda sem medida:** os tokens poupados no uso real, e como o `watchcode` novo e a regra de timer da 2.11.0 se comportam nas sessões do dia a dia.
+
+### Updating (pt-br)
+
+- **Para atualizar:** no seu terminal, rode `claude plugin marketplace update petrinhu` e `claude plugin update bigtech@petrinhu`; com o pacote completo, também `claude plugin update bigtech-completo@petrinhu`. Depois, rode `/reload-plugins` em cada sessão aberta, ou reinicie-a. Se você usa o timer da `eficacia`, rode `vigia.sh instalar` de novo.
+- **Para voltar à 2.11.0:** rode as linhas abaixo, com `bigtech-completo` na última se você usa o pacote completo. A primeira linha desinstala os plugins deste marketplace e apaga as opções e os dados guardados deles. Para retornar à versão mais nova, repita-as sem o `#v2.11.0`.
+
+```
+claude plugin marketplace remove petrinhu
+claude plugin marketplace add https://github.com/petrinhu/bigtech_plugin#v2.11.0
+claude plugin install bigtech@petrinhu
+```
+
 ## [2.11.0] - 2026-12-29
 
 Minor: a prompt fired by a timer or a schedule no longer makes the minimum of agents charge again. This matters only in a session where you typed `/bigtech:eficacia --agents N`. Before, such a prompt counted as typed by you; now only a prompt you really type does. After updating, run `/reload-plugins` in each open session, or restart it, to load the new hook.
