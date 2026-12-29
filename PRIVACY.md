@@ -6,7 +6,7 @@
 
 ## English
 
-**Effective date:** 2026-12-18
+**Effective date:** 2026-12-29
 
 This Privacy Policy describes how the **bigtech** plugin for Claude Code handles
 data. The summary in one sentence: **the plugin does not collect personal data,
@@ -16,8 +16,8 @@ run locally and open no network connection themselves.**
 ### What the plugin is
 
 `bigtech` is a local plugin for Claude Code, made up of Markdown files (agents,
-skills, and documentation), twelve hook scripts (nine in Python and three in bash
-from the `eficacia` skill, registered fourteen times in `hooks/hooks.json`), and
+skills, and documentation), thirteen hook scripts (ten in Python and three in bash
+from the `eficacia` skill, registered sixteen times in `hooks/hooks.json`), and
 the scripts of a few skills. Skill scripts run when you invoke the skill, with
 one exception: once you install it, the timer of the `eficacia` skill runs its
 watcher on its own every few minutes. It has no server and no backend operated
@@ -39,7 +39,7 @@ records the project size, the Claude Code settings files of your machine, and,
 for the backlog-table reminders, the `git` history of the project, read-only.
 **None of the hooks opens a network connection itself.**
 
-The three hooks of the `eficacia` skill act only while the session's git
+For the sleep, the three hooks of the `eficacia` skill act only while the session's git
 repository sleeps under the autopilot, a state you turn on by typing
 `/autopilot --sleep`. To find out, they ask the plugin's read-only flag reader,
 which reads that repository's autopilot flag, a file in a private folder of
@@ -57,8 +57,19 @@ session, so treat the queue as private. The sleep covers one repository, its
 linked worktrees included, and no other session; the queue, though, is one
 file for the whole machine.
 
+The Stop hook of the `eficacia` skill also applies a minimum of agents, but
+only in a session where you typed `/bigtech:eficacia --agents N`. At the end of
+each turn of that session, it counts the agents in flight in the list of
+background tasks that Claude Code gives the hook and, below the minimum, sends
+the turn back once. At the next end of turn, it appends one line to a local
+log: the time, the session id, the working folder, the minimum, the count, the
+outcome, and a text, which is the reason the session gave, up to 500
+characters, or, with no reason, the first 300 characters of the session's last
+reply. That reply can hold anything that was in the session, so treat the log
+as private. In a session without the order, nothing is written.
+
 The hooks are fail-safe: an internal error is caught and the session continues
-normally. Two features change the flow on purpose. The first is the TDD guard,
+normally. Three features change the flow on purpose. The first is the TDD guard,
 an opt-in test guard-rail that may decline a code edit when the test cycle
 requires it. The TDD feature acts only in projects that include a
 `.claude/tdd-guard.json` file; with that file present, the test runner executes
@@ -68,8 +79,9 @@ This is the same kind of trust as running `make test` or `npm test` in a
 repository. The second is the sleep of the autopilot, described above: while a
 repository sleeps, the questions and permission requests of its sessions are
 denied instead of waiting for you, and the first attempt to end a turn is
-blocked. For the full trust model and how to disable both, see
-[SECURITY.md](./SECURITY.md).
+blocked. The third is the minimum of agents, also described above: below it,
+the end of a turn is blocked once per prompt you type. For the full trust
+model and how to disable all three, see [SECURITY.md](./SECURITY.md).
 
 ### What the `eficacia` watcher reads
 
@@ -201,6 +213,16 @@ is hard-coded; each is resolved at run time from your environment:
   taken while the autopilot is on lives in the project instead
   (`docs/decisoes_autopilot.md` when the project has no decision log of its
   own), so it goes wherever the project goes, a push included.
+- `eficacia` skill, minimum of agents: only in a session where you typed
+  `/bigtech:eficacia --agents N`, in
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (folder mode
+  `0700`, file mode `0600`). The prompt hook writes `<session id>.json`, with
+  the minimum and the state of the charge, through a temporary file in the
+  same folder. The Stop hook appends the line described above to
+  `motivos.log`, one file for the whole machine, under the lock file
+  `.fila.lock`; a charge cut short by a new prompt of yours is also recorded,
+  as `sem motivo`. The plugin never prunes these files; delete them by hand
+  when you no longer want them.
 
 ### Scope and responsibility
 
@@ -230,7 +252,7 @@ Maintainer handle: `petrinhu`.
 
 ## Português
 
-**Data de vigência:** 2026-12-18
+**Data de vigência:** 2026-12-29
 
 Esta Política de Privacidade descreve como o plugin **bigtech** para o Claude
 Code lida com dados. O resumo em uma frase: **o plugin não coleta dados
@@ -240,8 +262,8 @@ hooks rodam localmente e não abrem conexão de rede por conta própria.**
 ### O que é o plugin
 
 O `bigtech` é um plugin local do Claude Code, composto por arquivos Markdown
-(agents, skills e documentação), doze scripts de hook (nove em Python e três em
-bash da skill `eficacia`, registrados quatorze vezes em `hooks/hooks.json`) e os
+(agents, skills e documentação), treze scripts de hook (dez em Python e três em
+bash da skill `eficacia`, registrados dezesseis vezes em `hooks/hooks.json`) e os
 scripts de algumas skills. Os scripts de skill rodam quando você invoca a
 skill, com uma exceção: depois que você o instala, o timer da skill `eficacia`
 roda o vigia dela sozinho, a cada poucos minutos. Ele não tem servidor nem
@@ -264,7 +286,7 @@ do Claude Code da sua máquina e, nos lembretes da tabela de pendências, o
 histórico `git` do projeto, só para leitura. **Nenhum dos hooks abre conexão de
 rede por conta própria.**
 
-Os três hooks da skill `eficacia` só agem enquanto o repositório git da sessão
+No sono, os três hooks da skill `eficacia` só agem enquanto o repositório git da sessão
 dorme pelo autopilot, estado que você liga digitando `/autopilot --sleep`. Para saber,
 eles consultam o leitor da bandeira do plugin, que só lê: ele lê a bandeira do
 autopilot daquele repositório, um arquivo numa pasta privada do seu usuário, e
@@ -282,8 +304,19 @@ isso, trate a fila como privada. O sono vale para um repositório, com os
 worktrees ligados a ele, e para nenhuma outra sessão; a fila, porém, é um
 arquivo só para a máquina inteira.
 
+O hook de Stop da skill `eficacia` também aplica um mínimo de agentes, mas só
+numa sessão em que você digitou `/bigtech:eficacia --agents N`. No fim de cada
+turno dessa sessão, ele conta os agentes em voo na lista de tarefas em segundo
+plano que o Claude Code passa ao hook e, abaixo do mínimo, manda o turno de
+volta uma vez. No fim de turno seguinte, ele acrescenta uma linha a um registro
+local: a hora, o id da sessão, a pasta de trabalho, o mínimo, a contagem, o
+desfecho e um texto, que é o motivo que a sessão deu, até 500 caracteres, ou,
+sem motivo, os primeiros 300 caracteres da última resposta da sessão. Essa
+resposta pode conter qualquer coisa que estava na sessão; por isso, trate o
+registro como privado. Numa sessão sem a ordem, nada é gravado.
+
 Os hooks são fail-safe: um erro interno é capturado e a sessão segue
-normalmente. Dois recursos mudam o fluxo de propósito. O primeiro é o guard de
+normalmente. Três recursos mudam o fluxo de propósito. O primeiro é o guard de
 TDD, um guard-rail de testes opt-in que pode recusar uma edição de código
 quando o ciclo de testes exige. O recurso de TDD só atua em projetos que contêm
 um arquivo `.claude/tdd-guard.json`; com esse arquivo presente, o executor de
@@ -293,9 +326,10 @@ inclusive acessar a rede. Isso tem a mesma natureza de confiança de rodar
 `make test` ou `npm test` em um repositório. O segundo é o sono do autopilot,
 descrito acima: enquanto um repositório dorme, as perguntas e os pedidos de
 permissão das sessões dele são negados em vez de esperar por você, e a
-primeira tentativa de encerrar um turno é bloqueada. Para o modelo de
-confiança completo e como desativar os dois, consulte o
-[SECURITY.md](./SECURITY.md).
+primeira tentativa de encerrar um turno é bloqueada. O terceiro é o mínimo de
+agentes, também descrito acima: abaixo dele, o fim do turno é bloqueado uma vez
+por prompt que você digita. Para o modelo de confiança completo e como
+desativar os três, consulte o [SECURITY.md](./SECURITY.md).
 
 ### O que o vigia da `eficacia` lê
 
@@ -429,6 +463,16 @@ do seu ambiente:
   (`docs/decisoes_autopilot.md`, quando o projeto não tem registro de
   decisões próprio) e, por isso, vai para onde o projeto for, num push
   inclusive.
+- Skill `eficacia`, mínimo de agentes: só numa sessão em que você digitou
+  `/bigtech:eficacia --agents N`, em
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (pasta com
+  permissão `0700`, arquivos com `0600`). O hook de prompt grava
+  `<id da sessão>.json`, com o mínimo e o estado da cobrança, por um arquivo
+  temporário na mesma pasta. O hook de Stop acrescenta a linha descrita acima
+  ao `motivos.log`, um arquivo só para a máquina inteira, sob a trava
+  `.fila.lock`; uma cobrança interrompida por um prompt novo seu também é
+  registrada, como `sem motivo`. O plugin nunca poda esses arquivos; apague-os
+  à mão quando não os quiser mais.
 
 ### Escopo e responsabilidade
 
