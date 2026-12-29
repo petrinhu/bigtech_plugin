@@ -38,12 +38,13 @@ cp "$ENTREGA" "$SANDBOX/entrega_real.py"
 cp "$MINIMO" "$SANDBOX/minimo_real.py"
 
 # python3 e timeout falsos: anotam a chamada e passam adiante. Com MATA_CADEIA, a cadeia (pid no arquivo)
-# morre logo depois de o hook de entrega ter emitido e gravado.
+# morre logo depois de o hook de entrega ter emitido e gravado. Com QUEBRA_JUNCAO, a juncao dos JSON sai com 1.
 FALSOS="$SANDBOX/falsos"; CHAMADAS="$SANDBOX/chamadas"
 mkdir -p "$FALSOS"; : > "$CHAMADAS"
 cat > "$FALSOS/python3" <<EOF
 #!/bin/bash
 printf 'python3 %s\n' "\${*:0:4}" >> "$CHAMADAS"
+case "\$*" in *'"systemMessage"'*) [ -z "\${QUEBRA_JUNCAO:-}" ] || { echo "+lixo"; exit 1; } ;; esac
 "$(command -v python3)" "\$@"; rc=\$?
 case "\$*" in *watchcode_entrega.py*) [ -z "\${MATA_CADEIA:-}" ] || kill -KILL "\$(cat "\$MATA_CADEIA")" ;; esac
 exit \$rc
@@ -204,18 +205,50 @@ printf 'print("{\\"continue\\":false}")\n' > "$ENTREGA";                        
 printf 'print("x" * 300000)\n' > "$ENTREGA";                                      travas_iguais "saida gigante"
 printf 'import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(30)\n' > "$ENTREGA"
 travas_iguais "lento e surdo a SIGTERM"
+cat > "$ENTREGA" <<'EOF'
+import os
+while True:
+    try:
+        os.write(1, b"x" * 65536)
+    except OSError:
+        pass
+EOF
+travas_iguais "saida sem fim"
 rm -f "$ENTREGA";                                                                 travas_iguais "arquivo ausente"
 
 echo "== trava lenta: o hook de entrega nao gasta o que falta dos 5 s"
 printf 'import signal, sys, time\nopen(sys.argv[0] + ".chamado", "w").close()\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(30)\n' > "$ENTREGA"
-printf 'import time\ntime.sleep(2)\nprint("{\\"decision\\":\\"block\\",\\"reason\\":\\"trava lenta\\"}")\n' > "$MINIMO"
-assert_eq "$(campo "$(stop false)" reason)" "trava lenta" "trava de 2 s + entrega pendurada: bloqueio sai dentro dos 5 s"
+# 1,2 s e nao 2: SECONDS conta viradas de segundo, e uma trava de 2 s ja pode marcar 3
+printf 'import time\ntime.sleep(1.2)\nprint("{\\"decision\\":\\"block\\",\\"reason\\":\\"trava lenta\\"}")\n' > "$MINIMO"
+assert_eq "$(campo "$(stop false)" reason)" "trava lenta" "trava de 1,2 s + entrega pendurada: bloqueio sai dentro dos 5 s"
 if [ -e "$ENTREGA.chamado" ]; then pass "controle: ainda havia prazo e a entrega foi chamada"; else fail "entrega nao foi chamada"; fi
 rm -f "$ENTREGA.chamado"
-sed -i 's/sleep(2)/sleep(3.2)/' "$MINIMO"
+sed -i 's/sleep(1.2)/sleep(3.2)/' "$MINIMO"
 assert_eq "$(campo "$(stop false)" reason)" "trava lenta" "trava de 3,2 s: bloqueio sai"
 if [ -e "$ENTREGA.chamado" ]; then fail "sem prazo, e a entrega foi chamada"; else pass "sem prazo: entrega pulada"; fi
 cp "$SANDBOX/minimo_real.py" "$MINIMO"
+cp "$SANDBOX/entrega_real.py" "$ENTREGA"; sem_minimo; arma_vigia; achado
+out="$(evento false feito p1 | env SECONDS=100 bash "$HOOK_FIM")"
+assert_has "$(campo "$out" reason)" "WATCHCODE: 1 new finding" "SECONDS herdado do ambiente nao conta como prazo gasto"
+
+echo "== juncao que falha: a trava sai sozinha, sem recibo"
+# junta_quebrada: roda a cadeia com o python3 da juncao saindo com 1, depois de escrever lixo
+junta_quebrada() {
+  arma_vigia; achado
+  QUEBRA_JUNCAO=1 stop false
+}
+export STUB_LEITOR_MODO=dormindo; arma_minimo
+out="$(junta_quebrada)"
+assert_eq "$(campo "$out" decision):$(ordem "$(campo "$out" reason)" "leader asleep")" "block:sim" "lider dormindo: bloqueio sai"
+assert_not_has "$out" "WATCHCODE" "controle: a juncao falhou mesmo"
+assert_eq "$(recibo)" "nao" "lider dormindo: sem recibo"
+export STUB_LEITOR_MODO=acordado; arma_minimo
+out="$(junta_quebrada)"
+assert_eq "$(campo "$out" decision):$(ordem "$(campo "$out" reason)" "MOTIVO-MINIMO:")" "block:sim" "so o minimo: bloqueio sai"
+assert_eq "$(recibo)" "nao" "so o minimo: sem recibo"
+sem_minimo
+assert_eq "$(junta_quebrada)" "" "sem trava: silencio"
+assert_eq "$(recibo)" "nao" "sem trava: sem recibo"
 
 echo "== sem o programa timeout: a entrega nao roda sem limite, e as travas valem"
 SEMTO="$SANDBOX/sem_timeout"; mkdir -p "$SEMTO"

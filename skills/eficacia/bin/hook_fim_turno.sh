@@ -40,9 +40,11 @@ vigia_armada() {
 ACHADO=""
 achados() {
   vigia_armada && [ "$SECONDS" -lt 3 ] && [ -f "$ENTREGA" ] || return 0
-  # KILL direto e no grupo todo: um neto surdo a TERM, com o cano aberto, prenderia a cadeia.
-  ACHADO="$(exec 2>/dev/null; printf '%s' "$IN" | timeout -s KILL 1 python3 -I "$ENTREGA" stop || true)"
-  [ "${#ACHADO}" -le 8192 ] || ACHADO=""  # o contrato e 1500 caracteres; gigante nao cabe na linha de comando
+  # KILL direto e no grupo: um filho surdo a TERM, com o cano aberto, prenderia a cadeia. Nao alcanca setsid, mas
+  # o hook de entrega nao cria processo. head: saida sem fim, guardada na memoria do bash, passaria dos 5 s.
+  ACHADO="$(exec 2>/dev/null
+    printf '%s' "$IN" | timeout -s KILL 1 python3 -I "$ENTREGA" stop | head -c 8193 || true)"
+  [ "${#ACHADO}" -le 8192 ] || ACHADO=""  # o contrato e 1500 caracteres; o que head cortou nao serve
 }
 
 # recibo: cria gancho/<sid>.emitido, vazio, sem processo. So depois de o texto do achado sair: o hook de entrega
