@@ -63,6 +63,7 @@ class Vigia:
         self.achados = self.raiz / "entrega" / f"{SID}.achados"
         self.entregue = self.raiz / "entrega" / f"{SID}.entregue"
         self.batimento = self.raiz / "entrega" / "batimento"
+        self.recibo = self.raiz / "gancho" / f"{SID}.emitido"
 
     def arma(self, *, ha: int = 3600) -> Vigia:
         for pasta in (self.raiz, self.raiz / "sessions", self.raiz / "entrega"):
@@ -128,7 +129,9 @@ class Vigia:
         assert saida["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
         return saida["hookSpecificOutput"]["additionalContext"]
 
-    def stop(self, pedido: str | None = "p1", *, ativo: bool = False, **extra) -> str:
+    def stop(self, pedido: str | None = "p1", *, ativo: bool = False, recibo: bool = True,
+             **extra) -> str:
+        """Fim de turno; com `recibo`, faz o papel da cadeia que imprimiu a resposta."""
         extra.setdefault("stop_hook_active", ativo)
         res = self._roda([sys.executable, "-I", str(HOOK), "stop"],
                          self._entrada("Stop", pedido, extra))
@@ -137,12 +140,15 @@ class Vigia:
         saida = json.loads(res.stdout)
         assert set(saida) == {"decision", "reason"}
         assert saida["decision"] == "block"
+        if recibo:
+            self.recibo.parent.mkdir(mode=0o700, exist_ok=True)
+            self.recibo.touch()
         return saida["reason"]
 
     def com_preparo(self, preparo: str, *args: str, evento: str = "UserPromptSubmit",
-                    rc: int = 0, **extra) -> subprocess.CompletedProcess:
+                    pedido: str = "p1", rc: int = 0, **extra) -> subprocess.CompletedProcess:
         return self._roda([sys.executable, "-I", "-c", CARREGA, str(HOOK), preparo, *args],
-                          self._entrada(evento, "p1", extra), rc)
+                          self._entrada(evento, pedido, extra), rc)
 
 
 @pytest.fixture
@@ -203,14 +209,16 @@ def test_hora_segue_o_fuso_local(vigia):
 # --- cursor em duas fases ---------------------------------------------------------------------------
 
 @so_linux
-@pytest.mark.parametrize("ponto", ["_escreve_saida", "_grava_entregue"])
+@pytest.mark.parametrize("ponto", ["_escreve_saida", "_conclui"])
 @pytest.mark.parametrize("evento", ["UserPromptSubmit", "Stop"])
 def test_morto_no_meio_o_evento_seguinte_repete(vigia, ponto, evento):
-    vigia.arma().anexa()
+    vigia.arma()
+    vigia.prompt("p0")  # a marca ja gravada: a morte tem de cair no cursor
+    vigia.anexa()
     args = ("stop",) if evento == "Stop" else ()
     res = vigia.com_preparo(f"hook.{ponto} = lambda *a, **k: os._exit(137)", *args, evento=evento,
                             rc=137, stop_hook_active=False)
-    assert bool(res.stdout) is (ponto == "_grava_entregue")
+    assert bool(res.stdout) is (ponto == "_conclui")
     assert not vigia.entregue.exists()
     assert "SIGSEGV" in vigia.prompt("p2")
 
@@ -249,6 +257,75 @@ def test_sem_prompt_id_nunca_confirma_por_ausencia(vigia):
     assert vigia.prompt(None)
     assert vigia.stop(None, ativo=True) == ""
     assert vigia.estado()["entregue"] == 0
+
+
+@so_linux
+def test_stop_sem_recibo_nao_confirma(vigia):
+    """A cadeia morreu antes de imprimir e outro hook segurou o turno: o achado nunca apareceu."""
+    vigia.arma().anexa()
+    assert vigia.stop("p1", recibo=False)
+    assert vigia.stop("p1", ativo=True) == ""
+    assert vigia.estado()["entregue"] == 0
+    assert "SIGSEGV" in vigia.prompt("p2")
+
+
+@so_linux
+def test_recibo_velho_nao_vale_para_a_emissao_nova(vigia):
+    vigia.arma().anexa(sig=11)
+    assert vigia.stop("p1")
+    assert vigia.stop("p1", ativo=True) == ""
+    vigia.anexa(sig=6)
+    assert vigia.recibo.exists()
+    assert "SIGABRT" in vigia.stop("p2", recibo=False)
+    assert not vigia.recibo.exists()
+    assert vigia.stop("p2", ativo=True) == ""
+    assert "SIGABRT" in vigia.prompt("p3")
+
+
+@so_linux
+@pytest.mark.parametrize("forma", ["link", "fifo", "pasta", "outro dono"])
+def test_recibo_que_nao_e_arquivo_do_usuario_nao_vale(vigia, tmp_path, forma):
+    vigia.arma().anexa()
+    assert vigia.stop("p1", recibo=False)
+    vigia.recibo.parent.mkdir(mode=0o700, exist_ok=True)
+    if forma == "link":
+        (tmp_path / "alvo").touch()
+        vigia.recibo.symlink_to(tmp_path / "alvo")
+    elif forma == "fifo":
+        os.mkfifo(vigia.recibo)
+    elif forma == "pasta":
+        vigia.recibo.mkdir()
+    else:
+        vigia.recibo.touch()
+    preparo = ARQUIVO_DE_OUTRO.format(nome=vigia.recibo.name) if forma == "outro dono" else ""
+    vigia.com_preparo(preparo, "stop", evento="Stop", stop_hook_active=True)
+    assert "SIGSEGV" in vigia.prompt("p2")
+
+
+@so_linux
+def test_recibo_que_nao_se_apaga_deixa_o_achado_para_o_pedido(vigia):
+    vigia.arma().anexa()
+    vigia.recibo.mkdir(parents=True)
+    vigia.recibo.parent.chmod(0o700)
+    assert vigia.stop("p1", recibo=False) == ""
+    assert "SIGSEGV" in vigia.prompt("p2")
+
+
+@so_linux
+def test_emissao_perdida_no_stop_nao_gasta_o_teto(vigia):
+    vigia.arma().anexa()
+    for i in range(4):
+        assert vigia.stop(f"s{i}", recibo=False)
+    assert [bool(vigia.prompt(f"p{i}")) for i in range(4)] == [True, True, True, False]
+
+
+@so_linux
+def test_confirmar_zera_a_contagem_do_teto(vigia):
+    vigia.arma().anexa(sig=11)
+    vigia.prompt("p1")
+    vigia.stop("p1")
+    vigia.anexa(sig=6)
+    assert [bool(vigia.prompt(f"q{i}")) for i in range(4)] == [True, True, True, False]
 
 
 @so_linux
@@ -501,6 +578,39 @@ def test_daemon_morto_avisa_uma_vez(vigia, caso):
 
 
 @so_linux
+def test_zumbi_nao_conta_como_vivo(vigia):
+    vigia.arma()
+    filho = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
+    try:
+        stat = Path(f"/proc/{filho.pid}/stat")
+        limite = time.monotonic() + 20
+        while stat.read_bytes().rsplit(b")", 1)[1].split()[0] != b"Z":
+            assert time.monotonic() < limite
+            time.sleep(0.01)
+        vigia.daemon(filho.pid, inicio_do_processo(filho.pid))
+        assert "VIGIA PARADA" in vigia.prompt()
+    finally:
+        filho.wait()
+
+
+@so_linux
+def test_linha_sem_fim_de_daemon_morto_conta_como_ilegivel(vigia):
+    vigia.arma().anexa(sig=6)
+    vigia.anexa_bruto(b'{"v":1,"ts":17000')
+    assert "1 new" in vigia.prompt("p1")  # vivo: a linha ainda pode terminar
+    vigia.daemon(pid_morto(), 1)
+    texto = vigia.prompt("p2")
+    assert "2 new" in texto
+    assert "- 1x illegible VERMELHO" in texto
+    vigia.stop("p2")
+    assert vigia.prompt("p3") == ""
+    vigia.anexa(sig=11)  # daemon novo na mesma janela: a linha dele sai inteira
+    texto = vigia.prompt("p4")
+    assert "SIGSEGV" in texto
+    assert "illegible" not in texto
+
+
+@so_linux
 def test_aviso_de_vigia_parada_segue_as_fases(vigia):
     vigia.arma()
     vigia.daemon(pid_morto(), 1)
@@ -585,6 +695,108 @@ def test_pasta_de_entrega_ausente_avisa_no_pedido_sem_bloquear_o_turno(vigia):
     assert vigia.prompt("p3") == ""
 
 
+# --- estado que nao grava ou nao abre ----------------------------------------------------------------
+
+DISCO_CHEIO = """
+import errno
+def cheio(*a, **k): raise OSError(errno.ENOSPC, "cheio")
+hook._escreve_arquivo = cheio
+"""
+ARQUIVO_DE_OUTRO = """
+import types
+aberto, original, de_outro = os.open, os.fstat, set()
+def abre(nome, *a, **k):
+    fd = aberto(nome, *a, **k)
+    (de_outro.add if nome == {nome!r} else de_outro.discard)(fd)
+    return fd
+def estado(fd):
+    st = original(fd)
+    if fd not in de_outro: return st
+    return types.SimpleNamespace(st_mode=st.st_mode, st_size=st.st_size, st_uid=st.st_uid + 1)
+os.open, os.fstat = abre, estado
+"""
+
+
+@so_linux
+def test_disco_cheio_e_daemon_travado_avisa_no_pedido(vigia):
+    vigia.arma().atrasa(400)
+    texto = vigia.texto_prompt(vigia.com_preparo(DISCO_CHEIO).stdout)
+    assert "VIGIA PARADA" in texto
+    assert vigia.com_preparo(DISCO_CHEIO, "stop", evento="Stop", stop_hook_active=False).stdout == b""
+
+
+@so_linux
+def test_disco_cheio_com_vigia_em_dia_fica_quieto(vigia):
+    vigia.arma()
+    assert vigia.com_preparo(DISCO_CHEIO).stdout == b""
+
+
+@so_linux
+def test_disco_cheio_nao_prende_o_fim_de_turno_nem_perde_o_achado(vigia):
+    vigia.arma().anexa()
+    for i in range(5):
+        res = vigia.com_preparo(DISCO_CHEIO, "stop", evento="Stop", stop_hook_active=False)
+        assert res.stdout == b""
+        res = vigia.com_preparo(DISCO_CHEIO, pedido=f"p{i}")
+        assert "SIGSEGV" in vigia.texto_prompt(res.stdout)
+    assert "SIGSEGV" in vigia.prompt("q")
+
+
+@so_linux
+@pytest.mark.parametrize("recusa", ["raiz aberta", "raiz fechada", "sessions fechada", "sessions link",
+                                    "registro link", "registro fechado"])
+def test_recusa_com_vigia_armada_avisa_no_pedido_e_nunca_no_stop(vigia, tmp_path, recusa):
+    vigia.arma().anexa()
+    assert vigia.prompt("p0")  # deixa a marca
+    alvo = {"raiz": vigia.raiz, "sessions": vigia.raiz / "sessions",
+            "registro": vigia.registro}[recusa.split()[0]]
+    if recusa.endswith("link"):
+        alvo.rename(tmp_path / "fora")
+        alvo.symlink_to(tmp_path / "fora")
+    else:
+        alvo.chmod(0o755 if recusa.endswith("aberta") else 0)
+    try:
+        if recusa.endswith(("fechada", "fechado")) and os.access(alvo, os.R_OK):
+            pytest.skip("root ignora o modo do arquivo")
+        textos = [vigia.prompt("p1"), vigia.prompt("p2")]
+        assert vigia.stop("p2") == ""
+        assert vigia.prompt("p3", agent_id="a1") == ""
+    finally:
+        if not alvo.is_symlink():
+            alvo.chmod(0o700)
+    for texto in textos:
+        assert "no window record" in texto
+        assert "SIGSEGV" not in texto
+
+
+@so_linux
+def test_recusa_sem_vigia_armada_fica_muda(vigia):
+    """A marca existe em toda sessao que carregou o hook: sozinha, nao quer dizer armada."""
+    vigia.prompt()
+    vigia.raiz.chmod(0o755)
+    assert vigia.prompt() == ""
+
+
+@so_linux
+@pytest.mark.parametrize("nome", [f"{SID}.achados", f"{SID}.entregue", "daemon", SID])
+def test_arquivo_de_outro_dono_e_recusado(vigia, nome):
+    vigia.arma().anexa(sig=11)
+    vigia.prompt("p1")
+    vigia.stop("p1")
+    vigia.anexa(sig=6)
+    texto = vigia.texto_prompt(vigia.com_preparo(ARQUIVO_DE_OUTRO.format(nome=nome), pedido="p2").stdout)
+    esperado = {f"{SID}.achados": "no window record", f"{SID}.entregue": "SIGSEGV",
+                "daemon": "VIGIA PARADA", SID: "no window record"}[nome]
+    assert esperado in texto
+
+
+@so_linux
+def test_falha_deixa_rastro_no_stderr(vigia):
+    vigia.arma().anexa()
+    for preparo in ("os.close(1)", DISCO_CHEIO):
+        assert b"watchcode_entrega: " in vigia.com_preparo(preparo).stderr
+
+
 # --- laco e subagente -------------------------------------------------------------------------------
 
 @so_linux
@@ -628,14 +840,18 @@ def test_entrada_invalida_sai_com_zero_e_guarda_o_achado(vigia, entrada):
 # --- tamanho ----------------------------------------------------------------------------------------
 
 @so_linux
-def test_500_achados_cabem_e_a_contagem_fecha(vigia):
+@pytest.mark.parametrize("limite", [None, 8_000])
+def test_500_achados_cabem_e_a_contagem_fecha(vigia, limite):
+    """Numa leitura so e, com o teto de leitura reduzido, em varias."""
     vigia.arma()
     tipos = [t[0] for t in TIPOS]
     for i in range(500):
         vigia.anexa(**{"cor": "vermelho", **tipos[i % len(tipos)]})
+    preparo = f"hook.LEITURA_BYTES = hook.VARREDURA_BYTES = {limite}" if limite else ""
     lidos = 0
     for volta in range(20):
-        texto = vigia.prompt(f"p{volta}")
+        res = vigia.com_preparo(preparo, pedido=f"p{volta}")
+        texto = vigia.texto_prompt(res.stdout)
         if not texto:
             break
         assert len(texto) <= 1500
@@ -648,6 +864,41 @@ def test_500_achados_cabem_e_a_contagem_fecha(vigia):
         assert ("still unread" in texto) is (lidos < 500)
         assert vigia.stop(f"p{volta}", ativo=True) == ""
     assert lidos == 500
+    assert (volta > 2) is bool(limite)
+
+
+@so_linux
+def test_vermelho_no_fim_da_rajada_sai_no_primeiro_evento(vigia):
+    """5.000 amarelos na frente, perto de 1,9 MB: o vermelho vem na primeira linha."""
+    vigia.arma()
+    amarelo = {"v": 1, "ts": 1_700_000_000, "kind": "coredump", "classe": "other:x", "cor": "amarelo",
+               "presumido": False, "sig": 11, "exe": "/x/" + "a" * 240}
+    vigia.anexa_bruto((json.dumps(amarelo).encode() + b"\n") * 5000)
+    vigia.anexa(sig=6)
+    linhas = [x for x in vigia.prompt().splitlines() if x.startswith("- ")]
+    assert "VERMELHO SIGABRT" in linhas[0]
+    assert "5000x" in linhas[1]
+
+
+@so_linux
+@pytest.mark.parametrize("teto", ["VARREDURA_BYTES = 4000", "VARREDURA_S = -1"])
+def test_alem_do_teto_a_cor_do_resto_e_desconhecida(vigia, teto):
+    vigia.arma()
+    for _ in range(100):
+        vigia.anexa(cor="amarelo", classe="system")
+    vigia.anexa(sig=6)
+    preparo = f"hook.LEITURA_BYTES = 4000; hook.{teto}"
+    texto = vigia.texto_prompt(vigia.com_preparo(preparo).stdout)
+    assert "still unread and may include VERMELHO" in texto
+    assert "VERMELHO 0" not in texto
+    vistos_ate_aqui = 0
+    for volta in range(110):  # o teto adia, mas nunca pula nem para de andar
+        texto = vigia.texto_prompt(vigia.com_preparo(preparo, pedido=f"q{volta}").stdout)
+        vigia.stop(f"q{volta}", ativo=True)
+        vistos_ate_aqui += int(re.search(r"(\d+) new", texto).group(1))
+        if "SIGABRT" in texto:
+            break
+    assert vistos_ate_aqui == 101
 
 
 @so_linux
