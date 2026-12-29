@@ -34,7 +34,6 @@ Monorepo layout (D-4): Python scripts here; POSIX shims + `_chain.sh` in
 | `hooks/` | Git shims + `tab_pendencias_reminder.py` (SessionStart + UserPromptSubmit adapter, routed by event) |
 | `checks/` | Core checks used by `todo_audit` |
 | `casa/` | Opt-in checks of the `casa` profile |
-| `ci/` | Guards (`stdlib_imports`, `no_real_fixtures`) + shim smoke test |
 
 **Residual INBOX** is an **exception queue**, not the normal discovery queue. The normal
 path for new work is `todo_intake.py` (via the `--add` skill or the CLI). See
@@ -341,21 +340,11 @@ cd /caminho/para/este/clone && python3 -m pytest tests/ -q
 
 ## Local pre-CI
 
-`scripts/preci.sh`, at the repo root, runs locally -- in the same order as the jobs of
-`.github/workflows/ci.yml` -- everything that can be reproduced outside GitHub Actions
-(pytest, `shellcheck` + shim smoke test, `markdownlint-cli2`, `gitleaks`, the guards in
-`tools/ci/`), so the red does not show up only on the server. Full detail, declared
-differences vs. the CI, and the exit code contract are in the header of the script.
-
-**Cross-platform:** it is POSIX `sh`, same family as the shims above (documented degradation,
-not a hidden assumption, D-11/ADR-1 section (e)) -- runs natively on Linux/macOS; on Windows it
-requires Git for Windows or WSL (the same shell the shims already require). The `shellcheck`
-and shim smoke steps are already Linux-only inside `ci.yml` itself (job
-`shellcheck-and-smoke`); this script adds no new degradation, it only inherits the one that
-already exists.
+Optional. `scripts/preci.sh`, at the root of the plugin repository, runs this suite together with
+the other checks of the plugin; the header of the script lists them. It needs `bash`.
 
 ```sh
-cd /caminho/para/este/clone && sh scripts/preci.sh
+cd /caminho/para/este/clone && bash scripts/preci.sh
 ```
 
 ## License

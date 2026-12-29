@@ -1,34 +1,42 @@
-## [Não lançado]
+## [2.7.0] - 2026-12-29
+
+Minor: the CI template that you can copy into your project now looks for leaked secrets on every branch and tag, in a file of its own, and no longer shows a red main branch as green after a text push. If you already copied the template, copy its three files again: the update does not touch the CI of your project. Nothing else needs action. No hooks, slash commands or settings change.
 
 ### Changed
 
 - **proj_software: the CI template has a third file, `secrets.yml`.** The secret scan left `ci.yml` and now runs on pushes of any branch or tag; before, a branch without a pull request and a tag outside `v*` were not scanned. GitHub itself starts nothing for a push of more than three tags, nor for a commit with `[skip ci]`. A pull request is scanned again only when it comes from a fork. If you already copied the template, copy the three files together and, in the branch protection, require `protecao` besides `final`: `final` no longer waits for the secret scan.
 - **proj_software: the CI template lists the tests that were skipped, with the reason.** The guide (`perfis.md`) also shows how to accept a known vulnerability only until a date.
+- **proj_software: the C++/Qt guide keeps the compiler cache.** After a merge that reuses a green run, nothing is compiled on the main branch, so the next pull request started without a cache. `perfis.md` now has a job that copies the cache of the tested run.
 - **release-manager: what still runs on a tag.** The agent already said that a tree that passed is not tested again at the merge or on the tag. It now also says that the secret scan, the privacy gate and the dependency CVE check still run on the tag, and points to section T15 of `docs/house/TESTES.md`.
-- **House manuals: secrets in merge commits, and the tools that check dependencies.** Section T15 of `docs/house/TESTES.md` now has the `gitleaks` command that also reads merge commits, the two results that must fail the step even when `gitleaks` exits 0, and what it does not cover. `docs/house/TOOLING.md` now lists `pip-audit`, `npm audit`, `composer audit`, `govulncheck` and the OSV API, and points to T15 and to the CI template. Its install command for `osv-scanner` brought the old 1.9 version; it now brings version 2.
+- **House manuals: secrets in merge commits, and the tools that check dependencies.** Section T15 of `docs/house/TESTES.md` now has the `gitleaks` command that also reads merge commits, the two results that must fail the step even when `gitleaks` exits 0, and what it does not cover. `docs/house/TOOLING.md` now lists `pip-audit`, `npm audit`, `composer audit`, `govulncheck` and the OSV API, and points to T15 and to the CI template. Its install command for `osv-scanner` brought the old 1.9 version; it now brings version 2. T15 also says not to cancel your own CI run with a push that only adds text, and to close one pull request at a time.
 
 ### Fixed
 
 - **proj_software: a text push no longer turns a red main branch green.** In the CI template, the vulnerability check on the main branch looked only at the last push: a text pushed after a dependency that failed skipped the check. It now looks at everything since the last green push, and also runs while the last daily check is not green.
 - **proj_software: the secret scan reads what a merge commit adds.** In the CI template, a secret written while resolving a conflict, or in a file added inside the merge commit, was not seen. The scan also fails now when git breaks halfway: `gitleaks` stops there and reports no leak. It runs git in English, because in another language `gitleaks` takes a harmless warning for an error; GitHub's own runners already use English.
 - **proj_software: a pull request opened after a merge finds the commit already tested.** In the CI template, a merge that reused a green run left the next pull request without a commit to compare with, and it could run every test. In doubt, everything still runs.
+- **tab_pendencias: the guide of the tools no longer lists a `ci/` folder.** The package does not have it. The part about checking on your machine now describes the script that this repository has.
 
 ### Tests
 
 - **CI, for maintainers only.** A draft pull request now runs one Linux entry. Marking it "Ready for review" runs Linux and Windows on both Python versions, and only that run has a job called `CI final`: wait for it to be green, then merge. The secret scan also reads what a merge commit adds and fails when git breaks halfway. The slow tests that check the autopilot guard run when the guard changes and on every tag, and the test dependencies are checked for known vulnerabilities every day.
 
+Minor: o modelo de CI que você pode copiar para o seu projeto agora procura segredos vazados em todo ramo e etiqueta, num arquivo próprio, e não mostra mais como verde um ramo principal vermelho depois de um envio de texto. Se você já copiou o modelo, copie de novo os três arquivos: a atualização não mexe no CI do seu projeto. Nada mais exige ação. Nenhum hook, comando de barra ou configuração muda.
+
 ### Changed (pt-br)
 
 - **proj_software: o modelo de CI tem um terceiro arquivo, `secrets.yml`.** A busca de segredos saiu do `ci.yml` e agora roda nos envios de qualquer ramo ou etiqueta; antes, um ramo sem pull request e uma etiqueta fora de `v*` ficavam sem busca. O próprio GitHub não inicia nada num envio de mais de três etiquetas nem num commit com `[skip ci]`. Um pull request só é examinado de novo quando vem de um fork. Se você já copiou o modelo, copie os três arquivos juntos e, na proteção do ramo, exija `protecao` além de `final`: o `final` não espera mais a busca de segredos.
 - **proj_software: o modelo de CI lista os testes pulados, com o motivo.** O guia (`perfis.md`) também mostra como aceitar uma vulnerabilidade conhecida só até uma data.
+- **proj_software: o guia de C++/Qt mantém o cache do compilador.** Depois de um merge que reaproveita uma rodada verde, nada é compilado no ramo principal, e o pull request seguinte começava sem cache. O `perfis.md` agora traz um job que copia o cache da rodada testada.
 - **release-manager: o que ainda roda na tag.** O agente já dizia que uma árvore que passou não é testada de novo no merge nem na tag. Agora diz também que a busca de segredos, o gate de privacidade e a conferência de CVE das dependências ainda rodam na tag, e aponta para a seção T15 de `docs/house/TESTES.md`.
-- **Manuais da casa: segredos em commits de merge e as ferramentas que conferem dependências.** A seção T15 de `docs/house/TESTES.md` agora traz o comando do `gitleaks` que também lê os commits de merge, os dois resultados que precisam reprovar o passo mesmo quando o `gitleaks` sai com 0, e o que ele não cobre. O `docs/house/TOOLING.md` agora lista `pip-audit`, `npm audit`, `composer audit`, `govulncheck` e a API do OSV, e aponta para a T15 e para o modelo de CI. O comando de instalação do `osv-scanner` trazia a versão antiga, 1.9; agora traz a 2.
+- **Manuais da casa: segredos em commits de merge e as ferramentas que conferem dependências.** A seção T15 de `docs/house/TESTES.md` agora traz o comando do `gitleaks` que também lê os commits de merge, os dois resultados que precisam reprovar o passo mesmo quando o `gitleaks` sai com 0, e o que ele não cobre. O `docs/house/TOOLING.md` agora lista `pip-audit`, `npm audit`, `composer audit`, `govulncheck` e a API do OSV, e aponta para a T15 e para o modelo de CI. O comando de instalação do `osv-scanner` trazia a versão antiga, 1.9; agora traz a 2. A T15 também diz para não cancelar a própria rodada de CI com um envio que só acrescenta texto, e para fechar um pull request por vez.
 
 ### Fixed (pt-br)
 
 - **proj_software: um envio de texto não deixa mais verde um ramo principal vermelho.** No modelo de CI, a conferência de vulnerabilidades no ramo principal olhava só o último envio: um texto enviado depois de uma dependência reprovada dispensava a conferência. Agora ela olha tudo desde o último envio verde e também roda enquanto a conferência diária mais recente não estiver verde.
 - **proj_software: a busca de segredos lê o que um commit de merge acrescenta.** No modelo de CI, um segredo escrito ao resolver um conflito, ou num arquivo acrescentado dentro do commit de merge, não era visto. A busca agora também reprova quando o git falha no meio: o `gitleaks` para ali e diz que não achou nada. Ela roda o git em inglês, porque em outro idioma o `gitleaks` toma um aviso inofensivo por erro; os runners do próprio GitHub já usam inglês.
 - **proj_software: um pull request aberto depois de um merge encontra o commit já testado.** No modelo de CI, um merge que reaproveitava uma rodada verde deixava o pull request seguinte sem commit para comparar, e ele podia rodar todos os testes. Na dúvida, tudo continua rodando.
+- **tab_pendencias: o guia das ferramentas não lista mais uma pasta `ci/`.** O pacote não a tem. A parte sobre conferir na sua máquina agora descreve o script que este repositório tem.
 
 ### Tests (pt-br)
 
