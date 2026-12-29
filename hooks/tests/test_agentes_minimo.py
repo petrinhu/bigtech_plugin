@@ -209,6 +209,50 @@ def test_desfecho_e_gravado_e_mostrado_e_nunca_dois_bloqueios(s, tarefas, respos
     assert s.stop(tarefas) == {}
 
 
+@pytest.mark.parametrize("texto", ["/eficacia --agents", "/bigtech:eficacia --agents\n"])
+def test_turno_da_leitura_nao_e_cobrado_e_so_ele(s, texto):
+    s.ligada(2)
+    assert "Somente leitura" in s.prompt(texto)
+    assert s.stop() == {}
+    assert s.motivos() == []
+    assert bloqueou(s.stop())
+
+
+def test_leitura_sem_origem_humana_nao_isenta(s):
+    s.ligada(2)
+    assert "Somente leitura" in s.prompt("/eficacia --agents", humano=False)
+    assert bloqueou(s.stop())
+
+
+@pytest.mark.parametrize("ativo", [False, True])
+def test_motivo_ja_na_resposta_nao_bloqueia_e_gasta_a_cobranca(s, ativo):
+    s.ligada(2)
+    saida = s.stop(ativo=ativo, resposta="Paris.\n\nMOTIVO-MINIMO: resposta direta")
+    assert not bloqueou(saida)
+    assert "motivo: resposta direta" in saida["systemMessage"]
+    (reg,) = s.motivos()
+    assert (reg["desfecho"], reg["texto"], reg["no_ar"]) == ("motivo", "resposta direta", 0)
+    assert s.stop() == {}
+    assert len(s.motivos()) == 1
+    s.prompt("siga")
+    assert bloqueou(s.stop())
+
+
+def test_motivo_vazio_ainda_bloqueia(s):
+    s.ligada(2)
+    assert bloqueou(s.stop(resposta="ok\nMOTIVO-MINIMO:  "))
+    assert s.motivos() == []
+
+
+@pytest.mark.parametrize("motivo,trecho", [
+    ("nada a delegar.", ": nada a delegar. Registrado"),
+    ("nada a delegar", ": nada a delegar. Registrado"),
+])
+def test_frase_sem_ponto_duplo(s, motivo, trecho):
+    s.ligada(2)
+    assert trecho in s.stop(resposta=f"MOTIVO-MINIMO: {motivo}")["systemMessage"]
+
+
 def test_rearma_com_prompt_do_lider(s):
     s.ligada(2)
     assert bloqueou(s.stop())

@@ -27,9 +27,9 @@ arma() {
   mkdir -p "$PASTA"
   printf '{"minimo": 2, "cobrado": false, "pendente": false, "isento": false}\n' > "$PASTA/$1.json"
 }
-# stop <sessao> <stop_hook_active true|false>
+# stop <sessao> <stop_hook_active true|false> [resposta]
 stop() {
-  printf '{"hook_event_name":"Stop","session_id":"%s","cwd":"/tmp","stop_hook_active":%s,"background_tasks":[],"last_assistant_message":"MOTIVO-MINIMO: sem trabalho"}' "$1" "$2" \
+  printf '{"hook_event_name":"Stop","session_id":"%s","cwd":"/tmp","stop_hook_active":%s,"background_tasks":[],"last_assistant_message":"%s"}' "$1" "$2" "${3-MOTIVO-MINIMO: sem trabalho}" \
     | bash "$HOOK_FIM"
 }
 campo() { printf '%s' "$1" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""))' "$2"; }
@@ -37,7 +37,7 @@ campo() { printf '%s' "$1" | python3 -I -c 'import json,sys; print(json.load(sys
 echo "== lider dormindo + minimo: um so JSON com os dois textos"
 export STUB_LEITOR_MODO=dormindo
 arma s1
-out="$(stop s1 false)"
+out="$(stop s1 false feito)"
 assert_eq "$(campo "$out" decision)" "block" "bloqueia"
 assert_has "$(campo "$out" reason)" "leader asleep" "texto do sono"
 assert_has "$(campo "$out" reason)" "MOTIVO-MINIMO:" "texto do minimo"
@@ -47,7 +47,7 @@ assert_eq "$(campo "$out" decision)" "" "sem segundo bloqueio"
 
 echo "== lider dormindo, registro pendente sem stop_hook_active: registro junto do bloqueio do sono"
 arma s2
-stop s2 false >/dev/null
+stop s2 false feito >/dev/null
 out="$(stop s2 false)"
 assert_eq "$(campo "$out" decision)" "block" "sono continua bloqueando"
 assert_has "$(campo "$out" systemMessage)" "sem trabalho" "com o registro no mesmo JSON"
@@ -56,12 +56,19 @@ echo "== fim_de_turno + minimo: o minimo bloqueia e a regra 2 nao roda"
 export STUB_LEITOR_MODO=acordado
 printf '{"fim_de_turno": true}\n' > "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 arma s3
-out="$(stop s3 false)"
+out="$(stop s3 false feito)"
 assert_has "$(campo "$out" reason)" "MOTIVO-MINIMO:" "bloqueio do minimo"
 assert_not_has "$out" "Fim de turno" "sem o texto de fim de turno"
 arma s4
 printf '{"minimo": 0}\n' > "$PASTA/s4.json"
-assert_has "$(campo "$(stop s4 false)" reason)" "Fim de turno" "sem minimo, regra 2 inalterada"
+assert_has "$(campo "$(stop s4 false feito)" reason)" "Fim de turno" "sem minimo, regra 2 inalterada"
+
+echo "== motivo ja na resposta: o minimo so registra; o resto segue"
+arma s5
+out="$(stop s5 false)"
+assert_has "$(campo "$out" systemMessage)" "sem trabalho" "registro no primeiro Stop"
+assert_has "$(campo "$out" reason)" "Fim de turno" "regra 2 roda, o minimo nao bloqueia"
+assert_not_has "$(campo "$out" reason)" "MOTIVO-MINIMO:" "sem o texto do minimo"
 
 echo "== sessao sem a ordem: silencio"
 rm -f "$XDG_CONFIG_HOME/bigtech/eficacia.json"

@@ -5,7 +5,8 @@ Um modulo, tres eventos (hook_event_name no stdin):
 - UserPromptSubmit: grava a ordem do lider (gramatica estrita, so origem humana) e rearma a cobranca
   a cada pedido que ele digita;
 - Stop (chamado por skills/eficacia/bin/hook_fim_turno.sh): abaixo do minimo, bloqueia UMA vez e, no
-  Stop seguinte, registra o desfecho em motivos.log para o lider;
+  Stop seguinte, registra o desfecho em motivos.log para o lider. Se a resposta ja traz o motivo, so
+  registra, sem bloquear;
 - PreToolUse: so nega (escrita na pasta de estado, escritor rodado por Bash, ordem levada adiante).
 
 Fail-open: entrada invalida, estado ilegivel ou falha de escrita nunca bloqueiam. Saida 0 sempre.
@@ -144,11 +145,13 @@ def _registra(sid: str, dados: dict[str, Any], minimo: int, no_ar: int | None, d
     frase = f"Mínimo de agentes ({minimo}{contagem}): {desfecho}"
     if registro["texto"]:
         frase += f": {registro['texto']}"
+    if not frase.endswith("."):
+        frase += "."
     try:
         _escreve_fila((json.dumps(registro, ensure_ascii=False) + "\n").encode("utf-8", "replace"))
     except (OSError, SystemExit):
-        return frase + ". Falhou a gravação em motivos.log."
-    return frase + ". Registrado em motivos.log."
+        return frase + " Falhou a gravação em motivos.log."
+    return frase + " Registrado em motivos.log."
 
 
 # --- UserPromptSubmit -----------------------------------------------------------------------------
@@ -198,6 +201,16 @@ def _leitura(sid: str) -> str:
     return "\n".join(linhas)
 
 
+def _isenta_turno(sid: str, prompt: str) -> None:
+    """O turno da leitura digitada pelo lider tambem nao e cobrado."""
+    try:
+        estado = _le_estado(sid)
+        if estado is not None and _digitado_pelo_lider(prompt):
+            _grava_estado(sid, {**estado, "isento": True})
+    except (OSError, SystemExit):
+        pass  # fail-open: a leitura responde mesmo sem a isencao
+
+
 def _ordem(prompt: str, sid: str) -> str:
     recusa = "Mínimo de agentes: ordem recusada ({}). Nada foi gravado."
     achado = GRAMATICA.fullmatch(prompt)
@@ -205,6 +218,7 @@ def _ordem(prompt: str, sid: str) -> str:
         return recusa.format(f"use só /bigtech:eficacia --agents N, com N de 0 a {MAXIMO}, sem outro "
                              "modo, texto ou envelope")
     if achado.group(1) is None:
+        _isenta_turno(sid, prompt)
         return _leitura(sid)
     if not _digitado_pelo_lider(prompt):
         return recusa.format("origem não humana: só o líder define o número")
@@ -271,14 +285,21 @@ def processa_stop(dados: dict[str, Any]) -> dict[str, Any] | None:
         return {"systemMessage": frase}
     if not minimo:
         return None
-    if estado.get("isento") is True:  # o turno da propria ordem
+    if estado.get("isento") is True:  # o turno da ordem ou da leitura
         _grava_estado(sid, {**estado, "isento": False})
         return None
     if atingido:
         if estado.get("cobrado"):
             _grava_estado(sid, {**estado, "cobrado": False})
         return None
-    if estado.get("cobrado") or dados.get("stop_hook_active") is not False:
+    if estado.get("cobrado"):
+        return None
+    resposta = dados.get("last_assistant_message")
+    desfecho, texto = _desfecho(resposta if isinstance(resposta, str) else "", atingido)
+    if desfecho == "motivo":  # ja veio na resposta: registra e da a cobranca por gasta
+        _grava_estado(sid, {**estado, "cobrado": True})  # a marca antes do registro
+        return {"systemMessage": _registra(sid, dados, minimo, no_ar, desfecho, texto)}
+    if dados.get("stop_hook_active") is not False:
         return None
     _grava_estado(sid, {**estado, "cobrado": True, "pendente": True})  # a marca antes do bloqueio
     return {"decision": "block", "reason": (
