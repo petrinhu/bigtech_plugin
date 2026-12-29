@@ -63,8 +63,9 @@ GUARDA = re.compile(
 # Dependencies, images (the digests are in ci.yml) and the CVE check itself.
 DEPENDENCIA = re.compile(r"(.*/)?requirements[^/]*\.txt|\.github/.+|scripts/ci_selecao\.py", re.DOTALL)
 
-# Suites of one skill, and what each one reads outside its folder. A change to the CI itself runs them all.
-SUITES = {nome: re.compile(rf"({pastas}|\.github|scripts/ci_selecao\.py)(/.+)?", re.DOTALL) for nome, pastas in {
+# Suites of one skill, and what each one reads outside its folder. A change to the CI itself, to pytest.ini or
+# to the test dependencies runs them all.
+SUITES = {nome: re.compile(rf"({pastas}|\.github|scripts/ci_.+|pytest\.ini|requirements-dev\.txt)(/.+)?", re.DOTALL) for nome, pastas in {
     "watchcode": "skills/watchcode",
     "eficacia": r"skills/eficacia|skills/autopilot|hooks|\.claude-plugin",
     "manter_ligado": "skills/manter_ligado",
