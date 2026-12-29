@@ -8,8 +8,10 @@ executam código na sua máquina, um deles pode rodar o comando de teste
 definido pelo projeto que você abrir, três deles negam perguntas e pedidos de
 permissão enquanto o projeto da sessão dorme pelo autopilot
 (`/autopilot --sleep`), o fim de turno também cobra um mínimo de agentes, mas
-só numa sessão em que você digitou `/bigtech:eficacia --agents N`, e alguns
-skills são opt-in e sobem processos ou serviços locais.** Abaixo, o detalhe de cada ponto.
+só numa sessão em que você digitou `/bigtech:eficacia --agents N`, e entrega
+os crashes achados pelo `watchcode`, só numa sessão em que ele está ligado, e
+alguns skills são opt-in e sobem processos ou serviços locais.** Abaixo, o
+detalhe de cada ponto.
 
 ## Modelo de confiança em uma frase
 
@@ -22,9 +24,9 @@ antes de rodar a suíte de testes deles.
 
 ## Superfície do plugin
 
-O arquivo `hooks/hooks.json` registra **16 entradas** de hook, que usam **13
-scripts** distintos: 10 em Python e 3 em bash, da skill `eficacia`. Os hooks são
-executados localmente, com o seu usuário.
+O arquivo `hooks/hooks.json` registra **18 entradas** de hook, que usam **15
+scripts** distintos: 11 em Python e 4 em bash, três da skill `eficacia` e um da
+`watchcode`. Os hooks são executados localmente, com o seu usuário.
 
 | Script | Evento | O que faz |
 |---|---|---|
@@ -39,13 +41,16 @@ executados localmente, com o seu usuário.
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. A saída é sempre uma decisão só: com o líder dormindo, os dois textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono e sem mínimo, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Por último, com o `watchcode` ligado na sessão, chama o `hooks/watchcode_entrega.py`: um achado ainda não entregue, ou o aviso de vigia parada, também bloqueia o fim do turno, para a sessão o ver. A saída é sempre uma decisão só: com o líder dormindo, os textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono, sem mínimo e sem achado, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
 | `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou outro `claude`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
+| `hooks/watchcode_entrega.py` | UserPromptSubmit; no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Só no Linux. Entrega à sessão que ligou o `watchcode` os crashes achados pelo daemon, os vermelhos primeiro, e avisa quando o daemon está parado. Só lê e grava arquivos locais. O texto entregue leva só valores de lista fechada, números, horas e o caminho do arquivo de detalhe; os nomes de programa e de projeto, que um processo local pode escolher, ficam nesse arquivo, marcado como dado não confiável. O achado conta como entregue no fim do turno; se o turno for interrompido, ele se repete, até 3 vezes. Sem vigia na sessão, só grava a marca descrita em "Estado gravado pelos hooks" e sai em silêncio. |
+| `skills/watchcode/bin/hook_fim_sessao.sh` | SessionEnd | Só no Linux. Quando termina uma sessão com o `watchcode` ligado, apaga os três arquivos da vigia dela (o registro, os achados e a posição da entrega) e, se nenhuma outra sessão usa o daemon e ele não está fixado com `pin`, manda o `systemctl --user` pará-lo. No `/clear` e na troca de sessão pelo `/resume`, avisa você de que a vigia acabou; o modelo não vê esse aviso. Sem vigia na sessão, sai em silêncio. |
 
-Os 16 registros se distribuem assim: quatro em SessionStart, cinco em
-UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop e
-um em PostToolUse. O `hooks/agentes_minimo.py` tem dois deles, em
-UserPromptSubmit e em PreToolUse; no Stop, roda dentro do registro do
+Os 18 registros se distribuem assim: quatro em SessionStart, seis em
+UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop, um
+em PostToolUse e um em SessionEnd. O `hooks/agentes_minimo.py` tem dois deles,
+em UserPromptSubmit e em PreToolUse, e o `hooks/watchcode_entrega.py` tem um, em
+UserPromptSubmit; no Stop, os dois rodam dentro do registro do
 `hook_fim_turno.sh`.
 
 ### Fail-open do guarda do autopilot
@@ -142,7 +147,7 @@ Continua contornável:
 
 ### Os hooks não usam a rede
 
-Nenhum dos 13 scripts abre conexão de rede, faz telemetria ou envia dados para
+Nenhum dos 15 scripts abre conexão de rede, faz telemetria ou envia dados para
 fora da máquina. A única exceção é o próprio comando de teste do projeto,
 executado pelo `tdd_runner`, que pode fazer o que o projeto já faz quando você
 roda a suíte à mão. Os caminhos de rede das skills estão em "Rede fora dos
@@ -189,6 +194,16 @@ hooks", mais abaixo.
   e o motivo dado (até 500 caracteres) ou, sem motivo, os primeiros 300
   caracteres da última resposta, já sem caracteres de controle
   (`limpa_texto.py`): trate-o como privado. Nada disso é podado.
+- **Entrega do `watchcode`:** só no Linux, em
+  `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`, pasta criada com permissão
+  `0700` e conferida a cada uso (dono e modo; fora disso, nada é gravado). Em
+  toda sessão, mesmo sem vigia, `gancho/<id da sessão>` guarda o número do
+  processo do Claude Code: é por ele que o `--on` sabe que a sessão carregou o
+  hook. Com a vigia ligada, `entrega/<id da sessão>.entregue` guarda até onde os
+  achados já foram entregues, e `gancho/<id da sessão>.emitido`, vazio, prova
+  que o texto do fim de turno saiu. O fim da sessão apaga o `.entregue`; o
+  plugin não apaga a marca de `gancho/`. O que o daemon grava está em
+  "Skills com processos ou serviços locais".
 
 ## O `git` dentro do hook de pendências
 
@@ -268,7 +283,7 @@ fora da raiz do projeto não é avaliado.
 
 Os hooks são **silent-fail**: qualquer erro interno é capturado e o turno
 segue normalmente. Eles nunca interrompem o seu trabalho por falha própria. Há
-três exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TDD**
+quatro exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TDD**
 e pode recusar a escrita de código de produção quando não há um teste vermelho
 registrado. Esse gate também é opt-in (só atua com `.claude/tdd-guard.json`) e
 tem válvulas de escape descritas abaixo. A segunda são os três hooks da
@@ -279,7 +294,10 @@ projeto. Fora disso, ou se a leitura da bandeira falhar, saem em
 silêncio. A terceira é o mínimo de agentes da `eficacia`: numa sessão em que
 o líder digitou `/bigtech:eficacia --agents N`, o fim do turno abaixo do
 mínimo é bloqueado uma vez por prompt do líder, e de novo a cada vez que a
-contagem chega ao mínimo e cai.
+contagem chega ao mínimo e cai. A quarta é a entrega do `watchcode`: numa sessão
+em que ele está ligado, um achado ainda não entregue, ou o aviso de vigia
+parada, bloqueia o fim do turno para a sessão o ver; a tentativa seguinte de
+parar passa.
 
 Em particular:
 
@@ -327,7 +345,8 @@ Code e seguem as políticas da Anthropic.
 
 ## Estado gravado pelas skills
 
-As skills não são hooks: gravam só quando rodam.
+As skills não são hooks: gravam só quando rodam. O que os hooks da `eficacia` e
+do `watchcode` gravam está em "Estado gravado pelos hooks", acima.
 
 - **`bigtech`:** depois que o porte é classificado, o marcador
   `.bigtech-porte` na raiz do projeto.
@@ -344,7 +363,8 @@ As skills não são hooks: gravam só quando rodam.
 
 ## Skills com processos ou serviços locais
 
-Estes skills não são hooks e dependem do systemd. O `watchcode` e o
+Estes skills dependem do systemd; os hooks do `watchcode` e da `eficacia` estão
+descritos acima. O `watchcode` e o
 `manter_ligado` só rodam no Linux com systemd, quando você os invoca, e sobem
 apenas unidades transitórias. A `eficacia` precisa do systemd só para o
 timer, e é a exceção: o `vigia.sh instalar`, que a skill só roda com o seu
@@ -358,9 +378,30 @@ sim, instala um timer permanente do `systemd --user`.
 - O daemon sobe como **unidade transitória** do `systemd --user`
   (`systemd-run --user --collect`). Não há arquivo de unidade instalado nem
   `enable`.
-- Estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`; baseline local em
-  `$HOME/.config/bigtech/watchcode_baseline.txt`.
-- Para parar: a própria skill tem o comando `--off`, que encerra a unidade.
+- O daemon classifica e colore cada achado, sem modelo, e o hook de entrega o
+  leva à sessão no próximo evento de pedido ou no fim do turno. Nenhum timer
+  acorda o modelo.
+- Quando o sistema mata um processo por falta de memória, ou um erro de GPU traz
+  o nome do programa, o daemon procura um arquivo com esse nome na pasta do
+  projeto, por até 3 segundos, para saber se o processo é dele. Ele só compara
+  nomes de arquivo, sem ler o conteúdo.
+- Estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`, pasta com permissão
+  `0700`; baseline local em `$HOME/.config/bigtech/watchcode_baseline.txt`.
+  Por sessão com a vigia ligada, `sessions/<id da sessão>` guarda a pasta do
+  projeto, a pasta acima dela, a hora em que a vigia começou e o processo do
+  Claude Code, e `entrega/<id da sessão>.achados` guarda os achados: tipo, hora,
+  classe, cor, sinal ou código e, conforme o tipo, o caminho ou o nome do
+  programa. O `findings.jsonl`, um só para a máquina, guarda também linhas do
+  kernel sobre GPU e disco, até 300 caracteres cada. Trate a pasta como privada.
+- **Quando sai.** O fim da sessão, o `/clear` e a troca pelo `/resume` apagam o
+  registro e os achados daquela sessão, inclusive os não entregues. Se a sessão
+  caiu sem esse evento, a limpeza vem no próximo comando da skill em qualquer
+  sessão. O `--off` apaga só o registro: os achados ficam no arquivo até o
+  próximo `--on` da mesma sessão. O plugin não poda o `findings.jsonl` nem o que
+  sobrar; apague a pasta à mão, com a vigia desligada, se quiser.
+- Para parar: o `--off` tira a sessão da vigia e encerra a unidade se nenhuma
+  outra sessão a usa e ela não está fixada com `pin`. O fim da sessão faz o
+  mesmo.
 
 ### `manter_ligado`
 
@@ -450,7 +491,7 @@ avisa, no início da sessão, quais dependências recomendadas não estão
 habilitadas. O plugin também chama ferramentas do sistema: `python3` (hooks),
 `git` (pendências, `vigia.sh status` e o leitor da bandeira do autopilot, que
 os hooks e o vigia da `eficacia` consultam e que roda `git rev-parse` na pasta
-da sessão), `systemd` e `journalctl` (`watchcode` e `manter_ligado`), `bash` (hooks da `eficacia`), `systemctl` (timer da `eficacia`),
+da sessão), `systemd` e `journalctl` (`watchcode` e `manter_ligado`), `bash` (hooks da `eficacia` e do `watchcode`), `systemctl` (timer da `eficacia`),
 `kdeconnect-cli` e `notify-send` (avisos do `manter_ligado` e da `eficacia`) e
 `claude` (`manter_ligado` com `MEMO_HEADLESS=1`).
 
