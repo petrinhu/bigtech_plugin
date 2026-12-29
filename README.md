@@ -1,13 +1,13 @@
 # bigtech
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue)
-![Type](https://img.shields.io/badge/type-Claude%20Code%20Plugin-blue)
-![Status](https://img.shields.io/badge/status-stable-brightgreen)
-![Language](https://img.shields.io/badge/lang-pt--br%20%2F%20en-lightgrey)
-![Agents](https://img.shields.io/badge/agents-71-yellow)
-![Skills](https://img.shields.io/badge/skills-16-yellow)
-![CI](https://img.shields.io/github/actions/workflow/status/petrinhu/bigtech_plugin/ci.yml?label=CI)
-![Release](https://img.shields.io/github/v/release/petrinhu/bigtech_plugin?label=release)
+[![Version](https://img.shields.io/github/v/tag/petrinhu/bigtech_plugin?sort=semver&label=version)](CHANGELOG.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/petrinhu/bigtech_plugin/ci.yml?branch=main&label=CI)](https://github.com/petrinhu/bigtech_plugin/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/petrinhu/bigtech_plugin)](LICENSE)
+[![Agents](https://img.shields.io/badge/agents-71-yellow)](#agents)
+[![Skills](https://img.shields.io/badge/skills-16-yellow)](#skills)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](#python-311-or-newer)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](#compatibility)
+[![Language](https://img.shields.io/badge/lang-pt--br%20%2F%20en-lightgrey)](#english)
 
 **[English](#english)** (below) · **[Português](#português)** (abaixo)
 
