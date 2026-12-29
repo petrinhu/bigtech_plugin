@@ -1,3 +1,39 @@
+## [2.10.0] - 2026-12-29
+
+Minor: the 71 agents take up less of your context. The descriptions, which every session reads to choose an agent, go from 38,617 to 36,283 characters in total (6.0% less). The bodies, which an agent reads when it is called, go from 906,117 to 863,868 (4.7% less). These are characters counted in the files; the saving in tokens was not measured. The four task tools also leave the agents' tool lists, which in a few cases takes the shared task list away from an agent: see "Removed". After updating, run `/reload-plugins` in each open session, or restart it, to load the new agents.
+
+### Changed
+
+- **agents: shorter descriptions.** All 71 lost words that did not help to choose an agent, such as the output language and organization details. The 509 quoted phrases that call an agent are the same, and so are the neighboring agents that each one points to.
+- **agents: shorter bodies.** 63 of the 71 changed. The compatibility note left 52 agents and remains in the README. A sentence on how to find the path of the manuals left 50, because the path is already written in each agent. Nine lost a section that repeated their old description. The instruction about the pending-items table (`TODO.md`) says the same in fewer words.
+
+### Removed
+
+- **agents: the four task tools left the `tools` line of all 71.** They are `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate`, which read and write the session's task list. The 71 lines together go from 8,075 to 5,022 characters (37.8% less). No other tool left.
+  - **Who may lose them.** By the official Claude Code documentation, only sessions that have these tools on are affected, and in three cases: an agent-team teammate in a split pane (tmux, for example), an agent opened with `claude --agent`, and a subagent in the foreground. In these cases, the agent no longer reads or updates the task list by itself.
+  - **Who keeps them.** A teammate in the same terminal, because Claude Code adds the four on its own when the session has them. This was tested in a real session on 2026-12-29: a teammate launched from the new files, with none of the four in its list, created a task and listed it. The three cases above were not tested.
+
+### Fixed
+
+- **agents: 61 broken links to manuals now work.** In 29 agents, these links reached the agent as relative paths that led nowhere from your project. They now start at the plugin folder.
+
+Minor: os 71 agents ocupam menos do seu contexto. As descrições, que toda sessão lê para escolher um agent, passam de 38.617 para 36.283 caracteres no total (6,0% a menos). Os corpos, que um agent lê quando é chamado, passam de 906.117 para 863.868 (4,7% a menos). São caracteres contados nos arquivos; a economia em tokens não foi medida. As quatro ferramentas de tarefa também saem das listas de ferramentas dos agents, o que em alguns casos tira de um agent a lista de tarefas compartilhada: veja "Removed (pt-br)". Depois de atualizar, rode `/reload-plugins` em cada sessão aberta, ou reinicie-a, para carregar os agents novos.
+
+### Changed (pt-br)
+
+- **agents: descrições mais curtas.** Todas as 71 perderam palavras que não ajudavam a escolher um agent, como o idioma da saída e detalhes de organograma. As 509 frases entre aspas que chamam um agent são as mesmas, e também os agents vizinhos que cada um aponta.
+- **agents: corpos mais curtos.** Mudaram 63 dos 71. A nota de compatibilidade saiu de 52 agents e continua no README. Uma frase sobre como achar o caminho dos manuais saiu de 50, porque o caminho já está escrito em cada agent. Nove perderam uma seção que repetia a descrição antiga. A instrução sobre a tabela de pendências (`TODO.md`) diz o mesmo com menos palavras.
+
+### Removed (pt-br)
+
+- **agents: as quatro ferramentas de tarefa saíram da linha `tools` dos 71.** São `TaskCreate`, `TaskGet`, `TaskList` e `TaskUpdate`, que leem e gravam a lista de tarefas da sessão. As 71 linhas somadas passam de 8.075 para 5.022 caracteres (37,8% a menos). Nenhuma outra ferramenta saiu.
+  - **Quem pode perdê-las.** Pela documentação oficial do Claude Code, só são afetadas as sessões que têm essas ferramentas ligadas, e em três casos: um companheiro de time de agents em painel dividido (tmux, por exemplo), um agent aberto com `claude --agent` e um subagente em primeiro plano. Nesses casos, o agent deixa de ler e de atualizar sozinho a lista de tarefas.
+  - **Quem continua com elas.** Um companheiro de time no mesmo terminal, porque o próprio Claude Code acrescenta as quatro quando a sessão as tem. Isso foi testado numa sessão real em 29/12/2026: um companheiro lançado dos arquivos novos, sem nenhuma das quatro na lista, criou uma tarefa e a listou. Os três casos acima não foram testados.
+
+### Fixed (pt-br)
+
+- **agents: 61 links quebrados para manuais agora funcionam.** Em 29 agents, esses links chegavam ao agent como caminhos relativos que não levavam a lugar nenhum a partir do seu projeto. Agora eles partem da pasta do plugin.
+
 ## [2.9.0] - 2026-12-29
 
 Minor: `watchcode` no longer wakes the model on a timer. Before, a session with the watch on woke up about every 2 minutes just to check; now, while nothing is found, the watch makes no model call. A crash reaches the session at the next prompt event or at the end of the turn, so an idle session sees it only then. After updating, run `/reload-plugins` in each open session, or restart it, and run `/bigtech:watchcode --on` again where the watch was on. `hooks/hooks.json` goes from 16 to 18 entries and from 6 to 7 events (`SessionEnd` is new), served by 15 scripts (11 in Python and 4 in bash). The guards of the autopilot and of the minimum of agents also deny more ways of passing your order on.
