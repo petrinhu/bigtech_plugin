@@ -1,11 +1,13 @@
 """Analise do Bash e dos caminhos para a guarda do autopilot (ver autopilot_guarda.py).
 
 Sem veredito proprio: devolve a mensagem de negacao ou None. Negacoes: escrita na pasta de bandeiras
-(ou rm/mv de um pai dela), ordem /autopilot levada a agenda, `claude -p` ou terminal, escritor rodado.
+(ou rm/mv de um pai dela), ordem /autopilot levada a agenda, `claude` ou terminal, escritor rodado.
+`leva_ordem` e `agenda` servem tambem a guarda do minimo de agentes (agentes_minimo.py).
 """
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shlex
 import sys
@@ -18,7 +20,8 @@ ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?autopilot(?![\w-])")
 MENCAO = re.compile(r"/autonomo(?=$|[/\s'\"),;])", re.MULTILINE)
 TERMINAL_TEXTO = re.compile(r"\b(?:tmux|screen|xdotool|ydotool|wtype)\b")
 CLAUDE_TEXTO = re.compile(r"\bclaude\b")
-OPCAO_PRINT = re.compile(r"\s-[a-zA-Z]*p|--print")
+# --output-format conta como -p: sem terminal na saida, como no Bash do agente, a CLI nao e interativa
+OPCAO_PRINT = re.compile(r"\s-[a-zA-Z]*p|--print|--output-format")
 _LINGUAGENS = r"python\d*(?:\.\d+)?|perl|ruby|node|php\d*|sh|bash|zsh|dash|ksh|deno|lua"
 INTERPRETADOR = re.compile(rf"^(?:{_LINGUAGENS})$")
 INTERPRETADOR_TEXTO = re.compile(rf"(?<![\w.-])(?:{_LINGUAGENS})(?![\w.-])")
@@ -30,6 +33,13 @@ ESCRITA_BRUTA = re.compile(r">|\b(?:tee|cp|mv|rm|ln|install|touch|mkdir|chmod|dd
                            r"\"(?:Write|Edit|MultiEdit|NotebookEdit)\"|open\(|write|unlink|remove|"
                            r"rmtree|rename|copy|move")
 TERMINAL = frozenset({"tmux", "screen", "xdotool", "ydotool", "wtype"})
+AGENDADORES = frozenset({"at", "batch", "crontab"})
+AGENDA_SEM_ENTREGA = frozenset({"-l", "-c", "-d", "-r", "-V"})  # listar, mostrar, remover, versao
+TTY = re.compile(r"/dev/(?:pts/\d+|tty\w*)")
+ENTREGA_TEXTO = re.compile(r"\b(?:at|batch|crontab|systemd-run|claude)\b|/dev/+(?:pts|tty)")
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(\\|['\"]?)([\w.-]+)['\"]?")
+CORPO = re.compile(r"\0(\d+)")
+PIPE_NO_FIM = re.compile(r"\|[ \t]*\n\s*")
 TODOS_ALVOS = frozenset({"rm", "touch", "mkdir", "rmdir", "chmod", "chown", "truncate", "shred",
                          "unlink", "tee", "mv"})
 DESTRUTIVOS = frozenset({"rm", "rmdir", "unlink", "shred", "mv"})
@@ -84,14 +94,15 @@ LIMITE_LINHA = 65536  # shlex e quadratico em linha longa; acima disso so a cont
 def _lexa(linha: str) -> list[str]:
     if len(linha) > LIMITE_LINHA:
         raise ValueError("linha grande demais para analisar")
-    lex = shlex.shlex(linha, posix=True, punctuation_chars=True)
+    lex = shlex.shlex(linha, posix=True, punctuation_chars="();<>|&\n")
+    lex.whitespace = " \t\r"  # a quebra de linha fora de aspas separa comandos
     lex.whitespace_split = True
     lex.commenters = ""
     return list(lex)
 
 
-def _eh_separador(tok: str) -> bool:  # `;`, `&&`, `||`, `|`, `&`, `(`, `)` e combinacoes deles
-    return bool(tok) and set(tok) <= set("();|&")
+def _eh_separador(tok: str) -> bool:  # `;`, `&&`, `||`, `|`, `&`, `(`, `)`, quebra de linha e combinacoes
+    return bool(tok) and set(tok) <= set("();|&\n")
 
 
 def _segmentos(toks: list[str]) -> Iterator[list[str]]:
@@ -177,6 +188,98 @@ def _agenda_textual(cmd: str) -> bool:
     return primeiro is not None and OPCAO_PRINT.search(cmd, primeiro.end()) is not None
 
 
+def agenda(nome: str, args: list[str]) -> bool:
+    """at, batch ou crontab que grava uma tarefa; listar, mostrar e remover sao livres."""
+    return nome in AGENDADORES and not AGENDA_SEM_ENTREGA.intersection(args)
+
+
+def _sem_heredocs(cmd: str) -> tuple[list[str], list[str]]:
+    """Linhas de comando e corpos: cada heredoc fechado vira `<<< \\0N`, com N o indice do corpo."""
+    brutas = cmd.replace("\0", "").split("\n")
+    ultima = {linha.lstrip("\t"): n for n, linha in enumerate(brutas)}  # evita busca quadratica
+    linhas: list[str] = []
+    corpos: list[str] = []
+    i = 0
+
+    def troca(achado: re.Match[str]) -> str:
+        nonlocal i
+        if ultima.get(achado[2], -1) < i:
+            return achado[0]
+        inicio = i
+        while brutas[i].lstrip("\t") != achado[2]:
+            i += 1
+        corpos.append("\n".join(brutas[inicio:i]))
+        i += 1
+        return f"<<< \0{len(corpos) - 1} "
+
+    while i < len(brutas):
+        i += 1
+        linhas.append(HEREDOC.sub(troca, brutas[i - 1]))
+    return linhas, corpos
+
+
+def leva_ordem(cmd: str, ordem: re.Pattern[str], nivel: int = 0) -> bool:
+    """A ordem chega a at/batch/crontab, systemd-run, `claude` ou a um terminal: no proprio comando, pelo
+    pipe ou grupo que o alimenta, ou por arquivo escrito neste texto. Citada em outro comando, nao conta."""
+    if nivel > 3 or not (ordem.search(cmd) and ENTREGA_TEXTO.search(cmd)):
+        return False
+    linhas, corpos = _sem_heredocs(cmd)
+    try:
+        toks = _lexa(PIPE_NO_FIM.sub("|", "\n".join(linhas)))  # texto todo: aspas podem ter varias linhas
+    except ValueError:
+        toks = []
+        for linha in linhas:
+            try:
+                toks += [*_lexa(linha), "\n"]
+            except ValueError:
+                continue
+    arquivos: set[str] = set()  # escritos aqui com a ordem dentro
+    grupos: list[bool] = []  # um por `(` ou `{` aberto: a ordem ja apareceu nele?
+    leva = False
+
+    def fecha_grupo() -> bool:
+        achou = grupos.pop() if grupos else False
+        if achou and grupos:
+            grupos[-1] = True
+        return achou
+
+    seg: list[str] = []
+    for tok in [*toks, "\n"]:
+        if not _eh_separador(tok):
+            seg.append(tok)
+            continue
+        if seg:
+            if seg[0] == "{":
+                grupos.append(False)
+            elif seg[0] == "}":
+                leva = fecha_grupo() or leva
+            palavras, destinos = _palavras_e_destinos(seg)
+            palavras = [CORPO.sub(lambda m: corpos[int(m[1])], p) for p in palavras]
+            nome, args = _nome_e_args(palavras)
+            leva = (leva or ordem.search(" ".join(palavras)) is not None
+                    or any(posixpath.normpath(p.removeprefix("-f")) in arquivos for p in palavras))
+            if leva:
+                alvos = {posixpath.normpath(a) for a in destinos + _alvos(nome, args)}
+                if (agenda(nome, args) or nome in ("claude", "systemd-run")
+                        or any(TTY.fullmatch(a) for a in alvos)):
+                    return True
+                if nome in SHELLS and any(a == "<<<" and leva_ordem(" ".join(args[n:n + 1]), ordem, nivel + 1)
+                                          for n, a in enumerate(args, 1)):
+                    return True
+                arquivos |= alvos - {"/dev/null"}
+                if grupos:
+                    grupos[-1] = True
+        seg = []
+        for sinal in tok:
+            if sinal == "(":
+                grupos.append(False)
+            elif sinal == ")":
+                leva = fecha_grupo() or leva
+        if tok.strip("()") not in ("", "|", "|&"):  # so o pipe leva a saida ao proximo comando
+            leva = False
+    return False
+
+
 def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
     if nivel > 3:
         return None
@@ -195,8 +298,8 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
             if nome == "cd":
                 cur = abs_de(args[0], cur) if args else os.path.expanduser("~")
                 continue
-            ligado = any(a == "--print" or a.startswith("--print=") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a)
-                         for a in args)  # -p, -cp, -pc: opcoes curtas combinadas
+            ligado = any(a == "--print" or a.startswith(("--print=", "--output-format"))
+                         or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)  # -p, -cp, -pc: opcoes curtas combinadas
             if (nome in TERMINAL or (nome == "claude" and ligado)) and ORDEM.search(cmd):
                 return MSG_AGENDA
             cod = _codigo_shell(nome, args)
@@ -216,6 +319,8 @@ def motivo_bash(cmd: str, cwd: str, pasta: str, nivel: int = 0) -> str | None:
             return MSG_BANDEIRA
         if ESCRITOR_CODIGO.search(cmd):
             return MSG_ESCRITOR
+    if leva_ordem(cmd, ORDEM):
+        return MSG_AGENDA
     if falhou:  # sem analise: so os sinais brutos decidem
         if ORDEM.search(cmd) and _agenda_textual(cmd):
             return MSG_AGENDA

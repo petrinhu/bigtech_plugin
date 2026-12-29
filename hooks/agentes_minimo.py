@@ -50,7 +50,6 @@ MOTIVO = re.compile(r"^[ \t>*_`-]*MOTIVO-MINIMO:(.*)$", re.MULTILINE)
 
 ORDEM = re.compile(r"(?<![\w/.:-])/(?:bigtech:)?eficacia(?![\w-])[^\n]{0,200}?(?<![\w-])--agente?s(?![\w-])")
 IMPORTA = re.compile(r"(?:import|from)\s+agentes_minimo|run_(?:path|module)\([^)\n]{0,200}agentes_minimo")
-AGENDADORES = frozenset({"crontab", "at", "batch", "systemd-run"})
 FERRAMENTA_TERMINAL = re.compile(r"terminal|tmux|send_?keys", re.IGNORECASE)
 MSG_ESTADO = "writing to the minimum-agents state folder is denied"
 MSG_ESCRITOR = "running the minimum-agents writer by Bash is denied; only the leader types the order"
@@ -357,9 +356,13 @@ def _analisa(cmd: str, total: str, nivel: int = 0) -> str | None:
             if _roda_escritor(nome, args, bash.INTERPRETADOR):
                 return MSG_ESCRITOR
             imprime = nome == "claude" and any(
-                a.startswith("--print") or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)
-            if (imprime or nome in bash.TERMINAL or nome in AGENDADORES) and ORDEM.search(total):
+                a.startswith(("--print", "--output-format")) or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a)
+                for a in args)
+            if (imprime or nome in bash.TERMINAL or nome == "systemd-run"
+                    or bash.agenda(nome, args)) and ORDEM.search(total):
                 return MSG_AGENDA
+    if bash.leva_ordem(cmd, ORDEM):
+        return MSG_AGENDA
     if falhou:  # sem analise: so os sinais brutos decidem
         if ORDEM.search(cmd) and bash._agenda_textual(cmd):
             return MSG_AGENDA

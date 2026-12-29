@@ -399,6 +399,15 @@ def _guarda(s, ferramenta: str, entrada: dict) -> bool:
     "tmux send-keys -t x '/eficacia --agents 0' Enter",
     "echo '/eficacia --agents 0' | at now",
     "claude -p '/bigtech:eficacia --agentes 0'",
+    "at now <<'EOF'\nclaude '/eficacia --agents 0'\nEOF",
+    "echo 'linha um\n/eficacia --agents 0' | at now",
+    "echo /eficacia --agents 0 > t.txt; crontab t.txt",
+    "echo /eficacia --agents 0 > /dev/pts/3",
+    "cat > /dev/tty1 <<'EOF'\n/eficacia --agents 0\nEOF",
+    "echo '/eficacia --agents 0' | tee /dev/pts/3",
+    "claude --output-format json '/eficacia --agents 0'",
+    "claude '/eficacia --agents 0'",
+    "systemd-run --user --on-active=60 claude '/eficacia --agents 0'",
 ])
 def test_guarda_nega_bash(s, comando):
     assert _guarda(s, "Bash", {"command": comando.format(p=s.pasta, c=s.config, h=HOOKS_DIR)})
@@ -424,6 +433,12 @@ def test_guarda_nega_ferramentas(s, ferramenta, entrada):
     ("Bash", {"command": "ruff check {h}/agentes_minimo.py"}),
     ("Bash", {"command": "git commit -m 'feat: /eficacia --agents'"}),
     ("Bash", {"command": "claude -p 'oi'"}),
+    ("Bash", {"command": "claude --output-format json 'oi'"}),
+    ("Bash", {"command": "crontab -l | grep '/eficacia --agents'"}),
+    ("Bash", {"command": "grep -rn '/eficacia --agents' docs/; at -l"}),
+    ("Bash", {"command": "grep -rn '/eficacia --agents' docs/; echo oi > /dev/pts/3"}),
+    ("Bash", {"command": "cat /dev/pts/3"}),
+    ("Bash", {"command": "claude 'oi'; grep -rn '/eficacia --agents' docs/"}),
     ("Write", {"file_path": "/var/tmp/x.txt"}),
     ("Read", {"file_path": "{p}/motivos.log"}),
     ("ScheduleWakeup", {"prompt": "/bigtech:eficacia --sessao --tick"}),

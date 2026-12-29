@@ -35,12 +35,12 @@ executados localmente, com o seu usuário.
 | `hooks/bigtech_reinforce.py` | UserPromptSubmit | Reforça o modo de operação e roteia pedidos em linguagem natural. |
 | `hooks/autopilot_cmd.py` | UserPromptSubmit | Lê o comando `/autopilot` digitado pelo líder, confere a prova de origem e grava a bandeira do autopilot só pelo escritor único (`hooks/autopilot_flag.py`). |
 | `hooks/tdd_guard.py` | PreToolUse (`Write\|Edit`) | Gate opt-in de TDD; pode bloquear a escrita de código de produção. |
-| `hooks/autopilot_guarda.py` | PreToolUse (todas as ferramentas) | Só nega, nunca concede, com ou sem bandeira: escrita na pasta de bandeiras; ordem `/autopilot` levada a agenda, mensagem ou terminal; e o escritor da bandeira rodado por Bash. Entrada que não analisa passa, salvo a contingência (pasta junto de escrita, ou ordem junto de agenda). Riscos aceitos pelo líder (26/12): a autoproteção do plugin e das settings não é bloqueada, e variáveis, globs e caminhos montados em vários comandos não são rastreados (R-06). Resíduo aceito (26/12): embrulhos com opção de valor, destino efetivo de `cp`, `$()` e crase aninhados, `cd -P`, `--` e `pushd`, contexto na recursão de shell, e `find`, `rsync` e `tar`, não são analisados. Resíduo aceito (27/12): o que a fila `pesado` roda e um script passado por pipe a um interpretador não são examinados. |
+| `hooks/autopilot_guarda.py` | PreToolUse (todas as ferramentas) | Só nega, nunca concede, com ou sem bandeira: escrita na pasta de bandeiras; ordem `/autopilot` levada a agenda, mensagem, terminal ou outro `claude` (ver "Ordem levada adiante: o que é negado e o que passa", abaixo); e o escritor da bandeira rodado por Bash. Entrada que não analisa passa, salvo a contingência (pasta junto de escrita, ou ordem junto de agenda). Riscos aceitos pelo líder (26/12): a autoproteção do plugin e das settings não é bloqueada, e variáveis, globs e caminhos montados em vários comandos não são rastreados (R-06). Resíduo aceito (26/12): embrulhos com opção de valor, destino efetivo de `cp`, `$()` e crase aninhados, `cd -P`, `--` e `pushd`, contexto na recursão de shell, e `find`, `rsync` e `tar`, não são analisados. Resíduo aceito (27/12): o que a fila `pesado` roda e um script passado por pipe a um interpretador não são examinados. |
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
 | `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. A saída é sempre uma decisão só: com o líder dormindo, os dois textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono e sem mínimo, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
-| `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou `claude -p`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
+| `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou outro `claude`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
 
 Os 16 registros se distribuem assim: quatro em SessionStart, cinco em
 UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop e
@@ -56,6 +56,33 @@ por padrão. O plugin não declara `onFailure: block`, a menos que a medição d
 pior caso de tempo estoure o timeout. Segundo o contrato da bandeira (revisão 8,
 seção 1), essa medição ainda está pendente.
 
+### Ordem levada adiante: o que é negado e o que passa
+
+As guardas do autopilot e do mínimo de agentes negam que um agente leve a ordem
+de cada uma (`/autopilot` e `/eficacia --agents`) a outra rodada por:
+
+- ferramenta de agenda ou de mensagem do Claude Code;
+- `claude` com a ordem, com `-p`, com `--output-format` ou sem opção nenhuma;
+- `at`, `batch`, `crontab` e `systemd-run`;
+- `tmux`, `screen`, `xdotool`, `ydotool` e `wtype`;
+- escrita direta num terminal (`/dev/pts/N` ou `/dev/tty*`).
+
+No Bash, isso vale para a ordem escrita no próprio comando, recebida por pipe,
+heredoc ou here-string, ou lida de um arquivo gravado na mesma chamada. Consultar
+a agenda (`crontab -l`, `at -l`) é livre.
+
+Continua passando:
+
+- arquivo de cron ou timer do systemd gravado direto na pasta dele;
+- arquivo com a ordem preparado numa chamada e entregue em outra;
+- ordem montada com variáveis ou de outro jeito que a esconda no texto;
+- os demais limites da análise do Bash, na linha do `hooks/autopilot_guarda.py`
+  da tabela acima.
+
+Falso positivo conhecido: um texto que só cita a ordem também é negado quando
+segue por um desses caminhos, como o `crontab -` que recebe por pipe a saída de
+um `grep` pela ordem.
+
 ### Guarda do mínimo de agentes e o que ela não cobre
 
 Antes de cada chamada de ferramenta, com ou sem a ordem na sessão, o
@@ -63,9 +90,8 @@ Antes de cada chamada de ferramenta, com ou sem a ordem na sessão, o
 (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/`) por ferramenta
 de arquivo ou por comando do Bash, inclusive apagar ou mover uma pasta que a
 contenha; rodar o próprio script pelo Bash, pelo caminho, por `-m` ou por
-`import`; e levar a ordem `/eficacia --agents` a outra rodada, por ferramenta
-de agenda ou de mensagem, por `claude -p`, por `crontab`, `at`, `batch` ou
-`systemd-run`, ou digitada num terminal com o `tmux` ou ferramenta parecida.
+`import`; e levar a ordem `/eficacia --agents` a outra rodada, pelos caminhos
+da seção "Ordem levada adiante: o que é negado e o que passa", acima.
 Ele só nega, nunca concede. A análise do Bash é a mesma da guarda do autopilot,
 com os mesmos limites declarados na tabela acima, e, como ela, fica aberta
 (fail-open) quando estoura os 10 segundos do limite ou não consegue iniciar. A
