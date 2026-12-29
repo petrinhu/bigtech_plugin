@@ -37,7 +37,7 @@ import subprocess
 import sys
 
 # Contract 2.2 gives git up to 5 s; the reader's own budget must cover that plus the Python start.
-# The hooks' timeout (9 s) covers this gate plus the reader.
+# In the three hooks, hooks.json cuts first (5 s) and the cut is fail-open too.
 READER_TIMEOUT_S = 6
 READER_ENV = "AUTOPILOT_READER"
 TEST_ENV = "AUTOPILOT_TEST"

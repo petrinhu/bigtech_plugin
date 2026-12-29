@@ -260,7 +260,7 @@ def run(root=None, verbose=False, now=None):
     print(f"  adesao a citar ID: {ad}" if ad
           else "  adesao a citar ID: (sem dados ainda no todo-freshness.log)")
     if pend:
-        print("Dica: rode todo_sync.py para sincronizar status entregue->🔍 "
+        print(f"Dica: rode `{L.comando_tool('todo_sync.py')}` para sincronizar status entregue->🔍 "
               "(determinístico); /bigtech:tab_pendencias --reorder para re-priorizar.")
 
     flags = report.to_flags()

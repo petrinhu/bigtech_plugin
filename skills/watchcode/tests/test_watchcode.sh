@@ -1016,5 +1016,147 @@ done
 if [ -z "${rg_ruim:-}" ]; then r=json_valido; else r="json_invalido em $rg_ruim"; fi
 assert_eq "$r" "json_valido" "Regressao corte: cada linha gravada e JSON valido com corte na fronteira de 300 (varreu $rg_casos casos: aspa/barra/controle/barra dupla, 270..305 chars)"
 
+# --- Partida conferida: "on" e "pin" so dizem que armaram com o daemon vivo ---
+# systemd-run, systemctl e journalctl FALSOS, no comeco do PATH: o servico real desta
+# maquina nunca e consultado, iniciado nem parado. O systemd-run falso roda o script real
+# do daemon num grupo de processos proprio, com o estado no sandbox.
+FK="$SANDBOX/fk"; mkdir -p "$FK/bin"
+cat > "$FK/bin/systemd-run" <<'FAKE'
+#!/usr/bin/env bash
+if [ "${FK_MODO:-ok}" = falha ]; then printf '%s\n' "${FK_ERRO:-Failed to connect to user scope bus: teste}" >&2; exit 1; fi
+unset CLAUDE_CONFIG_DIR   # o servico so recebe o que vier por --setenv
+while [ $# -gt 0 ]; do
+  case "$1" in --setenv=*) export "${1#--setenv=}"; shift ;; --*) shift ;; *) break ;; esac
+done
+[ "${FK_MODO:-ok}" = mudo ] && set -- sleep 60
+printf 'Running as unit: falsa.service\n' >&2
+# o bash externo segue vivo como pai do servico (o guardiao encerra se o pai mudar)
+setsid bash -c '"$@"; exit $?' _ "$@" >"$FK/journal" 2>&1 </dev/null &
+printf '%s\n' "$!" > "$FK/pid"
+FAKE
+cat > "$FK/bin/systemctl" <<'FAKE'
+#!/usr/bin/env bash
+[ -s "$FK/pid" ] || exit 3
+read -r pid < "$FK/pid"
+case "$*" in
+  *is-active*) kill -0 "$pid" 2>/dev/null || exit 3 ;;
+  *stop*) : > "$FK/parando"; sleep "${FK_STOP_ATRASO:-0}"; kill -TERM -- "-$pid" 2>/dev/null; rm -f "$FK/pid" ;;
+esac
+FAKE
+printf '#!/usr/bin/env bash\ncat "$FK/journal" 2>/dev/null\n' > "$FK/bin/journalctl"
+printf '#!/usr/bin/env bash\nwhile [ "${1#--}" != "$1" ]; do shift; done\nexec "$@"\n' > "$FK/bin/systemd-inhibit"
+chmod +x "$FK/bin/"*
+export FK
+fk_derruba() { PATH="$FK/bin:$PATH" systemctl --user stop falsa; }
+fk_vivo() { PATH="$FK/bin:$PATH" systemctl --user is-active falsa && echo vivo || echo morto; }
+trap 'fk_derruba; rm -rf "$SANDBOX"' EXIT
+# fk_ctl <verbo> [VAR=valor...]: roda o controlador real com os falsos -> FK_OUT, FK_ERR, FK_RC
+fk_ctl() {
+  local verbo="$1"; shift
+  FK_OUT="$(env CLAUDE_CODE_SESSION_ID=sid-fk WATCHCODE_LIVE_SIDS="sid-fk sid-outra" WATCHCODE_SCOPE=/proj/fk \
+    WATCHCODE_STREAM_CMD="$FK/fluxo" WATCHCODE_ARM_WAIT=3 PATH="$FK/bin:$PATH" "$@" \
+    bash "$DIR/bin/watchcode.sh" "$verbo" 2>"$FK/err")"; FK_RC=$?
+  FK_ERR="$(cat "$FK/err")"
+}
+fk_zera() { fk_derruba; rm -rf "$WATCHCODE_STATE_DIR"; wc_init_state; }
+fk_tem() { case "$1" in *"$2"*) echo sim ;; *) echo nao ;; esac; }
+printf '#!/usr/bin/env bash\nexec sleep 60\n' > "$FK/fluxo"; chmod +x "$FK/fluxo"
+assert_eq "$(PATH="$FK/bin:$PATH" command -v systemctl)" "$FK/bin/systemctl" "partida: os testes usam o systemctl falso"
+
+for fk_verbo in on pin; do
+  fk_zera; wc_register_session sid-outra /proj/outra
+  fk_ctl "$fk_verbo" FK_MODO=falha
+  assert_eq "$([ "$FK_RC" != 0 ] && echo erro || echo zero)" "erro" "$fk_verbo com systemd-run falhando: codigo de erro"
+  assert_eq "$(fk_tem "$FK_OUT" 'NÃO ARMOU')" "sim" "$fk_verbo com systemd-run falhando: diz NÃO ARMOU"
+  assert_eq "$(fk_tem "$FK_OUT" 'Failed to connect to user scope bus')" "sim" "$fk_verbo com systemd-run falhando: da o motivo"
+  assert_eq "$(ls "$(wc_sessions_dir)")" "sid-outra" "$fk_verbo com systemd-run falhando: nao registra esta sessao nem mexe em outra"
+  wc_is_pinned && r=pinado || r=sem_pin
+  assert_eq "$r" "sem_pin" "$fk_verbo com systemd-run falhando: nao deixa pin"
+
+  # systemd-run devolve 0, mas o daemon real morre logo (fluxo que nao abre -> guarda de rotacao)
+  fk_zera
+  fk_ctl "$fk_verbo" WATCHCODE_STREAM_CMD=/bin/false
+  assert_eq "$([ "$FK_RC" != 0 ] && echo erro || echo zero)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')" "erro/sim" "$fk_verbo com daemon que morre ao subir: NÃO ARMOU e codigo de erro"
+  assert_eq "$(fk_tem "$FK_OUT" 'rotacao livre')" "sim" "$fk_verbo com daemon que morre ao subir: da o motivo gravado pelo daemon"
+  wc_is_pinned && r=pinado || r=sem_pin
+  assert_eq "$(wc_count)/$r" "0/sem_pin" "$fk_verbo com daemon que morre ao subir: sem registro e sem pin"
+done
+
+# registro e marca de partida que sobraram de uma vida anterior nao contam como armado
+fk_zera; wc_register_session sid-fk /proj/fk; touch -d '1 hour ago' "$(wc_state_dir)/daemon.armed"
+fk_ctl on FK_MODO=mudo
+assert_eq "$([ "$FK_RC" != 0 ] && echo erro || echo zero)/$(wc_count)/$(fk_vivo)" "erro/0/morto" "on com processo que nunca arma: erro, registro antigo sai e a partida pela metade e derrubada"
+
+fk_zera
+fk_ctl on
+assert_eq "$FK_RC/$FK_OUT" "0/vigiando (scope=/proj/fk; sessoes: 1)" "on com partida boa: mesma mensagem e codigo 0"
+assert_eq "$(fk_vivo)/$(ls "$(wc_sessions_dir)")" "vivo/sid-fk" "on com partida boa: daemon vivo e sessao registrada"
+fk_ctl on FK_MODO=falha
+assert_eq "$FK_RC/$FK_OUT" "0/vigiando (scope=/proj/fk; sessoes: 1)" "on com daemon ja vivo: segue armado, sem nova partida"
+fk_zera
+fk_ctl pin
+assert_eq "$FK_RC/$FK_OUT" "0/PINADO (daemon segue vivo mesmo sem sessoes; /bigtech:watchcode unpin para liberar)" "pin com partida boa: mesma mensagem e codigo 0"
+wc_is_pinned && r=pinado || r=sem_pin
+assert_eq "$(fk_vivo)/$r" "vivo/pinado" "pin com partida boa: daemon vivo e pin gravado"
+fk_derruba
+
+
+# --- Revisao independente da onda 1 (F1 a F4) ---
+fk_erro() { [ "$FK_RC" != 0 ] && echo erro || echo zero; }
+fk_trava="$WATCHCODE_STATE_DIR/controle.lock"
+fk_espera_arq() { local i; for i in $(seq 100); do [ -e "$1" ] && return 0; sleep 0.05; done; return 1; }
+
+# F1: unidade ativa que nunca armou nao vale como armada, e quem nao a subiu nao a derruba
+for fk_verbo in on pin; do
+  fk_zera; PATH="$FK/bin:$PATH" FK_MODO=mudo systemd-run falso 2>/dev/null
+  fk_ctl "$fk_verbo" WATCHCODE_ARM_WAIT=1
+  assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(wc_count)/$(fk_vivo)" "erro/sim/0/vivo" "F1: $fk_verbo com unidade ativa sem confirmar: NÃO ARMOU, sem registro"
+done
+# F1: B chega enquanto a partida de A nao confirma; o que B responde tem de ser verdade no fim
+fk_zera; rm -f "$FK/pid"
+( fk_ctl on FK_MODO=mudo CLAUDE_CODE_SESSION_ID=sid-outra ) & fk_a=$!
+fk_espera_arq "$FK/pid"; fk_ctl on; wait "$fk_a"
+assert_eq "$FK_RC/$(fk_vivo)/$(ls "$(wc_sessions_dir)")" "0/vivo/sid-fk" "F1: on durante a partida que falha de outra sessao: espera, sobe o seu e fica vivo"
+
+# F2: A derruba enquanto B arma
+for fk_verbo in off unpin; do
+  fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; [ "$fk_verbo" = unpin ] && rm -f "$(wc_sessions_dir)/sid-outra"
+  rm -f "$FK/parando"
+  ( fk_ctl "$fk_verbo" CLAUDE_CODE_SESSION_ID=sid-outra FK_STOP_ATRASO=1 ) & fk_a=$!
+  fk_espera_arq "$FK/parando"; fk_ctl on; wait "$fk_a"
+  assert_eq "$FK_RC/$(fk_vivo)/$(ls "$(wc_sessions_dir)")" "0/vivo/sid-fk" "F2: on cruzando com $fk_verbo de outra sessao: daemon vivo e sessao registrada"
+done
+
+# Trava: espera com limite, nada muda, e o daemon nao herda o descritor
+fk_zera; fk_ctl on
+assert_eq "$(fk_vivo)/$([ -e "$fk_trava" ] && flock -n "$fk_trava" true && echo livre || echo presa)" "vivo/livre" "trava: solta depois do on, com o daemon vivo"
+exec 8>"$fk_trava"; flock -w 5 8
+for fk_verbo in on off pin unpin; do
+  fk_t0=$EPOCHSECONDS; fk_ctl "$fk_verbo" WATCHCODE_LOCK_WAIT=1
+  case "$fk_verbo" in on|pin) fk_rot='NÃO ARMOU' ;; *) fk_rot='NADA MUDOU' ;; esac
+  assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" "$fk_rot")/$(fk_vivo)/$(wc_count)/$(( EPOCHSECONDS - fk_t0 < 10 ))" "erro/sim/vivo/1/1" "trava presa: $fk_verbo desiste no limite, diz $fk_rot e nao muda nada"
+done
+exec 8>&-
+mkdir -p "$FK/sem_flock"
+for fk_p in env bash dirname basename stat sleep find wc tr grep sed rm mkdir chmod cat id pgrep head ls setsid; do ln -sf "$(command -v "$fk_p")" "$FK/sem_flock/$fk_p"; done
+fk_zera; fk_ctl on PATH="$FK/bin:$FK/sem_flock"
+assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(fk_tem "$FK_OUT" flock)/$(wc_count)" "erro/sim/sim/0" "trava: sem flock no PATH, on diz NÃO ARMOU e o motivo"
+
+# F3: motivo sem caractere de controle e com teto (o corte nao parte um caractere ao meio)
+fk_zera
+for fk_n in 0 1; do
+  fk_ctl on FK_MODO=falha FK_ERRO="$(printf '\033]0;x\007\r\b\302\233')$(printf 'a%.0s' $(seq "$fk_n"))$(printf 'é%.0s' $(seq 5000))"
+  r="$(printf '%s' "$FK_OUT" | LC_ALL=C tr -d '\n' | LC_ALL=C grep -qP '[\x00-\x1f\x7f]|\xc2[\x80-\x9f]' && echo sujo || echo limpo)"
+  printf '%s' "$FK_OUT" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && r="$r/utf8" || r="$r/quebrado"
+  assert_eq "$r/$(( $(printf '%s' "$FK_OUT" | wc -c) <= 600 ))/$(fk_tem "$FK_OUT" 'NÃO ARMOU')" "limpo/utf8/1/sim" "F3: motivo sem controle, UTF-8 valido e curto (deslocamento $fk_n)"
+done
+
+# F4: espera invalida cai no padrao, sem abortar com o daemon de pe
+for fk_e in abc 10s 08 0 -1; do
+  fk_zera; fk_ctl on WATCHCODE_ARM_WAIT="$fk_e"
+  assert_eq "$FK_RC/$FK_OUT/$(fk_vivo)" "0/vigiando (scope=/proj/fk; sessoes: 1)/vivo" "F4: WATCHCODE_ARM_WAIT=$fk_e usa o padrao e arma"
+done
+fk_derruba
+
 echo "---"
 if [ "$FAILS" -eq 0 ]; then echo "TODOS OS TESTES PASSARAM"; else echo "$FAILS FALHA(S)"; exit 1; fi

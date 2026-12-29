@@ -60,7 +60,7 @@ _HUMAN = {
     ),
     "TAB_STATUS_SYNC_RECOMMENDED": (
         "There are ⏳/🔄 items and the table has not been touched for several "
-        "commits/days. Run python3 tools/todo_sync.py (cheap; never reorders)."
+        f"commits/days. Run {L.comando_tool('todo_sync.py')} (cheap; never reorders)."
     ),
     "TAB_TRIAGE_REQUIRED": (
         "INBOX needs triage: classifiable, aged residual and/or concurrent "

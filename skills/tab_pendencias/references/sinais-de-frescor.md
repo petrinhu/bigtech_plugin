@@ -4,7 +4,11 @@
 > (Phase 6 / TAB-HOOK-001..004 + INTAKE-AGE-1). Read-only, offline, no LLM.
 > Consumers: `todo_health.py` and the hook adapter `tools/hooks/tab_pendencias_reminder.py`.
 
+> In the commands below, replace `<skill dir>` with the absolute path of the skill folder, the parent of this `references/` folder.
+
 ## Principles
+
+Read-only engine `tools/session_signals.py`; hook adapter `tools/hooks/tab_pendencias_reminder.py`; `todo_health.py` prints the same lines on demand.
 
 1. **Deterministic.** Predicates only read disk/local git; the clock is injectable
    (`now=date`) for tests.
@@ -48,7 +52,7 @@ it ages.
 | ID | Active when | Expected action of the thread |
 |---|---|---|
 | `TAB_TODO_CREATE_REQUIRED` | git repo without a `TODO.md` at the root | `/bigtech:tab_pendencias --create` |
-| `TAB_STATUS_SYNC_RECOMMENDED` | there are ⏳ or 🔄 **and** (commits_since_todo_touch >= min_commits **or** days_since_todo_touch >= min_days) | `python3 ${CLAUDE_SKILL_DIR}/tools/todo_sync.py` (cheap; never reorders) |
+| `TAB_STATUS_SYNC_RECOMMENDED` | there are ⏳ or 🔄 **and** (commits_since_todo_touch >= min_commits **or** days_since_todo_touch >= min_days) | `python3 <skill dir>/tools/todo_sync.py` (cheap; never reorders) |
 | `TAB_TRIAGE_REQUIRED` | `classifiable > 0` **or** residual aged **or** pending `inbox/*.md` | `--drain` at the next safe point |
 | `TAB_CONCURRENT_INBOX_PRESENT` | count of `inbox/*.md` > 0 | drain of the fallback between sessions |
 | `TAB_LEADER_DECISION_AGED` | residual `reason=needs-leader-decision` **and** `residual_is_aged` | present 2-3 options (AskUserQuestion); call the intake again after the decision |

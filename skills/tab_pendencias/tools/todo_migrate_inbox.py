@@ -139,11 +139,11 @@ def plan(text: str) -> dict:
         lay["reason"] = (
             f"ha {len(blocos)} blocos de tabela no arquivo (comecando em "
             f"{onde}). O contrato exige UMA tabela, sem qualificacao "
-            "(references/frescor-da-tabela.md SS5), e este utilitario NAO "
+            f"({L.caminho_referencia('frescor-da-tabela.md')} SS5), e este utilitario NAO "
             "escolhe qual e a canonica: resolva antes (consolide numa tabela "
             "so; legenda/sumario/scoring viram bullets; linha em branco ou "
             "heading dentro da tabela tambem cria bloco novo) e rode de "
-            "novo. Rode `python3 tools/todo_audit.py` (CHK-19/CHK-20) para "
+            f"novo. Rode `{L.comando_tool('todo_audit.py')}` (CHK-19/CHK-20) para "
             "ver tudo de uma vez")
         return lay
     if lay["order"] == L.LAYOUT_NO_TABLE:
