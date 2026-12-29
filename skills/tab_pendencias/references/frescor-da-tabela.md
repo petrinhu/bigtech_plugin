@@ -249,6 +249,17 @@ model** (a real backlog of hundreds of items, kept by the project owner). The mo
 cited here as a documentation example; **no project name, path or project-specific convention
 enters this product's code** -- the checks verify the RULE (one working table, no blank line in the middle), never the presence of these headings.
 
+## 5.3. Reasons behind the schema (moved from `SKILL.md`)
+
+- **One table in the file.** Mechanical reason: reading **stops at the first repeated header**, so everything in a second table with a `Status` becomes invisible to any count, with no error on screen (a backlog of 491 items once showed up as 1); the rule is literal, with no exception for a "harmless auxiliary table", because every extra table is a candidate to be picked by mistake -- a criterion that requires inspecting columns degrades at the first exception.
+- **File shape.** What stays in the header is only the **formula** (how it is computed), under `### Scoring WSJF (reference -- **not** a work table)` with the scope line *"the work status lives only in the single table"*. This is **form**, not reading: a file without these elements stays valid; they make the rule visible inside the file and stop anyone from adding a `Status` column to a reference block.
+- **Two matching layers of the `Status` cell.** `🟡 Parcial` and `💡 Decisão tomada` are left out, since they never had a recognized pure-text form; `⛔`/`❌`/`🚫` are left out by explicit decision too: the words "bloqueado" and "cancelado" appear often in free notes inside ANOTHER status cell, e.g. `⏳ Pendente (bloqueado até o líder
+responder)`, and a stem there would carry the same false-positive risk already fixed for "verificar". Without an emoji, these 3 cells stay `unknown` (CHK-08 flags them, severity IMPORTANTE) rather than risk matching a substring of a free annotation.
+- **INBOX before the table.** **Changed on 2026-08-19:** the INBOX used to sit AFTER the table. It moved up because "end of table = end of file" is the invariant that tools and consumer guards rely on to append a row without searching for where the table ends; a section after the table made that invariant false by construction.
+- **One checklist table per project.** A table in a document that **is not a work queue** (an ADR index with `Status = Aceito`, a route matrix, a count) remains legitimate -- `--audit` (CHK-21) only flags a table with **ID + Status + a status from the closed vocabulary**, and it can be turned off via `.tab_pendencias.ini` (`[audit] checklist_scan = off`).
+- **Legacy layout.** The conversion command is in `SKILL.md`, "Canonical file order", paragraph "Compatibility".
+- **Sync and planning.** This skill covers **planning** (`--reorder`, judgment); the mechanical sync lives in those scripts. See `../tools/README.md`.
+
 ## 6. Mechanical automation (optional)
 
 The mechanical part of §§2-5 can be accelerated by complementary scripts that are deterministic and local -- with no LLM/agent dependency, always run in your own environment. When present in the repository, they follow this contract:

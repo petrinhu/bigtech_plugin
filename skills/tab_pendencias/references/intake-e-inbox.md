@@ -8,6 +8,8 @@
 > format point of view). `TAB_*` signals:
 > [`sinais-de-frescor.md`](sinais-de-frescor.md).
 
+> In the commands below, replace `<skill dir>` with the absolute path of the skill folder, the parent of this `references/` folder.
+
 ## INBOX (exception queue -- not a normal queue)
 
 > **History (pre-intake):** older versions of the skill told *every* discovery to go to the
@@ -73,6 +75,9 @@ does **not** infer from prose) and applies the fixed route cascade.
 6. scoped → `SCOPED_REORDER` (subgraph S; `--apply` writes with equivalence outside S)
 7. default → `FULL_REORDER`
 
+Full reorder is not automatic (anti-noise): when the route is `FULL_REORDER`, present the user, with a recommendation, the options **append only** or **reorder everything** and wait for the user to decide, before any `--apply`; it reorders only on an explicit command. Criteria: section
+"Reorder trigger" of [`criar-e-reordenar.md`](criar-e-reordenar.md).
+
 Duplicate by **id** does **not** count an id that is only in the residual INBOX: the residual
 re-enters the pipeline (e.g. after the user decides). Duplicate by **normalized description**
 **does** match the residual. An id that is only in the residual + integration flags → route
@@ -108,13 +113,13 @@ apply.
 **Mechanical use (CLI):**
 
 ```text
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --todo TODO.md \
+python3 <skill dir>/tools/todo_intake.py --todo TODO.md \
   --candidate-id cand-1 --item-id F-12 \
   --description "..." --source agent \
   --fields-complete --local
 # dry-run (exit 2 if the route would require a write)
 
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --todo TODO.md ... --apply
+python3 <skill dir>/tools/todo_intake.py --todo TODO.md ... --apply
 ```
 
 Natural-language triggers ("add this to the pending items", "register this feature", "this needs
@@ -151,6 +156,8 @@ writes**. There is no NLP in the core.
 
 ## Concurrency and `inbox/` (TAB-CONC)
 
+Within a multi-agent orchestration, **only the `main` alters the table**. Independent sessions and worktrees write to `inbox/*.md` via `tools/concurrent_inbox.py`: it is not a normal backlog, and `--drain` neither reads nor deletes those files. Writing in apply always runs under `tools/todo_lock.TodoWriteLock`.
+
 - **Inside a multi-agent orchestration:** only the `main` changes the table. A subagent returns
   `DISCOVERED_WORK`; the main calls bridge + intake.
 - **Independent sessions / worktrees (no common orchestrator):** use
@@ -171,9 +178,9 @@ Operates on the residual `## INBOX` section of the `TODO.md` as an **exception q
 fallback -- see the TAB-CONC section above).
 
 ```text
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH --apply
-python3 ${CLAUDE_SKILL_DIR}/tools/todo_intake.py --drain --todo PATH --apply --judgments-json PATH
+python3 <skill dir>/tools/todo_intake.py --drain --todo PATH
+python3 <skill dir>/tools/todo_intake.py --drain --todo PATH --apply
+python3 <skill dir>/tools/todo_intake.py --drain --todo PATH --apply --judgments-json PATH
 # or --judgments-json -  (stdin) / --json with --drain
 ```
 
