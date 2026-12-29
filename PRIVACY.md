@@ -259,8 +259,10 @@ is hard-coded; each is resolved at run time from your environment:
   `/bigtech:eficacia --agents N`, in
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (folder mode
   `0700`, file mode `0600`). The hooks keep `<session id>.json`, with the
-  minimum and the state of the charge, written through a temporary file in
-  the same folder, and append the line described above to `motivos.log`, one
+  minimum, the state of the charge and, for up to 30 prompts scheduled in the
+  session, a shortened SHA-256 digest of the text (never the text itself), its
+  length, the schedule and the time it was seen, to tell a timer from what you
+  type. It is written through a temporary file in the same folder. They also append the line described above to `motivos.log`, one
   file for the whole machine, under the lock file `.fila.lock`; a charge cut
   short by a new prompt of yours is also recorded, as `sem motivo`. The plugin never prunes these files; delete them by hand
   when you no longer want them.
@@ -548,8 +550,10 @@ do seu ambiente:
   `/bigtech:eficacia --agents N`, em
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (pasta com
   permissão `0700`, arquivos com `0600`). Os hooks mantêm o
-  `<id da sessão>.json`, com o mínimo e o estado da cobrança, gravado por um
-  arquivo temporário na mesma pasta, e acrescentam a linha descrita acima ao
+  `<id da sessão>.json`, com o mínimo, o estado da cobrança e, de até 30 pedidos
+  agendados na sessão, um resumo SHA-256 encurtado do texto (nunca o texto), o
+  tamanho, a agenda e a hora em que foi visto, para separar o timer do que você
+  digita. Ele é gravado por um arquivo temporário na mesma pasta. Também acrescentam a linha descrita acima ao
   `motivos.log`, um arquivo só para a máquina inteira, sob a trava
   `.fila.lock`; uma cobrança interrompida por um prompt novo seu também é
   registrada, como `sem motivo`. O plugin nunca poda esses arquivos; apague-os

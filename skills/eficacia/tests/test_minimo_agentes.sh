@@ -70,6 +70,12 @@ assert_has "$(campo "$out" systemMessage)" "sem trabalho" "registro no primeiro 
 assert_has "$(campo "$out" reason)" "Fim de turno" "regra 2 roda, o minimo nao bloqueia"
 assert_not_has "$(campo "$out" reason)" "MOTIVO-MINIMO:" "sem o texto do minimo"
 
+echo "== agendados da sessao: a cadeia do Stop entrega o campo, e o estado guarda so o resumo"
+arma s6
+printf '{"hook_event_name":"Stop","session_id":"s6","cwd":"/tmp","stop_hook_active":false,"background_tasks":[],"session_crons":[{"id":"c","schedule":"*/5 * * * *","recurring":true,"prompt":"confira a fila"}],"last_assistant_message":"feito"}' | bash "$HOOK_FIM" >/dev/null
+assert_has "$(cat "$PASTA/s6.json")" '*/5 * * * *' "agenda guardada"
+assert_not_has "$(cat "$PASTA/s6.json")" "confira" "texto do pedido fora do estado"
+
 echo "== sessao sem a ordem: silencio"
 rm -f "$XDG_CONFIG_HOME/bigtech/eficacia.json"
 assert_eq "$(stop s9 false)" "" "nada na saida"
