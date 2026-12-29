@@ -71,6 +71,10 @@ com os mesmos limites declarados na tabela acima, e, como ela, fica aberta
 (fail-open) quando estoura os 10 segundos do limite ou não consegue iniciar. A
 cobrança também falha aberta: sem a lista de tarefas no Stop, com o estado
 ilegível ou com a pasta de estado fora do modo `0700`, nada é cobrado.
+Falsos positivos conhecidos: ela também nega uma mensagem, um texto de
+`claude -p` ou um comando de agenda ou de terminal que só cita
+`/eficacia --agents`, e um comando que roda um interpretador com o nome da
+pasta de estado e uma palavra como `mkdir` ou `copy`.
 
 Continua contornável:
 

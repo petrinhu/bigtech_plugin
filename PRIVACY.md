@@ -216,12 +216,11 @@ is hard-coded; each is resolved at run time from your environment:
 - `eficacia` skill, minimum of agents: only in a session where you typed
   `/bigtech:eficacia --agents N`, in
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (folder mode
-  `0700`, file mode `0600`). The prompt hook writes `<session id>.json`, with
-  the minimum and the state of the charge, through a temporary file in the
-  same folder. The Stop hook appends the line described above to
-  `motivos.log`, one file for the whole machine, under the lock file
-  `.fila.lock`; a charge cut short by a new prompt of yours is also recorded,
-  as `sem motivo`. The plugin never prunes these files; delete them by hand
+  `0700`, file mode `0600`). The hooks keep `<session id>.json`, with the
+  minimum and the state of the charge, written through a temporary file in
+  the same folder, and append the line described above to `motivos.log`, one
+  file for the whole machine, under the lock file `.fila.lock`; a charge cut
+  short by a new prompt of yours is also recorded, as `sem motivo`. The plugin never prunes these files; delete them by hand
   when you no longer want them.
 
 ### Scope and responsibility
@@ -466,10 +465,10 @@ do seu ambiente:
 - Skill `eficacia`, mínimo de agentes: só numa sessão em que você digitou
   `/bigtech:eficacia --agents N`, em
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/` (pasta com
-  permissão `0700`, arquivos com `0600`). O hook de prompt grava
-  `<id da sessão>.json`, com o mínimo e o estado da cobrança, por um arquivo
-  temporário na mesma pasta. O hook de Stop acrescenta a linha descrita acima
-  ao `motivos.log`, um arquivo só para a máquina inteira, sob a trava
+  permissão `0700`, arquivos com `0600`). Os hooks mantêm o
+  `<id da sessão>.json`, com o mínimo e o estado da cobrança, gravado por um
+  arquivo temporário na mesma pasta, e acrescentam a linha descrita acima ao
+  `motivos.log`, um arquivo só para a máquina inteira, sob a trava
   `.fila.lock`; uma cobrança interrompida por um prompt novo seu também é
   registrada, como `sem motivo`. O plugin nunca poda esses arquivos; apague-os
   à mão quando não os quiser mais.
