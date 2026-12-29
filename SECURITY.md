@@ -44,7 +44,7 @@ scripts** distintos: 11 em Python e 4 em bash, três da skill `eficacia` e um da
 | `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Por último, com o `watchcode` ligado na sessão, chama o `hooks/watchcode_entrega.py`: um achado ainda não entregue, ou o aviso de vigia parada, também bloqueia o fim do turno, para a sessão o ver. A saída é sempre uma decisão só: com o líder dormindo, os textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono, sem mínimo e sem achado, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
 | `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder, e de novo a cada vez que a contagem chega ao mínimo e cai; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou outro `claude`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
 | `hooks/watchcode_entrega.py` | UserPromptSubmit; no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Só no Linux. Entrega à sessão que ligou o `watchcode` os crashes achados pelo daemon, os vermelhos primeiro, e avisa quando o daemon está parado. Só lê e grava arquivos locais. O texto entregue leva só valores de lista fechada, números, horas e o caminho do arquivo de detalhe; os nomes de programa e de projeto, que um processo local pode escolher, ficam nesse arquivo, marcado como dado não confiável. O achado conta como entregue no fim do turno; se o turno for interrompido, ele se repete, até 3 vezes. Sem vigia na sessão, só grava a marca descrita em "Estado gravado pelos hooks" e sai em silêncio. |
-| `skills/watchcode/bin/hook_fim_sessao.sh` | SessionEnd | Só no Linux. Quando termina uma sessão com o `watchcode` ligado, apaga os três arquivos da vigia dela (o registro, os achados e a posição da entrega) e, se nenhuma outra sessão usa o daemon e ele não está fixado com `pin`, manda o `systemctl --user` pará-lo. No `/clear` e na troca de sessão pelo `/resume`, avisa você de que a vigia acabou; o modelo não vê esse aviso. Sem vigia na sessão, sai em silêncio. |
+| `skills/watchcode/bin/hook_fim_sessao.sh` | SessionEnd | Só no Linux. Quando uma sessão termina, apaga a marca e o recibo do hook de entrega e o que a vigia dela deixou (o registro, os achados e a posição da entrega), também depois de um `--off`. Se a vigia estava ligada, nenhuma outra sessão usa o daemon e ele não está fixado com `pin`, manda o `systemctl --user` pará-lo; no `/clear` e na troca de sessão pelo `/resume`, avisa você de que a vigia acabou, e o modelo não vê esse aviso. Com a vigia desligada, trabalha em silêncio. |
 
 Os 18 registros se distribuem assim: quatro em SessionStart, seis em
 UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop, um
@@ -201,9 +201,9 @@ hooks", mais abaixo.
   processo do Claude Code: é por ele que o `--on` sabe que a sessão carregou o
   hook. Com a vigia ligada, `entrega/<id da sessão>.entregue` guarda até onde os
   achados já foram entregues, e `gancho/<id da sessão>.emitido`, vazio, prova
-  que o texto do fim de turno saiu. O fim da sessão apaga o `.entregue`; o
-  plugin não apaga a marca de `gancho/`. O que o daemon grava está em
-  "Skills com processos ou serviços locais".
+  que o texto do fim de turno saiu. O fim da sessão apaga os três. O que o daemon
+  grava, e o que acontece quando a sessão cai, está em "Skills com processos ou
+  serviços locais".
 
 ## O `git` dentro do hook de pendências
 
@@ -391,14 +391,21 @@ sim, instala um timer permanente do `systemd --user`.
   projeto, a pasta acima dela, a hora em que a vigia começou e o processo do
   Claude Code, e `entrega/<id da sessão>.achados` guarda os achados: tipo, hora,
   classe, cor, sinal ou código e, conforme o tipo, o caminho ou o nome do
-  programa. O `findings.jsonl`, um só para a máquina, guarda também linhas do
-  kernel sobre GPU e disco, até 300 caracteres cada. Trate a pasta como privada.
-- **Quando sai.** O fim da sessão, o `/clear` e a troca pelo `/resume` apagam o
-  registro e os achados daquela sessão, inclusive os não entregues. Se a sessão
-  caiu sem esse evento, a limpeza vem no próximo comando da skill em qualquer
-  sessão. O `--off` apaga só o registro: os achados ficam no arquivo até o
-  próximo `--on` da mesma sessão. O plugin não poda o `findings.jsonl` nem o que
-  sobrar; apague a pasta à mão, com a vigia desligada, se quiser.
+  programa. O `findings.jsonl`, um só para a máquina, guarda os achados de todas
+  as sessões, com o caminho dos programas, e linhas do kernel sobre GPU e disco,
+  até 300 caracteres cada. Trate a pasta como privada.
+- **Quando sai.** O `--off` apaga só o registro. O fim da sessão, o `/clear` e a
+  troca pelo `/resume` apagam o registro, os achados, inclusive os não
+  entregues, a marca e o recibo daquela sessão, também depois de um `--off`.
+- **Se a sessão cai sem esse evento.** A marca e o recibo saem no próximo `--on`
+  de qualquer sessão. O registro e os achados de uma vigia ainda ligada saem no
+  próximo `--on`, `--off`, `--status` ou `unpin`, ou no fim de outra sessão com
+  vigia. Os achados de uma vigia já desligada com `--off` só saem se a mesma
+  sessão voltar e terminar, ou rodar o `--on` de novo.
+- **O que fica.** O plugin não poda o `findings.jsonl` nem os arquivos de
+  controle do daemon. Eles ficam até a pasta ser limpa: em `XDG_RUNTIME_DIR`, em
+  geral quando você sai da conta ou reinicia a máquina; em `~/.cache`, sem
+  prazo. Com a vigia desligada, você pode apagar a pasta à mão.
 - Para parar: o `--off` tira a sessão da vigia e encerra a unidade se nenhuma
   outra sessão a usa e ela não está fixada com `pin`. O fim da sessão faz o
   mesmo.

@@ -77,7 +77,7 @@ the kind, class, color, count, signal or code, and time of each crash, and the
 path of the file with the detail; the names of programs and of other projects
 stay in that file, which the session may open. In a session without the watch,
 this hook writes only a small mark with the process number of Claude Code. The
-session-end hook deletes the watch files of the session that ends.
+session-end hook deletes that mark and the watch files of the session that ends.
 
 The hooks are fail-safe: an internal error is caught and the session continues
 normally. Four features change the flow on purpose. The first is the TDD guard,
@@ -196,15 +196,22 @@ is hard-coded; each is resolved at run time from your environment:
   `entrega/<session id>.achados` keeps the findings (kind, time, class, color,
   signal or code and, depending on the kind, the path or name of the program);
   and `entrega/<session id>.entregue` keeps how far they were delivered. One
-  file for the whole machine, `findings.jsonl`, also keeps kernel lines about the
-  GPU and the disk, up to 300 characters each. In every session on Linux, even
-  without the watch, `gancho/<session id>` keeps the process number of Claude
-  Code. The end of the session, `/clear` and switching with `/resume` delete the
-  three files of that session; if the session crashed, the next command of the
-  skill, in any session, deletes them. `--off` deletes only the `sessions/` file:
-  the findings stay until the next `--on` of the same session. The plugin never
-  prunes `findings.jsonl`, `gancho/` or what is left over; with the watch off,
-  you can delete the folder by hand.
+  file for the whole machine, `findings.jsonl`, keeps the findings of all
+  sessions, with the paths of the programs, and kernel lines about the GPU and
+  the disk, up to 300 characters each. In every session on Linux, even without
+  the watch, `gancho/<session id>` keeps the process number of Claude Code, and
+  an empty receipt, `gancho/<session id>.emitido`, may sit next to it.
+  `--off` deletes only the `sessions/` file. The end of the session, `/clear` and
+  switching with `/resume` delete all the files of that session, also after an
+  `--off`. If a session dies without that event, its files in `gancho/` go at the
+  next `--on` of any session; the files of a watch still on go at the next
+  `--on`, `--off`, `--status` or `unpin`, or when another session with the watch
+  on ends; and the findings of a watch already turned off with `--off` go only if
+  that same session comes back and ends, or runs `--on` again. The plugin never
+  prunes `findings.jsonl` or the control files of the daemon: they stay until the
+  folder is cleaned, which in `$XDG_RUNTIME_DIR` usually happens when you log out
+  or restart, and in `$HOME/.cache` has no time limit. With the watch off, you
+  can delete the folder by hand.
 - `manter_ligado` skill: state in `${XDG_RUNTIME_DIR:-$HOME/.cache}/manter_ligado`.
   At 5% battery, it copies the transcripts of the registered sessions to
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` and keeps only
@@ -350,8 +357,8 @@ como tudo o que está nela. Ele leva só o tipo, a classe, a cor, a contagem, o
 sinal ou código e a hora de cada crash, e o caminho do arquivo com o detalhe; os
 nomes de programas e de outros projetos ficam nesse arquivo, que a sessão pode
 abrir. Numa sessão sem a vigia, esse hook grava só uma pequena marca com o número
-do processo do Claude Code. O hook de fim de sessão apaga os arquivos da vigia da
-sessão que termina.
+do processo do Claude Code. O hook de fim de sessão apaga essa marca e os arquivos
+da vigia da sessão que termina.
 
 Os hooks são fail-safe: um erro interno é capturado e a sessão segue
 normalmente. Quatro recursos mudam o fluxo de propósito. O primeiro é o guard de
@@ -472,15 +479,22 @@ do seu ambiente:
   `entrega/<id da sessão>.achados` guarda os achados (tipo, hora, classe, cor,
   sinal ou código e, conforme o tipo, o caminho ou o nome do programa); e
   `entrega/<id da sessão>.entregue` guarda até onde eles foram entregues. Um
-  arquivo só para a máquina inteira, o `findings.jsonl`, guarda também linhas do
-  kernel sobre a GPU e o disco, até 300 caracteres cada. Em toda sessão no Linux,
-  mesmo sem a vigia, `gancho/<id da sessão>` guarda o número do processo do
-  Claude Code. O fim da sessão, o `/clear` e a troca pelo `/resume` apagam os
-  três arquivos daquela sessão; se a sessão caiu, o próximo comando da skill, em
-  qualquer sessão, os apaga. O `--off` apaga só o arquivo de `sessions/`: os
-  achados ficam até o próximo `--on` da mesma sessão. O plugin nunca poda o
-  `findings.jsonl`, o `gancho/` nem o que sobrar; com a vigia desligada, você
-  pode apagar a pasta à mão.
+  arquivo só para a máquina inteira, o `findings.jsonl`, guarda os achados de
+  todas as sessões, com o caminho dos programas, e linhas do kernel sobre a GPU e
+  o disco, até 300 caracteres cada. Em toda sessão no Linux, mesmo sem a vigia,
+  `gancho/<id da sessão>` guarda o número do processo do Claude Code, e um recibo
+  vazio, `gancho/<id da sessão>.emitido`, pode ficar ao lado dele.
+  O `--off` apaga só o arquivo de `sessions/`. O fim da sessão, o `/clear` e a
+  troca pelo `/resume` apagam todos os arquivos daquela sessão, também depois de
+  um `--off`. Se uma sessão cai sem esse evento, os arquivos dela em `gancho/`
+  saem no próximo `--on` de qualquer sessão; os de uma vigia ainda ligada saem no
+  próximo `--on`, `--off`, `--status` ou `unpin`, ou quando termina outra sessão
+  com a vigia ligada; e os achados de uma vigia já desligada com `--off` só saem
+  se a mesma sessão voltar e terminar, ou rodar o `--on` de novo. O plugin nunca
+  poda o `findings.jsonl` nem os arquivos de controle do daemon: eles ficam até a
+  pasta ser limpa, o que em `$XDG_RUNTIME_DIR` em geral acontece quando você sai
+  da conta ou reinicia a máquina e em `$HOME/.cache` não tem prazo. Com a vigia
+  desligada, você pode apagar a pasta à mão.
 - Skill `manter_ligado`: estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/manter_ligado`.
   Com 5% de bateria, ela copia os transcripts das sessões registradas para
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` e guarda só a

@@ -5,7 +5,7 @@ Minor: `watchcode` no longer wakes the model on a timer. Before, a session with 
 ### Changed
 
 - **watchcode: a hook delivers the findings.** A prompt event is a prompt you type, or the return of a background agent or task. The daemon now gives each finding its class and color, and the red ones come first in the text. If a turn is interrupted, the finding comes again, up to 3 times. At the end of a turn, a finding not delivered yet blocks the stop once, so that the session sees it.
-- **watchcode: `/clear` ends the watch.** So does switching with `/resume`, and in both cases you see a notice. The end of the session also ends it, with no notice. The findings of that session are deleted, delivered or not: to keep the summary, run `--off` before `/clear`. To watch again, run `--on` in the new conversation.
+- **watchcode: `/clear` ends the watch.** So does switching with `/resume`, and in both cases you see a notice. The end of the session also ends it, with no notice. What the session left in the state folder is deleted, also after an `--off`, with the findings delivered or not: to see the summary, run `--off` before `/clear`. The list of findings of the whole machine, `findings.jsonl`, stays until the folder is cleaned. To watch again, run `--on` in the new conversation.
 - **watchcode: a session armed by 2.8.x must run `--on` again.** Until then, the new hook delivers nothing to it. If that session has not loaded the new hook, `--on` answers `NÃO ARMOU` (not armed) and asks for `/reload-plugins` or a restart.
 - **watchcode: a shorter skill text.** It went from about 22,900 to 8,700 characters, which the session reads when you call the skill. The engineering notes moved to `skills/watchcode/DESIGN.md`.
 
@@ -33,7 +33,7 @@ Minor: o `watchcode` não acorda mais o modelo por timer. Antes, uma sessão com
 ### Changed (pt-br)
 
 - **watchcode: um hook entrega os achados.** Um evento de pedido é um prompt que você digita, ou o retorno de um agent ou de uma tarefa em segundo plano. O daemon agora dá a cada achado a classe e a cor, e os vermelhos vêm primeiro no texto. Se um turno é interrompido, o achado vem de novo, até 3 vezes. No fim de um turno, um achado ainda não entregue bloqueia a parada uma vez, para a sessão o ver.
-- **watchcode: o `/clear` encerra a vigia.** A troca pelo `/resume` também, e nos dois casos você vê um aviso. O fim da sessão também a encerra, sem aviso. Os achados daquela sessão são apagados, entregues ou não: para guardar o resumo, rode o `--off` antes do `/clear`. Para vigiar de novo, rode o `--on` na conversa nova.
+- **watchcode: o `/clear` encerra a vigia.** A troca pelo `/resume` também, e nos dois casos você vê um aviso. O fim da sessão também a encerra, sem aviso. O que a sessão deixou na pasta de estado é apagado, também depois de um `--off`, com os achados entregues ou não: para ver o resumo, rode o `--off` antes do `/clear`. A lista de achados da máquina inteira, o `findings.jsonl`, fica até a pasta ser limpa. Para vigiar de novo, rode o `--on` na conversa nova.
 - **watchcode: uma sessão armada pela 2.8.x precisa rodar o `--on` de novo.** Até lá, o hook novo não entrega nada a ela. Se essa sessão ainda não carregou o hook novo, o `--on` responde `NÃO ARMOU` e pede o `/reload-plugins` ou um reinício.
 - **watchcode: um texto de skill mais curto.** Ele passou de cerca de 22.900 para 8.700 caracteres, que a sessão lê quando você chama a skill. As notas de engenharia foram para `skills/watchcode/DESIGN.md`.
 
