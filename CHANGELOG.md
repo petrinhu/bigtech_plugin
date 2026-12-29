@@ -1,4 +1,4 @@
-## [Unreleased]
+## [2.8.0] - 2026-12-29
 
 Minor: a new `eficacia` option, `/bigtech:eficacia --agents N`, sets a minimum of agents in flight for the current session, from 0 to 10. It is off by default, counts only when you type it as the whole prompt, and works on Linux and macOS only. Below the minimum, a turn that ends is sent back once per prompt you type, asking Claude to launch agents for work that really exists or to give a reason, and the outcome goes to a local log that `--agents` with no number shows. `hooks/hooks.json` goes from 14 to 16 entries in the same 6 events, served by 13 scripts (10 in Python and 3 in bash). Without the order, only the guard of the minimum acts: in every session, it denies the three things listed under Security.
 
