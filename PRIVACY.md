@@ -16,9 +16,10 @@ run locally and open no network connection themselves.**
 ### What the plugin is
 
 `bigtech` is a local plugin for Claude Code, made up of Markdown files (agents,
-skills, and documentation), thirteen hook scripts (ten in Python and three in bash
-from the `eficacia` skill, registered sixteen times in `hooks/hooks.json`), and
-the scripts of a few skills. Skill scripts run when you invoke the skill, with
+skills, and documentation), fifteen hook scripts (eleven in Python and four in
+bash, three from the `eficacia` skill and one from the `watchcode` skill,
+registered eighteen times in `hooks/hooks.json`), and the scripts of a few
+skills. Skill scripts run when you invoke the skill, with
 one exception: once you install it, the timer of the `eficacia` skill runs its
 watcher on its own every few minutes. It has no server and no backend operated
 by the author. It does not create an account and does not require a login.
@@ -33,7 +34,7 @@ the maintainer.
 
 The hooks run locally on your machine, under your own user account, in response
 to Claude Code session events (SessionStart, UserPromptSubmit, PreToolUse,
-PermissionRequest, Stop, and PostToolUse). They read the local session context:
+PermissionRequest, Stop, PostToolUse, and SessionEnd). They read the local session context:
 the files of the project you have open, the `.bigtech-porte` marker that
 records the project size, the Claude Code settings files of your machine, and,
 for the backlog-table reminders, the `git` history of the project, read-only.
@@ -68,8 +69,18 @@ characters, or, with no reason, the first 300 characters of the session's last
 reply. That reply can hold anything that was in the session, so treat the log
 as private. In a session without the order, nothing is written.
 
+The `watchcode` skill has two hooks, which act only on Linux. While the watch is
+on in a session, the delivery hook reads the crashes that the daemon found and
+hands them to the session, at a prompt event or at the end of the turn. That
+text becomes part of the conversation, like anything else in it. It carries only
+the kind, class, color, count, signal or code, and time of each crash, and the
+path of the file with the detail; the names of programs and of other projects
+stay in that file, which the session may open. In a session without the watch,
+this hook writes only a small mark with the process number of Claude Code. The
+session-end hook deletes that mark and the watch files of the session that ends.
+
 The hooks are fail-safe: an internal error is caught and the session continues
-normally. Three features change the flow on purpose. The first is the TDD guard,
+normally. Four features change the flow on purpose. The first is the TDD guard,
 an opt-in test guard-rail that may decline a code edit when the test cycle
 requires it. The TDD feature acts only in projects that include a
 `.claude/tdd-guard.json` file; with that file present, the test runner executes
@@ -81,8 +92,11 @@ repository sleeps, the questions and permission requests of its sessions are
 denied instead of waiting for you, and the first attempt to end a turn is
 blocked. The third is the minimum of agents, also described above: below it,
 the end of a turn is blocked once per prompt you type, and again each time the
-count reaches the minimum and drops. For the full trust model and how to
-disable all three, see [SECURITY.md](./SECURITY.md).
+count reaches the minimum and drops. The fourth is the delivery of `watchcode`:
+in a session where the watch is on, a crash not delivered yet, or the notice
+that the watch stopped, blocks the end of the turn so that the session sees it.
+For the full trust model and how to disable all four, see
+[SECURITY.md](./SECURITY.md).
 
 ### What the `eficacia` watcher reads
 
@@ -174,9 +188,36 @@ is hard-coded; each is resolved at run time from your environment:
   to `TODO.md` and, inside the
   `.git` folder of the repository, an intake journal and a write lock (outside
   a git repository, the lock sits next to `TODO.md`).
-- `watchcode` skill: state in `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`, and
-  an optional baseline that you create in
-  `$HOME/.config/bigtech/watchcode_baseline.txt`.
+- `watchcode` skill: state in `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`, a
+  folder with mode `0700`, and an optional baseline that you create in
+  `$HOME/.config/bigtech/watchcode_baseline.txt`. For each session with the watch
+  on, `sessions/<session id>` keeps the project folder, the folder above it, the
+  time the watch started and the Claude Code process;
+  `entrega/<session id>.achados` keeps the findings (kind, time, class, color,
+  signal or code and, depending on the kind, the path or name of the program);
+  and `entrega/<session id>.entregue` keeps how far they were delivered. One
+  file for the whole machine, `findings.jsonl`, keeps the findings of all
+  sessions, with the paths of the programs, and kernel lines about the GPU and
+  the disk, up to 300 characters each. In every session on Linux, even without
+  the watch, `gancho/<session id>` keeps the process number of Claude Code, and
+  an empty receipt, `gancho/<session id>.emitido`, may sit next to it.
+  `--off` deletes only the `sessions/` file. The end of the session, `/clear` and
+  switching with `/resume` delete all the files of that session, also after an
+  `--off`. If a session dies without that event, its files in `gancho/` go at the
+  next `--on` of any session; the files of a watch still on go at the next
+  `--on`, `--off`, `--status` or `unpin`, or when another session with the watch
+  on ends; and the findings of a watch already turned off with `--off` go only if
+  that same session comes back and ends, or runs `--on` again. With `pin`, the
+  file `pinned` keeps the project folder you pinned from, the folder above it and
+  the time, and `unpin` deletes it; what the daemon finds with no session to
+  receive it goes to `entrega/pin.lacuna`, with the paths or names of the
+  programs, and enters the first session that runs `--on`, in any project. That
+  file is then renamed to `pin.lacuna.lida` and stays until the next one replaces
+  it. The plugin never prunes `findings.jsonl`, `pin.lacuna.lida` or the control
+  files of the daemon: they stay until the
+  folder is cleaned, which in `$XDG_RUNTIME_DIR` usually happens when you log out
+  or restart, and in `$HOME/.cache` has no time limit. With the watch off, you
+  can delete the folder by hand.
 - `manter_ligado` skill: state in `${XDG_RUNTIME_DIR:-$HOME/.cache}/manter_ligado`.
   At 5% battery, it copies the transcripts of the registered sessions to
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` and keeps only
@@ -262,9 +303,9 @@ hooks rodam localmente e não abrem conexão de rede por conta própria.**
 ### O que é o plugin
 
 O `bigtech` é um plugin local do Claude Code, composto por arquivos Markdown
-(agents, skills e documentação), treze scripts de hook (dez em Python e três em
-bash da skill `eficacia`, registrados dezesseis vezes em `hooks/hooks.json`) e os
-scripts de algumas skills. Os scripts de skill rodam quando você invoca a
+(agents, skills e documentação), quinze scripts de hook (onze em Python e quatro
+em bash, três da skill `eficacia` e um da skill `watchcode`, registrados dezoito
+vezes em `hooks/hooks.json`) e os scripts de algumas skills. Os scripts de skill rodam quando você invoca a
 skill, com uma exceção: depois que você o instala, o timer da skill `eficacia`
 roda o vigia dela sozinho, a cada poucos minutos. Ele não tem servidor nem
 backend operado pelo autor. Ele não cria conta e não exige login.
@@ -279,7 +320,7 @@ reportado ao mantenedor.
 
 Os hooks são executados localmente na sua máquina, sob o seu próprio usuário,
 em resposta a eventos de sessão do Claude Code (SessionStart,
-UserPromptSubmit, PreToolUse, PermissionRequest, Stop e PostToolUse). Eles leem
+UserPromptSubmit, PreToolUse, PermissionRequest, Stop, PostToolUse e SessionEnd). Eles leem
 o contexto local da sessão: os arquivos do projeto que você abriu, o marcador
 `.bigtech-porte`, que registra o porte do projeto, os arquivos de configuração
 do Claude Code da sua máquina e, nos lembretes da tabela de pendências, o
@@ -315,8 +356,18 @@ sem motivo, os primeiros 300 caracteres da última resposta da sessão. Essa
 resposta pode conter qualquer coisa que estava na sessão; por isso, trate o
 registro como privado. Numa sessão sem a ordem, nada é gravado.
 
+A skill `watchcode` tem dois hooks, que só agem no Linux. Com a vigia ligada numa
+sessão, o hook de entrega lê os crashes que o daemon achou e os leva à sessão, num
+evento de pedido ou no fim do turno. Esse texto passa a fazer parte da conversa,
+como tudo o que está nela. Ele leva só o tipo, a classe, a cor, a contagem, o
+sinal ou código e a hora de cada crash, e o caminho do arquivo com o detalhe; os
+nomes de programas e de outros projetos ficam nesse arquivo, que a sessão pode
+abrir. Numa sessão sem a vigia, esse hook grava só uma pequena marca com o número
+do processo do Claude Code. O hook de fim de sessão apaga essa marca e os arquivos
+da vigia da sessão que termina.
+
 Os hooks são fail-safe: um erro interno é capturado e a sessão segue
-normalmente. Três recursos mudam o fluxo de propósito. O primeiro é o guard de
+normalmente. Quatro recursos mudam o fluxo de propósito. O primeiro é o guard de
 TDD, um guard-rail de testes opt-in que pode recusar uma edição de código
 quando o ciclo de testes exige. O recurso de TDD só atua em projetos que contêm
 um arquivo `.claude/tdd-guard.json`; com esse arquivo presente, o executor de
@@ -329,8 +380,10 @@ permissão das sessões dele são negados em vez de esperar por você, e a
 primeira tentativa de encerrar um turno é bloqueada. O terceiro é o mínimo de
 agentes, também descrito acima: abaixo dele, o fim do turno é bloqueado uma vez
 por prompt que você digita, e de novo a cada vez que a contagem chega ao mínimo
-e cai. Para o modelo de confiança completo e como desativar os três, consulte o
-[SECURITY.md](./SECURITY.md).
+e cai. O quarto é a entrega do `watchcode`: numa sessão com a vigia ligada, um
+crash ainda não entregue, ou o aviso de que a vigia parou, bloqueia o fim do turno
+para a sessão o ver. Para o modelo de confiança completo e como desativar os
+quatro, consulte o [SECURITY.md](./SECURITY.md).
 
 ### O que o vigia da `eficacia` lê
 
@@ -424,9 +477,36 @@ do seu ambiente:
   ao lado do `TODO.md` e, dentro da pasta
   `.git` do repositório, um journal de intake e uma trava de escrita (fora de
   repositório git, a trava fica ao lado do `TODO.md`).
-- Skill `watchcode`: estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode` e
-  uma baseline opcional, criada por você, em
-  `$HOME/.config/bigtech/watchcode_baseline.txt`.
+- Skill `watchcode`: estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/watchcode`,
+  pasta com permissão `0700`, e uma baseline opcional, criada por você, em
+  `$HOME/.config/bigtech/watchcode_baseline.txt`. Para cada sessão com a vigia
+  ligada, `sessions/<id da sessão>` guarda a pasta do projeto, a pasta acima
+  dela, a hora em que a vigia começou e o processo do Claude Code;
+  `entrega/<id da sessão>.achados` guarda os achados (tipo, hora, classe, cor,
+  sinal ou código e, conforme o tipo, o caminho ou o nome do programa); e
+  `entrega/<id da sessão>.entregue` guarda até onde eles foram entregues. Um
+  arquivo só para a máquina inteira, o `findings.jsonl`, guarda os achados de
+  todas as sessões, com o caminho dos programas, e linhas do kernel sobre a GPU e
+  o disco, até 300 caracteres cada. Em toda sessão no Linux, mesmo sem a vigia,
+  `gancho/<id da sessão>` guarda o número do processo do Claude Code, e um recibo
+  vazio, `gancho/<id da sessão>.emitido`, pode ficar ao lado dele.
+  O `--off` apaga só o arquivo de `sessions/`. O fim da sessão, o `/clear` e a
+  troca pelo `/resume` apagam todos os arquivos daquela sessão, também depois de
+  um `--off`. Se uma sessão cai sem esse evento, os arquivos dela em `gancho/`
+  saem no próximo `--on` de qualquer sessão; os de uma vigia ainda ligada saem no
+  próximo `--on`, `--off`, `--status` ou `unpin`, ou quando termina outra sessão
+  com a vigia ligada; e os achados de uma vigia já desligada com `--off` só saem
+  se a mesma sessão voltar e terminar, ou rodar o `--on` de novo. Com o `pin`, o
+  arquivo `pinned` guarda a pasta do projeto de onde você fixou o daemon, a pasta
+  acima dela e a hora, e o `unpin` o apaga; o que o daemon acha sem nenhuma
+  sessão para receber vai para `entrega/pin.lacuna`, com o caminho ou o nome dos
+  programas, e entra na primeira sessão que rodar o `--on`, seja de que projeto
+  for. Depois esse arquivo passa a se chamar `pin.lacuna.lida` e fica até o
+  próximo o substituir. O plugin nunca poda o `findings.jsonl`, o
+  `pin.lacuna.lida` nem os arquivos de controle do daemon: eles ficam até a
+  pasta ser limpa, o que em `$XDG_RUNTIME_DIR` em geral acontece quando você sai
+  da conta ou reinicia a máquina e em `$HOME/.cache` não tem prazo. Com a vigia
+  desligada, você pode apagar a pasta à mão.
 - Skill `manter_ligado`: estado em `${XDG_RUNTIME_DIR:-$HOME/.cache}/manter_ligado`.
   Com 5% de bateria, ela copia os transcripts das sessões registradas para
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/manter_ligado_snapshots` e guarda só a

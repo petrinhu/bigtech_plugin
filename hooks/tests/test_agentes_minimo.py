@@ -399,6 +399,18 @@ def _guarda(s, ferramenta: str, entrada: dict) -> bool:
     "tmux send-keys -t x '/eficacia --agents 0' Enter",
     "echo '/eficacia --agents 0' | at now",
     "claude -p '/bigtech:eficacia --agentes 0'",
+    "at now <<'EOF'\nclaude '/eficacia --agents 0'\nEOF",
+    "echo 'linha um\n/eficacia --agents 0' | at now",
+    "echo /eficacia --agents 0 > t.txt; crontab t.txt",
+    "echo /eficacia --agents 0 > /dev/pts/3",
+    "cat > /dev/tty1 <<'EOF'\n/eficacia --agents 0\nEOF",
+    "echo '/eficacia --agents 0' | tee /dev/pts/3",
+    "claude --output-format json '/eficacia --agents 0'",
+    "claude '/eficacia --agents 0'",
+    "claude --model opus \\\n  '/eficacia --agents 0'",
+    "echo '/eficacia --agents 0' \\\n  > /dev/pts/3",
+    "bash -c 'cd /p\nclaude \"/eficacia --agents 0\"'",
+    "systemd-run --user --on-active=60 claude '/eficacia --agents 0'",
 ])
 def test_guarda_nega_bash(s, comando):
     assert _guarda(s, "Bash", {"command": comando.format(p=s.pasta, c=s.config, h=HOOKS_DIR)})
@@ -424,6 +436,15 @@ def test_guarda_nega_ferramentas(s, ferramenta, entrada):
     ("Bash", {"command": "ruff check {h}/agentes_minimo.py"}),
     ("Bash", {"command": "git commit -m 'feat: /eficacia --agents'"}),
     ("Bash", {"command": "claude -p 'oi'"}),
+    ("Bash", {"command": "claude --output-format json 'oi'"}),
+    ("Bash", {"command": "crontab -l | grep '/eficacia --agents'"}),
+    ("Bash", {"command": "grep -rn '/eficacia --agents' docs/; at -l"}),
+    ("Bash", {"command": "grep -rn '/eficacia --agents' docs/; echo oi > /dev/pts/3"}),
+    ("Bash", {"command": "cat /dev/pts/3"}),
+    ("Bash", {"command": "claude 'oi'; grep -rn '/eficacia --agents' docs/"}),
+    ("Bash", {"command": "claude --output-format json 'oi'; git commit -m 'docs: /eficacia --agents 0'"}),
+    ("Bash", {"command": "cd ~/.claude && ruff check --output-format=concise .; cat > a.md <<'EOF'\n"
+                         "don't: claude, /eficacia --agents 0\nEOF"}),
     ("Write", {"file_path": "/var/tmp/x.txt"}),
     ("Read", {"file_path": "{p}/motivos.log"}),
     ("ScheduleWakeup", {"prompt": "/bigtech:eficacia --sessao --tick"}),
@@ -432,3 +453,14 @@ def test_guarda_nega_ferramentas(s, ferramenta, entrada):
 def test_guarda_deixa_passar(s, ferramenta, entrada):
     assert not _guarda(s, ferramenta,
                        {k: v.format(p=s.pasta, h=HOOKS_DIR) for k, v in entrada.items()})
+
+
+@pytest.mark.parametrize("fim,negar", [  # acima do limite nao ha analise: so os sinais brutos decidem
+    ("grep '/eficacia --agents 0' x; claude --version", True),
+    ("echo x > {p}/s.json", True),
+    ("python3 {h}/agentes_minimo.py", True),
+    ("git commit -m 'docs: /eficacia --agents 0'", False),
+], ids=["ordem-e-claude", "pasta-e-escrita", "escritor", "so-a-ordem"])
+def test_guarda_nega_comando_grande_demais_pelos_sinais_brutos(s, fim, negar):
+    comando = "true\n" * 40_000 + fim.format(p=s.pasta, h=HOOKS_DIR)
+    assert _guarda(s, "Bash", {"command": comando}) is negar

@@ -1,3 +1,61 @@
+## [2.9.0] - 2026-12-29
+
+Minor: `watchcode` no longer wakes the model on a timer. Before, a session with the watch on woke up about every 2 minutes just to check; now, while nothing is found, the watch makes no model call. A crash reaches the session at the next prompt event or at the end of the turn, so an idle session sees it only then. After updating, run `/reload-plugins` in each open session, or restart it, and run `/bigtech:watchcode --on` again where the watch was on. `hooks/hooks.json` goes from 16 to 18 entries and from 6 to 7 events (`SessionEnd` is new), served by 15 scripts (11 in Python and 4 in bash). The guards of the autopilot and of the minimum of agents also deny more ways of passing your order on.
+
+### Changed
+
+- **watchcode: a hook delivers the findings.** A prompt event is a prompt you type, or the return of a background agent or task. The daemon now gives each finding its class and color, and the red ones come first in the text. If a turn is interrupted, the finding comes again, up to 3 times. At the end of a turn, a finding not delivered yet blocks the stop once, so that the session sees it.
+- **watchcode: `/clear` ends the watch.** So does switching with `/resume`, and in both cases you see a notice. The end of the session also ends it, with no notice. What the session left in the state folder is deleted, also after an `--off`, with the findings delivered or not: to see the summary, run `--off` before `/clear`. The list of findings of the whole machine, `findings.jsonl`, stays until the folder is cleaned. To watch again, run `--on` in the new conversation.
+- **watchcode: a session armed by 2.8.x must run `--on` again.** Until then, the new hook delivers nothing to it. If that session has not loaded the new hook, `--on` answers `NÃO ARMOU` (not armed) and asks for `/reload-plugins` or a restart.
+- **watchcode: a shorter skill text.** It went from about 22,900 to about 9,000 characters, which the session reads when you call the skill. The engineering notes moved to `skills/watchcode/DESIGN.md`.
+
+### Added
+
+- **watchcode: a warning when the watch itself stops.** If the daemon dies or stops responding, the session gets `VIGIA PARADA` (watch stopped) at the next prompt event or end of turn, and the summary is never green in that state. `--off` and `--status` also say when the process sensor is not measuring.
+- **Two hook entries.** `hooks/watchcode_entrega.py`, on `UserPromptSubmit`, delivers the findings; `skills/watchcode/bin/hook_fim_sessao.sh`, on `SessionEnd`, ends the watch. Both act only on Linux. With the watch off, the first one adds one process of about 15 ms per prompt event, in parallel with the other hooks, and no tokens. `PRIVACY.md` says what they store, where and until when.
+
+### Fixed
+
+- **watchcode: a crash of your project no longer comes out yellow because of its name.** When the system ran out of memory, a program with more than 15 letters, a space or an accent in its name was taken as foreign to the project. So was any crash when the session was opened through a symbolic link.
+- **watchcode: a full disk no longer hides a finding.** If a finding cannot be written, the daemon stops, the session gets the `VIGIA PARADA` warning, and the next `--on` resumes from that finding. Before, the finding was lost without a word.
+- **watchcode: an idle session keeps its watch.** A command of the skill in another session could take an idle session out of the watch.
+
+### Security
+
+- **autopilot, eficacia: the guards deny more ways of passing your order on.** The autopilot guard now also denies the `/autopilot` order carried by `at`, `batch`, `crontab` or `systemd-run`, which the guard of the minimum of agents already did for `--agents`. Both now also deny it when it is written to a terminal device or given to another `claude` without `-p`. Reading the schedule, as in `crontab -l`, is free. `SECURITY.md` lists what is denied, what still passes and the known false positives. It used to say that the autopilot order carried to a schedule was denied, which was not true for these commands.
+
+### Tests
+
+- **CI, for maintainers only.** The smoke test expects 18 hook entries. New tests cover the delivery hook, the single answer at the end of the turn, the start and end of the watch, and the new denials of the two guards.
+
+Minor: o `watchcode` não acorda mais o modelo por timer. Antes, uma sessão com a vigia ligada acordava a cada 2 minutos, mais ou menos, só para conferir; agora, enquanto nada é achado, a vigia não faz nenhuma chamada ao modelo. Um crash chega à sessão no próximo evento de pedido ou no fim do turno, e por isso uma sessão parada só o vê nessa hora. Depois de atualizar, rode `/reload-plugins` em cada sessão aberta, ou reinicie-a, e rode `/bigtech:watchcode --on` de novo onde a vigia estava ligada. O `hooks/hooks.json` passa de 16 para 18 entradas e de 6 para 7 eventos (o `SessionEnd` é novo), servidas por 15 scripts (11 em Python e 4 em bash). As guardas do autopilot e do mínimo de agentes também negam mais caminhos de levar a sua ordem adiante.
+
+### Changed (pt-br)
+
+- **watchcode: um hook entrega os achados.** Um evento de pedido é um prompt que você digita, ou o retorno de um agent ou de uma tarefa em segundo plano. O daemon agora dá a cada achado a classe e a cor, e os vermelhos vêm primeiro no texto. Se um turno é interrompido, o achado vem de novo, até 3 vezes. No fim de um turno, um achado ainda não entregue bloqueia a parada uma vez, para a sessão o ver.
+- **watchcode: o `/clear` encerra a vigia.** A troca pelo `/resume` também, e nos dois casos você vê um aviso. O fim da sessão também a encerra, sem aviso. O que a sessão deixou na pasta de estado é apagado, também depois de um `--off`, com os achados entregues ou não: para ver o resumo, rode o `--off` antes do `/clear`. A lista de achados da máquina inteira, o `findings.jsonl`, fica até a pasta ser limpa. Para vigiar de novo, rode o `--on` na conversa nova.
+- **watchcode: uma sessão armada pela 2.8.x precisa rodar o `--on` de novo.** Até lá, o hook novo não entrega nada a ela. Se essa sessão ainda não carregou o hook novo, o `--on` responde `NÃO ARMOU` e pede o `/reload-plugins` ou um reinício.
+- **watchcode: um texto de skill mais curto.** Ele passou de cerca de 22.900 para cerca de 9.000 caracteres, que a sessão lê quando você chama a skill. As notas de engenharia foram para `skills/watchcode/DESIGN.md`.
+
+### Added (pt-br)
+
+- **watchcode: um aviso quando a própria vigia para.** Se o daemon morre ou deixa de responder, a sessão recebe `VIGIA PARADA` no próximo evento de pedido ou fim de turno, e o resumo nunca é verde nesse estado. O `--off` e o `--status` também dizem quando o sensor de processos não está medindo.
+- **Duas entradas de hook.** O `hooks/watchcode_entrega.py`, no `UserPromptSubmit`, entrega os achados; o `skills/watchcode/bin/hook_fim_sessao.sh`, no `SessionEnd`, encerra a vigia. Os dois só agem no Linux. Com a vigia desligada, o primeiro acrescenta um processo de uns 15 ms por evento de pedido, em paralelo com os outros hooks, e nenhum token. O `PRIVACY.md` diz o que eles guardam, onde e até quando.
+
+### Fixed (pt-br)
+
+- **watchcode: um crash do seu projeto não sai mais amarelo por causa do nome.** Quando a memória do sistema acabava, um programa com mais de 15 letras, um espaço ou um acento no nome era tomado como alheio ao projeto. O mesmo valia para qualquer crash quando a sessão era aberta por um link simbólico.
+- **watchcode: um disco cheio não esconde mais um achado.** Se um achado não pode ser gravado, o daemon para, a sessão recebe o aviso `VIGIA PARADA` e o próximo `--on` retoma daquele achado. Antes, o achado se perdia sem aviso nenhum.
+- **watchcode: uma sessão parada mantém a vigia.** Um comando da skill em outra sessão podia tirar da vigia uma sessão parada.
+
+### Security (pt-br)
+
+- **autopilot, eficacia: as guardas negam mais caminhos de levar a sua ordem adiante.** A guarda do autopilot agora nega também a ordem `/autopilot` levada por `at`, `batch`, `crontab` ou `systemd-run`, o que a guarda do mínimo de agentes já fazia com o `--agents`. As duas agora também a negam quando ela é escrita num dispositivo de terminal ou entregue a outro `claude` sem `-p`. Ler a agenda, como em `crontab -l`, é livre. O `SECURITY.md` lista o que é negado, o que ainda passa e os falsos positivos conhecidos. Antes ele dizia que a ordem do autopilot levada a agenda era negada, o que não valia para esses comandos.
+
+### Tests (pt-br)
+
+- **CI, só para mantenedores.** O smoke test passa a esperar 18 entradas de hook. Testes novos cobrem o hook de entrega, a resposta única no fim do turno, o começo e o fim da vigia e as negações novas das duas guardas.
+
 ## [2.8.1] - 2026-12-29
 
 Patch: fixes for failures that gave no warning. `watchcode` and `manter_ligado` now tell you when they did not start, and the "leader asleep" lock of `eficacia` also works on a system without the `timeout` program. The texts about the minimum of agents now say when it charges again, which corrects the 2.8.0 notes; the behavior is the same. If you use the `eficacia` timer, run `vigia.sh instalar` again, as after any update. No hook events, slash commands or triggers change.
