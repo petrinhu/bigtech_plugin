@@ -344,10 +344,27 @@ def test_passa_leitura_e_citacao_fora_do_caminho_da_ordem(cmd):
 @pytest.mark.parametrize("cmd", [  # entrada de ~1 MB sem retrocesso: a guarda nao pode travar a sessao
     "a=" * 500_000, "/autonomo" * 100_000, "claude " * 150_000, "open(" * 150_000, "/a" * 500_000,
     "at /autopilot <<E\n" * 50_000, "at /autopilot <<E\nE\n" * 50_000,
-], ids=["a-igual", "autonomo", "claude", "open", "barra-a", "heredoc-aberto", "heredoc-fechado"])
+    # logo abaixo do limite de tamanho: a analise completa roda
+    "at -l /autopilot <<E\n" * 3_100, "at -l /autopilot <<E\nE\n" * 2_800, "a\n" * 32_700 + "at -l /autopilot",
+    "".join(f"{chr(300 + i)};\n" for i in range(21_800)) + "at -l /autopilot '",
+], ids=["a-igual", "autonomo", "claude", "open", "barra-a", "heredoc-aberto", "heredoc-fechado",
+        "heredoc-aberto-no-limite", "heredoc-fechado-no-limite", "linhas-curtas-no-limite",
+        "linhas-distintas-no-limite"])
 def test_entrada_grande_responde_rapido(cmd):
     import time
 
     inicio = time.monotonic()
     guarda.decide(bash(cmd), config_dir=CFG)
     assert time.monotonic() - inicio < 5
+
+
+@pytest.mark.parametrize("cmd,negar", [  # acima do limite nao ha analise: so os sinais brutos decidem
+    ("true\n" * 40_000 + "grep '/autopilot' x; at -l", True),
+    ("true\n" * 40_000 + "echo x > /cfg/autonomo/f", True),
+    ("true\n" * 40_000 + "python3 hooks/autopilot_cmd.py", True),
+    ("true\n" * 40_000 + "git commit -m 'docs: /autopilot'", False),
+    ("true\n" * 40_000 + "claude 'oi' | at now", False),
+    ("true\n" * 13_000 + "grep '/autopilot' x; at -l", False),
+], ids=["ordem-e-agenda", "pasta-e-escrita", "escritor", "so-a-ordem", "so-a-agenda", "abaixo-do-limite"])
+def test_comando_grande_demais_nega_pelos_sinais_brutos(cmd, negar):
+    assert negada(bash(cmd)) is negar

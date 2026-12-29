@@ -77,7 +77,7 @@ evento() {
 }
 # stop <stop_hook_active> [resposta] [prompt_id]: sob o mesmo limite de 5 s do hooks.json.
 stop() {
-  evento "$1" "${2-feito}" "${3-p1}" | PATH="$FALSOS:$PATH" "$TIMEOUT_REAL" 5 bash "$HOOK_FIM" 2>"$SANDBOX/erros"
+  evento "$1" "${2-feito}" "${3-p1}" | PATH="${TIMEOUT_FALSO:-$FALSOS}:$FALSOS:$PATH" "$TIMEOUT_REAL" 5 bash "$HOOK_FIM" 2>"$SANDBOX/erros"
 }
 TIMEOUT_REAL="$(command -v timeout)"
 campo() {
@@ -203,8 +203,52 @@ printf 'print("[1]")\n' > "$ENTREGA";                                           
 printf 'print("{\\"decision\\":\\"block\\",\\"reason\\":7}")\n' > "$ENTREGA";     travas_iguais "reason que nao e texto"
 printf 'print("{\\"continue\\":false}")\n' > "$ENTREGA";                          travas_iguais "campo que para a sessao"
 printf 'print("x" * 300000)\n' > "$ENTREGA";                                      travas_iguais "saida gigante"
-printf 'import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(30)\n' > "$ENTREGA"
+# Pendurados anotam o pid em $PENDURADOS. vivos: quantos sobraram; mata os que sobraram.
+PENDURADOS="$SANDBOX/pendurados"
+vivos() {
+  local pid n=0
+  while read -r pid; do kill -KILL "$pid" 2>/dev/null && n=$((n + 1)); done < "$PENDURADOS"
+  : > "$PENDURADOS"
+  echo "$n"
+}
+: > "$PENDURADOS"
+cat > "$ENTREGA" <<EOF
+import os, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+open("$PENDURADOS", "a").write(f"{os.getpid()}\n")
+time.sleep(30)
+EOF
 travas_iguais "lento e surdo a SIGTERM"
+assert_eq "$(vivos)" "0" "lento e surdo a SIGTERM: nenhum processo fica para tras"
+# timeout do uutils (Ubuntu 26.04): cria o grupo, mas com KILL mata so o filho direto. O neto segura o cano.
+TIMEOUT_UUTILS="$SANDBOX/timeout_uutils"; TIMEOUT_INERTE="$SANDBOX/timeout_inerte"
+mkdir -p "$TIMEOUT_UUTILS" "$TIMEOUT_INERTE"
+cat > "$TIMEOUT_UUTILS/timeout" <<EOF
+#!$(command -v python3) -I
+import os, subprocess, sys
+assert sys.argv[1:3] == ["-s", "KILL"]
+os.setpgid(0, 0)
+filho = subprocess.Popen(sys.argv[4:])
+try:
+    sys.exit(filho.wait(float(sys.argv[3])))
+except subprocess.TimeoutExpired:
+    filho.kill()
+    sys.exit(137)
+EOF
+# O pior caso: nao cria grupo e nao corta nada. Chama o python3 real, sem o falso no meio, como em producao.
+printf '#!/bin/bash\nshift 4\nexec "%s" "$@"\n' "$(command -v python3)" > "$TIMEOUT_INERTE/timeout"
+chmod +x "$TIMEOUT_UUTILS/timeout" "$TIMEOUT_INERTE/timeout"
+TIMEOUT_FALSO="$TIMEOUT_UUTILS" travas_iguais "timeout que so mata o filho direto"
+assert_eq "$(vivos)" "0" "timeout que so mata o filho direto: nenhum processo fica para tras"
+TIMEOUT_FALSO="$TIMEOUT_INERTE" travas_iguais "timeout que nao corta"
+assert_eq "$(vivos)" "0" "timeout que nao corta: nenhum processo fica para tras"
+cat > "$ENTREGA" <<EOF
+import subprocess
+neto = subprocess.Popen(["sleep", "30"], start_new_session=True)
+open("$PENDURADOS", "a").write(f"{neto.pid}\n")
+EOF
+travas_iguais "neto em outra sessao com o cano aberto"
+vivos > /dev/null
 cat > "$ENTREGA" <<'EOF'
 import os
 while True:
@@ -214,6 +258,8 @@ while True:
         pass
 EOF
 travas_iguais "saida sem fim"
+sed -i 's/b"x"/b"\\0"/' "$ENTREGA"  # o bash descarta NUL: o tamanho nunca enche, so o prazo corta
+travas_iguais "saida sem fim de NUL"
 rm -f "$ENTREGA";                                                                 travas_iguais "arquivo ausente"
 
 echo "== trava lenta: o hook de entrega nao gasta o que falta dos 5 s"

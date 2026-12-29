@@ -338,8 +338,9 @@ def _analisa(cmd: str, total: str, nivel: int = 0) -> str | None:
 
     if nivel > 3:
         return None
-    falhou = False
-    for linha in cmd.replace("\\\n", "").split("\n"):
+    cmd = cmd.replace("\\\n", "")
+    falhou = len(cmd) > bash.LIMITE_TEXTO
+    for linha in () if falhou else cmd.split("\n"):
         try:
             tokens = bash._lexa(linha)
         except ValueError:

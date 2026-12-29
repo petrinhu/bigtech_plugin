@@ -39,12 +39,18 @@ vigia_armada() {
 # Roda tambem com stop_hook_active verdadeiro: e quando ele confirma a entrega anterior.
 ACHADO=""
 achados() {
+  local LC_ALL=C fim=0
   vigia_armada && [ "$SECONDS" -lt 3 ] && [ -f "$ENTREGA" ] || return 0
-  # KILL direto e no grupo: um filho surdo a TERM, com o cano aberto, prenderia a cadeia. Nao alcanca setsid, mas
-  # o hook de entrega nao cria processo. head: saida sem fim, guardada na memoria do bash, passaria dos 5 s.
-  ACHADO="$(exec 2>/dev/null
-    printf '%s' "$IN" | timeout -s KILL 1 python3 -I "$ENTREGA" stop | head -c 8193 || true)"
-  [ "${#ACHADO}" -le 8192 ] || ACHADO=""  # o contrato e 1500 caracteres; o que head cortou nao serve
+  # O prazo e o tamanho sao do read, em bytes: ele nao espera quem segura o cano. $(...) esperaria, e o timeout do
+  # uutils (Ubuntu 26.04) so mata o filho direto. O timeout(1) fica para criar o grupo que o kill abaixo derruba,
+  # e para o caso de a cadeia morrer antes; por isso 2 s. O exec faz de $! o pid dele.
+  IFS= read -r -t 1 -N 8193 ACHADO < <(
+    exec 2>/dev/null
+    exec timeout -s KILL 2 python3 -I "$ENTREGA" stop < <(printf '%s' "$IN")
+  ) || fim=$?
+  # 1 e fim normal da saida; fora disso, prazo ou tamanho estourado, e ainda ha processo
+  [ "$fim" -eq 1 ] || kill -KILL -- "-$!" "$!" 2>/dev/null || true
+  [ "${#ACHADO}" -le 8192 ] || ACHADO=""  # o contrato e 1500 caracteres; o que foi cortado nao serve
 }
 
 # recibo: cria gancho/<sid>.emitido, vazio, sem processo. So depois de o texto do achado sair: o hook de entrega

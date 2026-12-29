@@ -453,3 +453,14 @@ def test_guarda_nega_ferramentas(s, ferramenta, entrada):
 def test_guarda_deixa_passar(s, ferramenta, entrada):
     assert not _guarda(s, ferramenta,
                        {k: v.format(p=s.pasta, h=HOOKS_DIR) for k, v in entrada.items()})
+
+
+@pytest.mark.parametrize("fim,negar", [  # acima do limite nao ha analise: so os sinais brutos decidem
+    ("grep '/eficacia --agents 0' x; claude --version", True),
+    ("echo x > {p}/s.json", True),
+    ("python3 {h}/agentes_minimo.py", True),
+    ("git commit -m 'docs: /eficacia --agents 0'", False),
+], ids=["ordem-e-claude", "pasta-e-escrita", "escritor", "so-a-ordem"])
+def test_guarda_nega_comando_grande_demais_pelos_sinais_brutos(s, fim, negar):
+    comando = "true\n" * 40_000 + fim.format(p=s.pasta, h=HOOKS_DIR)
+    assert _guarda(s, "Bash", {"command": comando}) is negar
