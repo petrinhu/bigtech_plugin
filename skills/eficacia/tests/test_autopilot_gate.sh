@@ -128,9 +128,10 @@ assert_eq "$out" "" "leitor com erro: silencio, o comportamento normal da pergun
 assert_has "$(cat "$SANDBOX/err_d")" "eficacia: leitor de autopilot falhou" "leitor com erro: uma linha de log"
 if [ ! -e "$FILA" ]; then pass "leitor com erro: nada enfileirado"; else fail "leitor com erro: enfileirou"; fi
 
-echo "== portao sem nenhuma saida (timeout falso devolve 124): fail-open nos tres hooks"
+echo "== portao sem nenhuma saida (python3 falso devolve 124 so no estado.py): fail-open nos tres hooks"
 FAKEBIN="$SANDBOX/fakebin"; mkdir -p "$FAKEBIN"
-printf '#!/bin/sh\nexit 124\n' > "$FAKEBIN/timeout"; chmod +x "$FAKEBIN/timeout"
+printf '#!/bin/sh\ncase "$*" in *estado.py*) echo x >> "%s"; exit 124 ;; esac\nexec "%s" "$@"\n' \
+  "$SANDBOX/portao_chamado" "$(command -v python3)" > "$FAKEBIN/python3"; chmod +x "$FAKEBIN/python3"
 rm -rf "$STATE"; mkdir -p "$STATE"
 out="$(printf '%s' "$EVT_ASK" | STUB_LEITOR_MODO=dormindo PATH="$FAKEBIN:$PATH" bash "$HOOK_DORM" 2>/dev/null)"; rc=$?
 assert_eq "$rc" "0" "pergunta sem saida do portao: exit 0"
@@ -140,6 +141,34 @@ out="$(printf '%s' "$EVT_PERM" | STUB_LEITOR_MODO=dormindo PATH="$FAKEBIN:$PATH"
 assert_eq "$out" "" "permissao sem saida do portao: silencio (fail-open)"
 out="$(printf '%s' "$EVT_STOP" | STUB_LEITOR_MODO=dormindo PATH="$FAKEBIN:$PATH" bash "$HOOK_FIM" 2>/dev/null)"
 assert_eq "$out" "" "parada sem saida do portao: silencio (fail-open)"
+assert_eq "$(grep -c x "$SANDBOX/portao_chamado" 2>/dev/null)" "3" "controle: o portao falso foi chamado pelos tres hooks"
+
+echo "== sem o programa timeout no PATH (macOS de fabrica): as tres travas valem"
+SEMTO="$SANDBOX/sem_timeout"; mkdir -p "$SEMTO"
+for p in bash cat dirname mkdir python3; do ln -s "$(command -v "$p")" "$SEMTO/$p"; done
+assert_eq "$(PATH="$SEMTO"; command -v timeout)" "" "controle: timeout ausente do PATH"
+rm -rf "$STATE"; mkdir -p "$STATE"
+out="$(printf '%s' "$EVT_ASK" | STUB_LEITOR_MODO=dormindo PATH="$SEMTO" bash "$HOOK_DORM" 2>/dev/null)"
+assert_has "$out" '"permissionDecision":"deny"' "sem timeout: pergunta negada"
+out="$(printf '%s' "$EVT_PERM" | STUB_LEITOR_MODO=dormindo PATH="$SEMTO" bash "$HOOK_PERM" 2>/dev/null)"
+assert_has "$out" '"behavior":"deny"' "sem timeout: permissao negada"
+out="$(printf '%s' "$EVT_STOP" | STUB_LEITOR_MODO=dormindo PATH="$SEMTO" bash "$HOOK_FIM" 2>/dev/null)"
+assert_has "$out" '"decision":"block"' "sem timeout: fim de turno bloqueado"
+for h in "$HOOK_DORM" "$HOOK_PERM" "$HOOK_FIM"; do
+  out="$(printf '%s' "$EVT_STOP" | STUB_LEITOR_MODO=erro PATH="$SEMTO" bash "$h" 2>/dev/null)"; rc=$?
+  assert_eq "$rc:$out" "0:" "sem timeout e leitor em erro: silencio, rc 0 ($(basename "$h"))"
+done
+
+echo "== o limite de tempo dos tres hooks e o do registro (hooks.json)"
+out="$(python3 -I -c '
+import json, os, sys
+for grupos in json.load(open(sys.argv[1], encoding="utf-8"))["hooks"].values():
+    for h in (h for g in grupos for h in g["hooks"]):
+        nome = os.path.basename(h["args"][-1])
+        if nome in ("hook_lider_dormindo.sh", "hook_permissao.sh", "hook_fim_turno.sh"):
+            print(nome, h.get("timeout"))
+' "$DIR/../../hooks/hooks.json" | sort)"
+assert_eq "$out" "$(printf 'hook_fim_turno.sh 5\nhook_lider_dormindo.sh 5\nhook_permissao.sh 5')" "os tres registrados com limite de 5 s"
 
 echo "== a bandeira antiga nao e mais lida"
 rm -rf "$STATE"; mkdir -p "$STATE"; : > "$STATE/lider_dormindo"

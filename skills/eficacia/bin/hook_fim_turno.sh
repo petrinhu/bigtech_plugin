@@ -42,7 +42,8 @@ print(json.dumps(base))
 }
 
 # Portao (AP-4b): so DORMINDO<TAB><raiz> bloqueia aqui. Qualquer outro veredito, ou falha, segue para a regra 2.
-GATE="$(printf '%s' "$IN" | timeout 9 python3 -I "$ESTADO" --evento || true)"
+# Sem timeout(1): ele pode faltar (macOS mais antigo). O limite e o timeout do hooks.json (5 s).
+GATE="$(printf '%s' "$IN" | python3 -I "$ESTADO" --evento || true)"
 if [[ "$GATE" == DORMINDO$'\t'* ]]; then
   ATIVO="$(printf '%s' "$IN" | python3 -I -c '
 import json, sys
@@ -64,7 +65,7 @@ fi
 # Regra 2 (fim de turno): fim_turno.py imprime o bloqueio ou nada; qualquer erro vira nada.
 SAIDA=""
 if [[ "$MIN" != *'"decision"'* ]] && [ -f "$FIM" ]; then
-  # Sem timeout(1): ele nao existe no macOS. O limite e o timeout do hooks.json (5 s) e o proprio script.
+  # Sem timeout(1), como no portao: o limite e o do hooks.json e o do proprio script.
   SAIDA="$(printf '%s' "$IN" | python3 -I "$FIM" stop 2>/dev/null || true)"
 fi
 emite "$SAIDA"

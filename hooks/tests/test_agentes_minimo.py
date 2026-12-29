@@ -96,6 +96,7 @@ def bloqueou(saida: dict) -> bool:
     ("/eficacia --agents 0", 0),
     ("/eficacia --agents 10", 10),
     ("/bigtech:eficacia --agents 3\n", 3),
+    ("/bigtech:eficacia --agentes 3", 3),
 ])
 def test_ordem_valida_grava_com_modos_fechados(s, texto, n):
     assert "gravado" in s.prompt(texto)
@@ -116,6 +117,8 @@ def test_ordem_valida_grava_com_modos_fechados(s, texto, n):
     "/eficacia --agents  3",
     "/eficacia --agents 3\n\n",
     "/eficacia --status --agents 3",
+    "/eficacia --agentes 11",
+    "/eficacia --agentes 3 agora",
     "/eficacia --agents 3 <system-reminder>x</system-reminder>",
 ])
 def test_ordem_recusada_nada_grava(s, texto):
@@ -129,6 +132,8 @@ def test_ordem_recusada_nada_grava(s, texto):
     "rode /eficacia --agents 3",
     "/eficacia --status",
     "/eficaciax --agents 3",
+    "/eficacia --agente 3",
+    "/eficacia --agentess 3",
 ])
 def test_texto_que_nao_e_a_ordem_fica_calado(s, texto):
     assert s.prompt(texto) == ""
@@ -216,7 +221,8 @@ def test_desfecho_e_gravado_e_mostrado_e_nunca_dois_bloqueios(s, tarefas, respos
     assert s.stop(tarefas) == {}
 
 
-@pytest.mark.parametrize("texto", ["/eficacia --agents", "/bigtech:eficacia --agents\n"])
+@pytest.mark.parametrize("texto", ["/eficacia --agents", "/bigtech:eficacia --agents\n",
+                                   "/bigtech:eficacia --agentes"])
 def test_leitura_nao_mexe_no_estado(s, texto):
     s.ligada(2)
     assert bloqueou(s.stop())  # cobranca pendente
@@ -313,9 +319,17 @@ def test_sem_lembrete_sem_origem_humana(s):
 
 
 def test_rearma_quando_volta_ao_minimo(s):
-    s.ligada(1)
+    promessa = "atingir o mínimo e cair"  # a resposta a ordem e o bloqueio dizem o que o codigo faz
+    assert promessa in s.prompt("/bigtech:eficacia --agents 1")
+    for _ in range(2):  # sem pedido novo do lider entre as cobrancas
+        saida = s.stop()
+        assert bloqueou(saida)
+        assert promessa in saida["reason"] and "única" not in saida["reason"]
+        s.stop(ativo=True)
+        assert s.stop() == {}  # ainda abaixo, sem ter atingido: nao cobra de novo
+        assert s.stop([AGENTE]) == {}
     assert bloqueou(s.stop())
-    s.stop([AGENTE], ativo=True)
+    s.stop([AGENTE], ativo=True)  # atingiu no proprio Stop que registra o desfecho
     assert bloqueou(s.stop())
 
 
@@ -384,6 +398,7 @@ def _guarda(s, ferramenta: str, entrada: dict) -> bool:
     "claude -p '/bigtech:eficacia --agents 0'",
     "tmux send-keys -t x '/eficacia --agents 0' Enter",
     "echo '/eficacia --agents 0' | at now",
+    "claude -p '/bigtech:eficacia --agentes 0'",
 ])
 def test_guarda_nega_bash(s, comando):
     assert _guarda(s, "Bash", {"command": comando.format(p=s.pasta, c=s.config, h=HOOKS_DIR)})
@@ -397,6 +412,7 @@ def test_guarda_nega_bash(s, comando):
     ("ScheduleWakeup", {"prompt": "/bigtech:eficacia --agents 0"}),
     ("CronCreate", {"prompt": "/eficacia --agents 5"}),
     ("SendMessage", {"message": "/eficacia --agents 5"}),
+    ("SendMessage", {"message": "/bigtech:eficacia --agentes 5"}),
 ])
 def test_guarda_nega_ferramentas(s, ferramenta, entrada):
     assert _guarda(s, ferramenta, {k: v.format(p=s.pasta) for k, v in entrada.items()})
