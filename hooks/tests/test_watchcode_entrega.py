@@ -540,6 +540,17 @@ def test_batimento_que_voltou_limpa_o_atraso(vigia):
 
 
 @so_linux
+def test_batimento_no_futuro_conta_como_atrasado(vigia):
+    """Relogio que voltou: sem isto, um daemon travado pareceria em dia ate a hora alcancar."""
+    vigia.arma().atrasa(-4000)
+    assert vigia.prompt("p1") == ""
+    estado = vigia.estado()
+    estado["atraso"]["visto"] -= 150
+    vigia.entregue.write_text(json.dumps(estado))
+    assert "VIGIA PARADA" in vigia.prompt("p2")
+
+
+@so_linux
 def test_batimento_no_prazo_nao_avisa(vigia):
     vigia.arma().atrasa(350)
     assert vigia.prompt() == ""
@@ -641,19 +652,27 @@ def test_500_achados_cabem_e_a_contagem_fecha(vigia):
 
 @so_linux
 def test_pior_caso_de_texto_cabe_no_limite(tmp_path):
-    base = tmp_path / ("d" * 120)
+    """Caminho no maior tamanho aceito, vigia parada e todos os codigos em cada grupo."""
+    fixo = len(f"{tmp_path}//estado/entrega/{SID}.achados")
+    base = tmp_path / ("d" * (300 - fixo))
     base.mkdir()
     vigia = Vigia(base)
+    assert len(str(vigia.achados)) == 300
     vigia.arma()
     vigia.daemon(pid_morto(), 1)
-    for i in range(60):
-        vigia.anexa(sig=i + 1, ts=1_600_000_000 + i * 90_000, presumido=True,
-                    classe=("this", "other", "system", "build", "suspect")[i % 5],
-                    cor=("vermelho", "amarelo")[i % 2])
+    codigos = ("NV_ERR_NO_MEMORY", "Xid:13", "amdgpu:GPU reset", "amdgpu:ring timeout",
+               "amdgpu:VM_L2_PROTECTION_FAULT")
+    for i in range(200):
+        vigia.anexa(kind="vram", code=codigos[i % 5], ts=1_600_000_000 + i * 90_000, presumido=True,
+                    classe=("this", "other", "system", "build", "suspect")[i // 5 % 5],
+                    cor=("vermelho", "amarelo")[i // 25 % 2])
     texto = vigia.prompt()
     assert len(texto) <= 1500
-    assert "60 new" in texto
-    assert "VIGIA PARADA" in texto
+    for trecho in ("200 new", "VIGIA PARADA", str(vigia.achados), "red protocol"):
+        assert trecho in texto
+    mostrados = sum(map(int, re.findall(r"^- (\d+)x ", texto, re.MULTILINE)))
+    assert mostrados > 0
+    assert mostrados + int(re.search(r"^- and (\d+) more", texto, re.MULTILINE).group(1)) == 200
 
 
 @so_linux
