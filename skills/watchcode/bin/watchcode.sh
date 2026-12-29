@@ -158,11 +158,18 @@ cmd_on() {
   wc_daemon_active && [ "$(wc_count)" = "0" ] && ! wc_is_pinned && adotou=sim
   wc_janela_abre "$sid" "$(_scope)" "$(_projetos)" "$CLAUDE_PID" || { _nao_armou "a sessao nao pode ser registrada"; return 1; }
   if ! _arma_daemon; then
+    [ "$WC_JANELA_ANTIGA" = nao ] || wc_janela_herda "$sid" "$(_scope)" "$(_projetos)" "$WC_HERDADAS" \
+      || printf 'aviso: pode faltar achado da versao antiga abaixo\n'
     wc_unregister_session "$sid"
     _nao_armou "$WC_MOTIVO"
     # janela que ja estava aberta: o proximo --on a zera, entao o que ela tinha sai agora
     [ ! -s "$(wc_state_dir)/entrega/$sid.achados" ] || wc_resumo "$sid" parada
     return 1
+  fi
+  # de novo, agora com o daemon antigo parado: o que ele gravou enquanto era trocado
+  if [ "$WC_JANELA_ANTIGA" = sim ] && ! wc_janela_herda "$sid" "$(_scope)" "$(_projetos)" "$WC_HERDADAS"; then
+    wc_register_session "$sid" "$(_scope)"   # volta ao registro antigo: nunca verde, e o proximo --on refaz
+    _nao_armou "o que a versao antiga gravou nao pode ser lido; repita o --on"; return 1
   fi
   wc_janela_completa "$sid" || printf 'aviso: o que o daemon viu antes desta janela nao pode ser lido\n'
   if [ "$adotou" = "sim" ]; then
@@ -232,6 +239,8 @@ cmd_status() {
   _sensor
   if wc_sid_valido "$sid" && [ -e "$(wc_sessions_dir)/$sid" ]; then
     wc_registro_le "$(wc_sessions_dir)/$sid"; _resumo "$sid" "$?"
+  elif [ "$WC_VIGIA" != parada ] || [ "$n" != 0 ] || [ -n "$pin" ]; then
+    printf 'ESTA SESSAO NAO ESTA ARMADA: nada e vigiado para ela; arme com --on\n'
   fi
 }
 

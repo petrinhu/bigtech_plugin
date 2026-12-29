@@ -76,7 +76,7 @@ None of these is green.
 
 **`/clear`, or switching session with `/resume`, ends the watch,** because the session identifier changes. The window is deleted with any finding not delivered yet. Only the user sees the notice (`watchcode: vigia encerrada; rearme com --on`); you do not. The new conversation is not armed: never assume it is, and run `--on` only if the user asks. To keep the summary, run `--off` before `/clear`.
 
-**Session armed by the old version** (you have a wakeup of about 120 s to read findings, or the summary says `armada pela versao antiga`): stop that tick, do not schedule another, and if one still fires, do nothing with it. First report what it had already collected, because the new window starts empty. Then run `--on` again; it may ask for `/reload-plugins` first.
+**Session armed by the old version** (you have a wakeup of about 120 s to read findings, or the summary says `armada pela versao antiga`): stop that tick, do not schedule another, and if one still fires, do nothing with it. Report what it had already collected, because that does not come back. Then run `--on` again, without `--off` first; it may ask for `/reload-plugins`. The new window carries over what the tick had not read, and the hook delivers it: a finding may repeat, and except for `coredump` and `pids` its time is that of the `--on`.
 
 ## Baseline and platform
 

@@ -726,13 +726,21 @@ wc_pin_grava() {
 # wc_janela_abre <sid> <escopo> <projetos> <pid do Claude>: arquivo de achados antes do registro.
 # Repetir com a janela aberta mantem o instante e os achados; aberta depois de um off, zera os achados
 # e grava instante novo, mesmo no mesmo segundo: ele e a identidade da janela para o hook de entrega.
+# Registro desta sessao na versao antiga (uma linha): a janela comeca em quando ela armou, ja com o que o
+# tique dela nao leu, e so entao o registro e trocado; se falhar, o antigo fica. Liga WC_JANELA_ANTIGA, e
+# quem chama repete wc_janela_herda depois de trocar o daemon.
 wc_janela_abre() {
-  local e reg armou="$EPOCHSECONDS"
+  local e reg armou="$EPOCHSECONDS" desde
+  WC_JANELA_ANTIGA=nao
   case "$2$3" in *$'\n'*) return 1 ;; esac
   wc_sid_valido "$1" && wc_processo_inicio "$4" && wc_init_state || return 1
   e="$(wc_state_dir)/entrega"; reg="$(wc_sessions_dir)/$1"
   if wc_registro_le "$reg" && [ -f "$e/$1.achados" ] && [ ! -L "$e/$1.achados" ]; then
     armou="$WC_REG_ARMOU"
+  elif [ -f "$reg" ] && [ ! -L "$reg" ] && [ -O "$reg" ] && ! wc_registro_le "$reg"; then
+    [ ! -L "$e/$1.achados" ] && : > "$e/$1.achados" && wc_janela_herda "$1" "$2" "$3" || return 1
+    desde="$(stat -c %Y "$reg")" && [ "$desde" -lt "$armou" ] && armou="$desde"
+    WC_JANELA_ANTIGA=sim
   else
     if [ -e "$e/$1.achados" ] || [ -e "$e/$1.entregue" ]; then
       # sobra de janela anterior, aberta neste segundo ou antes: espera virar
@@ -742,6 +750,48 @@ wc_janela_abre() {
     wc_janela_apaga "$1" && : > "$e/$1.achados" || return 1
   fi
   wc_register_session "$1" "$2" "$3" "$armou" "$4" "$WC_INICIO"
+}
+
+# wc_janela_herda <sid> <escopo> <projetos> [<linhas ja lidas>]: poe na janela as linhas do findings.jsonl
+# que o tique da versao antiga nao leu, pelo cursor dela; cursor ausente, ilegivel ou alem do fim vale zero,
+# porque repetir e melhor que perder. WC_HERDADAS = linhas vistas, para continuar dali. Tipo sem instante
+# gravado sai com o de agora; linha desconhecida entra como ilegivel, vermelha. Devolve 1 se nao leu ou
+# nao gravou tudo.
+wc_janela_herda() {
+  local ff arq de="${4:-}" total linha comm linhas=()
+  local n='(0|[1-9][0-9]{0,11})' txt='([^"\\]*)'
+  local re_core='^\{"kind":"coredump","ts":'"$n"',"sig":'"$n"',"exe":"'"$txt"'"\}$'
+  local re_oom='^\{"kind":"oom","src":"(kernel|oomd)",.*\}$' re_vram='^\{"kind":"vram","code":"'"$txt"'".*\}$'
+  local re_solto='^\{"kind":"(disk|unparseable)",.*\}$' re_comm='"comm":"'"$txt"'"'
+  local re_pids='^\{"kind":"pids","ts":'"$n"',"cur":'"$n"',"max":'"$n"',"level":"(warn|crit)"\}$'
+  local re_err='^\{"kind":"pids","ts":'"$n"',"level":"err"\}$'
+  ff="$(wc_findings_file)"; arq="$(wc_state_dir)/entrega/$1.achados"
+  [ -n "$de" ] || { read -r de < "$(wc_state_dir)/cursor/$1"; } 2>/dev/null
+  [[ $de =~ ^[0-9]{1,9}$ ]] && de=$((10#$de)) || de=0
+  WC_HERDADAS="$de"
+  [ -e "$ff" ] || return 0
+  [ -f "$ff" ] && [ ! -L "$ff" ] && total="$(wc -l < "$ff")" || return 1
+  [ "$de" -le "$total" ] || de=0
+  mapfile -s "$de" -t linhas < "$ff" || return 1
+  for linha in "${linhas[@]}"; do
+    # a versao antiga ja trocou por "_" o que nao podia gravar: na busca em disco, "_" casa com qualquer um
+    comm=""; [[ $linha =~ $re_comm ]] && { _wc_safe "${BASH_REMATCH[1]}"; comm="$WC_SAFE"; }
+    if [[ $linha =~ $re_core ]]; then
+      _wc_safe "${BASH_REMATCH[3]}"
+      _wc_anexa "$arq" coredump "${BASH_REMATCH[1]}" "$WC_SAFE" ",\"sig\":${BASH_REMATCH[2]},\"exe\":\"$WC_SAFE\"" "$2" "$3"
+    elif [[ $linha =~ $re_oom ]]; then
+      _wc_anexa "$arq" oom "$EPOCHSECONDS" "${comm//_/?}" ",\"src\":\"${BASH_REMATCH[1]}\",\"comm\":\"$comm\"" "$2" "$3"
+    elif [[ $linha =~ $re_vram ]]; then
+      _wc_anexa "$arq" vram "$EPOCHSECONDS" "${comm//_/?}" ",\"code\":\"${BASH_REMATCH[1]}\",\"comm\":\"$comm\"" "$2" "$3"
+    elif [[ $linha =~ $re_pids ]]; then
+      _wc_anexa "$arq" pids "${BASH_REMATCH[1]}" "${BASH_REMATCH[4]}" \
+        ",\"nivel\":\"${BASH_REMATCH[4]}\",\"cur\":${BASH_REMATCH[2]},\"max\":${BASH_REMATCH[3]}" "" ""
+    elif [[ $linha =~ $re_err ]]; then _wc_anexa "$arq" pids "${BASH_REMATCH[1]}" err ',"nivel":"err"' "" ""
+    elif [[ $linha =~ $re_solto ]]; then _wc_anexa "$arq" "${BASH_REMATCH[1]}" "$EPOCHSECONDS" "" "" "" ""
+    else printf 'linha do findings.jsonl em formato desconhecido\n' >> "$arq"
+    fi || return 1
+  done
+  WC_HERDADAS="$total"
 }
 
 # wc_janela_completa <sid>: poe na janela o que o daemon viu antes dela, isto e, a lacuna do pin e o

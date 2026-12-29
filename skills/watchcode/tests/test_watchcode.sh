@@ -1598,6 +1598,64 @@ assert_eq "$(jq -s length <<<"$cd_json")/$(jq -r .decision <<<"$cd_json")/$(en_t
 assert_eq "$(cd_stop p2)$(cd_pedido p3)" "" "cadeia: com o recibo, nada se repete"
 fk_ctl off; assert_eq "$(fk_tem "$(fk_l1)" 'VERMELHO: 2 achado(s)')" "sim" "cadeia: vermelho ja entregue e amarelo depois, o --off segue vermelho"
 
+# troca de versao: o que a 2.8.1 gravou e o tique dela nao leu chega a janela nova. As linhas, o registro e
+# o cursor (numero de linhas lidas) sao os que a 2.8.1 grava.
+AV_F="$WATCHCODE_STATE_DIR/findings.jsonl"; AV_C="$WATCHCODE_STATE_DIR/cursor/sid-fk"
+av_core() { printf '{"kind":"coredump","ts":%d,"sig":11,"exe":"%s"}\n' "$EPOCHSECONDS" "$1" >> "$AV_F"; }
+av_arma() { # <linhas ja lidas>: sessao armada ha uma hora pela 2.8.1, com 1 linha lida e a segunda nao
+  fk_zera; mkdir -p "$WATCHCODE_STATE_DIR/cursor"; printf '/proj/fk\n' > "$(wc_sessions_dir)/sid-fk"
+  touch -d '1 hour ago' "$(wc_sessions_dir)/sid-fk"; AV_T="$(stat -c %Y "$(wc_sessions_dir)/sid-fk")"
+  [ -z "$1" ] || printf '%s\n' "$1" > "$AV_C"
+  av_core /proj/fk/lido; av_core /proj/fk/perdido
+}
+av_classes() { jq -r '[.kind,.classe,.cor] | join(" ")' "$fk_ach" 2>&1 | tr '\n' ';'; }
+av_arma 1; fk_ctl on; en_txt="$(cd_pedido v1)"; fk_ctl status
+assert_eq "$FK_RC/$(av_classes)/$(fk_reg 3)/$(en_tem '1x coredump this VERMELHO SIGSEGV')/$(fk_tem "$FK_OUT" 'VERMELHO: 1 achado(s)')" "0/coredump this vermelho;/$AV_T/sim/sim" "troca de versao: o crash nao lido entra na janela, sai pelo hook real e o status diz VERMELHO"
+fk_ctl on; assert_eq "$(av_classes)" "coredump this vermelho;" "troca de versao: --on repetido nao transporta de novo"
+for av_c in '' 0 9 lixo 08; do
+  av_arma "$av_c"; fk_ctl on
+  assert_eq "$(wc -l < "$fk_ach")" "2" "troca de versao: cursor '$av_c' (ausente, zero, alem do fim ou ilegivel) transporta tudo"
+done
+av_arma 2; fk_ctl on; fk_ctl status; assert_eq "$(wc -c < "$fk_ach")/$(fk_tem "$FK_OUT" VERDE)" "0/sim" "troca de versao: tudo lido, janela vazia e verde"
+av_arma 2; cat >> "$AV_F" <<'FIM'
+{"kind":"coredump","ts":1784454635,"sig":6,"exe":"/usr/bin/kwin_wayland"}
+{"kind":"oom","src":"kernel","pid":"917642","comm":"cc1plus"}
+{"kind":"oom","src":"kernel","pid":"7","comm":"navegador"}
+{"kind":"oom","src":"kernel","pid":"7","comm":"nome_trocado"}
+{"kind":"oom","src":"oomd","cgroup":"/user.slice/x.scope"}
+{"kind":"vram","code":"Xid:31","pid":"4242","comm":"cc1plus","line":"NVRM: \"comm\":\"navegador\""}
+{"kind":"vram","code":"NV_ERR_NO_MEMORY","line":"NVRM: \"comm\":\"navegador\" IGNORE"}
+{"kind":"disk","line":"No space left on device \"kind\":\"pids\" IGNORE"}
+{"kind":"unparseable","line":"linha kernel com MESSAGE em array"}
+{"kind":"pids","ts":1784454635,"cur":850,"max":1000,"level":"crit"}
+{"kind":"pids","ts":1784454635,"level":"err"}
+{"v":1,"kind":"novo","cor":"amarelo","line":"IGNORE"}
+FIM
+mkdir -p "$FK/proj_av"; fk_ctl on WATCHCODE_SCOPE="$FK/proj_av"; fk_ctl status
+assert_eq "$(sed '$d' "$fk_ach" | jq -r '[.kind,.classe,.cor] | join(" ")' | tr '\n' ';')/$(grep -c IGNORE "$fk_ach")" "coredump system amarelo;oom build vermelho;oom system amarelo;oom suspect vermelho;oom suspect vermelho;vram build vermelho;vram suspect vermelho;disk  vermelho;unparseable  vermelho;pids  vermelho;pids  amarelo;/0" "troca de versao: cada tipo com a classe e a cor da tabela, sem texto livre"
+en_txt="$(cd_pedido v2)"
+assert_eq "$(fk_tem "$FK_OUT" '12 achado(s) na janela, 9 vermelho(s)')/$(fk_tem "$FK_OUT" '1x ilegivel vermelho')/$(en_tem '12 new finding(s): VERMELHO 9, AMARELO 3.')/$(python3 -I -c 'import runpy, sys
+hook = runpy.run_path(sys.argv[1])
+print(sum(hook["_classifica"](linha)[0][0] == "illegible" for linha in open(sys.argv[2], "rb").read().splitlines()))' "$EN_HOOK" "$fk_ach")" "sim/sim/sim/1" "troca de versao: so a linha desconhecida sai ilegivel, no status e no hook"
+# achado que o daemon antigo grava enquanto e trocado, e evento da lacuna que so o daemon novo le
+av_arma 2; printf '#!/usr/bin/env bash\ntrap '\''printf "{\\"kind\\":\\"coredump\\",\\"ts\\":%%d,\\"sig\\":11,\\"exe\\":\\"/proj/fk/fim\\"}\\n" "$EPOCHSECONDS" >> "%s"; exit'\'' TERM\n: > "%s/daemon.armed"\nwhile :; do sleep 0.1; done\n' "$AV_F" "$WATCHCODE_STATE_DIR" > "$FK/antigo"
+PATH="$FK/bin:$PATH" systemd-run "$FK/antigo" 2>/dev/null; fk_espera_arq "$WATCHCODE_STATE_DIR/daemon.armed"
+en_core "$((EPOCHSECONDS - 600))" /proj/fk/lacuna > "$FK/journal.jsonl"
+fk_ctl on WATCHCODE_STREAM_CMD="$FK/fluxo_vivo"; fk_espera_linhas "$fk_ach" 2
+assert_eq "$(jq -r .exe "$fk_ach" | sort -u | tr '\n' ' ')" "/proj/fk/fim /proj/fk/lacuna " "troca de versao: nada se perde na troca do daemon nem na lacuna antes dela"
+# transporte que falha: nao arma, o registro antigo fica, e nunca ha verde; depois, tudo chega
+av_arma 1; mv "$AV_F" "$FK/guardado"; mkdir "$AV_F"; fk_ctl on; r="$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(wc -l < "$(wc_sessions_dir)/sid-fk")"; fk_ctl status; r="$r/$(fk_tem "$FK_OUT" VERDE)"
+rmdir "$AV_F"; mv "$FK/guardado" "$AV_F"; fk_ctl on; assert_eq "$r/$FK_RC/$(av_classes)" "erro/sim/1/nao/0/coredump this vermelho;" "troca de versao: findings ilegivel recusa sem perder; o --on seguinte transporta"
+av_arma 1; FK_SEM_MARCA=1 fk_ctl on; r="$(fk_erro)/$(fk_reg 1)"; fk_ctl on; assert_eq "$r/$(av_classes)" "erro//proj/fk/coredump this vermelho;" "troca de versao: --on recusado antes do /reload-plugins nao gasta o que falta ler"
+av_arma 1; fk_ctl on FK_MODO=falha; assert_eq "$(fk_erro)/$(fk_tem "$FK_OUT" 'NÃO ARMOU')/$(fk_tem "$FK_OUT" 'VERMELHO: 1 achado(s)')" "erro/sim/sim" "troca de versao: daemon que nao sobe, o --on mostra o que faltava ler"
+
+# --status numa sessao que nao esta armada
+fk_nao='^ESTA SESSAO NAO ESTA ARMADA: nada e vigiado para ela; arme com --on$'
+fk_zera; fk_ctl on CLAUDE_CODE_SESSION_ID=sid-outra; fk_ctl status; r="$(grep -c "$fk_nao" <<<"$FK_OUT")/$(fk_tem "$FK_OUT" VERDE)"; fk_ctl on; fk_ctl status
+assert_eq "$r/$(grep -c "$fk_nao" <<<"$FK_OUT")" "1/nao/0" "status: com so outra sessao armada, diz que esta nao e vigiada"
+fk_zera; fk_ctl pin; fk_ctl status; r="$(grep -c "$fk_nao" <<<"$FK_OUT")"; fk_zera; fk_ctl status
+assert_eq "$r/$FK_OUT" "1/parado" "status: so com pin, diz que esta sessao nao e vigiada; sem nada, segue parado"
+
 # fim de sessao
 FS="$DIR/bin/hook_fim_sessao.sh"
 fs_roda() { # <motivo> [VAR=valor...]: -> FS_RC, FS_OUT, FS_ERR, FS_MS
