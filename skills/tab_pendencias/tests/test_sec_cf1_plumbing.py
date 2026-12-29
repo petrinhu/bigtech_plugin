@@ -682,6 +682,13 @@ for _nome in (
     _AUDITADOS[_nome] = _T_AF_TESTE
 # Testes de guarda do autopilot: rodam o hook por subprocess com argv fixo (sem shell).
 _AUDITADOS["hooks/tests/test_autopilot_guarda.py"] = _T_HOOK
+# Entrega do watchcode (TOK-2): sys.executable -I com o hook ou codigo constante, argv em lista, sem shell.
+_AUDITADOS["hooks/tests/test_watchcode_entrega.py"] = _T_HOOK
+# Contrato do watchcode (TOK-2): os comandos vem do hooks.json do repo; o bash -c roda funcoes da lib.sh com
+# texto constante. Home e estado temporarios, systemctl falso no PATH, timeout de 60 s.
+_AUDITADOS["hooks/tests/test_watchcode_contrato.py"] = (
+    "teste: roda os hooks declarados no hooks.json do repo e funcoes da lib.sh por bash -c com texto "
+    "constante, argv em lista, sobre fixture temporaria e com systemctl falso")
 # Testes do autopilot na eficacia (AP-4e): escritor de fila e leitor de estado por argv fixo.
 # Teste do fim de turno (eficacia): roda o script bin/fim_turno.py por subprocess com
 # sys.executable -I e argv fixo (stop | declarar), sem shell; o stdin e o JSON fixo do

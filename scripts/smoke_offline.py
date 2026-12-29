@@ -107,11 +107,11 @@ print(f"  skills: {len(skills)}")
 # 4. hooks.json: cada script referenciado existe + forma exec correta.
 #    A forma EXEC (command + args[]) e a recomendada pela doc oficial para paths:
 #    cada arg e literal (sem parsing de shell), o que resolve espacos no caminho
-#    e elimina a dependencia de um shell. Aqui validamos a estrutura dos 7 hooks
+#    e elimina a dependencia de um shell. Aqui validamos a estrutura dos hooks
 #    e coletamos a invocacao DECLARADA de cada um (command + args expandidos),
 #    para a secao [5] exercitar exatamente o que o Claude Code rodaria.
 #    Desde a CONS-14 o hook do produto tab_pendencias e registrado direto no
-#    hooks.json (SessionStart e UserPromptSubmit): 9 blocos.
+#    hooks.json (SessionStart e UserPromptSubmit).
 print("[4] hooks.json (scripts resolviveis + forma exec)")
 hj = json.loads((ROOT / "hooks/hooks.json").read_text(encoding="utf-8"))
 
@@ -139,7 +139,7 @@ for event, groups in (hj.get("hooks") or {}).items():
             args = h.get("args")
             # Asserção estrutural: forma EXEC, nao forma shell.
             # Interpretadores aceitos na forma exec: python3 (hooks do produto) e bash
-            # (os tres hooks de shell da eficacia, skills/eficacia/bin/hook_*.sh). Ambos com args[] literal.
+            # (hooks de shell da eficacia e do watchcode, skills/*/bin/hook_*.sh). Ambos com args[] literal.
             if cmd not in ("python3", "bash"):
                 fail(f"hook em {event}: command esperado 'python3' ou 'bash' (forma exec), "
                      f"obtido {cmd!r}")
@@ -157,16 +157,16 @@ for event, groups in (hj.get("hooks") or {}).items():
             declared.setdefault(script_path.name, expanded)
             declared_all.append((event, expanded))
 
-EXPECTED_HOOKS = 16
+EXPECTED_HOOKS = 18
 if exec_blocks != EXPECTED_HOOKS:
     fail(f"esperados {EXPECTED_HOOKS} hooks type=command, encontrados {exec_blocks}")
 print(f"  hooks type=command: {exec_blocks} (todos forma exec: command=python3|bash + args[])")
 
-# 5. Executa os 6 hooks DISTINTOS com ambiente simulado, mas agora pela invocacao
+# 5. Executa 6 dos hooks com ambiente simulado, mas agora pela invocacao
 #    REAL declarada no hooks.json ([command, *args]) - nao mais [sys.executable, script].
 #    Isso exercita a string que o Claude Code de fato roda. Sao 4 de governanca
 #    (session_init, reinforce, porte_reminder, tab_pendencias_reminder) + 2 de TDD
-#    (tdd_guard, tdd_runner). tab_pendencias_reminder aparece em 2 eventos -> 7 blocos.
+#    (tdd_guard, tdd_runner). Os da eficacia, do autopilot e do watchcode tem testes proprios.
 print("[5] Execucao dos hooks (invocacao real do hooks.json, env simulado)")
 # BIGTECH_TAB_REMINDER=full: o smoke valida o contrato do plugin SOZINHO. Sem
 # isso, numa maquina que tambem tem o produto standalone `tab_pendencias`
