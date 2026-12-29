@@ -49,6 +49,9 @@ class Sessao:
         if not res.stdout.strip():
             return ""
         saida = json.loads(res.stdout)
+        if "decision" not in saida:  # lembrete: so contexto, nada na tela do lider
+            assert list(saida) == ["hookSpecificOutput"]
+            return saida["hookSpecificOutput"]["additionalContext"]
         # respondido pelo hook: bloqueia o prompt e nada entra no contexto do modelo
         assert saida["decision"] == "block"
         assert "additionalContext" not in saida.get("hookSpecificOutput", {})
@@ -140,7 +143,7 @@ def test_claude_sem_terminal_nao_grava(s):
 def test_leitura_mostra_minimo_e_ultimos_cinco_motivos(s):
     s.ligada(2)
     for i in range(6):
-        assert s.prompt("siga") == ""
+        s.prompt("siga")
         assert bloqueou(s.stop())
         s.stop(ativo=True, resposta=f"ok\nMOTIVO-MINIMO: razao-{i}")
     nota = s.prompt("/eficacia --agents")
@@ -286,8 +289,27 @@ def test_nao_rearma_com_o_que_o_lider_nao_digitou(s, texto):
     s.ligada(2)
     assert bloqueou(s.stop())
     s.stop(ativo=True)
-    s.prompt(texto)
+    assert s.prompt(texto) == ""
     assert s.stop() == {}
+
+
+def test_prompt_do_lider_leva_lembrete_curto_e_o_motivo_dispensa_o_bloqueio(s):
+    s.ligada(3)
+    nota = s.prompt("qual a capital da França?")
+    for trecho in ("3", "MOTIVO-MINIMO: <motivo>", "trabalho real", "CI ou fila"):
+        assert trecho in nota
+    assert len(nota) <= 160
+    assert not bloqueou(s.stop(resposta="Paris.\nMOTIVO-MINIMO: resposta direta"))
+
+
+def test_sem_lembrete_com_minimo_zero(s):
+    s.ligada(0)
+    assert s.prompt("siga") == ""
+
+
+def test_sem_lembrete_sem_origem_humana(s):
+    s.ligada(2)
+    assert s.prompt("siga", humano=False) == ""
 
 
 def test_rearma_quando_volta_ao_minimo(s):

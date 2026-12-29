@@ -4,7 +4,7 @@
 Um modulo, tres eventos (hook_event_name no stdin):
 - UserPromptSubmit: grava a ordem do lider (gramatica estrita, so origem humana) e rearma a cobranca
   a cada pedido que ele digita. A ordem e a leitura sao respondidas aqui mesmo (decision block): nao
-  chegam ao modelo;
+  chegam ao modelo. Nos demais pedidos dele, com minimo, poe um lembrete curto no contexto;
 - Stop (chamado por skills/eficacia/bin/hook_fim_turno.sh): abaixo do minimo, bloqueia UMA vez e, no
   Stop seguinte, registra o desfecho em motivos.log para o lider. Se a resposta ja traz o motivo, so
   registra, sem bloquear;
@@ -166,14 +166,16 @@ def _digitado_pelo_lider(prompt: str) -> bool:
     return not autopilot_cmd.sessao_nao_humana()
 
 
-def _rearma(sid: str, prompt: str, dados: dict[str, Any]) -> None:
+def _rearma(sid: str, prompt: str, dados: dict[str, Any]) -> int:
+    """Devolve o minimo rearmado; 0 quando o prompt nao rearma."""
     estado = _le_estado(sid)
     if estado is None or TICK.match(prompt) or not _digitado_pelo_lider(prompt):
-        return
+        return 0
     if estado.get("pendente") is True:
         _registra(sid, dados, estado["minimo"], None, "sem motivo",
                   "turno interrompido por um pedido novo")
     _grava_estado(sid, {"minimo": estado["minimo"], "cobrado": False, "pendente": False})
+    return estado["minimo"]
 
 
 def _leitura(sid: str) -> str:
@@ -228,14 +230,21 @@ def processa_prompt(dados: dict[str, Any]) -> dict[str, Any] | None:
         return None
     tentativa = bool(TENTATIVA.match(prompt) and TEM_AGENTS.search(prompt))
     achado = GRAMATICA.fullmatch(prompt) if tentativa else None
+    minimo = 0
     # leitura e recusa nao geram turno do modelo, entao nao rearmam; a ordem com numero rearma
     if not tentativa or (achado and achado.group(1)):
         try:
-            _rearma(sid, prompt, dados)
+            minimo = _rearma(sid, prompt, dados)
         except (OSError, SystemExit):
             pass  # fail-open: sem rearme, nenhuma cobranca nova
     if not tentativa:
-        return None
+        if not minimo:
+            return None
+        # lembrete antes da resposta: com o motivo ja nela, o Stop nao gasta um turno bloqueando
+        lembrete = (f"Mínimo de agentes: {minimo}. Abaixo dele, inclua a linha `MOTIVO-MINIMO: "
+                    "<motivo>`. Lance só para trabalho real; esperar CI ou fila não vale.")
+        return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                       "additionalContext": lembrete}}
     saida: dict[str, Any] = {"decision": "block", "reason": _ordem(prompt, sid)}
     if achado:  # recusada, o texto volta ao lider junto da nota
         saida["hookSpecificOutput"] = {"hookEventName": "UserPromptSubmit",
