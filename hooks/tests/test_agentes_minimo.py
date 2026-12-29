@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import stat
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,8 @@ AGENTE = {"id": "a", "type": "subagent", "status": "running"}
 
 
 class Sessao:
-    def __init__(self, base: Path):
+    def __init__(self, base: Path, sid: str = SID):
+        self.sid = sid
         self.config, home, state = cria_configuracao(base)
         self.env = ambiente_limpo(self.config, home, state)
         self.cwd = base
@@ -37,7 +39,7 @@ class Sessao:
 
     def prompt(self, texto: str, *, humano: bool = True) -> str:
         payload = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": texto,
-                              "session_id": SID, "cwd": str(self.cwd)})
+                              "session_id": self.sid, "cwd": str(self.cwd)})
         comando = [sys.executable, "-I", str(HOOK)]
         if humano:
             res = roda_com_terminal(comando_sob_claude(comando), self.env, self.cwd, payload)
@@ -59,7 +61,7 @@ class Sessao:
         return saida["reason"]
 
     def stop(self, tarefas=(), *, ativo: bool = False, resposta: str = "feito", **extra) -> dict:
-        payload = {"hook_event_name": "Stop", "session_id": SID, "cwd": str(self.cwd),
+        payload = {"hook_event_name": "Stop", "session_id": self.sid, "cwd": str(self.cwd),
                    "stop_hook_active": ativo, "last_assistant_message": resposta,
                    "background_tasks": list(tarefas) if tarefas is not None else None}
         payload.update(extra)
@@ -73,8 +75,27 @@ class Sessao:
         assert "gravado" in self.prompt(f"/bigtech:eficacia --agents {n}")
         return self
 
+    @property
+    def arquivo(self) -> Path:
+        return self.pasta / f"{self.sid}.json"
+
     def estado(self) -> dict:
-        return json.loads((self.pasta / f"{SID}.json").read_text(encoding="utf-8"))
+        return json.loads(self.arquivo.read_text(encoding="utf-8"))
+
+    def passa(self, segundos: int) -> None:
+        """Faz o tempo andar: recua a ultima vista de cada agendado (o ultimo campo da entrada)."""
+        estado = self.estado()
+        for entrada in estado["agendados"]:
+            entrada[-1] -= segundos
+        self.arquivo.write_text(json.dumps(estado), encoding="utf-8")
+
+    def cobrada(self, *crons: dict) -> Sessao:
+        """Minimo 2 com a cobranca gasta e os agendados guardados no fim de turno."""
+        self.ligada(2)
+        assert bloqueou(self.stop(session_crons=list(crons)))
+        self.stop(ativo=True, session_crons=list(crons))
+        assert self.stop(session_crons=list(crons)) == {}
+        return self
 
     def motivos(self) -> list[dict]:
         arq = self.pasta / "motivos.log"
@@ -371,6 +392,178 @@ def test_falha_de_escrita_aparece_na_nota(s, tmp_path):
     s.pasta.symlink_to(tmp_path / "outra")
     assert "falhou" in s.prompt("/eficacia --agents 2")
     assert list((tmp_path / "outra").iterdir()) == []
+
+
+# --- pedido de timer ou agenda (TOK-4) --------------------------------------------------------------
+
+SEMPRE = "* * * * *"  # vence a cada minuto: com a folga de 90 s, ja venceu
+LONGO = "confira a fila é 🔧 " + "x" * 1200
+
+
+def cron(prompt: str, agenda: str = SEMPRE) -> dict:
+    """Entrada de session_crons como o Claude Code manda: 1.000 caracteres (UTF-16) e a marca do corte."""
+    bruto = prompt.encode("utf-16-le")
+    if len(bruto) > 2000:
+        prompt = bruto[:2000].decode("utf-16-le") + f"… [+{len(bruto) // 2 - 1000} chars]"
+    return {"id": "c1", "schedule": agenda, "recurring": True, "prompt": prompt}
+
+
+def daqui_a(minutos: int) -> str:
+    quando = time.localtime(time.time() + 60 * minutos)
+    return f"{quando.tm_min} {quando.tm_hour} {quando.tm_mday} {quando.tm_mon} *"
+
+
+@pytest.mark.parametrize("texto", ["siga", LONGO], ids=["curto", "acima-de-1000"])
+def test_agendado_nao_rearma_e_o_digitado_em_seguida_rearma(s, texto):
+    s.cobrada(cron(texto))
+    assert s.prompt(texto) == ""  # sem rearme e sem lembrete
+    assert s.stop(session_crons=[cron(texto)]) == {}
+    assert "MOTIVO-MINIMO" in s.prompt("e agora?")
+    assert bloqueou(s.stop(session_crons=[cron(texto)]))
+    assert texto[:20] not in s.arquivo.read_text(encoding="utf-8")  # so o resumo do texto
+    assert stat.S_IMODE(s.arquivo.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("agendado,digitado", [
+    ("siga", "siga com o item 3"),
+    ("siga com o item 3", "siga"),
+    (LONGO, LONGO + "y"),
+    (LONGO, LONGO[:1000]),
+    (LONGO, LONGO.replace("fila", "pista")),
+])
+def test_digitado_parecido_com_o_agendado_rearma(s, agendado, digitado):
+    s.cobrada(cron(agendado))
+    assert s.prompt(digitado) != ""
+    assert bloqueou(s.stop())
+
+
+def test_digitado_igual_ao_agendado_rearma_antes_da_hora(s):
+    s.cobrada(cron("siga", daqui_a(180)))
+    assert s.prompt("siga") != ""
+    assert bloqueou(s.stop())
+
+
+def test_cada_vencimento_absorve_um_so_pedido_igual(s):
+    s.cobrada(cron("siga", daqui_a(-2)))
+    s.passa(600)
+    assert s.prompt("siga") == ""
+    assert s.prompt("siga") != ""
+
+
+def test_fim_de_turno_nao_reabre_vencimento_ja_atendido(s):
+    crons = [cron("siga", daqui_a(-2))]
+    s.cobrada(*crons)
+    s.passa(600)
+    assert s.prompt("siga") == ""
+    assert s.stop(session_crons=crons) == {}
+    assert s.prompt("siga") != ""
+
+
+def test_vencimento_durante_o_turno_espera_o_fim_dele(s):
+    crons = [cron("siga", daqui_a(-2))]
+    s.cobrada(*crons)
+    s.passa(600)  # venceu com o turno em curso: o fim de turno conserva a ultima vista
+    assert s.stop(session_crons=crons) == {}
+    assert s.prompt("siga") == ""
+
+
+@pytest.mark.parametrize("depois", [[], None, [cron("outro texto")]],
+                         ids=["cancelado", "sem-o-campo", "trocado"])
+def test_agendado_cancelado_ou_trocado_volta_a_rearmar(s, depois):
+    s.cobrada(cron("siga"))
+    assert s.stop(session_crons=depois) == {}
+    if depois:
+        assert s.prompt("outro texto") == ""
+    assert s.prompt("siga") != ""
+
+
+def test_laco_repetido_so_cobra_na_queda_da_frota(s):
+    crons = [cron("/loop 5m confira")]
+    s.cobrada(*crons)
+    for _ in range(3):
+        s.passa(300)
+        assert s.prompt("/loop 5m confira") == ""
+        assert s.stop(session_crons=crons) == {}  # segue abaixo, sem queda nova
+        s.passa(300)
+        assert s.prompt("/loop 5m confira") == ""
+        assert s.stop([AGENTE, AGENTE], session_crons=crons) == {}
+        assert bloqueou(s.stop(session_crons=crons))  # caiu: cobra sem pedido digitado
+        s.stop(ativo=True, session_crons=crons)
+
+
+def test_agendado_com_cobranca_pendente_nao_fecha_o_desfecho(s):
+    s.ligada(2)
+    assert bloqueou(s.stop(session_crons=[cron("siga")]))
+    assert s.prompt("siga") == ""
+    assert s.motivos() == [] and s.estado()["pendente"] is True
+
+
+@pytest.mark.parametrize("agendados", [
+    "x", {"a": 1}, [None], [[]], [["d", 4, 4, SEMPRE]], [[1, 2, 3, 4, 5]],
+    [["0" * 16, 4, 4, SEMPRE, "ontem"]], [["0" * 16, -4, 10**400, SEMPRE, 0]],
+    [["0" * 16, 4, 4, "99 99 * *", 0]], [["0" * 16, 4, 4, SEMPRE, -(10**30)]],
+])
+def test_agendados_danificados_no_estado_valem_como_hoje(s, agendados):
+    s.cobrada()
+    s.arquivo.write_text(json.dumps({**s.estado(), "agendados": agendados}), encoding="utf-8")
+    assert s.prompt("siga") != ""
+    assert bloqueou(s.stop())
+
+
+@pytest.mark.parametrize("crons", [
+    "x", 3, [None], [{}], [{"prompt": 3, "schedule": SEMPRE}], [{"prompt": "siga", "schedule": None}],
+    [{"prompt": "siga", "schedule": "amanha"}], [{"prompt": "siga", "schedule": "*/0 * * * *"}],
+])
+def test_session_crons_danificado_nao_desarma_a_trava(s, crons):
+    s.ligada(2)
+    assert bloqueou(s.stop(session_crons=crons))
+    s.stop(ativo=True, session_crons=crons)
+    assert s.prompt("siga") != ""
+    assert bloqueou(s.stop(session_crons=crons))
+
+
+def test_muitos_agendados_cabem_no_estado(s):
+    crons = [cron(f"{i} {LONGO}", "1,2,3 4-5 */2 * 1-5") for i in range(60)] + [cron("siga")]
+    s.cobrada(*crons)
+    assert s.arquivo.stat().st_size <= 4096  # acima disso a leitura do estado falha e a trava some
+    assert s.prompt("e agora?") != ""
+    assert bloqueou(s.stop(session_crons=crons))
+
+
+def test_agendado_de_uma_sessao_nao_vale_na_outra(s, tmp_path):
+    s.cobrada(cron("siga"))
+    outra = Sessao(tmp_path, "s-min-2").cobrada()
+    assert outra.prompt("siga") != ""
+    assert s.prompt("siga") == ""
+
+
+def test_sem_minimo_nao_guarda_agendado(s):
+    s.stop(session_crons=[cron("siga")])
+    assert not s.pasta.exists()
+    s.ligada(0)
+    s.stop(session_crons=[cron("siga")])
+    assert "agendados" not in s.estado()
+
+
+@pytest.mark.parametrize("agenda,desde,ate,venceu", [
+    ("*/5 * * * *", (12, 1), (12, 3), False),
+    ("*/5 * * * *", (12, 1), (12, 4), True),  # ate 90 s antes: agendado unico em :00 e :30 adianta
+    ("7 * * * *", (12, 8), (12, 50), False),
+    ("7 * * * *", (12, 6), (12, 37), True),  # recorrente atrasa ate 30 min
+    ("30 12 29 12 *", (12, 0), (13, 0), True),
+    ("30 12 28 12 *", (12, 0), (13, 0), False),
+    ("0-10/5,40 12 * * 2", (12, 30), (12, 45), True),  # 29/12/2026 e terca
+    ("40 12 * * 0,7", (12, 30), (12, 45), False),
+    ("40 12 1 * 2", (12, 30), (12, 45), True),  # dia do mes ou da semana, como no vixie-cron
+    ("40 12 * *", (12, 30), (12, 45), False),
+    ("L 12 * * *", (12, 30), (12, 45), False),
+])
+def test_vencimento_da_agenda(agenda, desde, ate, venceu):
+    import agentes_minimo
+
+    def epoca(hora):
+        return int(time.mktime((2026, 12, 29, *hora, 0, 0, 0, -1)))
+    assert agentes_minimo._venceu(agenda, epoca(desde), epoca(ate)) is venceu
 
 
 def _guarda(s, ferramenta: str, entrada: dict) -> bool:

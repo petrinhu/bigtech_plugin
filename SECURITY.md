@@ -191,8 +191,12 @@ hooks", mais abaixo.
   `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/`, pasta criada
   com permissão `0700` e conferida a cada uso (dono e modo; fora disso, nada é
   lido nem gravado). Guarda um `<id da sessão>.json` por sessão (`0600`), com o
-  mínimo e o estado da cobrança, gravado por arquivo temporário e troca
-  atômica, sem seguir symlink, e o `motivos.log` (`0600`), um só para a
+  mínimo, o estado da cobrança e, de até 30 pedidos agendados da sessão, um
+  resumo SHA-256 encurtado do texto (nunca o texto), o tamanho, a agenda e a
+  hora em que foi visto. É por eles que um pedido de timer deixa de contar como
+  digitado. Um pedido digitado igual a um agendado vencido conta como o
+  agendado; em geral, o disparo seguinte rearma no lugar dele. É gravado por
+  arquivo temporário e troca atômica, sem seguir symlink. Guarda também o `motivos.log` (`0600`), um só para a
   máquina, com uma linha JSON por desfecho, anexada pelo mesmo ajudante da
   fila (`escreve_fila.py`, com `flock` na trava `.fila.lock`). A linha leva a
   hora, o id da sessão, a pasta de trabalho, o mínimo, a contagem, o desfecho
