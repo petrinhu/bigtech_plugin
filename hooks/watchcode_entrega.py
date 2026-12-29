@@ -43,6 +43,7 @@ CARENCIA_S = 60
 INTERVALOS_ATRASO = 3
 SEGUNDA_VISTA_S = 150
 VERSAO_DAEMON = b"2"
+POSICAO = ("entregue", "emitido", "pedido", "vezes", "parada")
 
 LETRAS_ID = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 LETRAS_CAMINHO = LETRAS_ID | frozenset("./+")
@@ -208,11 +209,11 @@ def _tem_recibo(rfd: int, sid: str) -> bool:
 
 
 def _apaga_recibo(rfd: int, sid: str) -> None:
-    """OSError se o recibo velho nao sair: com ele la, a proxima emissao pareceria impressa."""
-    try:
-        gfd = _abre_pasta("gancho", rfd)
-    except FileNotFoundError:
+    """OSError se o recibo velho nao sair: com ele la, a proxima emissao pareceria impressa. O que
+    _tem_recibo ja recusa (link, FIFO, outro dono) nunca vale, entao fica onde esta."""
+    if not _tem_recibo(rfd, sid):
         return
+    gfd = _abre_pasta("gancho", rfd)
     try:
         _apaga(gfd, sid + ".emitido")
     finally:
@@ -354,6 +355,17 @@ def _estado_novo(janela: int) -> dict[str, Any]:
             "stop": None, "janela": janela}
 
 
+def _posicao_integra(estado: dict[str, Any]) -> bool:
+    """Confere os campos de POSICAO, no estado e na copia que `stop` guarda."""
+    parada = estado["parada"]
+    return (_inteiro(estado["entregue"], 0, 2**62)
+            and _inteiro(estado["emitido"], estado["entregue"], 2**62)
+            and _inteiro(estado["vezes"], 0, TETO)
+            and (estado["pedido"] is None or _id_valido(estado["pedido"]))
+            and (parada is None or (isinstance(parada["id"], str)
+                                    and _inteiro(parada["vezes"], 0, TETO))))
+
+
 def _le_entregue(efd: int, sid: str, janela: int) -> dict[str, Any]:
     """Cursor desta janela. Ausente, corrompido ou de janela anterior: do zero (repete, nao perde)."""
     import json
@@ -361,21 +373,11 @@ def _le_entregue(efd: int, sid: str, janela: int) -> dict[str, Any]:
     novo = _estado_novo(janela)
     try:
         estado = json.loads(_le(efd, sid + ".entregue") or b"")
-        atraso, parada, no_stop = estado["atraso"], estado["parada"], estado["stop"]
-        integro = (
-            estado["janela"] == janela
-            and _inteiro(estado["entregue"], 0, 2**62)
-            and _inteiro(estado["emitido"], estado["entregue"], 2**62)
-            and _inteiro(estado["vezes"], 0, TETO)
-            and (estado["pedido"] is None or _id_valido(estado["pedido"]))
-            and (atraso is None or (_inteiro(atraso["batimento"], 0, 2**62)
-                                    and _inteiro(atraso["visto"], 0, 2**62)))
-            and (parada is None or (isinstance(parada["id"], str)
-                                    and _inteiro(parada["vezes"], 0, TETO)))
-            and (no_stop is None or (_inteiro(no_stop["fim"], 0, 2**62)
-                                     and isinstance(no_stop["alerta"], bool)
-                                     and (no_stop["pedido"] is None or _id_valido(no_stop["pedido"]))))
-        )
+        atraso, antes_do_stop = estado["atraso"], estado["stop"]
+        integro = (estado["janela"] == janela and _posicao_integra(estado)
+                   and (antes_do_stop is None or _posicao_integra(antes_do_stop))
+                   and (atraso is None or (_inteiro(atraso["batimento"], 0, 2**62)
+                                           and _inteiro(atraso["visto"], 0, 2**62))))
         return {chave: estado[chave] for chave in novo} if integro else novo
     except (ValueError, KeyError, TypeError, RecursionError):
         return novo
@@ -387,11 +389,17 @@ def _prepara_entregue(efd: int, sid: str, estado: dict[str, Any]) -> str:
     return _escreve_arquivo(efd, sid + ".entregue", json.dumps(estado, separators=(",", ":")).encode())
 
 
+def _posicao(estado: dict[str, Any]) -> dict[str, Any]:
+    copia = {chave: estado[chave] for chave in POSICAO}
+    copia["parada"] = copia["parada"] and dict(copia["parada"])
+    return copia
+
+
 def _resolve_stop(estado: dict[str, Any], impresso: bool) -> None:
-    """Emissao do ultimo Stop: com recibo, passa a valer; sem ele, e como se nao tivesse havido."""
-    no_stop, estado["stop"] = estado["stop"], None
-    if no_stop is not None and impresso:
-        _registra_emissao(estado, no_stop["pedido"], no_stop["fim"], no_stop["alerta"])
+    """Emissao do ultimo Stop: com recibo, vale; sem ele, desfaz, como se nao tivesse havido."""
+    antes_do_stop, estado["stop"] = estado["stop"], None
+    if antes_do_stop is not None and not impresso:
+        estado.update({chave: antes_do_stop[chave] for chave in POSICAO})
 
 
 def _confirma(estado: dict[str, Any], pedido: str | None) -> None:
@@ -412,8 +420,8 @@ def _registra_emissao(estado: dict[str, Any], pedido: str | None, fim: int, aler
             estado["vezes"] = int(fim > estado["entregue"])
         # a leitura para por tempo, entao `fim` pode ficar aquem do que ja saiu
         estado["emitido"] = max(fim, estado["entregue"])
-    if alerta and estado["parada"] is not None:
-        estado["parada"]["vezes"] = min(estado["parada"]["vezes"] + 1, TETO)
+    if alerta:
+        estado["parada"]["vezes"] += 1
 
 
 # --- texto --------------------------------------------------------------------------------------------
@@ -539,9 +547,8 @@ def _entrega(efd: int, rfd: int, registro: bytes, dados: dict[str, Any], raiz: s
 
     if itens or avisos:
         if stop:
-            estado["stop"] = {"pedido": pedido, "fim": fim, "alerta": alerta}
-        else:
-            _registra_emissao(estado, pedido, fim, alerta)
+            estado["stop"] = _posicao(estado)
+        _registra_emissao(estado, pedido, fim, alerta)
     elif json.dumps(estado) == antes:
         return
 

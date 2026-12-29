@@ -264,8 +264,9 @@ def test_stop_sem_recibo_nao_confirma(vigia):
     """A cadeia morreu antes de imprimir e outro hook segurou o turno: o achado nunca apareceu."""
     vigia.arma().anexa()
     assert vigia.stop("p1", recibo=False)
+    assert vigia.estado()["emitido"] == vigia.achados.stat().st_size  # gravado na emissao, como na D1
     assert vigia.stop("p1", ativo=True) == ""
-    assert vigia.estado()["entregue"] == 0
+    assert (vigia.estado()["entregue"], vigia.estado()["emitido"]) == (0, 0)
     assert "SIGSEGV" in vigia.prompt("p2")
 
 
@@ -305,9 +306,33 @@ def test_recibo_que_nao_e_arquivo_do_usuario_nao_vale(vigia, tmp_path, forma):
 @so_linux
 def test_recibo_que_nao_se_apaga_deixa_o_achado_para_o_pedido(vigia):
     vigia.arma().anexa()
-    vigia.recibo.mkdir(parents=True)
-    vigia.recibo.parent.chmod(0o700)
-    assert vigia.stop("p1", recibo=False) == ""
+    vigia.recibo.parent.mkdir(mode=0o700)
+    vigia.recibo.touch()
+    vigia.recibo.parent.chmod(0o500)
+    try:
+        if os.access(vigia.recibo.parent, os.W_OK):
+            pytest.skip("root ignora o modo da pasta")
+        assert vigia.stop("p1", recibo=False) == ""
+    finally:
+        vigia.recibo.parent.chmod(0o700)
+    assert "SIGSEGV" in vigia.prompt("p2")
+
+
+@so_linux
+@pytest.mark.parametrize("forma", ["recibo link", "gancho link"])
+def test_recibo_invalido_nao_impede_a_entrega_e_fica_como_esta(vigia, tmp_path, forma):
+    vigia.arma().anexa()
+    fora = tmp_path / "fora"
+    fora.mkdir(mode=0o700)
+    (fora / vigia.recibo.name).touch()
+    if forma == "gancho link":
+        vigia.recibo.parent.symlink_to(fora)
+    else:
+        vigia.recibo.parent.mkdir(mode=0o700)
+        vigia.recibo.symlink_to(fora / vigia.recibo.name)
+    assert "SIGSEGV" in vigia.stop("p1", recibo=False)
+    assert (fora / vigia.recibo.name).exists()
+    assert vigia.stop("p1", ativo=True) == ""
     assert "SIGSEGV" in vigia.prompt("p2")
 
 
@@ -383,6 +408,7 @@ def test_janela_nova_zera_o_cursor_mesmo_com_arquivo_maior(vigia):
 @pytest.mark.parametrize("conteudo", [
     b"", b"nada", b"[]", b'{"entregue":true}', b'{"entregue":-1,"emitido":0}',
     b'{"entregue":9999999,"emitido":9999999}', b"[" * 4000,
+    b'{"entregue":9,"emitido":9,"pedido":null,"vezes":0,"atraso":null,"parada":null,"stop":7,"janela":0}',
 ])
 def test_cursor_corrompido_repete_em_vez_de_perder(vigia, conteudo):
     vigia.arma().anexa()
