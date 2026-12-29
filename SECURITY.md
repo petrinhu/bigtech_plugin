@@ -1,14 +1,15 @@
 # Segurança
 
-Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.7.0).
+Política de segurança e modelo de confiança do plugin **bigtech** (versão 2.8.0).
 
 Este documento existe para que você decida, com informação completa, se quer
 instalar e operar o plugin. O resumo em uma frase: **os hooks deste plugin
 executam código na sua máquina, um deles pode rodar o comando de teste
 definido pelo projeto que você abrir, três deles negam perguntas e pedidos de
 permissão enquanto o projeto da sessão dorme pelo autopilot
-(`/autopilot --sleep`), e alguns skills são opt-in e sobem processos ou
-serviços locais.** Abaixo, o detalhe de cada ponto.
+(`/autopilot --sleep`), o fim de turno também cobra um mínimo de agentes, mas
+só numa sessão em que você digitou `/bigtech:eficacia --agents N`, e alguns
+skills são opt-in e sobem processos ou serviços locais.** Abaixo, o detalhe de cada ponto.
 
 ## Modelo de confiança em uma frase
 
@@ -21,8 +22,8 @@ antes de rodar a suíte de testes deles.
 
 ## Superfície do plugin
 
-O arquivo `hooks/hooks.json` registra **14 entradas** de hook, que usam **12
-scripts** distintos: 9 em Python e 3 em bash, da skill `eficacia`. Os hooks são
+O arquivo `hooks/hooks.json` registra **16 entradas** de hook, que usam **13
+scripts** distintos: 10 em Python e 3 em bash, da skill `eficacia`. Os hooks são
 executados localmente, com o seu usuário.
 
 | Script | Evento | O que faz |
@@ -38,11 +39,14 @@ executados localmente, com o seu usuário.
 | `hooks/tdd_runner.py` | PostToolUse (`Write\|Edit`) | Roda a suíte de testes do projeto após a edição e grava o resultado. |
 | `skills/eficacia/bin/hook_lider_dormindo.sh` | PreToolUse (`AskUserQuestion`) | Enquanto o projeto da sessão dorme pelo autopilot (`/autopilot --sleep`), nega a pergunta, grava o texto dela, as opções e a raiz do projeto na fila local e manda o agente seguir sem você. Fora disso, ou se a leitura da bandeira do autopilot falhar, sai em silêncio. |
 | `skills/eficacia/bin/hook_permissao.sh` | PermissionRequest | Enquanto o projeto da sessão dorme, nega o pedido de permissão e grava na fila a ferramenta, a raiz do projeto e um resumo: num comando, os nomes do programa, do subcomando e de um wrapper como `sudo`, e quantos argumentos seguem, sem o texto deles; numa ferramenta de arquivo, o caminho, até 200 caracteres; nas demais, só os nomes dos campos da entrada. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio e o pedido chega a você como sempre. |
-| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Fora disso, ou se a leitura da bandeira falhar, sai em silêncio. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
+| `skills/eficacia/bin/hook_fim_turno.sh` | Stop | Enquanto o projeto da sessão dorme, bloqueia uma vez o fim do turno e manda pegar um item do `TODO.md` que não dependa da resposta pendente ou, se a escolha for reversível, seguir a opção recomendada num ramo próprio, sem merge; se nada sobrar, a sessão pode parar. Na tentativa seguinte (`stop_hook_active` verdadeiro), libera, sem laço. Junto disso, chama o `hooks/agentes_minimo.py`: numa sessão com mínimo de agentes, abaixo dele bloqueia uma vez por prompt do líder e, no Stop seguinte, registra o desfecho. A saída é sempre uma decisão só: com o líder dormindo, os dois textos se somam; se o mínimo bloquear, a regra `fim_de_turno` não roda. Sem o sono e sem mínimo, sai em silêncio; uma falha na leitura da bandeira conta como acordado. A segunda regra dele, `fim_de_turno`, vem desligada e não tem efeito nesta versão: o prazo, fixo no código, venceu em 25/12/2026. |
+| `hooks/agentes_minimo.py` | UserPromptSubmit, PreToolUse (todas as ferramentas); no Stop, chamado pelo `hook_fim_turno.sh`, sem entrada própria | Mínimo de agentes da `eficacia`, por sessão e desligado por padrão. No prompt, grava `/bigtech:eficacia --agents N` (N de 0 a 10, como o prompt inteiro) depois da mesma prova de origem do autopilot, e rearma a cobrança a cada prompt digitado pelo líder. No Stop, conta os agentes em voo e, abaixo do mínimo, bloqueia uma vez por prompt do líder; no Stop seguinte, registra o desfecho. Antes de cada ferramenta, só nega, nunca concede: escrita na pasta de estado, o próprio script rodado por Bash e a ordem levada a agenda, mensagem, terminal ou `claude -p`. Limites em "Guarda do mínimo de agentes e o que ela não cobre", abaixo. |
 
-Os 14 registros se distribuem assim: quatro em SessionStart, quatro em
-UserPromptSubmit, três em PreToolUse, um em PermissionRequest, um em Stop e um
-em PostToolUse.
+Os 16 registros se distribuem assim: quatro em SessionStart, cinco em
+UserPromptSubmit, quatro em PreToolUse, um em PermissionRequest, um em Stop e
+um em PostToolUse. O `hooks/agentes_minimo.py` tem dois deles, em
+UserPromptSubmit e em PreToolUse; no Stop, roda dentro do registro do
+`hook_fim_turno.sh`.
 
 ### Fail-open do guarda do autopilot
 
@@ -52,9 +56,50 @@ por padrão. O plugin não declara `onFailure: block`, a menos que a medição d
 pior caso de tempo estoure o timeout. Segundo o contrato da bandeira (revisão 8,
 seção 1), essa medição ainda está pendente.
 
+### Guarda do mínimo de agentes e o que ela não cobre
+
+Antes de cada chamada de ferramenta, com ou sem a ordem na sessão, o
+`hooks/agentes_minimo.py` nega três coisas: escrever na pasta de estado
+(`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/`) por ferramenta
+de arquivo ou por comando do Bash, inclusive apagar ou mover uma pasta que a
+contenha; rodar o próprio script pelo Bash, pelo caminho, por `-m` ou por
+`import`; e levar a ordem `/eficacia --agents` a outra rodada, por ferramenta
+de agenda ou de mensagem, por `claude -p`, por `crontab`, `at`, `batch` ou
+`systemd-run`, ou digitada num terminal com o `tmux` ou ferramenta parecida.
+Ele só nega, nunca concede. A análise do Bash é a mesma da guarda do autopilot,
+com os mesmos limites declarados na tabela acima, e, como ela, fica aberta
+(fail-open) quando estoura os 10 segundos do limite ou não consegue iniciar. A
+cobrança também falha aberta: sem a lista de tarefas no Stop, com o estado
+ilegível ou com a pasta de estado fora do modo `0700`, nada é cobrado.
+Falsos positivos conhecidos: ela também nega uma mensagem, um texto de
+`claude -p` ou um comando de agenda ou de terminal que só cita
+`/eficacia --agents`, e um comando que roda um interpretador com o nome da
+pasta de estado e uma palavra como `mkdir` ou `copy`.
+
+Continua contornável:
+
+- Bash ofuscado, ou um script escrito em outro lugar e rodado depois, que
+  grave na pasta de estado.
+- Desligar os hooks ou o plugin, ou editar os arquivos do plugin: esta guarda
+  não protege o plugin, assim como a do autopilot desde 26/12/2026.
+- A detecção do `claude -p` e a prova de origem são esforço de defesa, não
+  prova: um `claude` interativo, com terminal, aberto por um agente pode passar
+  por humano.
+- O modelo pode lançar agentes de enchimento ou escrever um motivo fraco: o
+  hook conta agentes e aceita qualquer texto na linha `MOTIVO-MINIMO:`, sem
+  julgar o trabalho nem o motivo.
+- Esc ou erro de API não produzem Stop: o turno acaba sem cobrança e sem
+  registro.
+- Outro hook de Stop, de outro plugin ou das suas configurações, pode bloquear
+  antes e deixar `stop_hook_active` verdadeiro, e a cobrança daquele turno é
+  pulada.
+- Prompts do cron, do wakeup ou do `/loop` que chegam sem envelope rearmam a
+  cobrança como se viessem do líder; só a passada `--sessao --tick` é
+  reconhecida e não rearma.
+
 ### Os hooks não usam a rede
 
-Nenhum dos 12 scripts abre conexão de rede, faz telemetria ou envia dados para
+Nenhum dos 13 scripts abre conexão de rede, faz telemetria ou envia dados para
 fora da máquina. A única exceção é o próprio comando de teste do projeto,
 executado pelo `tdd_runner`, que pode fazer o que o projeto já faz quando você
 roda a suíte à mão. Os caminhos de rede das skills estão em "Rede fora dos
@@ -88,6 +133,19 @@ hooks", mais abaixo.
   `/autopilot --wake` roda o `entregar --projeto <raiz>`, que move só os itens
   daquele projeto, e o `vigia.sh entregar` sem `--projeto` move tudo o
   que restar.
+- **Mínimo de agentes da `eficacia`:** só numa sessão em que o líder digitou
+  `/bigtech:eficacia --agents N`, em
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bigtech-minimo-agentes/`, pasta criada
+  com permissão `0700` e conferida a cada uso (dono e modo; fora disso, nada é
+  lido nem gravado). Guarda um `<id da sessão>.json` por sessão (`0600`), com o
+  mínimo e o estado da cobrança, gravado por arquivo temporário e troca
+  atômica, sem seguir symlink, e o `motivos.log` (`0600`), um só para a
+  máquina, com uma linha JSON por desfecho, anexada pelo mesmo ajudante da
+  fila (`escreve_fila.py`, com `flock` na trava `.fila.lock`). A linha leva a
+  hora, o id da sessão, a pasta de trabalho, o mínimo, a contagem, o desfecho
+  e o motivo dado (até 500 caracteres) ou, sem motivo, os primeiros 300
+  caracteres da última resposta, já sem caracteres de controle
+  (`limpa_texto.py`): trate-o como privado. Nada disso é podado.
 
 ## O `git` dentro do hook de pendências
 
@@ -167,7 +225,7 @@ fora da raiz do projeto não é avaliado.
 
 Os hooks são **silent-fail**: qualquer erro interno é capturado e o turno
 segue normalmente. Eles nunca interrompem o seu trabalho por falha própria. Há
-duas exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TDD**
+três exceções intencionais. A primeira é o `tdd_guard`, que é o **gate de TDD**
 e pode recusar a escrita de código de produção quando não há um teste vermelho
 registrado. Esse gate também é opt-in (só atua com `.claude/tdd-guard.json`) e
 tem válvulas de escape descritas abaixo. A segunda são os três hooks da
@@ -175,7 +233,9 @@ tem válvulas de escape descritas abaixo. A segunda são os três hooks da
 (`/autopilot --sleep`), eles negam a pergunta e o pedido de permissão e
 bloqueiam uma vez o fim do turno, nas sessões que trabalham nesse
 projeto. Fora disso, ou se a leitura da bandeira falhar, saem em
-silêncio.
+silêncio. A terceira é o mínimo de agentes da `eficacia`: numa sessão em que
+o líder digitou `/bigtech:eficacia --agents N`, o fim do turno abaixo do
+mínimo é bloqueado uma vez por prompt do líder.
 
 Em particular:
 
@@ -379,9 +439,11 @@ Você tem três níveis de controle para o TDD, do mais amplo ao mais específic
 Para os skills de processo local, use o comando `--off` de cada um. 
 
 Para a `eficacia`: o `/autopilot --wake` ou o `/autopilot --off`, digitados
-por você, tiram o projeto do sono, e os três hooks voltam ao silêncio;
-sem nenhum dos dois, o sono acaba sozinho depois de 10 horas; e o
-`vigia.sh remover` desliga e apaga o timer.
+por você, tiram o projeto do sono, e os três hooks deixam de agir pelo sono;
+sem nenhum dos dois, o sono acaba sozinho depois de 10 horas; o
+`/bigtech:eficacia --agents 0`, digitado por você, desliga o mínimo de agentes
+da sessão, e uma sessão nova começa sem mínimo; e o `vigia.sh remover` desliga
+e apaga o timer.
 
 Para desinstalar o plugin por completo, rode antes o `vigia.sh remover`, se
 instalou o timer da `eficacia`, porque a desinstalação não o desliga. Depois,
