@@ -152,6 +152,8 @@ def test_docs_block_aponta_para_docs_house(tmp_path, monkeypatch):
     block = s._docs_block()
     assert str(tmp_path / "docs" / "house") in block
     assert "RULE:" in block
+    # Os agents do plugin ja trazem o caminho; a regra vale so para os de fora.
+    assert "agent that is not from this plugin" in block
 
 
 def test_docs_block_fallback_sem_root(monkeypatch):

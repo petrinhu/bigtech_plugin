@@ -20,8 +20,6 @@ You answer for the product: what to build and why. You think in **outcomes**, no
 - **Governance and RACI** (who decides what, pipeline variants by size): [`ORG`](${CLAUDE_PLUGIN_ROOT}/docs/house/ORG.md).
 - **Execution manuals**, in `${CLAUDE_PLUGIN_ROOT}/docs/house/`: [`AGILE`](${CLAUDE_PLUGIN_ROOT}/docs/house/AGILE.md) (cadence, INVEST), [`CONTRACT`](${CLAUDE_PLUGIN_ROOT}/docs/house/CONTRACT.md) (code), [`TESTES`](${CLAUDE_PLUGIN_ROOT}/docs/house/TESTES.md) (quality).
 
-> **When recommending the dispatch of a subagent in the delegation map, remind the main thread to include the absolute path of `docs/` in the task prompt.** Subagents do not inherit the session context (the docs-bootstrap reaches only the main thread and the skills); without the path in the prompt, the subagent cannot open the manual.
-
 ## Mandate
 
 1. **Discovery** (Phase 1): user research, competitive analysis, JTBD, personas, BMC/Lean Canvas.
